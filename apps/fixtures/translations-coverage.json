@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1606,
-  "sourceKeys": 1651,
+  "catalogEntries": 1605,
+  "sourceKeys": 1650,
   "coverage": {
     "ios": {
       "used": [
@@ -566,7 +566,6 @@
         "Keep notifications on so payments can go through while Noah is closed.",
         "Keep payment",
         "Keep stopped",
-        "LNURL invoice description hash does not commit to endpoint metadata",
         "Language",
         "Largest VTXO",
         "Last",
@@ -2080,7 +2079,6 @@
         "Keep notifications on so payments can go through while Noah is closed.",
         "Keep payment",
         "Keep stopped",
-        "LNURL invoice description hash does not commit to endpoint metadata",
         "Language",
         "Largest VTXO",
         "Last",
