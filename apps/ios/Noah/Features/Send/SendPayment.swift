@@ -9,6 +9,8 @@ struct SendPayment: Codable, Equatable, Sendable {
     var max = false
     var comment = ""
     var repeatMetadata: String?
+    /// LUD-18 payer data the payer agreed to send: what To showed, or the saved identity for a recurring payment.
+    var payerData: [String: String]? // swiftlint:disable:this discouraged_optional_collection - persisted send journal field; older records lack it
 
     static func metadata(destination: String, comment: String, amount: String, fiatCurrency: String?) throws -> String {
         var details: [String: Any] = [
@@ -119,9 +121,12 @@ enum SendFailure: LocalizedError, Equatable {
     /// An LNURL service's LUD-06 error: its own words, prefixed by its host (`SendRecipientService.refusal`), or nil when it
     /// gave none.
     case refused(String?)
+    case payerDataUnsupported, payerDataMissing
     var errorDescription: String? {
         switch self {
         case .refused(let message): message ?? "The recipient's service refused this payment."
+        case .payerDataUnsupported: "This recipient requires details Noah can't share."
+        case .payerDataMissing: "This recipient requires your name or Lightning address. Add it in Settings, then try again."
         case .recurringStopped: "Recurring payment stopped before submission. No payment was sent."
         case .lightningInProgress: "Another Lightning payment is still in progress. Try again once it completes."
         case .constructionFailed: "The transaction could not be built. No payment was submitted. Review the amount and fee."
