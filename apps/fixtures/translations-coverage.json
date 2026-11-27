@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1605,
-  "sourceKeys": 1650,
+  "catalogEntries": 1606,
+  "sourceKeys": 1651,
   "coverage": {
     "ios": {
       "used": [
@@ -2552,6 +2552,7 @@
         "Sent by someone else",
         "Sent to",
         "Sent to {address}",
+        "Sent you {amount}",
         "Sent {amount}",
         "Server key",
         "Server refreshed",
@@ -2986,6 +2987,7 @@
           "gt_564f052920ffb00f",
           "gt_60be7f03334cecb2",
           "gt_6c1f7c367885f36b",
+          "gt_788be588850259e5",
           "gt_ae878140e63d1e46",
           "gt_cd13ab1455231d56",
           "gt_d963d9432bad9d0d",
@@ -3002,6 +3004,7 @@
           "gt_564f052920ffb00f",
           "gt_60be7f03334cecb2",
           "gt_6c1f7c367885f36b",
+          "gt_788be588850259e5",
           "gt_ae878140e63d1e46",
           "gt_cd13ab1455231d56",
           "gt_d963d9432bad9d0d",
@@ -3018,6 +3021,7 @@
           "gt_564f052920ffb00f",
           "gt_60be7f03334cecb2",
           "gt_6c1f7c367885f36b",
+          "gt_788be588850259e5",
           "gt_ae878140e63d1e46",
           "gt_cd13ab1455231d56",
           "gt_d963d9432bad9d0d",
@@ -3034,6 +3038,7 @@
           "gt_564f052920ffb00f",
           "gt_60be7f03334cecb2",
           "gt_6c1f7c367885f36b",
+          "gt_788be588850259e5",
           "gt_ae878140e63d1e46",
           "gt_cd13ab1455231d56",
           "gt_d963d9432bad9d0d",
