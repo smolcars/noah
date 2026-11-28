@@ -86,12 +86,15 @@ import Observation
     private let offerAmount: (String) async throws -> UInt64?
     /// What Noah can send as LUD-18 payer data; the quote reads it again when it calls the address's callback.
     private let payerIdentity: () -> LnurlPayerIdentity
+    /// The Ark address to pay a Lightning address over Ark, for an amount in sats.
+    private let arkAddress: (SendArkRail, SendRecipientRoute, UInt64) async throws -> String
     init(session: WalletSession = .shared, controller: SendPaymentController = .shared,
          resolveRecipient: ((String) async throws -> SendRecipientRoute)? = nil,
          quotePayment: ((SendPayment) async throws -> SendQuote)? = nil,
          discardQuote: ((SendQuote) async -> Void)? = nil,
          offerAmount: ((String) async throws -> UInt64?)? = nil,
-         payerIdentity: (() -> LnurlPayerIdentity)? = nil) {
+         payerIdentity: (() -> LnurlPayerIdentity)? = nil,
+         arkAddress: ((SendArkRail, SendRecipientRoute, UInt64) async throws -> String)? = nil) {
         self.session = session
         self.controller = controller
         self.resolveRecipient = resolveRecipient ?? { try await SendRecipientService.resolve($0, session: session) }
@@ -99,6 +102,7 @@ import Observation
         self.discardQuote = discardQuote ?? { await session.discardSend($0) }
         self.offerAmount = offerAmount ?? { try await session.sendOfferAmount($0) }
         self.payerIdentity = payerIdentity ?? { .stored() }
+        self.arkAddress = arkAddress ?? { try await SendRecipientService.arkAddress($0, route: $1, sats: $2, session: session) }
     }
     var isMax: Bool { progress.entry == .max }
     var sats: UInt64 {
@@ -130,7 +134,7 @@ import Observation
         return failure as? SendFailure
     }
     var rails: [SendRail] {
-        if parsed.destinationType == "lnurl", matchingRoute?.arkAddress != nil, comment.isEmpty { return [.ark, .lightning] }
+        if parsed.destinationType == "lnurl", matchingRoute?.arkRail(sats: sats) != nil, comment.isEmpty { return [.ark, .lightning] }
         return SendFlow.rails(type: parsed.destinationType, request: parsed.bip321)
     }
     var availability: [String: Bool] {
@@ -406,7 +410,7 @@ import Observation
                 guard let key = SendDestination.requestKeys[selected], let value = request[key] else { throw SendFailure.invalid }
                 target = value
             }
-            if method == "lnurl", let ark = try lnurlArkAddress(rail: rail) {
+            if method == "lnurl", let ark = try await lnurlArkAddress(rail: rail) {
                 method = "ark"
                 target = ark
             }
@@ -450,7 +454,7 @@ import Observation
     private struct OutsideLimits: Error {}
     /// The Ark address an LNURL-pay recipient takes on the Ark rail without a note, else nil to pay its invoice. Throws when the
     /// amount or note doesn't fit the recipient's limits.
-    private func lnurlArkAddress(rail: SendRail) throws -> String? {
+    private func lnurlArkAddress(rail: SendRail) async throws -> String? {
         guard let route = matchingRoute else { throw SendFailure.invalid }
         // A fiat amount can drift out of the limits Amount checked.
         guard acceptsAmount else { throw OutsideLimits() }
@@ -458,7 +462,8 @@ import Observation
         guard !overflow, msat >= route.minMsat, msat <= route.maxMsat,
               comment.utf16.count <= route.commentAllowed
         else { throw SendFailure.invalid }
-        return rail == .ark && comment.isEmpty ? route.arkAddress : nil
+        guard rail == .ark, comment.isEmpty, let ark = route.arkRail(sats: sats) else { return nil }
+        return try await arkAddress(ark, route, sats)
     }
     /// A service that refused says why; anything else is the recipient's lookup failing.
     static func lookupError(_ error: Error) -> String {
