@@ -186,7 +186,7 @@ internal fun receiveCardSizes(pose: OnboardingPose, maxWidth: Dp, maxHeight: Dp)
     val cardWidth = (paneWidth - 40.dp).coerceIn(260.dp, if (wide) 340.dp else 336.dp)
     val maxSide = (cardWidth - 52.dp).coerceAtLeast(168.dp)
     val qrSide = when (pose) {
-        is OnboardingPose.Tabletop -> 284.dp.coerceAtMost(maxSide)
+        is OnboardingPose.Tabletop -> (pose.top - 142.dp).coerceIn(168.dp, 284.dp).coerceAtMost(maxSide)
         is OnboardingPose.Wide -> (maxHeight - 224.dp).coerceIn(168.dp, 284.dp).coerceAtMost(maxSide)
         OnboardingPose.Compact -> (maxHeight - 316.dp).coerceIn(168.dp, 284.dp).coerceAtMost(maxSide)
     }

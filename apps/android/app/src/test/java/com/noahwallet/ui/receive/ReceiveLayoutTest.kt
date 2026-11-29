@@ -63,7 +63,8 @@ class ReceiveLayoutTest {
         assertEquals(280.dp to 228.dp, receiveCardSizes(OnboardingPose.Compact, 320.dp, 700.dp))
         assertEquals(340.dp to 284.dp, receiveCardSizes(OnboardingPose.Wide(420.dp, 420.dp), 840.dp, 800.dp))
         assertEquals(340.dp to 168.dp, receiveCardSizes(OnboardingPose.Wide(420.dp, 420.dp), 840.dp, 380.dp))
-        assertEquals(336.dp to 284.dp, receiveCardSizes(OnboardingPose.Tabletop(380.dp, 400.dp), 800.dp, 840.dp))
+        assertEquals(336.dp to 238.dp, receiveCardSizes(OnboardingPose.Tabletop(380.dp, 400.dp), 800.dp, 840.dp))
+        assertEquals(336.dp to 284.dp, receiveCardSizes(OnboardingPose.Tabletop(450.dp, 470.dp), 800.dp, 960.dp))
     }
 
     @Test fun compactContentIsCenteredWithLargerQrAndNoEmptyBlockRowGap() {
