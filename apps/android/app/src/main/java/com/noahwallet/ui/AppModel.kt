@@ -21,9 +21,9 @@ class AppModel(application: Application, val settings: SettingsStorage = Setting
     val server = services.registration
     var walletLock by mutableStateOf(com.noahwallet.ui.settings.WalletLock(settings)); private set
     private val creator = WalletCreator.live(application, settings = settings)
-    var launchState by mutableStateOf<LaunchState?>(null); private set
+    var launchState by mutableStateOf<LaunchState?>(null); internal set
     var open by mutableStateOf(false); private set
-    var onboarded by mutableStateOf(false); private set
+    var onboarded by mutableStateOf(false); internal set
     var step by mutableStateOf("welcome")
     var busy by mutableStateOf(false); private set
     var customServerUnresponsive by mutableStateOf(false); private set
