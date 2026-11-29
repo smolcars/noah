@@ -35,12 +35,12 @@ class LaunchLoadingTest {
         compose.setContent { shown = rememberDelayedLaunchLoading(loading) }
         assertFalse("Hidden on first frame", shown)
 
-        // 80 ms + 16 ms frame = 96 ms < 100 ms.
+        // (delay - 20 ms) + 16 ms frame stays just under the timeout.
         compose.mainClock.advanceTimeBy(LAUNCH_LOADING_DELAY_MILLIS - 20L, ignoreFrameDuration = true)
         compose.mainClock.advanceTimeByFrame()
         assertFalse("Still hidden before the timeout", shown)
 
-        // Reaching 100 ms + frame shows the message.
+        // Reaching the timeout + frame shows the message.
         compose.mainClock.advanceTimeBy(20L, ignoreFrameDuration = true)
         compose.mainClock.advanceTimeByFrame()
         assertTrue("Shown once the timeout elapses", shown)

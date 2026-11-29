@@ -300,7 +300,7 @@ private fun LaunchCover(model: AppModel, unlock: () -> Unit) {
 
 internal enum class LaunchRoute { customServer, message, loading, push, battery, app, onboarding }
 
-internal const val LAUNCH_LOADING_DELAY_MILLIS = 100L
+internal const val LAUNCH_LOADING_DELAY_MILLIS = 1_000L
 
 /** Whether [route] is showing the transient "Opening wallet" message rather than a settled screen or error. */
 internal fun isLaunchLoading(route: LaunchRoute, state: LaunchState?, openFailed: Boolean): Boolean =
