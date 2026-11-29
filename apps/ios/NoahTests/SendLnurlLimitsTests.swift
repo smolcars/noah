@@ -17,10 +17,12 @@ import Testing
         .init(destination: destination, minMsat: min, maxMsat: max, commentAllowed: 0)
     }
 
-    private func model(min: UInt64, max: UInt64, reviewed: @escaping (SendPayment) -> Void = { _ in }) -> SendModel {
+    private func model(
+        min: UInt64, max: UInt64, note: Int = 0, reviewed: @escaping (SendPayment) -> Void = { _ in }
+    ) -> SendModel {
         let model = SendModel(
             controller: SendPaymentTests().make(SendPaymentTests.Backend(), SendPaymentTests.Storage()),
-            resolveRecipient: { .init(destination: $0, minMsat: min, maxMsat: max, commentAllowed: 0) },
+            resolveRecipient: { .init(destination: $0, minMsat: min, maxMsat: max, commentAllowed: note) },
             quotePayment: { payment in
                 reviewed(payment)
                 return .init(amount: payment.amount, fee: 0, total: payment.amount)
@@ -51,6 +53,31 @@ import Testing
             model.toggleCurrency()
             #expect(model.amount == "21000" && !model.useFiat, "\(typed)")
         }
+    }
+
+    @Test func aFixedAmountSurvivesToPreviewingItsNote() async {
+        let model = model(min: 21_000_000, max: 21_000_000, note: 140)
+        model.amount = "700"
+        let typed = SendView.typedAmount(model, keeping: nil)
+        await model.importRecipient("a@example.com")
+        #expect(model.stage == .recipient && model.amount == "21000")
+        await model.previewRecipient()
+        #expect(model.parsed.amount == 21000 && !model.parsed.isAmountEditable)
+        // Review's note still compares against the 700 typed.
+        #expect(SendView.typedAmount(model, keeping: typed) == 700)
+    }
+
+    @Test func switchingCurrencyKeepsTheLimitError() async {
+        let model = model(min: 10_000_000, max: 1_000_000_000)
+        model.btcPrice = 100_000
+        model.recipientFirst()
+        model.destination = "a@example.com"
+        await model.continueStage()
+        model.amount = "500"
+        await model.continueStage()
+        model.toggleCurrency()
+        model.toggleCurrency()
+        #expect(model.amount == "500" && model.error == SendModel.amountLimitError)
     }
 
     @Test func anAmountTypedFirstOutsideTheLimitsGoesBackToAmount() async {

@@ -103,7 +103,8 @@ class SendModel(val controller: SendController, private val network: String,
     }
     suspend fun previewRecipient() {
         val revision = recipientRevision; val candidate = destination
-        if (SendDestination.parse(candidate, network).destinationType != "lnurl") return
+        // One already looked up keeps what To made of it, such as a fixed amount.
+        if (SendDestination.parse(candidate, network).destinationType != "lnurl" || matchingRoute != null) return
         parsed = SendDestination.parse(candidate, network)
         resolvingRecipient = true
         val resolved = runCatching { resolveRecipient(SendDestination.cleaned(candidate).lowercase()) }.getOrNull()
@@ -288,7 +289,8 @@ class SendModel(val controller: SendController, private val network: String,
     fun toggleCurrency() {
         // A fixed amount stays in sats: a fiat round trip could round it away from what the request asks for.
         val price = btcPrice?.takeIf { parsed.isAmountEditable } ?: return; val value = sats
-        amount = if (useFiat) value.toString() else FiatCurrency.satsToFiat(value, price, fiatCurrency); useFiat = !useFiat
+        // The currency first, so amount's setter checks the converted text in it.
+        useFiat = !useFiat; amount = if (useFiat) FiatCurrency.satsToFiat(value, price, fiatCurrency) else value.toString()
     }
     private class OutsideLimits : Exception()
     private companion object {

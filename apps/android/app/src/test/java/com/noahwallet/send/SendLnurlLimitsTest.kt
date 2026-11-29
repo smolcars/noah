@@ -11,10 +11,10 @@ import org.junit.Test
  *  amount outside it goes back to Amount with the limit it broke. */
 class SendLnurlLimitsTest {
     private val amountLimit = "Enter an amount this recipient accepts."
-    private fun route(destination: String, min: Long, max: Long) =
-        SendRecipientRoute(destination, min, max, 0, null, "https://example.com/callback".toHttpUrl(), null)
-    private fun model(scope: CoroutineScope, min: Long, max: Long, reviewed: MutableList<SendPayment> = mutableListOf()) =
-        SendModel(controller(FakeSendWallet(), TestJournal(), scope), "regtest", { route(it, min, max) },
+    private fun route(destination: String, min: Long, max: Long, note: Int = 0) =
+        SendRecipientRoute(destination, min, max, note, null, "https://example.com/callback".toHttpUrl(), null)
+    private fun model(scope: CoroutineScope, min: Long, max: Long, reviewed: MutableList<SendPayment> = mutableListOf(), note: Int = 0) =
+        SendModel(controller(FakeSendWallet(), TestJournal(), scope), "regtest", { route(it, min, max, note) },
             { reviewed.add(it); SendQuote(it.amount, 0, it.amount) }, {}, scope).apply { arkBalance = 500_000 }
 
     @Test fun sharedLimits() {
@@ -40,6 +40,23 @@ class SendLnurlLimitsTest {
             m.btcPrice = 100_000.0; m.toggleCurrency()
             assertEquals(typed, "21000", m.amount); assertFalse(typed, m.useFiat)
         }
+    }
+
+    @Test fun aFixedAmountSurvivesToPreviewingItsNote() = runBlocking {
+        val m = model(this, 21_000_000, 21_000_000, note = 140)
+        m.amount = "700"
+        m.importRecipient("a@example.com", stay = true)
+        assertEquals(SendStage.recipient, m.stage); assertEquals("21000", m.amount)
+        m.previewRecipient()
+        assertEquals(21_000L.toBigDecimal(), m.parsed.amount); assertFalse(m.parsed.isAmountEditable)
+    }
+
+    @Test fun switchingCurrencyKeepsTheLimitError() = runBlocking {
+        val m = model(this, 10_000_000, 1_000_000_000).apply { btcPrice = 100_000.0 }
+        m.recipientFirst(); m.setRecipient("a@example.com"); m.continueStage()
+        m.amount = "500"; m.continueStage()
+        m.toggleCurrency(); m.toggleCurrency()
+        assertEquals("500", m.amount); assertEquals(amountLimit, m.error)
     }
 
     @Test fun anAmountTypedFirstOutsideTheLimitsGoesBackToAmount() = runBlocking {

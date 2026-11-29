@@ -202,7 +202,8 @@ import Observation
         let candidate = destination
         let revision = recipientRevision
         let preview = SendDestination.parse(candidate)
-        guard preview.destinationType == "lnurl" else {
+        // One already looked up keeps what To made of it, such as a fixed amount.
+        guard preview.destinationType == "lnurl", matchingRoute == nil else {
             resolvingRecipient = false
             return
         }
@@ -469,8 +470,9 @@ import Observation
         // A fixed amount stays in sats: a fiat round trip could round it away from what the request asks for.
         guard parsed.isAmountEditable, let btcPrice else { return }
         let sats = sats
-        amount =
-            useFiat ? String(sats) : FiatCurrency.satsToFiat(Int64(sats), btcPrice: btcPrice, currency: fiatCurrency)
+        // The currency first, so amount's didSet checks the converted text in it.
         useFiat.toggle()
+        amount =
+            useFiat ? FiatCurrency.satsToFiat(Int64(sats), btcPrice: btcPrice, currency: fiatCurrency) : String(sats)
     }
 }
