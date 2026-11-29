@@ -170,7 +170,7 @@ struct SendView: View {
     }
 
     private var errorText: String? {
-        model.error.map { model.destinationError?.screenMessage(locale: locale.identifier) ?? L10n.text($0, locale: locale.identifier) }
+        model.error.map { message in Self.errorText(message, model, locale: locale.identifier) { format($0) } }
     }
 
     // MARK: Amount
@@ -230,10 +230,7 @@ struct SendView: View {
                     .padding(.top, wide || short ? 14 : 30)
                     .accessibilityIdentifier("send-amount")
                 amountControls
-                if !model.parsed.isAmountEditable {
-                    Text("Amount set by payment request").noahText(HomeText.footnote).foregroundStyle(NoahTokens.Colors.muted)
-                        .padding(.top, 8)
-                }
+                Self.amountNote(model, available: available, locale: locale.identifier) { format($0) }
                 if let errorText { error(errorText).multilineTextAlignment(.center).padding(.top, 8) }
                 if wide { Spacer(minLength: 0) }
             }

@@ -17,7 +17,11 @@ class SendModel(val controller: SendController, private val network: String,
     /** A valid amount clears Next's zero-amount error at once; any other error stays. */
     var amount: String
         get() = amountText
-        set(value) { amountText = value; if (errorSource == zeroAmount && sats in validSats) errorSource = null }
+        set(value) {
+            amountText = value
+            if (errorSource == zeroAmount && sats in validSats) errorSource = null
+            if (errorSource == amountLimit && acceptsAmount) errorSource = null
+        }
     var destination by mutableStateOf("")
         private set
     private var recipientRevision = 0
@@ -51,6 +55,13 @@ class SendModel(val controller: SendController, private val network: String,
     val sats: Long get() = if (isMax) SendFlow.maxBalance(source, onchainBalance, arkBalance)
     else if (useFiat) btcPrice?.let { FiatCurrency.fiatToSats(amount.toDoubleOrNull() ?: Double.NaN, it) } ?: 0 else amount.toLongOrNull() ?: 0
     val matchingRoute get() = route?.takeIf { parsed.destinationType == "lnurl" && it.destination == SendDestination.cleaned(destination).lowercase() }
+    /** Whether an LNURL-pay recipient's limits take this amount; true for every other recipient. */
+    val acceptsAmount get() = matchingRoute?.let { it.acceptedSats?.contains(sats) == true } ?: true
+    /** For Amount's error, the limit an amount outside an LNURL-pay recipient's limits broke: (true, minimum) below it, else (false, maximum). */
+    val brokenLimit: Pair<Boolean, Long>? get() {
+        val accepted = matchingRoute?.acceptedSats?.takeIf { errorSource == amountLimit } ?: return null
+        return if (sats < accepted.first) true to accepted.first else false to accepted.last
+    }
     val rails get() = if (parsed.destinationType == "lnurl" && matchingRoute?.arkAddress != null && comment.isEmpty()) listOf(SendRail.ark,
         SendRail.lightning) else SendFlow.rails(parsed.destinationType, parsed.bip321)
     val availability: Map<String, Boolean> get() {
@@ -133,21 +144,31 @@ class SendModel(val controller: SendController, private val network: String,
             // An offer that fixes its amount behaves like an invoice with one.
             fixed?.let { parsed = parsed.copy(amount = it.toBigDecimal(), isAmountEditable = false) }
         }
-        applyRequestAmount()
-        if (!lnurlResolved(keypad, unchanged)) return false
+        if (parsed.destinationType == "lnurl") { if (!lnurlRoute(keypad, unchanged)) return false } else applyRequestAmount()
         keypadAfterNote = false
-        progress = progress.copy(recipientConfirmed = true, amountConfirmed = progress.amountConfirmed || (sats > 0 && !keypad),
+        val confirmed = progress.amountConfirmed || (sats > 0 && !keypad)
+        // An amount typed first that this recipient doesn't accept goes back to Amount, kept for editing.
+        if (confirmed && !acceptsAmount) error = amountLimit
+        progress = progress.copy(recipientConfirmed = true, amountConfirmed = confirmed && acceptsAmount,
             selectedRail = if (isMax) SendRail.onchain else SendFlow.recommend(rails, availability))
         return true
     }
-    /** A Lightning address not looked up yet; false when the recipient changed meanwhile, or when it takes a note To hasn't
-     *  shown yet (a scan, paste or tapped result): then it stops on To so a note can be added. */
-    private suspend fun lnurlResolved(keypad: Boolean, unchanged: () -> Boolean): Boolean {
-        if (parsed.destinationType != "lnurl" || matchingRoute != null) return true
-        val resolved = resolveRecipient(SendDestination.cleaned(destination).lowercase())
-        if (!unchanged()) return false
-        route = resolved; requireSend(matchingRoute != null)
-        if (resolved.commentAllowed > 0 && comment.isEmpty()) { keypadAfterNote = keypad; stage = SendStage.recipient; return false }
+    /** An LNURL-pay recipient, looked up unless the preview already has. One whose limits leave a single whole-sat amount behaves like
+     *  an invoice with one. False when the recipient changed meanwhile, when no whole-sat amount fits (with its error), or when it takes
+     *  a note To hasn't shown yet (a scan, paste or tapped result): then it stops on To so a note can be added. */
+    private suspend fun lnurlRoute(keypad: Boolean, unchanged: () -> Boolean): Boolean {
+        val resolvingNow = matchingRoute == null
+        if (resolvingNow) {
+            val resolved = resolveRecipient(SendDestination.cleaned(destination).lowercase())
+            if (!unchanged()) return false
+            route = resolved; requireSend(matchingRoute != null)
+        }
+        val accepted = matchingRoute?.acceptedSats ?: run { error = subSatoshi; return false }
+        if (accepted.first == accepted.last) parsed = parsed.copy(amount = accepted.first.toBigDecimal(), isAmountEditable = false)
+        applyRequestAmount()
+        if (resolvingNow && (matchingRoute?.commentAllowed ?: 0) > 0 && comment.isEmpty()) {
+            keypadAfterNote = keypad; stage = SendStage.recipient; return false
+        }
         return true
     }
     suspend fun continueStage() {
@@ -160,7 +181,8 @@ class SendModel(val controller: SendController, private val network: String,
     private fun confirmStage(): Boolean {
         when (stage) {
             SendStage.amount -> {
-                if (sats !in validSats) { error = zeroAmount; return false }
+                val problem = if (sats !in validSats) zeroAmount else amountLimit.takeUnless { acceptsAmount }
+                if (problem != null) { error = problem; return false }
                 progress = progress.copy(amountConfirmed = true)
             }
             SendStage.method -> {
@@ -192,6 +214,10 @@ class SendModel(val controller: SendController, private val network: String,
             val reviewed = quotePayment(payment)
             if (generation != reviewGeneration || !currentCoroutineContext().isActive) { withContext(NonCancellable) { discardQuote(reviewed) }; return }
             quote = reviewed; this.payment = payment; showReview = true
+        } catch (_: OutsideLimits) {
+            if (generation == reviewGeneration && currentCoroutineContext().isActive) {
+                progress = progress.copy(amountConfirmed = false); error = amountLimit; stage = SendStage.amount
+            }
         } catch (failure: SendFailure) {
             reviewFailed(generation, failure.message)
         } catch (_: Exception) {
@@ -208,6 +234,8 @@ class SendModel(val controller: SendController, private val network: String,
         var (method, target) = railTarget(rail)
         if (method == "lnurl") {
             val route = matchingRoute ?: throw SendFailure(SendFailure.Reason.invalid)
+            // A fiat amount can drift out of the limits Amount checked.
+            if (!acceptsAmount) throw OutsideLimits()
             val msat = Math.multiplyExact(sats, 1000); requireSend(msat in route.minMsat..route.maxMsat && comment.length <= route.commentAllowed)
             if (rail == SendRail.ark && comment.isEmpty() && route.arkAddress != null) { method = "ark"; target = route.arkAddress }
         }
@@ -257,8 +285,12 @@ class SendModel(val controller: SendController, private val network: String,
         val price = btcPrice ?: return; val value = sats
         amount = if (useFiat) value.toString() else FiatCurrency.satsToFiat(value, price, fiatCurrency); useFiat = !useFiat
     }
+    private class OutsideLimits : Exception()
     private companion object {
         const val zeroAmount = "Enter an amount greater than zero."
+        /** Amount shows it with the limit the amount broke ([brokenLimit]); this is the text without one. */
+        const val amountLimit = "Enter an amount this recipient accepts."
+        const val subSatoshi = "This recipient asks for a fraction of a satoshi, which can't be sent."
         val validSats = 1..2_100_000_000_000_000L
     }
 }

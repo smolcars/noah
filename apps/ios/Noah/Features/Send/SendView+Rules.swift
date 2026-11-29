@@ -68,6 +68,37 @@ extension SendView {
         model.parsed.amount == nil ? model.sats : previous
     }
 
+    /// An error as Send shows it: the parser's own wording, an amount outside an LNURL-pay recipient's limits with the
+    /// limit it broke, or else the model's text translated.
+    static func errorText(_ error: String, _ model: SendModel, locale: String, format: (UInt64) -> String) -> String {
+        if let message = model.destinationError?.screenMessage(locale: locale) { return message }
+        guard error == SendModel.amountLimitError, let accepted = model.matchingRoute?.acceptedSats else { return L10n.text(error, locale: locale) }
+        return model.sats < accepted.lowerBound
+            ? L10n.text("This recipient accepts at least {amount}.", format(accepted.lowerBound), locale: locale)
+            : L10n.text("This recipient accepts at most {amount}.", format(accepted.upperBound), locale: locale)
+    }
+
+    /// Under the amount: that the request sets it, or an LNURL-pay recipient's limits worth knowing before Next.
+    @ViewBuilder static func amountNote(_ model: SendModel, available: UInt64, locale: String, format: (UInt64) -> String) -> some View {
+        if !model.parsed.isAmountEditable {
+            Text("Amount set by payment request").noahText(HomeText.footnote).foregroundStyle(NoahTokens.Colors.muted).padding(.top, 8)
+        } else if let limits = limitsLine(model, available: available, locale: locale, format: format) {
+            Text(verbatim: limits).noahText(HomeText.footnote).foregroundStyle(NoahTokens.Colors.muted).padding(.top, 8)
+                .accessibilityIdentifier("send-amount-limits")
+        }
+    }
+
+    /// An LNURL-pay recipient's limits worth knowing before Next (`SendRecipientRoute.shownLimits`).
+    static func limitsLine(_ model: SendModel, available: UInt64, locale: String, format: (UInt64) -> String) -> String? {
+        guard model.parsed.isAmountEditable, let limits = model.matchingRoute?.shownLimits(available: available) else { return nil }
+        switch (limits.min, limits.max) {
+        case let (min?, max?): return L10n.text("Between {min} and {max}", format(min), format(max), locale: locale)
+        case let (min?, nil): return L10n.text("Minimum {amount}", format(min), locale: locale)
+        case let (nil, max?): return L10n.text("Maximum {amount}", format(max), locale: locale)
+        case (nil, nil): return nil
+        }
+    }
+
     /// Whether the review notes that the invoice sets a different amount from the one you typed.
     static func showsInvoiceNote(typed: UInt64?, fixed: Decimal?) -> Bool {
         guard let fixed, let typed, typed > 0 else { return false }

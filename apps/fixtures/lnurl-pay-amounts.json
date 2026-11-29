@@ -1,0 +1,20 @@
+{
+  "description": "LNURL-pay minSendable/maxSendable (msat) as Send uses them: the whole satoshis accepted (null when none fits), and the limits Amount shows given the larger balance. A minimum shows only above 1000 msat, a maximum only below the balance, neither for a fixed amount. Hand-specified.",
+  "cases": [
+    { "name": "1 msat to 1M sats with 50k available shows no limits", "input": { "minSendable": 1, "maxSendable": 1000000000, "available": 50000 }, "expected": { "accepted": [1, 1000000], "min": null, "max": null } },
+    { "name": "a 1000 msat minimum is no limit", "input": { "minSendable": 1000, "maxSendable": 1000000000, "available": 50000 }, "expected": { "accepted": [1, 1000000], "min": null, "max": null } },
+    { "name": "a 1001 msat minimum rounds up to 2 sats and shows", "input": { "minSendable": 1001, "maxSendable": 1000000000, "available": 50000 }, "expected": { "accepted": [2, 1000000], "min": 2, "max": null } },
+    { "name": "a maximum below the balance shows", "input": { "minSendable": 1000, "maxSendable": 100000000, "available": 500000 }, "expected": { "accepted": [1, 100000], "min": null, "max": 100000 } },
+    { "name": "both limits show", "input": { "minSendable": 10000000, "maxSendable": 100000000, "available": 500000 }, "expected": { "accepted": [10000, 100000], "min": 10000, "max": 100000 } },
+    { "name": "a maximum equal to the balance is hidden", "input": { "minSendable": 10000000, "maxSendable": 100000000, "available": 100000 }, "expected": { "accepted": [10000, 100000], "min": 10000, "max": null } },
+    { "name": "a maximum over the balance is hidden", "input": { "minSendable": 10000000, "maxSendable": 100000000, "available": 50000 }, "expected": { "accepted": [10000, 100000], "min": 10000, "max": null } },
+    { "name": "a maximum rounds down to whole sats", "input": { "minSendable": 1000, "maxSendable": 100999, "available": 500000 }, "expected": { "accepted": [1, 100], "min": null, "max": 100 } },
+    { "name": "no balance hides the maximum", "input": { "minSendable": 1000, "maxSendable": 100000000, "available": 0 }, "expected": { "accepted": [1, 100000], "min": null, "max": null } },
+    { "name": "a zero minimum still starts at 1 sat", "input": { "minSendable": 0, "maxSendable": 5000, "available": 500000 }, "expected": { "accepted": [1, 5], "min": null, "max": 5 } },
+    { "name": "equal limits fix the amount and show neither", "input": { "minSendable": 21000000, "maxSendable": 21000000, "available": 500000 }, "expected": { "accepted": [21000, 21000], "min": null, "max": null } },
+    { "name": "limits leaving one whole sat fix the amount", "input": { "minSendable": 21000500, "maxSendable": 21001400, "available": 500000 }, "expected": { "accepted": [21001, 21001], "min": null, "max": null } },
+    { "name": "a fixed fraction of a satoshi fits no amount", "input": { "minSendable": 1500, "maxSendable": 1500, "available": 500000 }, "expected": { "accepted": null, "min": null, "max": null } },
+    { "name": "a range inside one satoshi fits no amount", "input": { "minSendable": 1500, "maxSendable": 1999, "available": 500000 }, "expected": { "accepted": null, "min": null, "max": null } },
+    { "name": "zero limits fit no amount", "input": { "minSendable": 0, "maxSendable": 0, "available": 500000 }, "expected": { "accepted": null, "min": null, "max": null } }
+  ]
+}

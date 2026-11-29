@@ -1,0 +1,102 @@
+import Foundation
+@testable import Noah
+import Testing
+
+/// LNURL-pay limits (lnurl-pay-amounts.json): limits leaving one amount lock Amount like an invoice's, a range is checked
+/// on Next, and an amount outside it goes back to Amount with the limit it broke.
+@MainActor struct SendLnurlLimitsTests {
+    struct Input: Decodable { let minSendable: UInt64; let maxSendable: UInt64; let available: UInt64 }
+    struct Expected: Decodable {
+        // swiftlint:disable:next discouraged_optional_collection - null: no whole-sat amount fits
+        let accepted: [UInt64]?
+        let min: UInt64?
+        let max: UInt64?
+    }
+
+    private static func route(_ destination: String, _ min: UInt64, _ max: UInt64) -> SendRecipientRoute {
+        .init(destination: destination, minMsat: min, maxMsat: max, commentAllowed: 0)
+    }
+
+    private func model(min: UInt64, max: UInt64, reviewed: @escaping (SendPayment) -> Void = { _ in }) -> SendModel {
+        let model = SendModel(
+            controller: SendPaymentTests().make(SendPaymentTests.Backend(), SendPaymentTests.Storage()),
+            resolveRecipient: { .init(destination: $0, minMsat: min, maxMsat: max, commentAllowed: 0) },
+            quotePayment: { payment in
+                reviewed(payment)
+                return .init(amount: payment.amount, fee: 0, total: payment.amount)
+            })
+        model.arkBalance = 500_000
+        return model
+    }
+
+    @Test func sharedLimits() throws {
+        for fixture in try Fixtures.load("lnurl-pay-amounts", input: Input.self, expected: Expected.self) {
+            let route = Self.route("a@example.com", fixture.input.minSendable, fixture.input.maxSendable)
+            #expect(route.acceptedSats.map { [$0.lowerBound, $0.upperBound] } == fixture.expected.accepted, "\(fixture.name)")
+            let shown = route.shownLimits(available: fixture.input.available)
+            #expect(shown.min == fixture.expected.min && shown.max == fixture.expected.max, "\(fixture.name)")
+        }
+    }
+
+    @Test func aFixedAmountLocksTheKeypadAndReplacesATypedOne() async {
+        for typed in ["", "700"] {
+            var reviewed: [SendPayment] = []
+            let model = model(min: 21_000_000, max: 21_000_000) { reviewed.append($0) }
+            model.amount = typed
+            await model.importRecipient("a@example.com")
+            #expect(model.showReview && model.amount == "21000" && !model.parsed.isAmountEditable, "\(typed)")
+            #expect(reviewed.map(\.amount) == [21000], "\(typed)")
+        }
+    }
+
+    @Test func anAmountTypedFirstOutsideTheLimitsGoesBackToAmount() async {
+        var reviewed: [SendPayment] = []
+        let model = model(min: 10_000_000, max: 100_000_000) { reviewed.append($0) }
+        model.amount = "500"
+        await model.continueStage()
+        model.destination = "a@example.com"
+        await model.continueStage()
+        #expect(model.stage == .amount && model.progress.recipientConfirmed && !model.progress.amountConfirmed)
+        #expect(model.amount == "500" && model.error == SendModel.amountLimitError && reviewed.isEmpty)
+        // Above the maximum too; a valid amount clears the error as it's typed.
+        model.amount = "200000"
+        #expect(model.error == SendModel.amountLimitError)
+        model.amount = "20000"
+        #expect(model.error == nil)
+        await model.continueStage()
+        #expect(model.showReview && reviewed.map(\.amount) == [20000])
+    }
+
+    @Test func amountsNextChecksTheLimitsRecipientFirst() async {
+        let model = model(min: 10_000_000, max: 100_000_000)
+        model.recipientFirst()
+        model.destination = "a@example.com"
+        await model.continueStage()
+        #expect(model.stage == .amount && model.parsed.isAmountEditable)
+        model.amount = "5"
+        await model.continueStage()
+        #expect(model.stage == .amount && model.error == SendModel.amountLimitError && !model.progress.amountConfirmed)
+    }
+
+    @Test func aFractionOfASatoshiCannotBePaid() async {
+        let model = model(min: 1500, max: 1500)
+        model.recipientFirst()
+        model.destination = "a@example.com"
+        await model.continueStage()
+        #expect(model.stage == .recipient && !model.progress.recipientConfirmed && model.error == SendModel.subSatoshiError)
+    }
+
+    @Test func reviewSendsAnAmountThatLeftTheLimitsBackToAmount() async {
+        var reviewed: [SendPayment] = []
+        let model = model(min: 10_000_000, max: 100_000_000) { reviewed.append($0) }
+        model.destination = "a@example.com"
+        model.parsed = SendDestination(destinationType: "lnurl")
+        model.route = Self.route("a@example.com", 10_000_000, 100_000_000)
+        model.amount = "5"
+        model.progress.amountConfirmed = true
+        model.progress.selectedRail = .lightning
+        await model.review()
+        #expect(model.stage == .amount && !model.progress.amountConfirmed && model.error == SendModel.amountLimitError)
+        #expect(reviewed.isEmpty && !model.showReview)
+    }
+}
