@@ -131,8 +131,24 @@ class LaunchLoadingTest {
     }
 
     @Test fun platformGateStaysResolvedAcrossBackgroundToForegroundResume() {
+        val application = RuntimeEnvironment.getApplication()
+        org.robolectric.Shadows.shadowOf(application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val model = AppModel(application).apply {
+            launchState = LaunchState.existingWallet
+            onboarded = true
+        }
+        assertTrue(model.onboarded)
+        assertPlatformGateStaysResolvedAcrossResume(model)
+    }
+
+    @Test fun nonOnboardedPlatformGateStaysResolvedAcrossBackgroundToForegroundResume() {
+        val model = AppModel(RuntimeEnvironment.getApplication())
+        assertFalse(model.onboarded)
+        assertPlatformGateStaysResolvedAcrossResume(model)
+    }
+
+    private fun assertPlatformGateStaysResolvedAcrossResume(model: AppModel) {
         Robolectric.buildActivity(FragmentActivity::class.java).setup().use { controller ->
-            val model = AppModel(RuntimeEnvironment.getApplication())
             var latest: PlatformGate? = null
             var everUnresolvedAfterResolve = false
             var resolvedOnce = false
