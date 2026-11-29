@@ -244,10 +244,11 @@ struct ReceiveView: View {
 
     private var card: some View {
         let shown = shown
+        let openFormats: (() -> Void)? = wide || shown.unavailable ? nil : { haptics.play(.light); sheet = .formats }
         return ReceiveCard(payload: shown.payload, title: shown.title, caption: shown.caption,
                            band: shown.bandAmount.map { ($0, shown.bandFiat) }, qrSide: qrSide,
                            listening: model.request != nil && scenePhase == .active, arrival: arrival,
-                           unit: app.amountUnit, tilt: tilt, unavailable: shown.unavailable) {
+                           unit: app.amountUnit, tilt: tilt, unavailable: shown.unavailable, onTap: openFormats) {
             profile = true
         }
         .animation(NoahTokens.Motion.travel(reduceMotion, NoahTokens.Motion.bouncy), value: shown.bandAmount)
@@ -504,18 +505,18 @@ struct ReceiveView: View {
     }
 }
 
-/// Card and QR sizes for Receive: slightly larger than the original 300/226 pt for easier
-/// scanning, clamped to fit narrow panes and short windows.
+/// Card and QR sizes for Receive: larger than the original 300/226 pt for easier scanning,
+/// clamped to fit narrow panes and short windows.
 enum ReceiveLayout {
     static func cardWidth(for window: OnboardingLayout) -> CGFloat {
-        let target: CGFloat = window.wide ? 320 : 316
+        let target: CGFloat = window.wide ? 340 : 336
         guard window.size.width > 0 else { return target }
         let pane = window.wide ? window.size.width / 2 - window.insets.leading : window.size.width
         return min(target, max(260, pane - 40))
     }
 
     static func qrSide(for window: OnboardingLayout) -> CGFloat {
-        let maxSide = min(260, max(168, cardWidth(for: window) - 56))
+        let maxSide = min(284, max(168, cardWidth(for: window) - 52))
         guard window.size.height > 0 else { return maxSide }
         return min(maxSide, max(168, window.size.height - (window.wide ? 220 : 430)))
     }

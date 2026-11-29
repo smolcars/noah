@@ -58,12 +58,12 @@ class ReceiveLayoutTest {
     }
 
     @Test fun cardSizesScaleForEachWindow() {
-        assertEquals(316.dp to 260.dp, receiveCardSizes(OnboardingPose.Compact, 412.dp, 770.dp))
-        assertEquals(316.dp to 224.dp, receiveCardSizes(OnboardingPose.Compact, 360.dp, 540.dp))
-        assertEquals(280.dp to 224.dp, receiveCardSizes(OnboardingPose.Compact, 320.dp, 700.dp))
-        assertEquals(320.dp to 260.dp, receiveCardSizes(OnboardingPose.Wide(420.dp, 420.dp), 840.dp, 800.dp))
-        assertEquals(320.dp to 168.dp, receiveCardSizes(OnboardingPose.Wide(420.dp, 420.dp), 840.dp, 380.dp))
-        assertEquals(316.dp to 260.dp, receiveCardSizes(OnboardingPose.Tabletop(380.dp, 400.dp), 800.dp, 840.dp))
+        assertEquals(336.dp to 284.dp, receiveCardSizes(OnboardingPose.Compact, 412.dp, 770.dp))
+        assertEquals(320.dp to 224.dp, receiveCardSizes(OnboardingPose.Compact, 360.dp, 540.dp))
+        assertEquals(280.dp to 228.dp, receiveCardSizes(OnboardingPose.Compact, 320.dp, 700.dp))
+        assertEquals(340.dp to 284.dp, receiveCardSizes(OnboardingPose.Wide(420.dp, 420.dp), 840.dp, 800.dp))
+        assertEquals(340.dp to 168.dp, receiveCardSizes(OnboardingPose.Wide(420.dp, 420.dp), 840.dp, 380.dp))
+        assertEquals(336.dp to 284.dp, receiveCardSizes(OnboardingPose.Tabletop(380.dp, 400.dp), 800.dp, 840.dp))
     }
 
     @Test fun compactContentIsCenteredWithLargerQrAndNoEmptyBlockRowGap() {
@@ -74,10 +74,10 @@ class ReceiveLayoutTest {
         val card = compose.onNodeWithTag("receive-card").fetchSemanticsNode().boundsInRoot
         val qr = compose.onNodeWithTag("receive-qr", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val amount = compose.onNodeWithTag("receive-amount-button").fetchSemanticsNode().boundsInRoot
-        // QR and card match the larger 260/316 dp sizing.
-        assertEquals(316f, card.width / density, 1f)
-        assertEquals(260f, qr.width / density, 1f)
-        assertEquals(260f, qr.height / density, 1f)
+        // QR and card match the larger 284/336 dp sizing.
+        assertEquals(336f, card.width / density, 1f)
+        assertEquals(284f, qr.width / density, 1f)
+        assertEquals(284f, qr.height / density, 1f)
         // Without an on-chain arrival, ReceiveBlockRow takes no space (gap is phaseLine 34 dp + pills top 18 dp = 52 dp).
         assertEquals(52f, (amount.top - card.bottom) / density, 2f)
         // The card + pills block sits vertically centered between the Ways-to-pay bar and the bottom of the screen.

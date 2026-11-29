@@ -181,6 +181,8 @@ struct ReceiveCard: View {
     var reveal = true
     /// No Lightning address yet: today's message and its Profile action instead of a QR.
     var unavailable = false
+    /// Compact card tap: opens the "Ways to pay you" sheet while facing front.
+    var onTap: (() -> Void)?
     var onProfile: () -> Void = {}
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -190,6 +192,19 @@ struct ReceiveCard: View {
     @State private var settled: UUID?
 
     var body: some View {
+        if let onTap, !unavailable {
+            Button(action: onTap) {
+                cardBody
+            }
+            .buttonStyle(HomePressStyle(scale: 0.985))
+            .disabled(arrival != nil && settled != arrival?.id)
+            .accessibilityHint("Ways to pay you")
+        } else {
+            cardBody
+        }
+    }
+
+    private var cardBody: some View {
         let still = reduceMotion
         return TimelineView(.animation(paused: arrival == nil || settled == arrival?.id || scenePhase != .active)) { timeline in
             let t = arrival?.elapsed(timeline.date) ?? 0

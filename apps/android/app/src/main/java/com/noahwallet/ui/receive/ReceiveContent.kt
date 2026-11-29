@@ -179,16 +179,16 @@ fun ReceiveContent(ui: ReceiveUi, actions: ReceiveActions, toasts: HomeToasts = 
     ReceiveSheets(ui, actions, sheet, paned) { FormatList(ui, rows, onSelect = { select(it, true) }, onCopy = copy) }
 }
 
-/** Card and QR sizes for [pose]: slightly larger than 300/226 dp for easier scanning, clamped on narrow or short windows. */
+/** Card and QR sizes for [pose]: larger than 300/226 dp for easier scanning, clamped on narrow or short windows. */
 internal fun receiveCardSizes(pose: OnboardingPose, maxWidth: Dp, maxHeight: Dp): Pair<Dp, Dp> {
     val wide = pose is OnboardingPose.Wide
     val paneWidth = if (wide) pose.start else maxWidth
-    val cardWidth = (paneWidth - 40.dp).coerceIn(260.dp, if (wide) 320.dp else 316.dp)
-    val maxSide = (cardWidth - 56.dp).coerceAtLeast(168.dp)
+    val cardWidth = (paneWidth - 40.dp).coerceIn(260.dp, if (wide) 340.dp else 336.dp)
+    val maxSide = (cardWidth - 52.dp).coerceAtLeast(168.dp)
     val qrSide = when (pose) {
-        is OnboardingPose.Tabletop -> 260.dp.coerceAtMost(maxSide)
-        is OnboardingPose.Wide -> (maxHeight - 224.dp).coerceIn(168.dp, 260.dp).coerceAtMost(maxSide)
-        OnboardingPose.Compact -> (maxHeight - 316.dp).coerceIn(168.dp, 260.dp).coerceAtMost(maxSide)
+        is OnboardingPose.Tabletop -> 284.dp.coerceAtMost(maxSide)
+        is OnboardingPose.Wide -> (maxHeight - 224.dp).coerceIn(168.dp, 284.dp).coerceAtMost(maxSide)
+        OnboardingPose.Compact -> (maxHeight - 316.dp).coerceIn(168.dp, 284.dp).coerceAtMost(maxSide)
     }
     return cardWidth to qrSide
 }
