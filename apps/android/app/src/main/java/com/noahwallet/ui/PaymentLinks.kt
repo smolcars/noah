@@ -13,8 +13,8 @@ import androidx.lifecycle.ViewModel
 import com.noahwallet.send.SendController
 
 /**
- * OS deep links (docs/native-rewrite/deep-links.md): a `bitcoin:`, `lightning:` or `lnurlp:` link takes a scanned code's
- * path into Send. It's held here, in memory only: a fold or rotation keeps it, process death drops it. Never log it.
+ * OS deep links (docs/native-rewrite/deep-links.md): a `bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:` link takes a
+ * scanned code's path into Send. It's held here, in memory only: a fold or rotation keeps it, process death drops it. Never log it.
  */
 class PaymentLinks : ViewModel() {
     var pending by mutableStateOf<String?>(null); private set
@@ -31,7 +31,8 @@ class PaymentLinks : ViewModel() {
     fun receive(intent: Intent, savedState: Bundle? = null) {
         // Recents relaunches a finished task with the intent that first opened it.
         if (savedState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        if (intent.action == Intent.ACTION_VIEW && intent.scheme?.lowercase() in schemes) pending = intent.dataString
+        val link = if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let(::destination) else null
+        if (link != null) pending = link
         else PayRoute.of(intent)?.let { pay = it } ?: WidgetRoute.of(intent)?.let { route = it }
         com.noahwallet.history.PaymentTap.of(intent)?.let { payment = it }
     }
@@ -82,8 +83,40 @@ class PaymentLinks : ViewModel() {
     }
 
     companion object {
-        val schemes = setOf("bitcoin", "lightning", "lnurlp")
+        val schemes = setOf("bitcoin", "lightning", "lnurlp", "noahwallet")
+        private val paymentSchemes = setOf("bitcoin", "lightning", "lnurlp")
+        private val schemeRegex = Regex("^[A-Za-z][A-Za-z0-9+.-]*$")
         const val blockedMessage = "Finish the current payment before opening another payment request."
+
+        /**
+         * Extracts the payment request from an OS deep link (`bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:`).
+         * `noahwallet:` unwraps any payment request a payment processor hands over (with or without `//`, and with
+         * `bitcoin:` restored when `noahwallet:` replaced it before `?`); an empty one just opens Noah.
+         */
+        fun destination(raw: String): String? = when (schemeOf(raw)) {
+            in paymentSchemes -> raw
+            "noahwallet" -> unwrap(raw)
+            else -> null
+        }
+
+        private fun unwrap(raw: String): String? {
+            val trimmed = raw.drop("noahwallet:".length).removePrefix("//").trim()
+            if (trimmed.isEmpty() || trimmed.all { it == '/' }) return null
+            val inner = schemeOf(trimmed)
+            if (inner != null) return if (inner in paymentSchemes) trimmed else null
+            val query = trimmed.indexOf('?')
+            return if (query >= 0 && isBitcoinQuery(trimmed.substring(0, query))) "bitcoin:$trimmed" else trimmed
+        }
+
+        private fun isBitcoinQuery(address: String) = address.isEmpty() || com.noahwallet.send.PaymentEncoding.bitcoinNetwork(address) != null
+
+        /** The lowercased RFC 3986 scheme before `:`, or null when [value] doesn't start with one. */
+        private fun schemeOf(value: String): String? {
+            val colon = value.indexOf(':')
+            if (colon <= 0) return null
+            val head = value.substring(0, colon)
+            return if (schemeRegex.matches(head)) head.lowercase() else null
+        }
     }
 }
 

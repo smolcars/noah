@@ -57,8 +57,8 @@ enum QRScanRoute {
     }
 }
 
-/// `bitcoin:`, `lightning:` and `lnurlp:` links from the OS, and Siri's Pay, take `QRScanRoute`. A link lives in memory
-/// only: held through launch and the app lock, ignored behind onboarding or a launch gate, and handed over once.
+/// `bitcoin:`, `lightning:`, `lnurlp:` and `noahwallet:` links from the OS, and Siri's Pay, take `QRScanRoute`. A link lives
+/// in memory only: held through launch and the app lock, ignored behind onboarding or a launch gate, and handed over once.
 @MainActor
 @Observable
 final class PaymentLinkRoute {
@@ -92,10 +92,48 @@ final class PaymentLinkRoute {
     var approvalBlocked = false
 
     /// The URL's own string, so its case and percent-encoding reach Send as a scanned code's would.
+    /// `noahwallet:` unwraps the payment request it carries; an empty one just opens Noah.
     func receive(_ url: URL, gate: Gate) {
-        guard gate != .ignore, ["bitcoin", "lightning", "lnurlp"].contains(url.scheme?.lowercased()) else { return }
-        pending = url.absoluteString
+        guard gate != .ignore, let link = Self.destination(for: url.absoluteString) else { return }
+        pending = link
         pendingSats = nil
+    }
+
+    /// Extracts the payment request from an OS deep link (`bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:`).
+    /// `noahwallet:` unwraps any payment request a payment processor hands over (with or without `//`, and with
+    /// `bitcoin:` restored when `noahwallet:` replaced it before `?`); an empty one just opens Noah.
+    nonisolated static func destination(for raw: String) -> String? {
+        guard let scheme = urlScheme(of: raw) else { return nil }
+        switch scheme {
+        case "bitcoin", "lightning", "lnurlp": return raw
+        case "noahwallet": return unwrap(raw)
+        default: return nil
+        }
+    }
+
+    private nonisolated static func unwrap(_ raw: String) -> String? {
+        var rest = raw.dropFirst("noahwallet:".count)
+        if rest.hasPrefix("//") { rest = rest.dropFirst(2) }
+        let trimmed = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.allSatisfy({ $0 == "/" }) else { return nil }
+        if let inner = urlScheme(of: trimmed) {
+            return ["bitcoin", "lightning", "lnurlp"].contains(inner) ? trimmed : nil
+        }
+        if let query = trimmed.firstIndex(of: "?") {
+            let address = String(trimmed[..<query])
+            if address.isEmpty || PaymentEncoding.bitcoinNetwork(address) != nil { return "bitcoin:\(trimmed)" }
+        }
+        return trimmed
+    }
+
+    /// The lowercased RFC 3986 scheme before `:`, or nil when `value` doesn't start with one.
+    private nonisolated static func urlScheme(of value: String) -> String? {
+        guard let colon = value.firstIndex(of: ":"), colon > value.startIndex else { return nil }
+        let head = value[..<colon]
+        guard let first = head.first, first.isASCII, first.isLetter,
+              head.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) })
+        else { return nil }
+        return head.lowercased()
     }
 
     /// Siri's Pay, held and handed over exactly like a link.
