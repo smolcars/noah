@@ -49,7 +49,7 @@ import Testing
         }
     }
 
-    /// The query as a form decoder reads it (`+` is a space), as LNURL services do.
+    /// The query as a form decoder reads it (`+` is a space), as LNURL services do. A name sent twice fails the test.
     static func formDecoded(_ url: URL) throws -> [String: String] {
         let query = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery)
         var params: [String: String] = [:]
@@ -58,6 +58,7 @@ import Testing
                 $0.replacingOccurrences(of: "+", with: " ").removingPercentEncoding
             }
             let key = try #require(parts[0])
+            try #require(params[key] == nil, "\(key) is sent twice")
             params[key] = try #require(parts.count == 2 ? parts[1] : "")
         }
         return params
@@ -65,7 +66,7 @@ import Testing
 
     @Test func callbackFixture() throws {
         let cases = try Fixtures.load("lnurl-pay-callback", input: CallbackInput.self, expected: CallbackExpected.self)
-        #expect(cases.count == 7)
+        #expect(cases.count == 8)
         for fixture in cases {
             let callback = try #require(URL(string: fixture.input.callback))
             let url = try SendRecipientService.callbackURL(callback, msat: fixture.input.amountMsat, comment: fixture.input.comment,

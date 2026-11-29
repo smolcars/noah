@@ -212,7 +212,10 @@ enum SendRecipientService {
     /// (`apps/fixtures/lnurl-pay-callback.json`). The service's own query stays as it was. The provider enforces commentAllowed.
     static func callbackURL(_ callback: URL, msat: UInt64, comment: String, payerData: [String: String]) throws -> URL {
         guard var components = URLComponents(url: callback, resolvingAgainstBaseURL: false) else { throw SendFailure.invalid }
-        var items = (components.percentEncodedQueryItems ?? []).filter { !["amount", "comment", "payerdata"].contains($0.name) }
+        // Names compared decoded, so a stale `%61mount` goes too. What's kept goes back as the service wrote it.
+        var items = (components.percentEncodedQueryItems ?? []).filter {
+            !["amount", "comment", "payerdata"].contains($0.name.removingPercentEncoding ?? $0.name)
+        }
         items.append(URLQueryItem(name: "amount", value: String(msat)))
         if !comment.isEmpty { items.append(URLQueryItem(name: "comment", value: queryValue(comment))) }
         if !payerData.isEmpty { try items.append(URLQueryItem(name: "payerdata", value: queryValue(LnurlPayerData.json(payerData)))) }

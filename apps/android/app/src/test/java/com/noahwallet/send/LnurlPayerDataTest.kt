@@ -45,16 +45,19 @@ class LnurlPayerDataTest {
         }
     }
 
-    /** The query as a form decoder reads it (`+` is a space), as LNURL services do. */
-    private fun formDecoded(url: HttpUrl): MutableMap<String, String> = url.encodedQuery.orEmpty().split('&').filter { it.isNotEmpty() }
-        .associate { pair -> pair.split('=', limit = 2).let { URLDecoder.decode(it[0], "UTF-8") to URLDecoder.decode(it.getOrElse(1) { "" }, "UTF-8") } }
-        .toMutableMap()
+    /** The query as a form decoder reads it (`+` is a space), as LNURL services do. A name sent twice fails the test. */
+    private fun formDecoded(url: HttpUrl): MutableMap<String, String> = mutableMapOf<String, String>().apply {
+        for (pair in url.encodedQuery.orEmpty().split('&').filter { it.isNotEmpty() }) {
+            val (name, value) = pair.split('=', limit = 2).let { URLDecoder.decode(it[0], "UTF-8") to URLDecoder.decode(it.getOrElse(1) { "" }, "UTF-8") }
+            assertNull("$name is sent twice", put(name, value))
+        }
+    }
     private fun payerData(params: MutableMap<String, String>): Map<String, String>? =
         params.remove("payerdata")?.let { strings(Json.parseToJsonElement(it)) }
 
     @Test fun callbackFixture() {
         val cases = SharedFixtures.load("lnurl-pay-callback")
-        assertEquals(7, cases.size)
+        assertEquals(8, cases.size)
         for (case in cases) {
             val input = case.input.jsonObject
             val url = SendRecipientService.callbackUrl(input.getValue("callback").jsonPrimitive.content.toHttpUrl(),

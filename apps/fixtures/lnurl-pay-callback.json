@@ -1,5 +1,5 @@
 {
-  "description": "The LNURL-pay callback URL Noah requests: the service's own query is kept, stale `amount`, `comment` and `payerdata` are replaced or removed, an empty note sends no `comment`, and no payer data sends no `payerdata`. `params` is the query as an application/x-www-form-urlencoded decoder reads it (`+` is a space), without `payerdata`; `payerData` is that parameter's JSON, or null when it is absent. Every value must come back exactly, whatever characters it holds.",
+  "description": "The LNURL-pay callback URL Noah requests: the service's own query is kept, stale `amount`, `comment` and `payerdata` are replaced or removed (however their names are percent-encoded, so none is sent twice), an empty note sends no `comment`, and no payer data sends no `payerdata`. `params` is the query as an application/x-www-form-urlencoded decoder reads it (`+` is a space), without `payerdata`; `payerData` is that parameter's JSON, or null when it is absent. Every value must come back exactly, whatever characters it holds.",
   "cases": [
     {
       "name": "amount only when the note is empty",
@@ -53,6 +53,16 @@
         "payerData": { "name": "Ada" }
       },
       "expected": { "params": { "token": "keep", "amount": "3000", "comment": "new" }, "payerData": { "name": "Ada" } }
+    },
+    {
+      "name": "stale values with percent-encoded names removed",
+      "input": {
+        "callback": "https://pay.example.com/cb?%61mount=1&%63omment=old&payer%64ata=old&token=keep",
+        "amountMsat": 4000,
+        "comment": "new",
+        "payerData": null
+      },
+      "expected": { "params": { "token": "keep", "amount": "4000", "comment": "new" }, "payerData": null }
     }
   ]
 }

@@ -10,6 +10,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
 
 /** Recipient-bound, resolve-only LNURL: the creating SDK LNURL APIs are deliberately never used. */
@@ -109,11 +110,15 @@ class SendRecipientService(private val network: String, private val fetch: suspe
         /** The callback with this payment's `amount`, its note as `comment` and LUD-18 `payerdata`, each only when there is one
          *  (`apps/fixtures/lnurl-pay-callback.json`). The service's own query stays as it was. The provider enforces commentAllowed. */
         fun callbackUrl(callback: HttpUrl, msat: Long, comment: String, payerData: Map<String, String>): HttpUrl = callback.newBuilder()
-            .removeAllQueryParameters("amount").removeAllQueryParameters("comment").removeAllQueryParameters("payerdata")
+            // Names compared decoded, so a stale `%61mount` goes too. What's kept goes back as the service wrote it.
+            .encodedQuery(callback.encodedQuery?.split('&')?.filter { formName(it) !in replaced }?.joinToString("&")?.ifEmpty { null })
             .addQueryParameter("amount", msat.toString())
             .apply { if (comment.isNotEmpty()) addQueryParameter("comment", comment) }
             .apply { if (payerData.isNotEmpty()) addQueryParameter("payerdata", LnurlPayerData.json(payerData)) }
             .build()
+        private val replaced = setOf("amount", "comment", "payerdata")
+        /** A query pair's name as a form decoder reads it; a malformed escape is compared as written. */
+        private fun formName(pair: String) = pair.substringBefore('=').let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
         private val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).followRedirects(false).build()
         private suspend fun fetchJSON(url: HttpUrl): JsonObject = withContext(Dispatchers.IO) {
             http.newCall(Request.Builder().url(url).build()).execute().use { reply ->
