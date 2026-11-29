@@ -157,25 +157,40 @@ fun ReceiveContent(ui: ReceiveUi, actions: ReceiveActions, toasts: HomeToasts = 
     fun amountSheet() { haptics.light(); sheet.value = "amount" }
     val select = rememberFormatSelect(ui, actions, sheet, tilt)
     val paned = pose !is OnboardingPose.Compact
-    val cardWidth = if (pose is OnboardingPose.Wide) 310.dp else 300.dp
-    val qrSide = if (pose is OnboardingPose.Wide) 228.dp else 226.dp
     val arrival = arrivalLine(ui)
     val openFormats = { haptics.light(); sheet.value = "formats" }
-    val card = @Composable { ReceiveCardSlot(ui, face, tilt.value, cardWidth, qrSide, actions, openFormats.takeIf { !paned }) }
-    val under = @Composable {
-        PhaseText(arrival.text, arrival.done, Modifier.padding(top = 14.dp).width(cardWidth), arrival.spoken)
-        ReceiveBlockRow(ui.chain, ui.tip, ui.confirmedAt, cardWidth, Modifier.padding(top = 8.dp))
-    }
-    val pills = @Composable { modifier: Modifier -> ReceivePills(ui, arrival.presenting, face.payload != null, modifier, ::amountSheet, ::share) }
     val list = @Composable { FormatList(ui, rows, onSelect = { select(it, false) }, onCopy = copy) }
     val problem = @Composable { modifier: Modifier -> RequestProblem(ui, actions.retry, modifier) }
     val toast = @Composable { modifier: Modifier -> HomeToast(toasts.current, modifier) }
-    when (pose) {
-        OnboardingPose.Compact -> CompactReceive(ui, cardWidth, card, under, pills, problem, toast, openFormats)
-        is OnboardingPose.Wide -> WideReceive(ui, pose, card, under, pills, list, problem, toast)
-        is OnboardingPose.Tabletop -> TabletopReceive(ui, pose, cardWidth, arrival, card, pills, list, problem, toast)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val (cardWidth, qrSide) = receiveCardSizes(pose, maxWidth, maxHeight)
+        val card = @Composable { ReceiveCardSlot(ui, face, tilt.value, cardWidth, qrSide, actions, openFormats.takeIf { !paned }) }
+        val under = @Composable {
+            PhaseText(arrival.text, arrival.done, Modifier.padding(top = 14.dp).width(cardWidth), arrival.spoken)
+            ReceiveBlockRow(ui.chain, ui.tip, ui.confirmedAt, cardWidth, Modifier.padding(top = 8.dp))
+        }
+        val pills = @Composable { modifier: Modifier -> ReceivePills(ui, arrival.presenting, face.payload != null, modifier, ::amountSheet, ::share) }
+        when (pose) {
+            OnboardingPose.Compact -> CompactReceive(ui, cardWidth, card, under, pills, problem, toast, openFormats)
+            is OnboardingPose.Wide -> WideReceive(ui, pose, card, under, pills, list, problem, toast)
+            is OnboardingPose.Tabletop -> TabletopReceive(ui, pose, cardWidth, arrival, card, pills, list, problem, toast)
+        }
     }
     ReceiveSheets(ui, actions, sheet, paned) { FormatList(ui, rows, onSelect = { select(it, true) }, onCopy = copy) }
+}
+
+/** Card and QR sizes for [pose]: slightly larger than 300/226 dp for easier scanning, clamped on narrow or short windows. */
+internal fun receiveCardSizes(pose: OnboardingPose, maxWidth: Dp, maxHeight: Dp): Pair<Dp, Dp> {
+    val wide = pose is OnboardingPose.Wide
+    val paneWidth = if (wide) pose.start else maxWidth
+    val cardWidth = (paneWidth - 40.dp).coerceIn(260.dp, if (wide) 320.dp else 316.dp)
+    val maxSide = (cardWidth - 56.dp).coerceAtLeast(168.dp)
+    val qrSide = when (pose) {
+        is OnboardingPose.Tabletop -> 260.dp.coerceAtMost(maxSide)
+        is OnboardingPose.Wide -> (maxHeight - 224.dp).coerceIn(168.dp, 260.dp).coerceAtMost(maxSide)
+        OnboardingPose.Compact -> (maxHeight - 316.dp).coerceIn(168.dp, 260.dp).coerceAtMost(maxSide)
+    }
+    return cardWidth to qrSide
 }
 
 /** Copies a format's payload, with a toast. */
@@ -352,17 +367,27 @@ private fun RequestProblem(ui: ReceiveUi, retry: () -> Unit, modifier: Modifier)
 private fun CompactReceive(ui: ReceiveUi, cardWidth: Dp, card: @Composable () -> Unit, under: @Composable () -> Unit,
     pills: @Composable (Modifier) -> Unit, problem: @Composable (Modifier) -> Unit, toast: @Composable (Modifier) -> Unit, formats: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 6.dp, bottom = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 6.dp).height(44.dp),
+                horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 WaysToPay(formats)
             }
-            Box(Modifier.padding(top = 12.dp)) { card() }
-            under()
-            pills(Modifier.width(cardWidth).padding(top = 18.dp))
-            ui.invoiceError?.let { Text(tr(it), Modifier.padding(top = 12.dp).width(cardWidth), style = SendType.small, color = LocalPalette.current.failure,
-                textAlign = TextAlign.Center) }
-            problem(Modifier.padding(top = 12.dp).width(cardWidth))
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val bodyHeight = maxHeight
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxWidth().heightIn(min = bodyHeight).padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        card()
+                        under()
+                        pills(Modifier.width(cardWidth).padding(top = 18.dp))
+                        ui.invoiceError?.let {
+                            Text(tr(it), Modifier.padding(top = 12.dp).width(cardWidth), style = SendType.small,
+                                color = LocalPalette.current.failure, textAlign = TextAlign.Center)
+                        }
+                        problem(Modifier.padding(top = 12.dp).width(cardWidth))
+                    }
+                }
+            }
         }
         toast(Modifier.align(Alignment.TopCenter).padding(top = 60.dp))
     }

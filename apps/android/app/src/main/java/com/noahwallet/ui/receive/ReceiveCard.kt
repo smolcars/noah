@@ -385,24 +385,23 @@ private fun ListeningLight(modifier: Modifier) {
 /** The block row under the card for an on-chain arrival: your transaction in the next block, then its block. */
 @Composable
 internal fun ReceiveBlockRow(arrival: ReceiveArrival?, tip: Long?, confirmedAt: Long?, width: Dp, modifier: Modifier = Modifier) {
-    val palette = LocalPalette.current
     val reduceMotion = LocalReduceMotion.current
+    val (shownTip, slide, pop) = rememberBlockSlide(tip, reduceMotion)
+    val elapsed by rememberBlockRowClock(arrival, confirmedAt, reduceMotion)
+    ConfirmedHaptic(arrival, confirmedAt)
+    if (arrival?.rail != ReceiveArrival.Rail.onchain || shownTip == null) return
+    val palette = LocalPalette.current
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val format = remember(locale) { java.text.NumberFormat.getIntegerInstance(locale) }
     val nextLabel = tr("next")
-    val (shownTip, slide, pop) = rememberBlockSlide(tip, reduceMotion)
-    val elapsed by rememberBlockRowClock(arrival, confirmedAt, reduceMotion)
-    val visible = arrival?.rail == ReceiveArrival.Rail.onchain && shownTip != null
-    ConfirmedHaptic(arrival, confirmedAt)
-    val fade = if (visible) step(elapsed, 0, SpringCurve.soft, reduceMotion = reduceMotion).coerceIn(0f, 1f) else 0f
+    val fade = step(elapsed, 0, SpringCurve.soft, reduceMotion = reduceMotion).coerceIn(0f, 1f)
     // 11 sp as drawn (the row scales by width / 300), and larger with the font scale.
     val style = TextStyle(fontFamily = NoahTokens.Display, fontWeight = FontWeight.Medium,
         fontSize = with(density) { (11f * fontScale * 300f / width.value).toSp() })
     val next = remember(nextLabel, density) { measurer.measure(nextLabel, style) }
     Canvas(modifier.width(width).height(58.dp).clearAndSetSemantics { }) {
-        if (!visible) return@Canvas
         val k = size.width / 300f
         scale(k, k, Offset.Zero) {
             val dot = if (reduceMotion) 1f else step(elapsed, 200, SpringCurve.bouncy).coerceIn(0f, 1f)

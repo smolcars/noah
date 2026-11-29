@@ -53,9 +53,9 @@ struct ReceiveFormatTests {
             let format = card.format, request = card.request, scheme = card.scheme
             let payload = try #require(format.payload(request: request, address: Self.address))
             let card = ReceiveCard(payload: payload, title: format.name, caption: format.caption(hasAmount: request.amountSat != nil),
-                                   band: format.showsBand(hasAmount: request.amountSat != nil) ? ("₿ 1,500", nil) : nil, qrSide: 226,
+                                   band: format.showsBand(hasAmount: request.amountSat != nil) ? ("₿ 1,500", nil) : nil, qrSide: 260,
                                    reveal: false)
-                .frame(width: 300)
+                .frame(width: 316)
                 .padding(24)
                 .background(NoahTokens.Colors.background)
                 .environment(\.colorScheme, scheme)
@@ -325,5 +325,18 @@ struct ReceiveFormatTests {
         onchain.confirmedAt = start.addingTimeInterval(10)
         #expect(onchain.phase(at: 9, tip: 101, locale: english).text == "Waiting for block 102")
         #expect(onchain.phase(at: 11, tip: 101, locale: english) == ("Confirmed in block 101", true))
+    }
+
+    @Test func receiveLayoutSizesCardAndQRForEachWindow() {
+        let phone = OnboardingLayout(size: CGSize(width: 402, height: 874), insets: EdgeInsets())
+        #expect(ReceiveLayout.cardWidth(for: phone) == 316 && ReceiveLayout.qrSide(for: phone) == 260)
+        let short = OnboardingLayout(size: CGSize(width: 375, height: 667), insets: EdgeInsets())
+        #expect(ReceiveLayout.cardWidth(for: short) == 316 && ReceiveLayout.qrSide(for: short) == 237)
+        let narrow = OnboardingLayout(size: CGSize(width: 320, height: 700), insets: EdgeInsets())
+        #expect(ReceiveLayout.cardWidth(for: narrow) == 280 && ReceiveLayout.qrSide(for: narrow) == 224)
+        let wide = OnboardingLayout(size: CGSize(width: 840, height: 874), insets: EdgeInsets())
+        #expect(ReceiveLayout.cardWidth(for: wide) == 320 && ReceiveLayout.qrSide(for: wide) == 260)
+        let landscape = OnboardingLayout(size: CGSize(width: 852, height: 393), insets: EdgeInsets())
+        #expect(ReceiveLayout.cardWidth(for: landscape) == 320 && ReceiveLayout.qrSide(for: landscape) == 173)
     }
 }
