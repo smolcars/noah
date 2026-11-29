@@ -3,8 +3,9 @@
 Started 2026-10-24 (TODO backlog: "OS deep links (`bitcoin:`, `lightning:`, `lnurl`)"). React Native never handled these links. It registers only `com.noahwallet.<variant>` and Expo's dev scheme, and has no handler. So this is new on both platforms, not parity. The native apps already parse every one of these requests: Send's destination parser has accepted the SDK's forms since phase B (BIP-321 `bitcoin:` with `lightning=`, `ark=`, `req-ark` and `req-amount`; `lightning:` BOLT11, BOLT12 offers and bech32 LNURL; LUD-17 `lnurlp://`). A deep link is one more way into that same path.
 
 ## Schemes
-- **Registered:** `bitcoin:`, `lightning:` and `lnurlp:` (LUD-17), in every variant (mainnet, signet, regtest).
-- **Case:** iOS schemes are case-insensitive. Android intent filters aren't, so Android also registers `BITCOIN`, `LIGHTNING` and `LNURLP`, which uppercase BIP-21 QR codes use.
+- **Registered:** `bitcoin:`, `lightning:`, `lnurlp:` (LUD-17) and `noahwallet:`, in every variant (mainnet, signet, regtest).
+- **Case:** iOS schemes are case-insensitive. Android intent filters aren't, so Android also registers `BITCOIN`, `LIGHTNING`, `LNURLP` and `NOAHWALLET`, which uppercase BIP-21 QR codes and processors use.
+- **Noah-specific (`noahwallet:`):** Payment processors often link directly to a wallet using its own scheme. `noahwallet:` unwraps whatever payment request follows (with or without `//`): a wrapped `bitcoin:`, `lightning:` or `lnurlp://` URI, a bare destination (BOLT11 invoice, BOLT12 offer, bech32 `lnurl1…`, Lightning address, Ark address or Bitcoin address), or a BIP-21/321 query URI where `noahwallet:` replaced `bitcoin:` (restoring `bitcoin:` before handing to Send). An empty `noahwallet:` / `noahwallet://` link opens Noah without opening Send; unsupported inner schemes (`lnurlw:`, `lnurlc:`, `keyauth:`, `http:`, `https:`) are ignored. Shared vectors live in `apps/fixtures/payment-links.json`.
 - **Not registered:** `lnurlw:`, `lnurlc:` and `keyauth:`. Noah doesn't do withdraw, channel or auth requests, and the parser already refuses LNURL-auth.
 - **Unchanged:** `com.noahwallet.<variant>` stays as it is.
 

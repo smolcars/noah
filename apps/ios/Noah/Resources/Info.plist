@@ -39,6 +39,7 @@
 				<string>bitcoin</string>
 				<string>lightning</string>
 				<string>lnurlp</string>
+				<string>noahwallet</string>
 			</array>
 		</dict>
 	</array>

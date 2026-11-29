@@ -52,9 +52,64 @@ struct PaymentLinkTests {
             #expect(linked.stage == scanned.stage)
             #expect(linked.amount == scanned.amount)
         }
-        // Not a payment request this route opens: Noah's own scheme, withdraw and auth links.
-        for other in ["com.noahwallet.regtest://open", "lnurlw://example.com/w", "keyauth://example.com/a", "https://example.com"] {
+        // Not a payment request this route opens: Noah's own scheme, empty noahwallet, withdraw and auth links.
+        let ignored = [
+            "com.noahwallet.regtest://open",
+            "lnurlw://example.com/w",
+            "keyauth://example.com/a",
+            "https://example.com",
+            "noahwallet:",
+            "noahwallet://",
+            "noahwallet:///",
+            "noahwallet:lnurlw://example.com/w",
+            "noahwallet:keyauth://example.com/a",
+            "noahwallet:https://example.com",
+        ]
+        for other in ignored {
             #expect(try handOver(other) == nil)
+        }
+    }
+
+    /// `apps/fixtures/payment-links.json`: scheme extraction and `noahwallet:` unwrapping, shared with Android.
+    @Test func matchesSharedPaymentLinkFixtures() throws {
+        struct Input: Decodable { let url: String }
+        struct Expected: Decodable { let destination: String? }
+        let cases = try Fixtures.load("payment-links", input: Input.self, expected: Expected.self)
+        #expect(cases.count == 38)
+        for fixture in cases {
+            #expect(PaymentLinkRoute.destination(for: fixture.input.url) == fixture.expected.destination, "\(fixture.name)")
+        }
+    }
+
+    @Test func noahwalletLinksUnwrapAndReachSendAsAScanWould() async throws {
+        let cases: [(link: String, scanned: String)] = [
+            ("noahwallet:bitcoin:\(Self.address)?ark=\(Self.ark)&amount=0.0001", "bitcoin:\(Self.address)?ark=\(Self.ark)&amount=0.0001"),
+            ("NOAHWALLET:BITCOIN:\(Self.address.uppercased())?AMOUNT=0.0001", "BITCOIN:\(Self.address.uppercased())?AMOUNT=0.0001"),
+            ("noahwallet:lightning:\(Self.invoice)", "lightning:\(Self.invoice)"),
+            ("noahwallet:lnurlp://example.com/.well-known/lnurlp/alice", "lnurlp://example.com/.well-known/lnurlp/alice"),
+            ("noahwallet:\(Self.invoice)", Self.invoice),
+            ("noahwallet://\(Self.invoice)", Self.invoice),
+            ("NOAHWALLET:\(Self.invoice.uppercased())", Self.invoice.uppercased()),
+            ("noahwallet:alice@example.com", "alice@example.com"),
+            ("noahwallet://alice@example.com", "alice@example.com"),
+            ("noahwallet:\(Self.ark)", Self.ark),
+            ("noahwallet:\(Self.address)", Self.address),
+            ("noahwallet:\(Self.address)?amount=0.0001&ark=\(Self.ark)", "bitcoin:\(Self.address)?amount=0.0001&ark=\(Self.ark)"),
+            ("noahwallet://\(Self.address)?amount=0.0001", "bitcoin:\(Self.address)?amount=0.0001"),
+            ("noahwallet:?ark=\(Self.ark)&amount=0.0001", "bitcoin:?ark=\(Self.ark)&amount=0.0001"),
+            ("noahwallet://?ark=\(Self.ark)&amount=0.0001", "bitcoin:?ark=\(Self.ark)&amount=0.0001"),
+        ]
+        for entry in cases {
+            let link = try #require(try handOver(entry.link), "\(entry.link)")
+            #expect(link == entry.scanned)
+            let scanned = send(), linked = send()
+            #expect(await QRScanRoute.apply(entry.scanned, to: scanned))
+            #expect(await QRScanRoute.apply(link, to: linked))
+            #expect(linked.error == nil, "\(entry.link): \(linked.error ?? "")")
+            #expect(linked.destination == scanned.destination)
+            #expect(linked.parsed == scanned.parsed)
+            #expect(linked.stage == scanned.stage)
+            #expect(linked.amount == scanned.amount)
         }
     }
 

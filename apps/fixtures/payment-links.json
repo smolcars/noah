@@ -1,0 +1,347 @@
+{
+  "description": "OS deep-link extraction for bitcoin:, lightning:, lnurlp: and noahwallet: links. Shared by iOS PaymentLinkRoute.destination(for:) and Android PaymentLinks.destination(raw).",
+  "cases": [
+    {
+      "name": "bitcoin URI passes through verbatim",
+      "input": {
+        "url": "bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&label=Coffee%20shop"
+      },
+      "expected": {
+        "destination": "bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&label=Coffee%20shop"
+      }
+    },
+    {
+      "name": "uppercase BITCOIN URI passes through verbatim",
+      "input": {
+        "url": "BITCOIN:BCRT1Q5MQ29KAQ9KQ660M3EEPQY8PKV7JHEFD69KLC22?AMOUNT=0.0001"
+      },
+      "expected": {
+        "destination": "BITCOIN:BCRT1Q5MQ29KAQ9KQ660M3EEPQY8PKV7JHEFD69KLC22?AMOUNT=0.0001"
+      }
+    },
+    {
+      "name": "lightning URI passes through verbatim",
+      "input": {
+        "url": "lightning:lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      },
+      "expected": {
+        "destination": "lightning:lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      }
+    },
+    {
+      "name": "lnurlp URI passes through verbatim",
+      "input": {
+        "url": "lnurlp://example.com/.well-known/lnurlp/alice"
+      },
+      "expected": {
+        "destination": "lnurlp://example.com/.well-known/lnurlp/alice"
+      }
+    },
+    {
+      "name": "noahwallet wrapping bitcoin BIP-321 URI",
+      "input": {
+        "url": "noahwallet:bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd&amount=0.0001&label=Coffee%20shop"
+      },
+      "expected": {
+        "destination": "bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd&amount=0.0001&label=Coffee%20shop"
+      }
+    },
+    {
+      "name": "noahwallet double-slash wrapping bitcoin URI",
+      "input": {
+        "url": "noahwallet://bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001"
+      },
+      "expected": {
+        "destination": "bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001"
+      }
+    },
+    {
+      "name": "uppercase NOAHWALLET wrapping BITCOIN URI",
+      "input": {
+        "url": "NOAHWALLET:BITCOIN:BCRT1Q5MQ29KAQ9KQ660M3EEPQY8PKV7JHEFD69KLC22?AMOUNT=0.0001"
+      },
+      "expected": {
+        "destination": "BITCOIN:BCRT1Q5MQ29KAQ9KQ660M3EEPQY8PKV7JHEFD69KLC22?AMOUNT=0.0001"
+      }
+    },
+    {
+      "name": "noahwallet wrapping lightning invoice URI",
+      "input": {
+        "url": "noahwallet:lightning:lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      },
+      "expected": {
+        "destination": "lightning:lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      }
+    },
+    {
+      "name": "noahwallet double-slash wrapping lightning URI",
+      "input": {
+        "url": "noahwallet://lightning:lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      },
+      "expected": {
+        "destination": "lightning:lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      }
+    },
+    {
+      "name": "noahwallet wrapping lnurlp URI",
+      "input": {
+        "url": "noahwallet:lnurlp://example.com/.well-known/lnurlp/alice"
+      },
+      "expected": {
+        "destination": "lnurlp://example.com/.well-known/lnurlp/alice"
+      }
+    },
+    {
+      "name": "noahwallet double-slash wrapping lnurlp URI",
+      "input": {
+        "url": "noahwallet://lnurlp://example.com/.well-known/lnurlp/alice"
+      },
+      "expected": {
+        "destination": "lnurlp://example.com/.well-known/lnurlp/alice"
+      }
+    },
+    {
+      "name": "noahwallet with direct BOLT11 invoice",
+      "input": {
+        "url": "noahwallet:lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      },
+      "expected": {
+        "destination": "lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      }
+    },
+    {
+      "name": "noahwallet double-slash with direct BOLT11 invoice",
+      "input": {
+        "url": "noahwallet://lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      },
+      "expected": {
+        "destination": "lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      }
+    },
+    {
+      "name": "uppercase NOAHWALLET with uppercase BOLT11 invoice",
+      "input": {
+        "url": "NOAHWALLET:LNBCRT15U1P3XNHL2PP5JPTSERFK3ZK4QY42TLUCYCRFWXHYDVLEMU9PQR93TUZLV9CC7G3SDQSVFHKCAP3XYHX7UN8CQZPGXQZJCSP5F8C52Y2STC300GL6S4XSWTJPC37HRNNR3C9WVTGJFUVQMPM35EVQ9QYYSSQY4LGD8TJ637QCJP05RDPXXYKJENTHXFTEJ7A2ZZMWRMRL70FYJ9HVJ0REWHZJ7JFYUWKWCG9G2JPWTK3WKJTWNKDKS84HSNU8XPS5VSQJQJD37"
+      },
+      "expected": {
+        "destination": "LNBCRT15U1P3XNHL2PP5JPTSERFK3ZK4QY42TLUCYCRFWXHYDVLEMU9PQR93TUZLV9CC7G3SDQSVFHKCAP3XYHX7UN8CQZPGXQZJCSP5F8C52Y2STC300GL6S4XSWTJPC37HRNNR3C9WVTGJFUVQMPM35EVQ9QYYSSQY4LGD8TJ637QCJP05RDPXXYKJENTHXFTEJ7A2ZZMWRMRL70FYJ9HVJ0REWHZJ7JFYUWKWCG9G2JPWTK3WKJTWNKDKS84HSNU8XPS5VSQJQJD37"
+      }
+    },
+    {
+      "name": "noahwallet with BOLT12 offer",
+      "input": {
+        "url": "noahwallet:lno1qgsqvgnwgcg35z6ee2h3yczraddm72xrfua9uve2rlrm9deu7xyfzrcgqgn3qzsyvfkx2myv248x7"
+      },
+      "expected": {
+        "destination": "lno1qgsqvgnwgcg35z6ee2h3yczraddm72xrfua9uve2rlrm9deu7xyfzrcgqgn3qzsyvfkx2myv248x7"
+      }
+    },
+    {
+      "name": "noahwallet with bech32 LNURL",
+      "input": {
+        "url": "noahwallet:lnurl1dp68gurn8ghj7um9wfmxjcm99e3k7mf0v9cxj0m385ekvcenxc6r2c35xvukxefcv5mkvv34x5ekzd3ev56nyd3hxqurzepexejxxepnxscrvwfnv9nxzcn9xq6xyefhvgcxxcmyxymnserxfq5fns"
+      },
+      "expected": {
+        "destination": "lnurl1dp68gurn8ghj7um9wfmxjcm99e3k7mf0v9cxj0m385ekvcenxc6r2c35xvukxefcv5mkvv34x5ekzd3ev56nyd3hxqurzepexejxxepnxscrvwfnv9nxzcn9xq6xyefhvgcxxcmyxymnserxfq5fns"
+      }
+    },
+    {
+      "name": "noahwallet with Lightning address",
+      "input": {
+        "url": "noahwallet:alice@example.com"
+      },
+      "expected": {
+        "destination": "alice@example.com"
+      }
+    },
+    {
+      "name": "noahwallet double-slash with Lightning address",
+      "input": {
+        "url": "noahwallet://alice@example.com"
+      },
+      "expected": {
+        "destination": "alice@example.com"
+      }
+    },
+    {
+      "name": "noahwallet with Ark address",
+      "input": {
+        "url": "noahwallet:tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd"
+      },
+      "expected": {
+        "destination": "tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd"
+      }
+    },
+    {
+      "name": "noahwallet with bare Bitcoin address",
+      "input": {
+        "url": "noahwallet:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22"
+      },
+      "expected": {
+        "destination": "bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22"
+      }
+    },
+    {
+      "name": "noahwallet replacing bitcoin scheme on BIP-21 query URI",
+      "input": {
+        "url": "noahwallet:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd"
+      },
+      "expected": {
+        "destination": "bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd"
+      }
+    },
+    {
+      "name": "noahwallet double-slash replacing bitcoin scheme on BIP-21 query URI",
+      "input": {
+        "url": "noahwallet://bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&pj=https%3A%2F%2Fpayjoin.example%2Fpj"
+      },
+      "expected": {
+        "destination": "bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&pj=https%3A%2F%2Fpayjoin.example%2Fpj"
+      }
+    },
+    {
+      "name": "uppercase NOAHWALLET replacing bitcoin scheme on uppercase BIP-21 query URI",
+      "input": {
+        "url": "NOAHWALLET:BCRT1Q5MQ29KAQ9KQ660M3EEPQY8PKV7JHEFD69KLC22?AMOUNT=0.0001"
+      },
+      "expected": {
+        "destination": "bitcoin:BCRT1Q5MQ29KAQ9KQ660M3EEPQY8PKV7JHEFD69KLC22?AMOUNT=0.0001"
+      }
+    },
+    {
+      "name": "noahwallet replacing bitcoin scheme on addressless BIP-321 query URI",
+      "input": {
+        "url": "noahwallet:?ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd&amount=0.0001"
+      },
+      "expected": {
+        "destination": "bitcoin:?ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd&amount=0.0001"
+      }
+    },
+    {
+      "name": "noahwallet double-slash replacing bitcoin scheme on addressless BIP-321 query URI",
+      "input": {
+        "url": "noahwallet://?ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd&amount=0.0001"
+      },
+      "expected": {
+        "destination": "bitcoin:?ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd&amount=0.0001"
+      }
+    },
+    {
+      "name": "noahwallet replacing bitcoin scheme with mainnet address keeps bitcoin prefix for network mismatch error",
+      "input": {
+        "url": "noahwallet:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.0001"
+      },
+      "expected": {
+        "destination": "bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.0001"
+      }
+    },
+    {
+      "name": "empty noahwallet link just opens the app",
+      "input": {
+        "url": "noahwallet:"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "double-slash empty noahwallet link just opens the app",
+      "input": {
+        "url": "noahwallet://"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "slash-only noahwallet link just opens the app",
+      "input": {
+        "url": "noahwallet:///"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "noahwallet wrapping unsupported lnurlw scheme is ignored",
+      "input": {
+        "url": "noahwallet:lnurlw://example.com/withdraw"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "noahwallet wrapping unsupported keyauth scheme is ignored",
+      "input": {
+        "url": "noahwallet:keyauth://example.com/auth"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "noahwallet wrapping unsupported lnurlc scheme is ignored",
+      "input": {
+        "url": "noahwallet:lnurlc://example.com/channel"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "noahwallet wrapping https URL is ignored",
+      "input": {
+        "url": "noahwallet:https://example.com/pay"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "double-wrapped noahwallet link is ignored",
+      "input": {
+        "url": "noahwallet:noahwallet:alice@example.com"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "internal variant scheme is not a payment link",
+      "input": {
+        "url": "com.noahwallet.regtest://open"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "lnurlw scheme is ignored",
+      "input": {
+        "url": "lnurlw://example.com/w"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "keyauth scheme is ignored",
+      "input": {
+        "url": "keyauth://example.com/k"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "https scheme is ignored",
+      "input": {
+        "url": "https://example.com/pay"
+      },
+      "expected": {
+        "destination": null
+      }
+    }
+  ]
+}

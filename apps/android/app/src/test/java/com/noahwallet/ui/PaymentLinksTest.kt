@@ -72,13 +72,45 @@ class PaymentLinksTest {
             assertNotNull(lower, expected)
             assertEquals(upper, expected, SendDestination.parse(upper, "regtest").destinationType)
         }
-        // Withdraw, auth and every other scheme or action stay out.
+        // Withdraw, auth, empty noahwallet and every other scheme or action stay out.
         val links = PaymentLinks()
         for (other in listOf("lnurlw://example.com/w", "keyauth://example.com/k", "lnurlc://example.com/c", "https://example.com/pay",
-            "com.noahwallet.regtest://send"))
+            "com.noahwallet.regtest://send", "noahwallet:", "noahwallet://", "noahwallet:///", "noahwallet:lnurlw://example.com/w",
+            "noahwallet:keyauth://example.com/k", "noahwallet:https://example.com/pay"))
             links.receive(view(other))
         links.receive(Intent(Intent.ACTION_SEND, Uri.parse("bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22")))
+        links.receive(Intent(Intent.ACTION_SEND, Uri.parse("noahwallet:alice@example.com")))
         assertNull(links.pending)
+    }
+
+    /** apps/fixtures/payment-links.json: scheme extraction and `noahwallet:` unwrapping, shared with iOS. */
+    @Test fun matchesSharedPaymentLinkFixturesAndParsesUnwrappedRequests() {
+        val ready = send()
+        val cases = SharedFixtures.load("payment-links")
+        assertEquals(38, cases.size)
+        for (case in cases) {
+            val url = case.input.jsonObject.getValue("url").jsonPrimitive.content
+            val expected = case.expected.jsonObject["destination"]?.jsonPrimitive?.contentOrNull
+            assertEquals(case.name, expected, PaymentLinks.destination(url))
+            val links = PaymentLinks(); val delivery = Delivery()
+            links.receive(view(url))
+            links.deliver(ready, delivery)
+            assertEquals(case.name, listOfNotNull(expected), delivery.scanned)
+            assertNull(case.name, links.pending)
+            if (expected != null && "mainnet" !in case.name) {
+                val parsed = SendDestination.parse(expected, "regtest")
+                assertNotNull(case.name, parsed.destinationType)
+                assertNull(case.name, parsed.error)
+            }
+        }
+        // Mainnet address with scheme substitution still surfaces network mismatch on regtest.
+        val mainnet = requireNotNull(PaymentLinks.destination("noahwallet:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.0001"))
+        assertTrue(SendDestination.parse(mainnet, "regtest").error is SendDestinationError.InvalidMethods)
+        // An empty noahwallet: link arriving while another link is held does not clear the held link.
+        val held = PaymentLinks()
+        held.receive(view("noahwallet:alice@example.com"))
+        held.receive(view("noahwallet://"))
+        assertEquals("alice@example.com", held.pending)
     }
 
     @Test fun aLinkIsHeldWhileLockedAndAppliedAfterUnlock() {

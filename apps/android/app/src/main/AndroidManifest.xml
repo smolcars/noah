@@ -77,6 +77,8 @@
                 <data android:scheme="LIGHTNING" tools:ignore="AppLinkUrlError" />
                 <data android:scheme="lnurlp" />
                 <data android:scheme="LNURLP" tools:ignore="AppLinkUrlError" />
+                <data android:scheme="noahwallet" />
+                <data android:scheme="NOAHWALLET" tools:ignore="AppLinkUrlError" />
             </intent-filter>
             <!-- Receive, Scan and Send on a long press of the icon; each flavor's res/xml/shortcuts.xml names its own package. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
