@@ -80,7 +80,8 @@ struct ReceiveView: View {
             unavailable: format == .lightningAddress && address == nil)
     }
     private var shown: Shown { paidArrival ? (lastShown ?? current) : current }
-    private var qrSide: CGFloat { wide ? 228 : min(226, max(168, window.size.height - 470)) }
+    private var cardWidth: CGFloat { ReceiveLayout.cardWidth(for: window) }
+    private var qrSide: CGFloat { ReceiveLayout.qrSide(for: window) }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -88,7 +89,7 @@ struct ReceiveView: View {
             if let error = model.baseError, arrival == nil {
                 errorView(error)
             } else {
-                OnboardingPanes(wide: wide, column: .leadingFits, sideInsets: (window.insets.leading, window.insets.trailing)) {
+                OnboardingPanes(wide: wide, column: .trailingFits, sideInsets: (window.insets.leading, window.insets.trailing)) {
                     leading
                     trailing
                 }
@@ -187,35 +188,43 @@ struct ReceiveView: View {
 
     private var leading: some View {
         VStack(spacing: 0) {
-            if !wide {
+            if wide {
+                Spacer(minLength: 0)
+                cardStack
+                Spacer(minLength: 0)
+            } else {
                 HStack {
                     Spacer()
                     waysToPay
                 }
                 .frame(height: NoahTokens.Size.hitTarget)
                 .padding(.top, 4)
-            } else {
-                Spacer(minLength: 0)
-            }
-            card
-                .frame(width: wide ? 310 : 300)
-                .padding(.top, wide ? 0 : 12)
-            phaseLine.padding(.top, 14)
-            if let arrival, arrival.rail == .onchain {
-                ReceiveBlockRow(arrival: arrival, tip: tip)
-                    .frame(width: wide ? 310 : 300, height: 58)
-                    .padding(.top, 8)
-                    .transition(.opacity)
-            }
-            if !wide {
-                pills.frame(width: 300).padding(.top, 18)
-            } else {
-                Spacer(minLength: 0)
+                .padding(.horizontal, 20)
+                FitOrScroll {
+                    VStack(spacing: 0) {
+                        cardStack
+                        pills.frame(width: cardWidth).padding(.top, 18)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity)
+                }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, wide ? 96 : 12)
-        .frame(maxWidth: .infinity, maxHeight: wide ? .infinity : nil)
+        .padding(.horizontal, wide ? 20 : 0)
+        .padding(.bottom, wide ? 96 : 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private var cardStack: some View {
+        card.frame(width: cardWidth)
+        phaseLine.padding(.top, 14)
+        if let arrival, arrival.rail == .onchain {
+            ReceiveBlockRow(arrival: arrival, tip: tip)
+                .frame(width: cardWidth, height: 58)
+                .padding(.top, 8)
+                .transition(.opacity)
+        }
     }
 
     /// Opens "Ways to pay you": labeled, so it doesn't read as Copy.
@@ -235,10 +244,11 @@ struct ReceiveView: View {
 
     private var card: some View {
         let shown = shown
+        let openFormats: (() -> Void)? = wide || shown.unavailable ? nil : { haptics.play(.light); sheet = .formats }
         return ReceiveCard(payload: shown.payload, title: shown.title, caption: shown.caption,
                            band: shown.bandAmount.map { ($0, shown.bandFiat) }, qrSide: qrSide,
                            listening: model.request != nil && scenePhase == .active, arrival: arrival,
-                           unit: app.amountUnit, tilt: tilt, unavailable: shown.unavailable) {
+                           unit: app.amountUnit, tilt: tilt, unavailable: shown.unavailable, onTap: openFormats) {
             profile = true
         }
         .animation(NoahTokens.Motion.travel(reduceMotion, NoahTokens.Motion.bouncy), value: shown.bandAmount)
@@ -492,6 +502,23 @@ struct ReceiveView: View {
             guard !Task.isCancelled else { return }
             AppLog("receive").w(#"Fiat rate unavailable: \#(SafeErrorDescription.forLogging(error))"#)
         }
+    }
+}
+
+/// Card and QR sizes for Receive: larger than the original 300/226 pt for easier scanning,
+/// clamped to fit narrow panes and short windows.
+enum ReceiveLayout {
+    static func cardWidth(for window: OnboardingLayout) -> CGFloat {
+        let target: CGFloat = window.wide ? 340 : 336
+        guard window.size.width > 0 else { return target }
+        let pane = window.wide ? window.size.width / 2 - window.insets.leading : window.size.width
+        return min(target, max(260, pane - 40))
+    }
+
+    static func qrSide(for window: OnboardingLayout) -> CGFloat {
+        let maxSide = min(284, max(168, cardWidth(for: window) - 52))
+        guard window.size.height > 0 else { return maxSide }
+        return min(maxSide, max(168, window.size.height - (window.wide ? 220 : 430)))
     }
 }
 
