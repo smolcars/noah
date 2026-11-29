@@ -1,8 +1,11 @@
 package com.noahwallet.send
 
 import com.noahwallet.fixtures.SharedFixtures
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -143,6 +146,25 @@ class LnurlPayerDataTest {
         // Next again keeps To and its error.
         m.continueStage()
         assertEquals(SendStage.recipient, m.stage); assertNull(reviewed); assertEquals(SendFailure.Reason.payerDataMissing.message, m.error)
+    }
+
+    @Test fun lateLookupCannotAddPayerDataAfterTo() = runBlocking {
+        // The preview's lookup is still out when To accepts the address with a lookup of its own that asks for no payer data.
+        val gate = CompletableDeferred<Unit>(); var lookups = 0; var reviewed: SendPayment? = null
+        val m = SendModel(controller(FakeSendWallet(), TestJournal(), this), "regtest", { destination ->
+            val preview = lookups++ == 0
+            if (preview) gate.await()
+            SendRecipientRoute(destination, 1000, 10_000_000, 0, null, "https://example.com/callback".toHttpUrl(), "metadata",
+                if (preview) mapOf("identifier" to false) else emptyMap())
+        }, { reviewed = it; FakeSendWallet.quote }, {}, this, payerIdentity = { ada })
+        m.arkBalance = 10000; m.recipientFirst(); m.setRecipient("bob@example.com")
+        val preview = launch { m.previewRecipient() }; yield()
+        m.acceptRecipient()
+        assertEquals(SendStage.amount, m.stage)
+        gate.complete(Unit); preview.join()
+        assertNull(m.payerShare)
+        m.amount = "1000"; m.continueStage()
+        assertTrue(m.showReview); assertNull(reviewed?.payerData)
     }
 
     @Test fun requiredPayerDataKeepsATypedAddressOnTo() = runBlocking {

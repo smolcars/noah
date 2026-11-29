@@ -233,7 +233,8 @@ import Observation
         defer { if revision == recipientRevision { resolvingRecipient = false } }
         let resolved = try? await resolveRecipient(SendDestination.cleaned(candidate).lowercased())
         guard !Task.isCancelled, revision == recipientRevision else { return }
-        // Next may have looked the recipient up meanwhile; what it applied (a fixed amount, say) stands.
+        // Next may have looked the recipient up meanwhile; what it applied (a fixed amount, say) stands, and a later lookup
+        // can't add payer data To didn't show.
         if matchingRoute == nil { route = resolved }
     }
     /// `keepingKeypad`: a recipient without its own amount leaves the amount unconfirmed, even

@@ -124,7 +124,8 @@ class SendModel(val controller: SendController, private val network: String,
         resolvingRecipient = true
         val resolved = runCatching { resolveRecipient(SendDestination.cleaned(candidate).lowercase()) }.getOrNull()
         if (revision != recipientRevision || !currentCoroutineContext().isActive) return
-        // Next may have looked the recipient up meanwhile; what it applied (a fixed amount, say) stands.
+        // Next may have looked the recipient up meanwhile; what it applied (a fixed amount, say) stands, and a later lookup
+        // can't add payer data To didn't show.
         if (matchingRoute == null) route = resolved
         resolvingRecipient = false
     }

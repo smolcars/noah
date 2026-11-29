@@ -198,6 +198,40 @@ import Testing
         #expect(model.stage == .recipient && reviewed == nil && model.error == SendFailure.payerDataMissing.errorDescription)
     }
 
+    @Test func lateLookupCannotAddPayerDataAfterTo() async throws {
+        // The preview's lookup is still out when To accepts the address with a lookup of its own that asks for no payer data.
+        var reviewed: SendPayment?
+        var lookups = 0
+        var release: CheckedContinuation<Void, Never>?
+        let model = SendModel(
+            controller: SendPaymentTests().make(SendPaymentTests.Backend(), SendPaymentTests.Storage()),
+            resolveRecipient: { destination in
+                lookups += 1
+                let preview = lookups == 1
+                if preview { await withCheckedContinuation { release = $0 } }
+                return .init(destination: destination, minMsat: 1000, maxMsat: 1_000_000_000, commentAllowed: 0,
+                             payerData: preview ? ["identifier": .init(mandatory: false)] : [:])
+            },
+            quotePayment: { payment in
+                reviewed = payment
+                return .init(amount: payment.amount, fee: 0, total: payment.amount)
+            },
+            payerIdentity: { Self.ada })
+        model.arkBalance = 10000
+        model.recipientFirst()
+        model.destination = "bob@example.com"
+        let preview = Task { await model.previewRecipient() }
+        try await SendPaymentTests.waitUntil { release != nil }
+        await model.acceptRecipient()
+        #expect(model.stage == .amount)
+        release?.resume()
+        await preview.value
+        #expect(model.payerShare == nil)
+        model.amount = "1000"
+        await model.continueStage()
+        #expect(model.showReview && reviewed != nil && reviewed?.payerData == nil)
+    }
+
     @Test func requiredPayerDataKeepsATypedAddressOnTo() async {
         var reviewed: SendPayment?
         let model = makeModel(payerData: ["identifier": .init(mandatory: true)], identity: .init(name: "Ada", identifier: nil)) { reviewed = $0 }
