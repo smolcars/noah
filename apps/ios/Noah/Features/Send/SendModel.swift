@@ -376,18 +376,9 @@ import Observation
                 guard let key = SendDestination.requestKeys[selected], let value = request[key] else { throw SendFailure.invalid }
                 target = value
             }
-            if method == "lnurl" {
-                guard let route = matchingRoute else { throw SendFailure.invalid }
-                // A fiat amount can drift out of the limits Amount checked.
-                guard acceptsAmount else { throw OutsideLimits() }
-                let (msat, overflow) = sats.multipliedReportingOverflow(by: 1000)
-                guard !overflow, msat >= route.minMsat, msat <= route.maxMsat,
-                      comment.utf16.count <= route.commentAllowed
-                else { throw SendFailure.invalid }
-                if rail == .ark, comment.isEmpty, let ark = route.arkAddress {
-                    method = "ark"
-                    target = ark
-                }
+            if method == "lnurl", let ark = try lnurlArkAddress(rail: rail) {
+                method = "ark"
+                target = ark
             }
             // A BIP-321 invoice may carry an amount even when its URI does not.
             if method == "lightning", let fixed = PaymentEncoding.invoice(target)?.sats, fixed > 0,
@@ -425,6 +416,18 @@ import Observation
         }
     }
     private struct OutsideLimits: Error {}
+    /// The Ark address an LNURL-pay recipient takes on the Ark rail without a note, else nil to pay its invoice. Throws when the
+    /// amount or note doesn't fit the recipient's limits.
+    private func lnurlArkAddress(rail: SendRail) throws -> String? {
+        guard let route = matchingRoute else { throw SendFailure.invalid }
+        // A fiat amount can drift out of the limits Amount checked.
+        guard acceptsAmount else { throw OutsideLimits() }
+        let (msat, overflow) = sats.multipliedReportingOverflow(by: 1000)
+        guard !overflow, msat >= route.minMsat, msat <= route.maxMsat,
+              comment.utf16.count <= route.commentAllowed
+        else { throw SendFailure.invalid }
+        return rail == .ark && comment.isEmpty ? route.arkAddress : nil
+    }
     func discardReview() {
         reviewGeneration += 1
         if let quote { Task { await discardQuote(quote) } }
