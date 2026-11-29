@@ -3602,6 +3602,198 @@
         "isAmountEditable": true,
         "error": "Network mismatch: expected signet, got mainnet"
       }
+    },
+    {
+      "name": "lightning: query: a cache-busting number is dropped (mainnet)",
+      "input": {
+        "destination": "lightning:lnurl1dp68gurn8ghj7etcv9khqmr99e3k7mf0wpshjfsw80u?4821",
+        "network": "mainnet"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/pay"
+      }
+    },
+    {
+      "name": "lightning: query: a cache-busting number is dropped (signet)",
+      "input": {
+        "destination": "lightning:lnurl1dp68gurn8ghj7etcv9khqmr99e3k7mf0wpshjfsw80u?4821",
+        "network": "signet"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/pay"
+      }
+    },
+    {
+      "name": "lightning: query: a cache-busting number is dropped (regtest)",
+      "input": {
+        "destination": "lightning:lnurl1dp68gurn8ghj7etcv9khqmr99e3k7mf0wpshjfsw80u?4821",
+        "network": "regtest"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/pay"
+      }
+    },
+    {
+      "name": "lightning: query: an empty query is dropped (mainnet)",
+      "input": {
+        "destination": "lightning:lnurl1dp68gurn8ghj7etcv9khqmr99e3k7mf0wpshjfsw80u?",
+        "network": "mainnet"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/pay"
+      }
+    },
+    {
+      "name": "lightning: query: an empty query is dropped (signet)",
+      "input": {
+        "destination": "lightning:lnurl1dp68gurn8ghj7etcv9khqmr99e3k7mf0wpshjfsw80u?",
+        "network": "signet"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/pay"
+      }
+    },
+    {
+      "name": "lightning: query: an empty query is dropped (regtest)",
+      "input": {
+        "destination": "lightning:lnurl1dp68gurn8ghj7etcv9khqmr99e3k7mf0wpshjfsw80u?",
+        "network": "regtest"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/pay"
+      }
+    },
+    {
+      "name": "lightning: query: upper-case LNURL (mainnet)",
+      "input": {
+        "destination": "LIGHTNING:LNURL1DP68GURN8GHJ7ETCV9KHQMR99E3K7MF0WPSHJFSW80U?4821",
+        "network": "mainnet"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/pay"
+      }
+    },
+    {
+      "name": "lightning: query: upper-case LNURL (signet)",
+      "input": {
+        "destination": "LIGHTNING:LNURL1DP68GURN8GHJ7ETCV9KHQMR99E3K7MF0WPSHJFSW80U?4821",
+        "network": "signet"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/pay"
+      }
+    },
+    {
+      "name": "lightning: query: upper-case LNURL (regtest)",
+      "input": {
+        "destination": "LIGHTNING:LNURL1DP68GURN8GHJ7ETCV9KHQMR99E3K7MF0WPSHJFSW80U?4821",
+        "network": "regtest"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/pay"
+      }
+    },
+    {
+      "name": "lightning: query: Lightning address (mainnet)",
+      "input": {
+        "destination": "lightning:alice@example.com?4821",
+        "network": "mainnet"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/.well-known/lnurlp/alice"
+      }
+    },
+    {
+      "name": "lightning: query: Lightning address (signet)",
+      "input": {
+        "destination": "lightning:alice@example.com?4821",
+        "network": "signet"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/.well-known/lnurlp/alice"
+      }
+    },
+    {
+      "name": "lightning: query: Lightning address (regtest)",
+      "input": {
+        "destination": "lightning:alice@example.com?4821",
+        "network": "regtest"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/.well-known/lnurlp/alice"
+      }
+    },
+    {
+      "name": "lightning: query: kept without the lightning: prefix (refused) (mainnet)",
+      "input": {
+        "destination": "lnurl1dp68gurn8ghj7etcv9khqmr99e3k7mf0wpshjfsw80u?4821",
+        "network": "mainnet"
+      },
+      "expected": {
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
+      }
+    },
+    {
+      "name": "lightning: query: kept without the lightning: prefix (refused) (signet)",
+      "input": {
+        "destination": "lnurl1dp68gurn8ghj7etcv9khqmr99e3k7mf0wpshjfsw80u?4821",
+        "network": "signet"
+      },
+      "expected": {
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
+      }
+    },
+    {
+      "name": "lightning: query: kept without the lightning: prefix (refused) (regtest)",
+      "input": {
+        "destination": "lnurl1dp68gurn8ghj7etcv9khqmr99e3k7mf0wpshjfsw80u?4821",
+        "network": "regtest"
+      },
+      "expected": {
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
+      }
     }
   ]
 }
