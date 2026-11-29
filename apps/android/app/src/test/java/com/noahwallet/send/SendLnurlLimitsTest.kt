@@ -36,6 +36,9 @@ class SendLnurlLimitsTest {
             m.importRecipient("a@example.com", stay = true)
             assertTrue(typed, m.showReview); assertEquals(typed, "21000", m.amount); assertFalse(typed, m.parsed.isAmountEditable)
             assertEquals(typed, listOf(21_000L), reviewed.map { it.amount })
+            // A fiat round trip would round the fixed amount, so the currency stays in sats.
+            m.btcPrice = 100_000.0; m.toggleCurrency()
+            assertEquals(typed, "21000", m.amount); assertFalse(typed, m.useFiat)
         }
     }
 

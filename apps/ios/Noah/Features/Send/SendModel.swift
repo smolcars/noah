@@ -466,7 +466,8 @@ import Observation
     }
 
     func toggleCurrency() {
-        guard let btcPrice else { return }
+        // A fixed amount stays in sats: a fiat round trip could round it away from what the request asks for.
+        guard parsed.isAmountEditable, let btcPrice else { return }
         let sats = sats
         amount =
             useFiat ? String(sats) : FiatCurrency.satsToFiat(Int64(sats), btcPrice: btcPrice, currency: fiatCurrency)

@@ -46,6 +46,10 @@ import Testing
             await model.importRecipient("a@example.com")
             #expect(model.showReview && model.amount == "21000" && !model.parsed.isAmountEditable, "\(typed)")
             #expect(reviewed.map(\.amount) == [21000], "\(typed)")
+            // A fiat round trip would round the fixed amount, so the currency stays in sats.
+            model.btcPrice = 100_000
+            model.toggleCurrency()
+            #expect(model.amount == "21000" && !model.useFiat, "\(typed)")
         }
     }
 

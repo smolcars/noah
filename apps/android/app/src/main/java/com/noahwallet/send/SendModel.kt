@@ -286,7 +286,8 @@ class SendModel(val controller: SendController, private val network: String,
         importRecipient(recipient)
     }
     fun toggleCurrency() {
-        val price = btcPrice ?: return; val value = sats
+        // A fixed amount stays in sats: a fiat round trip could round it away from what the request asks for.
+        val price = btcPrice?.takeIf { parsed.isAmountEditable } ?: return; val value = sats
         amount = if (useFiat) value.toString() else FiatCurrency.satsToFiat(value, price, fiatCurrency); useFiat = !useFiat
     }
     private class OutsideLimits : Exception()
