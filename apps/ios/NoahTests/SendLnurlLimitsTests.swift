@@ -17,9 +17,7 @@ import Testing
         .init(destination: destination, minMsat: min, maxMsat: max, commentAllowed: 0)
     }
 
-    private func model(
-        min: UInt64, max: UInt64, note: Int = 0, reviewed: @escaping (SendPayment) -> Void = { _ in }
-    ) -> SendModel {
+    private func model(min: UInt64, max: UInt64, note: Int = 0, reviewed: @escaping (SendPayment) -> Void = { _ in }) -> SendModel {
         let model = SendModel(
             controller: SendPaymentTests().make(SendPaymentTests.Backend(), SendPaymentTests.Storage()),
             resolveRecipient: { .init(destination: $0, minMsat: min, maxMsat: max, commentAllowed: note) },
