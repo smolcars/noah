@@ -145,13 +145,17 @@ class SendModel(val controller: SendController, private val network: String,
             fixed?.let { parsed = parsed.copy(amount = it.toBigDecimal(), isAmountEditable = false) }
         }
         if (parsed.destinationType == "lnurl") { if (!lnurlRoute(keypad, unchanged)) return false } else applyRequestAmount()
+        confirmRecipient(keypad)
+        return true
+    }
+    /** Confirms the recipient, and the amount typed first unless this recipient doesn't accept it: then it goes back to Amount, kept for
+     *  editing. */
+    private fun confirmRecipient(keypad: Boolean) {
         keypadAfterNote = false
         val confirmed = progress.amountConfirmed || (sats > 0 && !keypad)
-        // An amount typed first that this recipient doesn't accept goes back to Amount, kept for editing.
         if (confirmed && !acceptsAmount) error = amountLimit
         progress = progress.copy(recipientConfirmed = true, amountConfirmed = confirmed && acceptsAmount,
             selectedRail = if (isMax) SendRail.onchain else SendFlow.recommend(rails, availability))
-        return true
     }
     /** An LNURL-pay recipient, looked up unless the preview already has. One whose limits leave a single whole-sat amount behaves like
      *  an invoice with one. False when the recipient changed meanwhile, when no whole-sat amount fits (with its error), or when it takes

@@ -92,9 +92,9 @@ extension SendView {
     static func limitsLine(_ model: SendModel, available: UInt64, locale: String, format: (UInt64) -> String) -> String? {
         guard model.parsed.isAmountEditable, let limits = model.matchingRoute?.shownLimits(available: available) else { return nil }
         switch (limits.min, limits.max) {
-        case let (min?, max?): return L10n.text("Between {min} and {max}", format(min), format(max), locale: locale)
-        case let (min?, nil): return L10n.text("Minimum {amount}", format(min), locale: locale)
-        case let (nil, max?): return L10n.text("Maximum {amount}", format(max), locale: locale)
+        case (let min?, let max?): return L10n.text("Between {min} and {max}", format(min), format(max), locale: locale)
+        case (let min?, nil): return L10n.text("Minimum {amount}", format(min), locale: locale)
+        case (nil, let max?): return L10n.text("Maximum {amount}", format(max), locale: locale)
         case (nil, nil): return nil
         }
     }
