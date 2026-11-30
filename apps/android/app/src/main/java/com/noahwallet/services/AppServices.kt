@@ -352,13 +352,18 @@ class AppServices private constructor(private val context: Context) {
         }
         try {
             withContext(Dispatchers.IO + com.noahwallet.services.wallet.WalletExecutionBudget(budget)) {
-                foregroundSync.run {
-                    currentCoroutineContext().ensureActive()
-                    if (!budget.available || !foregroundSyncAllowed()) return@run
-                    reconcileMailboxProcessor()
-                    com.noahwallet.services.wallet.WalletBackgroundActivity.during(foreground = true) { runForegroundWork() }
-                }
-                // Ark payment reports that failed earlier, outside the wallet gate: posting reads no wallet and can take a while.
+                // A failed pass is retried by the next foreground tick, without provider diagnostics.
+                val failure = runCatching {
+                    foregroundSync.run {
+                        currentCoroutineContext().ensureActive()
+                        if (!budget.available || !foregroundSyncAllowed()) return@run
+                        reconcileMailboxProcessor()
+                        com.noahwallet.services.wallet.WalletBackgroundActivity.during(foreground = true) { runForegroundWork() }
+                    }
+                }.exceptionOrNull()
+                if (failure is CancellationException) throw failure
+                // Ark payment reports that failed earlier, also after a failed pass, as on iOS. Outside the wallet gate: posting
+                // reads no wallet and can take a while.
                 com.noahwallet.send.LnurlPayReports.shared(context).flush()
             }
         } catch (cancelled: CancellationException) { throw cancelled }
