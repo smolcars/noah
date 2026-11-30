@@ -25,18 +25,20 @@ two board receipt totals (reviewed fee fallback and actual fee). Both platforms 
 that table; lookup failures are transient display state and never durable evidence.
 These two fixtures are hand-specified from the RN Home rules and the cutover decisions.
 
-Send inputs bark accepts and RN refused: `send-destination-native.json` (282 cases) is
+Send inputs bark accepts and RN refused: `send-destination-native.json` (297 cases) is
 native-only and hand-specified from bark 0.8 (`959a489f`) and the decision recorded in
 `docs/native-rewrite/ffi-phase-b.md` (rows 5, 16, 18 and 19). It covers Lightning
 addresses by bark's rule (long TLDs, `+` tags, internationalised domains, a leading `₿`
-that is stripped), LUD-17 `lnurlp://` (HTTPS only), dot segments in `lnurlp://` and
+that is stripped), a `lightning:` URI's query (dropped: no Lightning request contains
+`?`), LUD-17 `lnurlp://` (HTTPS only), dot segments in `lnurlp://` and
 `lnurl1` paths (plain or percent-encoded, resolved as OkHttp resolves them; `%2f` stays),
 BIP-321 `req-ark` / `req-amount`, and LNURL-auth refused at parse time. Bounds, network
 checks, HTTPS-only LNURL and typed errors stay as they are; every LNURL form (address,
 `lnurlp://`, `lnurl1` and the pay-request callback) refuses userinfo and `.onion` hosts,
 which would need cleartext. Its shape is `send-utils`, plus `url` for `lnurl` results and
 refused LNURL forms: the HTTPS endpoint resolution requests first, or null when
-resolution refuses before any request. `error` is the English message. The RN-generated
+resolution refuses before any request, and `shown` where given: what To shows for the input
+scanned, pasted or linked. `error` is the English message. The RN-generated
 `send-utils.json` and `send-amount-safety.json` have no vectors for these inputs and pass
 unchanged, so no RN vector is overridden.
 
