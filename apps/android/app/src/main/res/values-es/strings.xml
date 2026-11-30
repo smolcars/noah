@@ -137,6 +137,7 @@
   <string name="gt_74e492d5d0df0bab">"Antes de empezar"</string>
   <string name="gt_c47d21c643c02c57">"Mejor"</string>
   <string name="gt_703390318bd55aef">"Beta"</string>
+  <string name="gt_07809a0f6f86cce6">"Between %1$s and %2$s"</string>
   <string name="gt_b4056df6691f8dc7">"Bitcoin"</string>
   <string name="gt_a7b822040637297e">"Bitcoin (BIP-177)"</string>
   <string name="gt_f7cf2bcf911db9ad">"Bitcoin Core"</string>
@@ -408,6 +409,7 @@
   <string name="gt_d250d2a02a78eb03">"Introduce una dirección de Ark, una dirección de Lightning o una oferta BOLT12."</string>
   <string name="gt_09694e31973d26c1">"Introduce un punto de acceso de la API de Esplora."</string>
   <string name="gt_b07b96712b96ce92">"Introduce un importe mayor que cero."</string>
+  <string name="gt_e3759401b36528dd">"Enter an amount this recipient accepts."</string>
   <string name="gt_4e0f1fca29a8da4a">"Introduce una dirección de Bitcoin en cadena de esta red."</string>
   <string name="gt_a553c3e6a86cf907">"Indica cuántos pagos deben realizarse."</string>
   <string name="gt_d22d6bb98979c568">"Introduce el código que enviamos a %1$s"</string>
@@ -718,8 +720,10 @@
   <string name="gt_5926f9770e915ee6">"Renovación de mantenimiento completada"</string>
   <string name="gt_a1a5936d3b0f8a69">"Máx."</string>
   <string name="gt_f62bb082d169c40c">"Máximo disponible"</string>
+  <string name="gt_ae878140e63d1e46">"Maximum %1$s"</string>
   <string name="gt_2f77668a9dfbf8d5">"Mensaje"</string>
   <string name="gt_9eddf573cb509f1f">"Metadatos"</string>
+  <string name="gt_564f052920ffb00f">"Minimum %1$s"</string>
   <string name="gt_9b11f6b707d2a03e">"Mensual"</string>
   <string name="gt_d47d7cb0e4f8fd2b">"Más"</string>
   <string name="gt_6ecc3df6bffdd06c">"Mover"</string>
@@ -1375,6 +1379,9 @@
   <string name="gt_40db1d4d49d0c277">"No se pudo desbloquear la copia de seguridad con esta frase, o la copia está dañada. Comprueba las 12 o 24 palabras y su orden."</string>
   <string name="gt_7d13ecdf60d28aa9">"Puede que necesites otra aplicación de pago en este lugar"</string>
   <string name="gt_44f3e818daadd169">"El enlace proporcionado por este lugar no es válido."</string>
+  <string name="gt_cd13ab1455231d56">"This recipient accepts at least %1$s."</string>
+  <string name="gt_554fdfde49800aa7">"This recipient accepts at most %1$s."</string>
+  <string name="gt_f586a1f492b18b9f">"This recipient asks for a fraction of a satoshi, which can\'t be sent."</string>
   <string name="gt_5d5cfeffe0f4ad97">"Esta acción renueva los VTXOs seleccionados en una ronda delegada de Ark."</string>
   <string name="gt_01d7d06401b5eaad">"Esto elimina la billetera y su frase de recuperación de este teléfono. No se puede deshacer."</string>
   <string name="gt_e3475188c78e15ad">"Esto elimina tu billetera y tu frase de recuperación de este dispositivo. Asegúrate de haber guardado tu frase de recuperación. Escribe delete para confirmar."</string>

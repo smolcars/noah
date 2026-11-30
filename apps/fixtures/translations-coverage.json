@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1593,
-  "sourceKeys": 1638,
+  "catalogEntries": 1600,
+  "sourceKeys": 1645,
   "coverage": {
     "ios": {
       "used": [
@@ -137,6 +137,7 @@
         "Before you start",
         "Best",
         "Beta",
+        "Between {min} and {max}",
         "Bitcoin",
         "Bitcoin (BIP-177)",
         "Bitcoin Core",
@@ -367,6 +368,7 @@
         "Enter an Ark address, Lightning address or BOLT12 offer.",
         "Enter an Esplora API endpoint.",
         "Enter an amount greater than zero.",
+        "Enter an amount this recipient accepts.",
         "Enter an on-chain Bitcoin address for this network.",
         "Enter how many payments should be made.",
         "Enter the code we sent to {email}",
@@ -623,8 +625,10 @@
         "Maintenance refresh completed",
         "Max",
         "Maximum available",
+        "Maximum {amount}",
         "Message",
         "Metadata",
+        "Minimum {amount}",
         "Monthly",
         "More",
         "Move",
@@ -1192,6 +1196,9 @@
         "This phone’s on-chain wallet",
         "This phrase couldn't unlock the backup, or the backup is damaged. Check all 12 or 24 words and their order.",
         "This place may require another payment app",
+        "This recipient accepts at least {amount}.",
+        "This recipient accepts at most {amount}.",
+        "This recipient asks for a fraction of a satoshi, which can't be sent.",
         "This refreshes the selected VTXOs in a delegated Ark round.",
         "This removes the wallet and its recovery phrase from this phone. It can’t be undone.",
         "This saved payment outcome could not be verified. It may have been sent. Check history before sending again.",
@@ -1438,16 +1445,44 @@
       ],
       "untranslated": {
         "es": [
-          "gt_146410e38f34f10a"
+          "gt_07809a0f6f86cce6",
+          "gt_146410e38f34f10a",
+          "gt_554fdfde49800aa7",
+          "gt_564f052920ffb00f",
+          "gt_ae878140e63d1e46",
+          "gt_cd13ab1455231d56",
+          "gt_e3759401b36528dd",
+          "gt_f586a1f492b18b9f"
         ],
         "ja": [
-          "gt_146410e38f34f10a"
+          "gt_07809a0f6f86cce6",
+          "gt_146410e38f34f10a",
+          "gt_554fdfde49800aa7",
+          "gt_564f052920ffb00f",
+          "gt_ae878140e63d1e46",
+          "gt_cd13ab1455231d56",
+          "gt_e3759401b36528dd",
+          "gt_f586a1f492b18b9f"
         ],
         "ko": [
-          "gt_146410e38f34f10a"
+          "gt_07809a0f6f86cce6",
+          "gt_146410e38f34f10a",
+          "gt_554fdfde49800aa7",
+          "gt_564f052920ffb00f",
+          "gt_ae878140e63d1e46",
+          "gt_cd13ab1455231d56",
+          "gt_e3759401b36528dd",
+          "gt_f586a1f492b18b9f"
         ],
         "sv": [
-          "gt_146410e38f34f10a"
+          "gt_07809a0f6f86cce6",
+          "gt_146410e38f34f10a",
+          "gt_554fdfde49800aa7",
+          "gt_564f052920ffb00f",
+          "gt_ae878140e63d1e46",
+          "gt_cd13ab1455231d56",
+          "gt_e3759401b36528dd",
+          "gt_f586a1f492b18b9f"
         ]
       }
     },
@@ -1577,6 +1612,7 @@
         "Before you start",
         "Best",
         "Beta",
+        "Between {min} and {max}",
         "Bitcoin",
         "Bitcoin (BIP-177)",
         "Bitcoin Core",
@@ -1817,6 +1853,7 @@
         "Enter an Ark address, Lightning address or BOLT12 offer and a valid interval.",
         "Enter an Esplora API endpoint.",
         "Enter an amount greater than zero.",
+        "Enter an amount this recipient accepts.",
         "Enter an on-chain Bitcoin address for this network.",
         "Enter the code we sent to {email}",
         "Enter your recovery phrase.",
@@ -2072,8 +2109,10 @@
         "Maintenance completed",
         "Maintenance refresh completed",
         "Max",
+        "Maximum {amount}",
         "Message",
         "Metadata",
+        "Minimum {amount}",
         "Monthly",
         "More",
         "Move",
@@ -2640,6 +2679,9 @@
         "This phrase couldn't unlock the backup, or the backup is damaged. Check all 12 or 24 words and their order.",
         "This place may require another payment app",
         "This place provided an invalid link.",
+        "This recipient accepts at least {amount}.",
+        "This recipient accepts at most {amount}.",
+        "This recipient asks for a fraction of a satoshi, which can't be sent.",
         "This refreshes the selected VTXOs in a delegated Ark round.",
         "This removes the wallet and its recovery phrase from this phone. It can’t be undone.",
         "This removes your wallet and recovery phrase from this device. Make sure you have saved your recovery phrase. Type delete to confirm.",
@@ -2902,16 +2944,44 @@
       ],
       "untranslated": {
         "es": [
-          "gt_146410e38f34f10a"
+          "gt_07809a0f6f86cce6",
+          "gt_146410e38f34f10a",
+          "gt_554fdfde49800aa7",
+          "gt_564f052920ffb00f",
+          "gt_ae878140e63d1e46",
+          "gt_cd13ab1455231d56",
+          "gt_e3759401b36528dd",
+          "gt_f586a1f492b18b9f"
         ],
         "ja": [
-          "gt_146410e38f34f10a"
+          "gt_07809a0f6f86cce6",
+          "gt_146410e38f34f10a",
+          "gt_554fdfde49800aa7",
+          "gt_564f052920ffb00f",
+          "gt_ae878140e63d1e46",
+          "gt_cd13ab1455231d56",
+          "gt_e3759401b36528dd",
+          "gt_f586a1f492b18b9f"
         ],
         "ko": [
-          "gt_146410e38f34f10a"
+          "gt_07809a0f6f86cce6",
+          "gt_146410e38f34f10a",
+          "gt_554fdfde49800aa7",
+          "gt_564f052920ffb00f",
+          "gt_ae878140e63d1e46",
+          "gt_cd13ab1455231d56",
+          "gt_e3759401b36528dd",
+          "gt_f586a1f492b18b9f"
         ],
         "sv": [
-          "gt_146410e38f34f10a"
+          "gt_07809a0f6f86cce6",
+          "gt_146410e38f34f10a",
+          "gt_554fdfde49800aa7",
+          "gt_564f052920ffb00f",
+          "gt_ae878140e63d1e46",
+          "gt_cd13ab1455231d56",
+          "gt_e3759401b36528dd",
+          "gt_f586a1f492b18b9f"
         ]
       }
     }

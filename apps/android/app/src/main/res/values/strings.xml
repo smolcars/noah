@@ -136,6 +136,7 @@
   <string name="gt_74e492d5d0df0bab">"Before you start"</string>
   <string name="gt_c47d21c643c02c57">"Best"</string>
   <string name="gt_703390318bd55aef">"Beta"</string>
+  <string name="gt_07809a0f6f86cce6">"Between %1$s and %2$s"</string>
   <string name="gt_b4056df6691f8dc7">"Bitcoin"</string>
   <string name="gt_a7b822040637297e">"Bitcoin (BIP-177)"</string>
   <string name="gt_f7cf2bcf911db9ad">"Bitcoin Core"</string>
@@ -405,6 +406,7 @@
   <string name="gt_d250d2a02a78eb03">"Enter an Ark address, Lightning address or BOLT12 offer."</string>
   <string name="gt_09694e31973d26c1">"Enter an Esplora API endpoint."</string>
   <string name="gt_b07b96712b96ce92">"Enter an amount greater than zero."</string>
+  <string name="gt_e3759401b36528dd">"Enter an amount this recipient accepts."</string>
   <string name="gt_4e0f1fca29a8da4a">"Enter an on-chain Bitcoin address for this network."</string>
   <string name="gt_a553c3e6a86cf907">"Enter how many payments should be made."</string>
   <string name="gt_d22d6bb98979c568">"Enter the code we sent to %1$s"</string>
@@ -707,8 +709,10 @@
   <string name="gt_5926f9770e915ee6">"Maintenance refresh completed"</string>
   <string name="gt_a1a5936d3b0f8a69">"Max"</string>
   <string name="gt_f62bb082d169c40c">"Maximum available"</string>
+  <string name="gt_ae878140e63d1e46">"Maximum %1$s"</string>
   <string name="gt_2f77668a9dfbf8d5">"Message"</string>
   <string name="gt_9eddf573cb509f1f">"Metadata"</string>
+  <string name="gt_564f052920ffb00f">"Minimum %1$s"</string>
   <string name="gt_9b11f6b707d2a03e">"Monthly"</string>
   <string name="gt_d47d7cb0e4f8fd2b">"More"</string>
   <string name="gt_6ecc3df6bffdd06c">"Move"</string>
@@ -1358,6 +1362,9 @@
   <string name="gt_40db1d4d49d0c277">"This phrase couldn\'t unlock the backup, or the backup is damaged. Check all 12 or 24 words and their order."</string>
   <string name="gt_7d13ecdf60d28aa9">"This place may require another payment app"</string>
   <string name="gt_44f3e818daadd169">"This place provided an invalid link."</string>
+  <string name="gt_cd13ab1455231d56">"This recipient accepts at least %1$s."</string>
+  <string name="gt_554fdfde49800aa7">"This recipient accepts at most %1$s."</string>
+  <string name="gt_f586a1f492b18b9f">"This recipient asks for a fraction of a satoshi, which can\'t be sent."</string>
   <string name="gt_5d5cfeffe0f4ad97">"This refreshes the selected VTXOs in a delegated Ark round."</string>
   <string name="gt_01d7d06401b5eaad">"This removes the wallet and its recovery phrase from this phone. It can’t be undone."</string>
   <string name="gt_e3475188c78e15ad">"This removes your wallet and recovery phrase from this device. Make sure you have saved your recovery phrase. Type delete to confirm."</string>

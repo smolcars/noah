@@ -5,7 +5,7 @@ import Testing
 /// Native-only vectors for what Bark accepts and RN refused; the RN-generated send-utils vectors still run in SendFixtureTests.
 struct SendDestinationNativeTests {
     struct Input: Decodable { let destination: String; let network: String }
-    enum ExpectedKeys: CodingKey { case valid, destinationType, amount, isAmountEditable, error, bip321, url }
+    enum ExpectedKeys: CodingKey { case valid, destinationType, amount, isAmountEditable, error, bip321, url, shown }
     struct Expected: Decodable {
         let valid: Bool
         let destinationType: String?
@@ -15,6 +15,8 @@ struct SendDestinationNativeTests {
         let bip321: [String: String]? // swiftlint:disable:this discouraged_optional_collection - absent and empty differ in the vectors
         /// Only for `lnurl` results: the first URL resolution requests, or nil when it refuses before any request.
         let url: String??
+        /// What To shows for it scanned, pasted or linked, where given.
+        let shown: String?
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: ExpectedKeys.self)
             valid = try c.decode(Bool.self, forKey: .valid)
@@ -24,6 +26,7 @@ struct SendDestinationNativeTests {
             error = try c.decodeIfPresent(String.self, forKey: .error)
             bip321 = try c.decodeIfPresent([String: String].self, forKey: .bip321)
             url = c.contains(.url) ? .some(try c.decodeIfPresent(String.self, forKey: .url)) : .none
+            shown = try c.decodeIfPresent(String.self, forKey: .shown)
         }
     }
     actor Requests {
@@ -38,7 +41,7 @@ struct SendDestinationNativeTests {
 
     @Test func matchesNativeVectors() async throws {
         let cases = try Fixtures.load("send-destination-native", input: Input.self, expected: Expected.self)
-        #expect(cases.count == 297)
+        #expect(cases.count == 306)
         for fixture in cases {
             let (input, expected) = (fixture.input, fixture.expected)
             let actual = SendDestination.parse(input.destination, network: input.network)
@@ -48,6 +51,7 @@ struct SendDestinationNativeTests {
             #expect(actual.isAmountEditable == expected.isAmountEditable, "\(fixture.name)")
             #expect(actual.error?.message(locale: "en") == expected.error, "\(fixture.name)")
             #expect(actual.bip321 == expected.bip321, "\(fixture.name)")
+            if let shown = expected.shown { #expect(SendDestination.imported(input.destination) == shown, "\(fixture.name)") }
             guard case .some(let url) = expected.url else { continue }
             // Resolution keeps today's client: HTTPS only, and the first request is the endpoint itself. The session is
             // never opened, so no Ark server key is added.

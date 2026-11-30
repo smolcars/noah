@@ -11,7 +11,19 @@ import java.util.concurrent.TimeUnit
 
 /** Recipient-bound, resolve-only LNURL: the creating SDK LNURL APIs are deliberately never used. */
 data class SendRecipientRoute(val destination: String, val minMsat: Long, val maxMsat: Long,
-    val commentAllowed: Int, val arkAddress: String?, val callback: HttpUrl, val metadata: String?)
+    val commentAllowed: Int, val arkAddress: String?, val callback: HttpUrl, val metadata: String?) {
+    /** The whole satoshis it accepts (Noah never pays a fraction of one), or null when none fits between its limits. */
+    val acceptedSats: LongRange? get() {
+        val low = maxOf(1, minMsat / 1000 + if (minMsat % 1000 == 0L) 0 else 1); val high = maxMsat / 1000
+        return if (low <= high) low..high else null
+    }
+    /** The limits Amount shows, minimum to maximum: a minimum above 1 sat, and a maximum below [available] (Amount already stops
+     *  more than that). Neither for a fixed amount, which Amount shows as set by the request. */
+    fun shownLimits(available: Long): Pair<Long?, Long?> {
+        val accepted = acceptedSats?.takeIf { it.first < it.last } ?: return null to null
+        return accepted.first.takeIf { minMsat > 1000 } to accepted.last.takeIf { it < available }
+    }
+}
 class SendRecipientService(private val network: String, private val warn: (String) -> Unit = {},
     private val fetch: suspend (HttpUrl) -> JsonObject = ::fetchJSON,
     private val arkServerKey: suspend () -> String? = { null }, private val validateArk: suspend (String) -> Boolean = { false }) {

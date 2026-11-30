@@ -163,7 +163,7 @@ struct PaymentLinkTests {
         let link = try #require(route.take(gate))
         let model = send()
         #expect(await QRScanRoute.apply(link, to: model))
-        #expect(model.destination == value && model.error == nil)
+        #expect(model.destination == Self.invoice && model.error == nil) // To shows it without `lightning:`.
 
         // The scene going to the background and coming back re-evaluates the gate; nothing is left to apply.
         lock.background()
@@ -231,7 +231,7 @@ struct PaymentLinkTests {
         let quote = model.quote, payment = model.payment
         #expect(quote != nil && payment != nil)
         #expect(!(await PaymentLinkRoute.apply(other, to: model)))
-        #expect(model.destination == invoice && model.quote == quote && model.payment == payment && model.showReview)
+        #expect(model.destination == Self.invoice && model.quote == quote && model.payment == payment && model.showReview)
         // Scanning keeps today's rule: a scan still replaces a review that isn't sending.
         #expect(await QRScanRoute.apply(other, to: model))
         #expect(model.destination == other)
@@ -285,7 +285,7 @@ struct PaymentLinkTests {
         #expect(await PaymentLinkRoute.apply(invoice, to: funded))
         #expect(funded.showReview)
         #expect(!(await PaymentLinkRoute.apply(other, to: funded)))
-        #expect(funded.destination == invoice && funded.showReview)
+        #expect(funded.destination == Self.invoice && funded.showReview)
     }
 
     @Test func theCustomServerMessageDropsALinkEvenWhileLockedAndRecoveryDoesNotBringItBack() throws {

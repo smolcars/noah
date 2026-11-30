@@ -4813,6 +4813,42 @@
         }
       }
     },
+    "Between {min} and {max}": {
+      "comment": "GT gt_07809a0f6f86cce6; arguments: min, max",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Between %1$@ and %2$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Between %1$@ and %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Between %1$@ and %2$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Between %1$@ and %2$@"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Between %1$@ and %2$@"
+          }
+        }
+      }
+    },
     "Bitcoin": {
       "comment": "GT gt_b4056df6691f8dc7; arguments: none",
       "extractionState": "manual",
@@ -14397,6 +14433,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ange ett belopp som är större än noll."
+          }
+        }
+      }
+    },
+    "Enter an amount this recipient accepts.": {
+      "comment": "GT gt_e3759401b36528dd; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an amount this recipient accepts."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an amount this recipient accepts."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an amount this recipient accepts."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an amount this recipient accepts."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an amount this recipient accepts."
           }
         }
       }
@@ -24889,6 +24961,42 @@
         }
       }
     },
+    "Maximum {amount}": {
+      "comment": "GT gt_ae878140e63d1e46; arguments: amount",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum %1$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum %1$@"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximum %1$@"
+          }
+        }
+      }
+    },
     "Message": {
       "comment": "GT gt_2f77668a9dfbf8d5; arguments: none",
       "extractionState": "manual",
@@ -24957,6 +25065,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Metadata"
+          }
+        }
+      }
+    },
+    "Minimum {amount}": {
+      "comment": "GT gt_564f052920ffb00f; arguments: amount",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum %1$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum %1$@"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minimum %1$@"
           }
         }
       }
@@ -48033,6 +48177,114 @@
           "stringUnit": {
             "state": "translated",
             "value": "Den här platsen angav en ogiltig länk."
+          }
+        }
+      }
+    },
+    "This recipient accepts at least {amount}.": {
+      "comment": "GT gt_cd13ab1455231d56; arguments: amount",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient accepts at least %1$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient accepts at least %1$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient accepts at least %1$@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient accepts at least %1$@."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient accepts at least %1$@."
+          }
+        }
+      }
+    },
+    "This recipient accepts at most {amount}.": {
+      "comment": "GT gt_554fdfde49800aa7; arguments: amount",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient accepts at most %1$@."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient accepts at most %1$@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient accepts at most %1$@."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient accepts at most %1$@."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient accepts at most %1$@."
+          }
+        }
+      }
+    },
+    "This recipient asks for a fraction of a satoshi, which can't be sent.": {
+      "comment": "GT gt_f586a1f492b18b9f; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient asks for a fraction of a satoshi, which can't be sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient asks for a fraction of a satoshi, which can't be sent."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient asks for a fraction of a satoshi, which can't be sent."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient asks for a fraction of a satoshi, which can't be sent."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This recipient asks for a fraction of a satoshi, which can't be sent."
           }
         }
       }
