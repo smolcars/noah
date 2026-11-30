@@ -11,10 +11,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.noahwallet.send.SendController
+import com.noahwallet.send.SendDestination
 
 /**
- * OS deep links (docs/native-rewrite/deep-links.md): a `bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:` link takes a
- * scanned code's path into Send. It's held here, in memory only: a fold or rotation keeps it, process death drops it. Never log it.
+ * OS deep links (docs/native-rewrite/deep-links.md): a `bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:` link, or the
+ * payment request in text another app shares with Noah, takes a scanned code's path into Send. It's held here, in memory only:
+ * a fold or rotation keeps it, process death drops it. Never log it.
  */
 class PaymentLinks : ViewModel() {
     var pending by mutableStateOf<String?>(null); private set
@@ -31,7 +33,11 @@ class PaymentLinks : ViewModel() {
     fun receive(intent: Intent, savedState: Bundle? = null) {
         // Recents relaunches a finished task with the intent that first opened it.
         if (savedState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val link = if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let(::destination) else null
+        val link = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString?.let(::destination)
+            Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let(::shared)
+            else -> null
+        }
         if (link != null) pending = link
         else PayRoute.of(intent)?.let { pay = it } ?: WidgetRoute.of(intent)?.let { route = it }
         com.noahwallet.history.PaymentTap.of(intent)?.let { payment = it }
@@ -98,6 +104,94 @@ class PaymentLinks : ViewModel() {
             "noahwallet" -> unwrap(raw)
             else -> null
         }
+
+        /**
+         * The payment request in text another app shared with Noah: the first `bitcoin:`, `lightning:`, `lnurlp:` or
+         * `noahwallet:` link in it, else its first word that is a request on any network (an invoice, offer, LNURL, Lightning
+         * address, Ark or Bitcoin address). Send parses it as it parses a scan, so a request for another network says so there.
+         * A BOLT12 offer split across lines (`+` then whitespace, which BOLT 12 lets readers drop) stays one word.
+         * Null when there's none: Noah just opens.
+         */
+        fun shared(text: String): String? {
+            // Lazily: trimming stops once SHARED_WORDS words are found.
+            val words = words(text).asSequence().map(::trimEdges).filter(String::isNotEmpty).take(SHARED_WORDS).toList()
+            return words.firstNotNullOfOrNull { word -> schemeOf(word)?.let { destination(word) } }
+                ?: words.firstOrNull { word -> schemeOf(word) == null && isRequest(word) }
+        }
+        /**
+         * The text's words, read to [SHARED_CHARS]: a word the limit cuts is dropped, as its prefix could be another request.
+         * Only an offer's words are joined across `+` and whitespace, so a `+` list item stays a word of its own.
+         */
+        private fun words(text: String): List<String> {
+            val cut = text.length > SHARED_CHARS && !text[SHARED_CHARS - 1].isWhitespace() && !text[SHARED_CHARS].isWhitespace()
+            val words = text.take(SHARED_CHARS).split(whitespace).filter(String::isNotEmpty).let { if (cut) it.dropLast(1) else it }
+            // An offer's parts collect in one builder, so a long `+` chain is joined in one pass.
+            val joined = mutableListOf<String>()
+            var offer: StringBuilder? = null
+            for (word in words) {
+                val parts = offer
+                when {
+                    parts != null -> { parts.append(word); if (!word.endsWith('+')) { joined += parts.toString(); offer = null } }
+                    word.endsWith('+') && isOfferStart(word) -> offer = StringBuilder(word)
+                    else -> joined += word
+                }
+            }
+            offer?.let { joined += it.toString() }
+            return joined
+        }
+        /** A word an offer starts: `lno1…`, bare or wrapped as a link carries it (`lightning:`, `noahwallet:` or both). */
+        private fun isOfferStart(word: String): Boolean {
+            var w = trimEdges(word)
+            if (schemeOf(w) == "noahwallet") w = w.drop("noahwallet:".length).removePrefix("//")
+            if (schemeOf(w) == "lightning") w = w.drop("lightning:".length)
+            return w.startsWith("lno1", ignoreCase = true)
+        }
+        /**
+         * The word without the quotes, sentence punctuation and brackets around it. A bracket goes only when it wraps the word or
+         * has no partner in it, so a URI's own `(…)` stays whole. Linear in the word: the brackets are counted once and the
+         * counts follow the edges inward, so a word of 20,000 brackets costs one pass, not one per bracket.
+         */
+        private fun trimEdges(word: String): String {
+            val brackets = Brackets(word)
+            var start = 0; var end = word.length
+            while (start < end) {
+                val first = word[start]; val last = word[end - 1]
+                val (front, back) = brackets.trim(first, last, end - start) ?: when {
+                    first in PUNCTUATION -> 1 to 0
+                    last in PUNCTUATION -> 0 to 1
+                    else -> break
+                }
+                start += front; end -= back
+            }
+            return word.substring(start, end)
+        }
+        /** The brackets left in a word as its edges move inward, counted once. */
+        private class Brackets(word: String) {
+            private val counts = HashMap<Char, Int>().apply { for (c in word) if (c in closers || c in openers) merge(c, 1, Int::plus) }
+            private fun count(c: Char) = counts[c] ?: 0
+            private fun drop(c: Char) { counts[c] = count(c) - 1 }
+            /** How many characters to trim from the front and back: a wrapping pair, or one bracket without a partner; else null. */
+            fun trim(first: Char, last: Char, length: Int): Pair<Int, Int>? {
+                val closer = closers[first]; val opener = openers[last]
+                return when {
+                    closer != null && last == closer && length > 1 -> { drop(first); drop(last); 1 to 1 }
+                    closer != null && count(first) > count(closer) -> { drop(first); 1 to 0 }
+                    opener != null && count(last) > count(opener) -> { drop(last); 0 to 1 }
+                    else -> null
+                }
+            }
+        }
+        /** A request on some network: it parses as one on mainnet, or is refused only for being another network's. */
+        private fun isRequest(word: String) = SendDestination.parse(word, "mainnet")
+            .let { it.destinationType != null || it.error is com.noahwallet.send.SendDestinationError.NetworkMismatch }
+        /** How much shared text is read: far more than any payment request, so a long message is never parsed whole. */
+        private const val SHARED_CHARS = 20_000
+        private const val SHARED_WORDS = 200
+        private val whitespace = Regex("\\s+")
+        /** Quotes and sentence punctuation around a request, never part of one. */
+        private const val PUNCTUATION = "\"'“”‘’,.;!?"
+        private val closers = mapOf('(' to ')', '[' to ']', '{' to '}', '<' to '>')
+        private val openers = closers.entries.associate { (open, close) -> close to open }
 
         private fun unwrap(raw: String): String? {
             val trimmed = raw.drop("noahwallet:".length).removePrefix("//").trim()

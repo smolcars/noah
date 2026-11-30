@@ -113,6 +113,114 @@ class PaymentLinksTest {
         assertEquals("alice@example.com", held.pending)
     }
 
+    private fun share(text: String?) = Intent(Intent.ACTION_SEND).setType("text/plain").apply { text?.let { putExtra(Intent.EXTRA_TEXT, it) } }
+
+    @Test fun sharedTextOpensThePaymentRequestInItAsALinkDoes() {
+        val ready = send()
+        val invoice = decoderInvoice()
+        val address = "bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22"
+        val cases = mapOf(
+            // Just the request, as Notes or a wallet's Share gives it.
+            "lightning:$invoice" to "lightning:$invoice",
+            invoice to invoice,
+            "  $address\n" to address,
+            // In a sentence or a quote: the punctuation around it isn't part of it.
+            "Pay me: lightning:$invoice please" to "lightning:$invoice",
+            "Here's my invoice\n\n$invoice\n\nThanks!" to invoice,
+            "Tip me at \"alice@example.com\"." to "alice@example.com",
+            "Send to ($address), thanks" to address,
+            // A link wins over an earlier bare word, and noahwallet: unwraps as a link does.
+            "alice@example.com or bitcoin:$address?amount=0.001" to "bitcoin:$address?amount=0.001",
+            "noahwallet:alice@example.com" to "alice@example.com",
+            // Another network's request still opens Send, which says so as a scan would.
+            "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4" to "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+        )
+        for ((text, expected) in cases) {
+            assertEquals(text, expected, PaymentLinks.shared(text))
+            val links = PaymentLinks(); val delivery = Delivery()
+            links.receive(share(text))
+            links.deliver(ready, delivery)
+            assertEquals(text, listOf(expected), delivery.scanned)
+        }
+        // send-utils vectors: a testnet invoice is no network's of Noah's, yet still opens Send for its network error; a BOLT12
+        // offer split across lines with `+` (BOLT 12's continuation) stays whole, bare or wrapped.
+        val vectors = SharedFixtures.load("send-utils").associate { it.name to it.input.jsonObject["destination"]?.jsonPrimitive?.contentOrNull }
+        val testnet = requireNotNull(vectors["destination 5"]); val split = requireNotNull(vectors["destination 11"])
+        assertTrue(split.contains("+ \n"))
+        val joined = split.replace(Regex("\\+\\s+"), "+")
+        assertEquals(testnet, PaymentLinks.shared("Pay $testnet"))
+        assertTrue(SendDestination.parse(testnet, "regtest").error is SendDestinationError.NetworkMismatch)
+        assertEquals(joined, PaymentLinks.shared("Offer:\n$split\nThanks"))
+        assertEquals("lightning:$joined", PaymentLinks.shared("lightning:$split"))
+        assertEquals("lightning:$joined", PaymentLinks.shared("noahwallet:lightning:$split"))
+        assertEquals(joined, PaymentLinks.shared("noahwallet://$split"))
+        assertEquals("offer", SendDestination.parse(joined, "mainnet").destinationType)
+        // Only an offer joins across `+`: a Markdown `+` list item stays its own word, so its link still wins.
+        assertEquals("bitcoin:$address", PaymentLinks.shared("alice@example.com\n+ bitcoin:$address"))
+        // A URI's own brackets stay; brackets that wrap it, or have no partner in it, go.
+        val bracketed = "lnurlp://example.com/pay/(alice)"
+        assertEquals(bracketed, PaymentLinks.shared(bracketed))
+        assertEquals(bracketed, PaymentLinks.shared("Pay here ($bracketed)."))
+        assertEquals("alice@example.com", PaymentLinks.shared("[alice@example.com]"))
+        assertEquals("alice@example.com", PaymentLinks.shared("alice@example.com)"))
+        // A word the 20,000-character limit cuts is dropped: its prefix could be another recipient. A whole one is read.
+        assertNull(PaymentLinks.shared(" ".repeat(19_983) + "alice@example.com.evil"))
+        assertEquals("alice@example.com", PaymentLinks.shared(" ".repeat(19_983) + "alice@example.com"))
+        assertEquals("alice@example.com", PaymentLinks.shared(" ".repeat(19_983) + "alice@example.com and more"))
+        assertEquals("alice@example.com", PaymentLinks.shared(" ".repeat(19_982) + "alice@example.com more"))
+        // No request: nothing is held, and Noah just opens. Unsupported schemes are no request, as in a link.
+        for (text in listOf("", "   ", "See you at 12:30 on https://example.com", "lnurlw:LNURL1DP68GURN8GHJ7", "lnbc1notaninvoice")) {
+            assertNull(text, PaymentLinks.shared(text))
+            assertNull(text, PaymentLinks().apply { receive(share(text)) }.pending)
+        }
+        // A share without a request, or without text, never clears a held link.
+        val held = PaymentLinks()
+        held.receive(view("lightning:$invoice"))
+        held.receive(share("nothing to pay here"))
+        held.receive(share(null))
+        assertEquals("lightning:$invoice", held.pending)
+    }
+
+    @Test fun sharedTextIsReadWithinItsLimitsAndCheaply() {
+        val invoice = decoderInvoice()
+        // 200 words are read: a request as the 200th is found, as the 201st it isn't. Words that trim to nothing don't count.
+        assertEquals(invoice, PaymentLinks.shared("word ".repeat(199) + invoice))
+        assertNull(PaymentLinks.shared("word ".repeat(200) + invoice))
+        assertEquals(invoice, PaymentLinks.shared("... ".repeat(300) + invoice))
+        // Mixed wrappers trim from both edges; an email-style <link> unwraps; rich text (a Spanned extra) reads as text.
+        assertEquals("alice@example.com", PaymentLinks.shared("\"(alice@example.com).\""))
+        assertEquals("lightning:$invoice", PaymentLinks.shared("<lightning:$invoice>"))
+        val spanned = android.text.SpannableString("Pay lightning:$invoice")
+        assertEquals("lightning:$invoice",
+            PaymentLinks().apply { receive(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, spanned)) }.pending)
+        // Hostile shapes a sharing app could send stay linear in the 20,000 characters read: a word of brackets, brackets
+        // wrapping a request, and a long `+` chain after an offer's start. (Trimming one character at a time used to rescan.)
+        val started = System.nanoTime()
+        assertNull(PaymentLinks.shared("(".repeat(20_000)))
+        assertNull(PaymentLinks.shared(")".repeat(20_000)))
+        assertEquals("alice@example.com", PaymentLinks.shared("(".repeat(9_000) + "alice@example.com" + ")".repeat(9_000)))
+        PaymentLinks.shared("lno1qq+ " + "q+ ".repeat(6_000))
+        assertTrue("took ${(System.nanoTime() - started) / 1_000_000} ms", System.nanoTime() - started < 1_000_000_000L)
+    }
+
+    @Test fun sharedTextIsGatedAndAppliedOnceLikeALink() {
+        val invoice = decoderInvoice()
+        // Behind a gate (no wallet), a shared request is dropped like a link.
+        val gated = PaymentLinks(); val nothing = Delivery()
+        gated.receive(share(invoice))
+        gated.gate(LinkStep.ignore, send(), nothing)
+        assertTrue(nothing.scanned.isEmpty()); assertNull(gated.pending)
+        // A payment in flight blocks it before anything moves.
+        val locked = PaymentLinks(); val blocked = Delivery()
+        locked.receive(share(invoice))
+        locked.deliver(send(SendAttempt(payment = SendPayment(invoice, "lightning", 1000))), blocked)
+        assertTrue(blocked.scanned.isEmpty()); assertTrue(locked.blocked)
+        // A restored activity never takes its share again.
+        val restored = PaymentLinks()
+        restored.receive(share(invoice), Bundle())
+        assertNull(restored.pending)
+    }
+
     @Test fun aLinkIsHeldWhileLockedAndAppliedAfterUnlock() {
         val link = "lightning:lnurlp://example.com/pay"
         val links = PaymentLinks(); val delivery = Delivery()
