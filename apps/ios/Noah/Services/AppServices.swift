@@ -113,7 +113,11 @@ final class AppServices: Sendable {
                 // A failed stage (on-chain sync offline, say) still leaves the Ark movements to update.
                 var failure: (any Error)?
                 do { try await session.syncInForeground() } catch { failure = error }
-                if !(failure is CancellationError) { await storeLnurlPayReceives() }
+                if !(failure is CancellationError) {
+                    await storeLnurlPayReceives()
+                    // Ark payment reports that failed earlier.
+                    await LnurlPayReports.shared.flush()
+                }
                 await WalletBackgroundActivity.shared.end()
                 if let failure { throw failure }
             }

@@ -10,20 +10,23 @@ LNURL-pay service asks for them (`SendRecipientService` on each platform).
 
 ## What is covered
 
-Only payments that barkd forwards. barkd receives the Lightning payment and forwards it to the
+Payments that barkd forwards. barkd receives the Lightning payment and forwards it to the
 recipient's Ark address, so the app sees an Arkoor receive with no payment hash. The server
 matches that delivery to the callback that requested the invoice.
+
+Also Ark payments whose payer reports them: see
+[Reported Ark payments](#reported-ark-payments). Noah's apps report theirs, so a payment to a Noah
+recipient keeps its comment and payer data over Ark too.
 
 Not covered yet:
 
 - **The device-invoice fallback.** When barkd fails before issuing an invoice, the server wakes
   the recipient's phone to create one. That invoice carries no payer data or comment: the server
   can't match it to its payment yet. The payment itself goes through.
-- **Direct Ark payments.** Noah's own apps pay a Noah recipient over Ark when no comment is
-  attached: through the `second` payment option, whose callback returns the Ark address at review
-  (older app versions take the address discovery returns for `ark=`). Nothing ties that Ark
-  payment to the callback yet, so there is nothing to attach payer data to. See
-  [Planned: payer data on Ark payments](#planned-payer-data-on-ark-payments).
+- **Direct Ark payments without a report.** Released app versions pay a Noah recipient over Ark
+  only when no comment is attached, and don't report the payment (older ones take the address
+  discovery returns for `ark=`). Nothing ties such a payment to its callback, so there is nothing
+  to attach payer data to. See [Payer data on Ark payments](#payer-data-on-ark-payments).
 - **Notifications** name the payer only on app versions that register a notification key (see
   [Notifications](#notifications)); older ones show "Payment received" as before.
 
@@ -65,8 +68,9 @@ and `{"id": "second", "type": "bark", "operator": "<Ark server key>"}` while the
 Ark address. `operator` is Noah's extension, proposed on #303: the Ark server's public key
 (compressed, lowercase hex), so a wallet can tell before calling back whether it can pay the
 option. It is left out until the server knows the key. Noah's apps skip a `bark` option whose
-`operator` isn't their own Ark server. Discovery with `ark=<server key>` still returns the Ark
-address as `ark`, for released Noah apps.
+`operator` isn't their own Ark server. While `payerData` and `commentAllowed` are advertised, the
+`second` option also lists `"reportMethod": "vtxo"` ([Report](#report)). Discovery with
+`ark=<server key>` still returns the Ark address as `ark`, for released Noah apps.
 
 ## Callback
 
@@ -89,9 +93,12 @@ address as `ark`, for released Noah apps.
    sent (barkd's unpaid invoice expires), and otherwise returns the invoice unlabeled.
 5. `paymentOption=second` returns the recipient's Ark address,
    `{"paymentOption": "second", "paymentDestination": "<address>"}`, for a whole number of sats.
-   Payer data and a comment are checked as above, then dropped: until there are
-   [reports](#report), nothing ties an Ark payment to its callback, and a note isn't worth failing
-   the payment over. `paymentOption=lightning`, or none, gets an invoice as above (with
+   With `reportMethod=vtxo`, while the recipient qualifies as above, the server also reserves an
+   `awaiting_report` record (with or without payer data) and adds `"report": "<url>"`; see
+   [Reported Ark payments](#reported-ark-payments). Without a report nothing ties the Ark payment
+   to its callback, so payer data and a comment are checked as above and then refused, never
+   dropped unseen. Another `reportMethod` gets `Unsupported reportMethod`.
+   `paymentOption=lightning`, or none, gets an invoice as above (with
    `"paymentOption": "lightning"` when it was asked for); any other value gets
    `Unsupported paymentOption`. With a `paymentOption`, the older `ark=` negotiation is ignored.
 
@@ -128,6 +135,38 @@ server never reads or logs it.
 
 Records not matched within an hour of the callback are deleted, so a late payment arrives without
 metadata. Ready records are kept for at most seven days.
+
+## Reported Ark payments
+
+The server side of the [report](#report). A callback with `paymentOption=second&reportMethod=vtxo`
+returns `report`: `https://<domain>/v0/lnurlp/report/<token>`, where the token is 32 random bytes
+(base64url). Only a keyed hash of it is stored, and the outermost middleware swaps the path for
+`/v0/lnurlp/report/redacted` before tracing or Sentry see the request. The record counts towards
+the 128-record quota like any other.
+
+`POST <report URL>` with `{"vtxoIds": ["<txid>:<vout>", …]}` (1 to 64 distinct IDs, body at most
+16 KiB, the callback's rate limit) answers `{"status": "OK"}` once the report is recorded, also
+for the same report again. `404` means the URL is unknown or its record can no longer be matched,
+and `409` that the record already has a different report, or that another record's report named
+one of these VTXOs (each reported VTXO is kept as a keyed hash, so the first report binds it).
+Both mean: stop reporting. Anything else (a 5xx, a timeout) is worth retrying.
+
+For an Arkoor message to a recipient with records waiting for a report, the mailbox worker:
+
+1. matches a record whose report names exactly the delivered VTXOs, when they pay the record's
+   address on our Ark server and add up to its amount. That record follows the same push, ready
+   and checkpoint path as a barkd-forwarded payment. Reported payments are checked before barkd's.
+2. otherwise, if an unreported record fits by address and amount, waits for its report: the payer
+   reports right after paying, so the delivery usually comes first. It polls every 250 ms for up to
+   `MAILBOX_WORKER_LNURL_REPORT_WAIT_SECS` (default 15) after it first stored the delivery, while
+   that one recipient's later messages wait.
+3. without a report by then, keeps the delivery for an hour at most, sends a plain push and moves
+   on. A report that comes later binds the kept delivery and makes the record ready; the app shows
+   the payer data on its next sync of the list, without a second push.
+
+Both sides write first and look second (the report before looking for a kept delivery, the worker
+keeping the delivery before looking for reports once more), so a report and a delivery that cross
+always find each other.
 
 ## App API
 
@@ -239,10 +278,12 @@ Reading:
 - [Receive messages in an Android app](https://firebase.google.com/docs/cloud-messaging/android/receive)
   (data messages reach a swiped-away app, not a force-stopped one)
 
-## Planned: payer data on Ark payments
+## Payer data on Ark payments
 
-Not built yet; decided on 2026-11-28. It covers payments from Noah apps that go over Ark instead
-of Lightning, so the comment and payer data reach the recipient without barkd.
+Decided on 2026-11-28. It covers payments from Noah apps that go over Ark instead of Lightning, so
+the comment and payer data reach the recipient without barkd. Both sides are built: the server's
+in [Reported Ark payments](#reported-ark-payments), the apps' on bark-bolt-ffi 0.12.1-alpha.1,
+which carries the [bark change](#bark-change).
 
 ### The gap in `paymentOptions`
 
@@ -257,8 +298,9 @@ options.
 What we would propose on #303: comments and payer data reach the recipient on an option only when
 the service can tie the payment to its callback. That holds for Lightning (one invoice per
 callback), for a destination issued per payment, and for a report both sides support (below). Our
-server still accepts them on `second` without a report and drops them, rather than fail a payment
-over a note; a report is best effort anyway.
+server refuses them on `second` without a report ([Callback](#callback), step 5), and Noah's apps
+send them on a `bark` option only when it takes a report; otherwise a payment with a comment goes
+over Lightning.
 
 ### Report
 
@@ -295,12 +337,13 @@ Methods:
 2. **Callback.** `paymentOption=second&reportMethod=vtxo`, with `amount`, `payerdata` and `comment`
    as today. The server reserves a record for the recipient and returns the Ark address as
    `paymentDestination` plus `report`.
-3. **Payment.** The app stores the report URL in the send journal before paying, as it stores the
-   invoice on the Lightning rail, then pays with `send_arkoor_payment`.
-4. **Report.** From the movement it gets back, the app reads the VTXOs the send created for the
-   recipient (`metadata.destination_vtxos`, see [bark change](#bark-change)) and posts them. It
-   retries on later passes until the server accepts or the URL expires; a failed report never
-   makes the payment fail.
+3. **Payment.** The app keeps the report URL with the payment in the send journal before paying,
+   as it keeps the invoice on the Lightning rail, then pays with `send_arkoor_payment`.
+4. **Report.** Once the payment is proven paid, the app reads the VTXOs the send created for the
+   recipient from its movement (`metadata.destination_vtxos`, see [bark change](#bark-change)),
+   saves the report and posts it (`LnurlPayReports` on each platform). A report that gets no
+   answer, a 408, a 429 or a 5xx is posted again on later foreground passes, for an hour; any other
+   answer settles it. A failed report never makes the payment fail.
 5. **Match.** The server matches the reported set against one delivery to the recipient that the
    mailbox worker saw, in either order. It also checks that every VTXO pays the recipient's
    address on our Ark server, that they add up to the callback's amount, and that no other
@@ -308,7 +351,8 @@ Methods:
    accepted, a different one refused. The record then becomes ready and follows the existing
    push, list and ack path, so the recipient's app needs no change.
 
-Recurring payments do the same. With this in place, a payment with a comment can go over Ark too.
+Recurring payments do the same. A payment with a comment goes over Ark only through an option
+that takes a report; otherwise over Lightning, as before.
 
 ### Why report the recipient's VTXOs
 
@@ -332,9 +376,14 @@ gets its own URL.
 bark records the spent and change VTXOs on an arkoor send's movement, but the VTXOs it creates for
 the recipient only live in the send's checkpoint, which bark deletes when the send is done.
 [bark MR 2610](https://gitlab.com/ark-bitcoin/bark/-/merge_requests/2610) made
-`send_arkoor_payment` return the movement ID, which isn't enough on its own. A bark MR to store
-them as `metadata.destination_vtxos` when the movement is created, as lightning movements keep
-`htlc_vtxos`, is prepared; then bark-bolt-ffi needs a release with it and both apps a version bump.
+`send_arkoor_payment` return the movement ID, which isn't enough on its own.
+[bark MR 2907](https://gitlab.com/ark-bitcoin/bark/-/merge_requests/2907) stores them as
+`metadata.destination_vtxos` when the movement is created, as lightning movements keep
+`htlc_vtxos`. Until it is released, branch `lib-0.9.0-destination-vtxos` of
+[hsjoberg/bark](https://gitlab.com/hsjoberg/bark) carries it on lib-0.9.0, the bark version
+bark-bolt-ffi 0.12.0 builds on. The pre-release
+[bark-bolt-ffi 0.12.1-alpha.1](https://github.com/smolcars/bark-bolt-ffi/releases/tag/v0.12.1-alpha.1)
+is built on that branch, and both apps use it until a release builds on bark's own.
 
 ### Later: an address pool
 

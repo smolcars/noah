@@ -1,5 +1,5 @@
 {
-  "description": "The LNURL-pay callback URL Noah requests: the service's own query is kept, stale `amount`, `comment`, `payerdata` and `paymentOption` are replaced or removed (however their names are percent-encoded, so none is sent twice), an empty note sends no `comment`, no payer data sends no `payerdata`, and `paymentOption` (lnurl/luds#303) is sent only for a payment through one. `params` is the query as an application/x-www-form-urlencoded decoder reads it (`+` is a space), without `payerdata`; `payerData` is that parameter's JSON, or null when it is absent. Every value must come back exactly, whatever characters it holds.",
+  "description": "The LNURL-pay callback URL Noah requests: the service's own query is kept, stale `amount`, `comment`, `payerdata`, `paymentOption` and `reportMethod` are replaced or removed (however their names are percent-encoded, so none is sent twice), an empty note sends no `comment`, no payer data sends no `payerdata`, `paymentOption` (lnurl/luds#303) is sent only for a payment through one, and `reportMethod` only when Noah will report the payment (docs/lnurl_pay.md, \"Report\"). `params` is the query as an application/x-www-form-urlencoded decoder reads it (`+` is a space), without `payerdata`; `payerData` is that parameter's JSON, or null when it is absent. Every value must come back exactly, whatever characters it holds.",
   "cases": [
     {
       "name": "amount only when the note is empty",
@@ -84,6 +84,29 @@
       "name": "no payment option removes a stale one",
       "input": { "callback": "https://pay.example.com/cb?paymentOption=old", "amountMsat": 1000, "comment": "", "payerData": null },
       "expected": { "params": { "amount": "1000" }, "payerData": null }
+    },
+    {
+      "name": "a report method with its payment option",
+      "input": {
+        "callback": "https://pay.example.com/cb",
+        "amountMsat": 330000,
+        "comment": "hi",
+        "payerData": { "name": "Ada" },
+        "paymentOption": "second",
+        "reportMethod": "vtxo"
+      },
+      "expected": { "params": { "amount": "330000", "comment": "hi", "paymentOption": "second", "reportMethod": "vtxo" }, "payerData": { "name": "Ada" } }
+    },
+    {
+      "name": "a stale report method removed",
+      "input": {
+        "callback": "https://pay.example.com/cb?reportMethod=old&token=keep",
+        "amountMsat": 330000,
+        "comment": "",
+        "payerData": null,
+        "paymentOption": "second"
+      },
+      "expected": { "params": { "token": "keep", "amount": "330000", "paymentOption": "second" }, "payerData": null }
     }
   ]
 }

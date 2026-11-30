@@ -369,6 +369,8 @@ class AppServices private constructor(private val context: Context) {
         val failure = runCatching { foregroundWork.run(session.walletChanges.value) }.exceptionOrNull()
         if (failure is CancellationException) throw failure
         storeLnurlPayReceives()
+        // Ark payment reports that failed earlier.
+        com.noahwallet.send.LnurlPayReports.shared(context).flush()
         failure?.let { throw it }
     }
 

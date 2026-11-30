@@ -111,12 +111,14 @@ object RecurringRecipient {
             val route = session.resolveSendRecipient(destination)
             require(Math.multiplyExact(schedule.amountSat,
                 1000) in route.minMsat..route.maxMsat) { "The recipient no longer accepts this amount. Update or cancel the recurring payment." }
-            // Match attended Send: a note, and payer data the address asks for, must reach the recipient through LNURL. When
-            // the saved identity lacks a mandatory field, the Lightning quote says so.
+            // Match attended Send: a note, and payer data the address asks for, go over Ark only through an option that reports
+            // the payment, which carries them; otherwise through LNURL. When the saved identity lacks a mandatory field, the
+            // Lightning quote says so.
             val sharing = runCatching { LnurlPayerData.build(route.payerData, identity.fields) }.getOrNull()
             val ark = sharing?.let { route.arkRail(schedule.amountSat, schedule.comment, it) }
             if (ark != null) {
-                payment = payment.copy(destination = session.sendArkAddress(ark, route, schedule.amountSat), method = "ark")
+                val destination = session.sendArkDestination(ark, route, schedule.amountSat, schedule.comment, identity.fields)
+                payment = payment.copy(destination = destination.address, method = "ark", arkReport = destination.report)
             }
             if (payment.method == "lnurl") payment = payment.copy(payerData = identity.fields.takeIf { it.isNotEmpty() })
         }

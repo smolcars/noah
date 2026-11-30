@@ -14,6 +14,8 @@ class SendController(private val dependencies: Dependencies,
         val auditOverride: (SendOverrideAudit) -> Unit = { error("""Override audit storage unavailable""") },
         val recurringReservation: (suspend (suspend (SendWallet) -> Unit) -> Unit)? = null,
         val recurringEvidence: ((SendAttempt, Int, Int, State, String?) -> Unit)? = null,
+        /** A payment proven paid, by its submission or a later check: an Ark payment's report goes out from here. */
+        val paid: (SendPayment, SendReceipt) -> Unit = { _, _ -> },
         val reservation: suspend (suspend (SendWallet) -> Unit) -> Unit)
     var state by mutableStateOf(State.ready); private set
     var attempt by mutableStateOf<SendAttempt?>(null); private set
@@ -266,6 +268,7 @@ class SendController(private val dependencies: Dependencies,
         if (resolution == SendResolution.Failed && current.receipt != null) return false
         val (saved, outcome) = resolved(current.copy(pending = null), resolution)
         attempt = saved
+        if (resolution is SendResolution.Paid) dependencies.paid(saved.payment, resolution.receipt)
         val durable = try { dependencies.write(saved); true } catch (_: Exception) {
             message = "Payment status could not be saved. Check status again after restarting Noah."
             false

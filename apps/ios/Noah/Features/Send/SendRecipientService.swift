@@ -38,14 +38,31 @@ struct SendRecipientRoute: Sendable {
         return arkAddress.map(SendArkRail.address)
     }
 
-    /// How Ark pays `sats` with `comment`, sharing `payerData`: a note never goes over Ark, and neither does payer data through
-    /// the payment option, which can't tie the payment to its callback. Nil when Ark can't; Lightning then carries them. The
-    /// address discovery returned still takes a payment without its payer data (a known limit).
+    /// Whether Ark pays `sats` here through an option that takes a `vtxo` report, which carries the comment and payer data
+    /// to the recipient (docs/lnurl_pay.md, "Report").
+    func arkReports(sats: UInt64) -> Bool {
+        guard case .option = arkRail(sats: sats) else { return false }
+        return arkOption?.reportMethod == LnurlPayReport.method
+    }
+
+    /// How Ark pays `sats` with `comment`, sharing `payerData`: an option that reports the payment carries both to the
+    /// recipient. Otherwise a note never goes over Ark, and neither does payer data through the option, which can't tie the
+    /// payment to its callback; Lightning then carries them. Nil when Ark can't. The address discovery returned still takes a
+    /// payment without its payer data (a known limit).
     func arkRail(sats: UInt64, comment: String, payerData: [String: String]) -> SendArkRail? {
-        guard comment.isEmpty, let rail = arkRail(sats: sats) else { return nil }
+        guard let rail = arkRail(sats: sats) else { return nil }
+        if arkReports(sats: sats) { return rail }
+        guard comment.isEmpty else { return nil }
         if case .option = rail, !payerData.isEmpty { return nil }
         return rail
     }
+}
+
+/// Where a Lightning address is paid over Ark: the address, and the report URL when the option takes a report. The URL is a
+/// capability: it, and what is reported to it, are never logged.
+struct SendArkDestination: Equatable, Sendable {
+    var address: String
+    var report: String?
 }
 
 /// How a Lightning address is paid over Ark.
@@ -57,11 +74,12 @@ enum SendArkRail: Equatable, Sendable {
 }
 
 /// The `bark` payment option Noah pays through (lnurl/luds#303, `apps/fixtures/lnurl-pay-options.json`), with the amount range
-/// it allows.
+/// it allows and the report method it takes, if any.
 struct SendArkOption: Equatable, Sendable {
     var id: String
     var minMsat: UInt64
     var maxMsat: UInt64
+    var reportMethod: String?
 
     /// A pay request's `paymentOptions`; anything but an array counts as none.
     struct Advertised: Decodable, Sendable {
@@ -81,7 +99,7 @@ struct SendArkOption: Equatable, Sendable {
             let low = max(minMsat, entry.minMsat ?? minMsat)
             let high = min(maxMsat, entry.maxMsat ?? maxMsat)
             guard low <= high else { continue }
-            return .init(id: id, minMsat: low, maxMsat: high)
+            return .init(id: id, minMsat: low, maxMsat: high, reportMethod: entry.reportMethod)
         }
         return nil
     }
@@ -95,6 +113,8 @@ struct SendPaymentOptionEntry: Decodable, Sendable {
     var maxMsat: UInt64?
     /// The Ark server's public key the entry names, if any.
     var operatorKey: String?
+    /// How the payer reports its payment (docs/lnurl_pay.md, "Report"); anything but a string counts as none.
+    var reportMethod: String?
     var usable = true
 
     init(from decoder: any Decoder) {
@@ -104,6 +124,7 @@ struct SendPaymentOptionEntry: Decodable, Sendable {
         }
         id = try? container.decode(String.self, forKey: .id)
         type = try? container.decode(String.self, forKey: .type)
+        reportMethod = try? container.decode(String.self, forKey: .reportMethod)
         if container.contains(.operatorKey) {
             operatorKey = try? container.decode(String.self, forKey: .operatorKey)
             if operatorKey == nil { usable = false }
@@ -120,7 +141,7 @@ struct SendPaymentOptionEntry: Decodable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, type, available, minSendable, maxSendable
+        case id, type, available, minSendable, maxSendable, reportMethod
         case operatorKey = "operator"
     }
 }
@@ -214,7 +235,7 @@ enum SendRecipientService {
         }
         return (data, response)
     }
-    private final class RefuseRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    final class RefuseRedirects: NSObject, URLSessionTaskDelegate, Sendable {
         func urlSession(_: URLSession, task _: URLSessionTask, willPerformHTTPRedirection _: HTTPURLResponse,
                         // swiftlint:disable:next async_without_await - URLSession's async delegate requirement; a sync one is never called
                         newRequest _: URLRequest) async
@@ -272,23 +293,46 @@ enum SendRecipientService {
                                            serverKey: serverKey))
     }
     /// The Ark address to pay: discovery's own, or the one a payment option's callback returns, checked as discovery's is.
-    /// Sends no comment or payer data: an Ark payment can't carry them to the recipient yet.
-    static func arkAddress(_ rail: SendArkRail, route: SendRecipientRoute, sats: UInt64, session: WalletSession = .shared,
-                           fetch: Fetch = fetch) async throws -> String {
+    /// An option that takes a `vtxo` report (docs/lnurl_pay.md, "Report") also gets the comment and the payer data the address
+    /// asks for among `payerData`, and its report URL comes back. Other options get neither: nothing would tie them to the
+    /// payment. `validate` checks the returned address; nil checks it with `session`'s wallet.
+    static func arkDestination(_ rail: SendArkRail, route: SendRecipientRoute, sats: UInt64, comment: String = "",
+                               payerData: [String: String] = [:], session: WalletSession = .shared, fetch: Fetch = fetch,
+                               validate: (@Sendable (String) async throws -> Bool)? = nil) async throws -> SendArkDestination {
         let option: String
         switch rail {
-        case .address(let address): return address
+        case .address(let address): return .init(address: address)
         case .option(let id): option = id
         }
         let (msat, overflow) = sats.multipliedReportingOverflow(by: 1000)
         guard !overflow, let callback = route.callback else { throw SendFailure.invalid }
-        let url = try callbackURL(callback, msat: msat, comment: "", payerData: [:], paymentOption: option)
+        let reports = route.arkReports(sats: sats)
+        let shared = try reports ? LnurlPayerData.build(route.payerData, available: payerData) : [:]
+        let url = try callbackURL(callback, msat: msat, comment: reports ? comment : "", payerData: shared, paymentOption: option,
+                                  reportMethod: reports ? LnurlPayReport.method : nil)
         let (data, response) = try await fetch(URLRequest(url: url, timeoutInterval: 20))
-        struct Response: Decodable { let paymentDestination: String }
-        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 65536 else { throw SendFailure.invalid }
-        let address = try JSONDecoder().decode(Response.self, from: data).paymentDestination
-        guard (try? await session.validateSendArkAddress(address)) == true else { throw SendFailure.invalid }
-        return address
+        guard data.count <= 65536 else { throw SendFailure.invalid }
+        let body = try Self.response(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data, host: url.host ?? "")
+        let decoded = try JSONDecoder().decode(ArkCallbackResponse.self, from: body)
+        let address = decoded.paymentDestination
+        let valid = if let validate { try? await validate(address) } else { try? await session.validateSendArkAddress(address) }
+        guard valid == true else { throw SendFailure.invalid }
+        // A report URL Noah wouldn't call back is ignored, as if the service took no report.
+        let report = decoded.report.flatMap(URLComponents.init(string:)).flatMap { SendDestination.allowsLnurl($0) ? $0.string : nil }
+        return .init(address: address, report: reports ? report : nil)
+    }
+    /// A payment option's callback response; a `report` that isn't a string counts as none.
+    private struct ArkCallbackResponse: Decodable {
+        let paymentDestination: String
+        let report: String?
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            paymentDestination = try container.decode(String.self, forKey: .paymentDestination)
+            report = try? container.decode(String.self, forKey: .report)
+        }
+
+        private enum CodingKeys: String, CodingKey { case paymentDestination, report }
     }
     /// Resolve without paying: Bark's payLnurl/payLightningAddress can resume an old checkpoint. Sends only the payer data
     /// the payment carries (what To showed), as far as this lookup still asks for it.
@@ -332,20 +376,21 @@ enum SendRecipientService {
         while cut.hasSuffix(" ") { cut.removeLast() }
         return .refused("\(host): \(cut)…")
     }
-    /// The callback with this payment's `amount`, its note as `comment`, LUD-18 `payerdata` and its `paymentOption`
-    /// (lnurl/luds#303), each only when there is one (`apps/fixtures/lnurl-pay-callback.json`). The service's own query stays
-    /// as it was. The provider enforces commentAllowed.
+    /// The callback with this payment's `amount`, its note as `comment`, LUD-18 `payerdata`, its `paymentOption`
+    /// (lnurl/luds#303) and the `reportMethod` Noah will report by, each only when there is one
+    /// (`apps/fixtures/lnurl-pay-callback.json`). The service's own query stays as it was. The provider enforces commentAllowed.
     static func callbackURL(_ callback: URL, msat: UInt64, comment: String, payerData: [String: String],
-                            paymentOption: String? = nil) throws -> URL {
+                            paymentOption: String? = nil, reportMethod: String? = nil) throws -> URL {
         guard var components = URLComponents(url: callback, resolvingAgainstBaseURL: false) else { throw SendFailure.invalid }
         // Names compared decoded, so a stale `%61mount` goes too. What's kept goes back as the service wrote it.
         var items = (components.percentEncodedQueryItems ?? []).filter {
-            !["amount", "comment", "payerdata", "paymentOption"].contains($0.name.removingPercentEncoding ?? $0.name)
+            !["amount", "comment", "payerdata", "paymentOption", "reportMethod"].contains($0.name.removingPercentEncoding ?? $0.name)
         }
         items.append(URLQueryItem(name: "amount", value: String(msat)))
         if !comment.isEmpty { items.append(URLQueryItem(name: "comment", value: queryValue(comment))) }
         if !payerData.isEmpty { try items.append(URLQueryItem(name: "payerdata", value: queryValue(LnurlPayerData.json(payerData)))) }
         if let paymentOption { items.append(URLQueryItem(name: "paymentOption", value: queryValue(paymentOption))) }
+        if let reportMethod { items.append(URLQueryItem(name: "reportMethod", value: queryValue(reportMethod))) }
         components.percentEncodedQueryItems = items
         guard let url = components.url else { throw SendFailure.invalid }
         return url

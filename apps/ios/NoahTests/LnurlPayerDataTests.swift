@@ -14,6 +14,7 @@ import Testing
         // swiftlint:disable:next discouraged_optional_collection - null means no payer data, as the fixture says
         let payerData: [String: String]?
         let paymentOption: String?
+        let reportMethod: String?
     }
     struct CallbackExpected: Decodable {
         let params: [String: String]
@@ -61,7 +62,7 @@ import Testing
     @Test func paymentOptionsFixture() throws {
         let file = try #require(JSONSerialization.jsonObject(with: Fixtures.data("lnurl-pay-options")) as? [String: Any])
         let cases = try #require(file["cases"] as? [[String: Any]])
-        #expect(cases.count == 21)
+        #expect(cases.count == 23)
         for fixture in cases {
             let name = try #require(fixture["name"] as? String)
             let input = try #require(fixture["input"] as? [String: Any])
@@ -70,7 +71,7 @@ import Testing
                                              serverKey: probe.serverKey)
             let expected = (fixture["expected"] as? [String: Any]).map {
                 SendArkOption(id: $0["id"] as? String ?? "", minMsat: $0["minMsat"] as? UInt64 ?? 0,
-                              maxMsat: $0["maxMsat"] as? UInt64 ?? 0)
+                              maxMsat: $0["maxMsat"] as? UInt64 ?? 0, reportMethod: $0["reportMethod"] as? String)
             }
             #expect(option == expected, "\(name)")
         }
@@ -93,11 +94,12 @@ import Testing
 
     @Test func callbackFixture() throws {
         let cases = try Fixtures.load("lnurl-pay-callback", input: CallbackInput.self, expected: CallbackExpected.self)
-        #expect(cases.count == 11)
+        #expect(cases.count == 13)
         for fixture in cases {
             let callback = try #require(URL(string: fixture.input.callback))
             let url = try SendRecipientService.callbackURL(callback, msat: fixture.input.amountMsat, comment: fixture.input.comment,
-                                                           payerData: fixture.input.payerData ?? [:], paymentOption: fixture.input.paymentOption)
+                                                           payerData: fixture.input.payerData ?? [:], paymentOption: fixture.input.paymentOption,
+                                                           reportMethod: fixture.input.reportMethod)
             var params = try Self.formDecoded(url)
             let payerData = try params.removeValue(forKey: "payerdata").map { try JSONDecoder().decode([String: String].self, from: Data($0.utf8)) }
             #expect(params == fixture.expected.params, "\(fixture.name)")

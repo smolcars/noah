@@ -3049,6 +3049,78 @@
         }
       }
     },
+    "Ark payment has no destination VTXOs to report": {
+      "comment": "GT gt_68c8aa6092af031d; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ark payment has no destination VTXOs to report"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ark payment has no destination VTXOs to report"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ark payment has no destination VTXOs to report"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ark payment has no destination VTXOs to report"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ark payment has no destination VTXOs to report"
+          }
+        }
+      }
+    },
+    "Ark payment report could not be saved": {
+      "comment": "GT gt_519e4699118245be; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ark payment report could not be saved"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ark payment report could not be saved"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ark payment report could not be saved"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ark payment report could not be saved"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ark payment report could not be saved"
+          }
+        }
+      }
+    },
     "Ark receives": {
       "comment": "GT gt_a82ff39c153e2885; arguments: none",
       "extractionState": "manual",
@@ -9225,6 +9297,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kontaktlöst"
+          }
+        }
+      }
+    },
+    "Content-Type": {
+      "comment": "GT gt_85eb00994d09e4d0; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Content-Type"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Content-Type"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Content-Type"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Content-Type"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Content-Type"
           }
         }
       }
@@ -32917,6 +33025,42 @@
         }
       }
     },
+    "POST": {
+      "comment": "GT gt_9aee6b1bcdf617d8; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "POST"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "POST"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "POST"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "POST"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "POST"
+          }
+        }
+      }
+    },
     "Paid": {
       "comment": "GT gt_fb81b961af456e5e; arguments: none",
       "extractionState": "manual",
@@ -42105,6 +42249,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inställningar"
+          }
+        }
+      }
+    },
+    "Settled Ark payment reports could not be removed": {
+      "comment": "GT gt_22cfeb1a856972f7; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settled Ark payment reports could not be removed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settled Ark payment reports could not be removed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settled Ark payment reports could not be removed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settled Ark payment reports could not be removed"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settled Ark payment reports could not be removed"
           }
         }
       }

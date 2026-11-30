@@ -57,12 +57,12 @@ class LnurlPayerDataTest {
 
     @Test fun callbackFixture() {
         val cases = SharedFixtures.load("lnurl-pay-callback")
-        assertEquals(11, cases.size)
+        assertEquals(13, cases.size)
         for (case in cases) {
             val input = case.input.jsonObject
             val url = SendRecipientService.callbackUrl(input.getValue("callback").jsonPrimitive.content.toHttpUrl(),
                 input.getValue("amountMsat").jsonPrimitive.long, input.getValue("comment").jsonPrimitive.content, strings(input["payerData"]),
-                input["paymentOption"]?.jsonPrimitive?.contentOrNull)
+                input["paymentOption"]?.jsonPrimitive?.contentOrNull, input["reportMethod"]?.jsonPrimitive?.contentOrNull)
             val params = formDecoded(url)
             val payerData = payerData(params)
             assertEquals(case.name, strings(case.expected.jsonObject["params"]), params)
@@ -72,13 +72,14 @@ class LnurlPayerDataTest {
 
     @Test fun paymentOptionsFixture() {
         val cases = SharedFixtures.load("lnurl-pay-options")
-        assertEquals(21, cases.size)
+        assertEquals(23, cases.size)
         for (case in cases) {
             val input = case.input.jsonObject
             val option = SendArkOption.first(input["paymentOptions"], input.getValue("minSendable").jsonPrimitive.long,
                 input.getValue("maxSendable").jsonPrimitive.long, input["serverKey"]?.jsonPrimitive?.contentOrNull)
             val expected = (case.expected as? JsonObject)?.let {
-                SendArkOption(it.getValue("id").jsonPrimitive.content, it.getValue("minMsat").jsonPrimitive.long, it.getValue("maxMsat").jsonPrimitive.long)
+                SendArkOption(it.getValue("id").jsonPrimitive.content, it.getValue("minMsat").jsonPrimitive.long, it.getValue("maxMsat").jsonPrimitive.long,
+                    it["reportMethod"]?.jsonPrimitive?.contentOrNull)
             }
             assertEquals(case.name, expected, option)
         }

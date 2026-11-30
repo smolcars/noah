@@ -1,0 +1,95 @@
+{
+  "description": "Whether Noah posts an Ark payment report again after the service's answer (docs/lnurl_pay.md, \"Reported Ark payments\"): only after no answer (`status` null), a timeout (408), a rate limit (429) or a server error (5xx), until the report expires an hour after it was saved. Any other answer settles it: accepted (200), unknown (404), reported otherwise (409), or a request the service will never take.",
+  "cases": [
+    {
+      "name": "accepted",
+      "input": {
+        "status": 200
+      },
+      "expected": {
+        "retry": false
+      }
+    },
+    {
+      "name": "unknown or expired",
+      "input": {
+        "status": 404
+      },
+      "expected": {
+        "retry": false
+      }
+    },
+    {
+      "name": "reported otherwise",
+      "input": {
+        "status": 409
+      },
+      "expected": {
+        "retry": false
+      }
+    },
+    {
+      "name": "refused",
+      "input": {
+        "status": 400
+      },
+      "expected": {
+        "retry": false
+      }
+    },
+    {
+      "name": "a redirect, never followed",
+      "input": {
+        "status": 302
+      },
+      "expected": {
+        "retry": false
+      }
+    },
+    {
+      "name": "a timeout",
+      "input": {
+        "status": 408
+      },
+      "expected": {
+        "retry": true
+      }
+    },
+    {
+      "name": "rate limited",
+      "input": {
+        "status": 429
+      },
+      "expected": {
+        "retry": true
+      }
+    },
+    {
+      "name": "a server error",
+      "input": {
+        "status": 500
+      },
+      "expected": {
+        "retry": true
+      }
+    },
+    {
+      "name": "unavailable",
+      "input": {
+        "status": 503
+      },
+      "expected": {
+        "retry": true
+      }
+    },
+    {
+      "name": "no answer",
+      "input": {
+        "status": null
+      },
+      "expected": {
+        "retry": true
+      }
+    }
+  ]
+}

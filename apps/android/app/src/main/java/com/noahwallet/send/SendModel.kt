@@ -15,9 +15,9 @@ class SendModel(val controller: SendController, private val network: String,
     private val offerAmount: suspend (String) -> Long? = { null },
     /** What Noah can send as LUD-18 payer data; the quote reads it again when it calls the address's callback. */
     private val payerIdentity: () -> LnurlPayerIdentity = { LnurlPayerIdentity() },
-    /** The Ark address to pay a Lightning address over Ark, for an amount in sats. */
-    private val arkAddress: suspend (SendArkRail, SendRecipientRoute, Long) -> String = { rail, _, _ ->
-        (rail as? SendArkRail.Address)?.address ?: throw SendFailure(SendFailure.Reason.invalid)
+    /** Where to pay a Lightning address over Ark, for an amount in sats, a note and the payer data To showed. */
+    private val arkDestination: suspend (SendArkRail, SendRecipientRoute, Long, String, Map<String, String>) -> SendArkDestination = { rail, _, _, _, _ ->
+        SendArkDestination((rail as? SendArkRail.Address)?.address ?: throw SendFailure(SendFailure.Reason.invalid))
     }) {
     private var amountText by mutableStateOf("")
     /** A valid amount clears Next's zero-amount error at once; any other error stays. */
@@ -271,18 +271,24 @@ class SendModel(val controller: SendController, private val network: String,
         // One amount throughout: in fiat, sats follow the price, which can move while the callback answers.
         val sats = this.sats
         var (method, target) = railTarget(rail)
+        var arkReport: String? = null
         if (method == "lnurl") {
             val route = matchingRoute ?: throw SendFailure(SendFailure.Reason.invalid)
             // A fiat amount can drift out of the limits Amount checked.
             if (route.acceptedSats?.contains(sats) != true) throw OutsideLimits()
             val msat = Math.multiplyExact(sats, 1000); requireSend(msat in route.minMsat..route.maxMsat && comment.length <= route.commentAllowed)
             val ark = route.arkRail(sats, comment, sharedPayerData)
-            if (rail == SendRail.ark && ark != null) { method = "ark"; target = arkAddress(ark, route, sats) }
+            if (rail == SendRail.ark && ark != null) {
+                // As on Lightning, the callback gets only what To showed.
+                val destination = arkDestination(ark, route, sats, comment, if (route.arkReports(sats)) payerData?.getOrThrow().orEmpty() else emptyMap())
+                method = "ark"; target = destination.address; arkReport = destination.report
+            }
         }
         if (method == "lightning") requireInvoiceAmount(target, sats)
         // The quote sends only what To showed.
         val shared = if (method == "lnurl") payerData?.getOrThrow()?.takeIf { it.isNotEmpty() } else null
-        val payment = SendPayment(target, method, sats, if (rail == SendRail.onchain) source else null, isMax, comment, repeatMetadata(), shared)
+        val payment = SendPayment(target, method, sats, if (rail == SendRail.onchain) source else null, isMax, comment, repeatMetadata(), shared,
+            arkReport)
         requireSend(!isMax || (method == "onchain" && source != null))
         return payment
     }

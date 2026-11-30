@@ -1,5 +1,5 @@
 {
-  "description": "The Ark payment option Noah takes from an LNURL-pay response's `paymentOptions` (lnurl/luds#303): the first entry of type `bark` that is an object with a string `id`, `available` absent or true, and its own `minSendable`/`maxSendable` (millisatoshis) narrowing the top-level range to a range that isn't empty, and, if it names an `operator` (Noah's extension: the Ark server's public key), one equal to the wallet's own Ark server key (`serverKey`; absent when the wallet doesn't know it), compared ignoring case. Read leniently: a malformed entry or field counts as an option not offered, and anything malformed outside the entries counts as no options. `expected` is the option, with the range Noah allows for it, or null when there is none.",
+  "description": "The Ark payment option Noah takes from an LNURL-pay response's `paymentOptions` (lnurl/luds#303): the first entry of type `bark` that is an object with a string `id`, `available` absent or true, and its own `minSendable`/`maxSendable` (millisatoshis) narrowing the top-level range to a range that isn't empty, and, if it names an `operator` (Noah's extension: the Ark server's public key), one equal to the wallet's own Ark server key (`serverKey`; absent when the wallet doesn't know it), compared ignoring case. Read leniently: a malformed entry or field counts as an option not offered, and anything malformed outside the entries counts as no options. The option's `reportMethod` (docs/lnurl_pay.md, \"Report\") is kept when it is a string; anything else counts as none and leaves the option usable. `expected` is the option, with the range Noah allows for it and its `reportMethod`, or null when there is none.",
   "cases": [
     {
       "name": "no paymentOptions",
@@ -163,6 +163,16 @@
       "name": "paymentOptions that isn't an array",
       "input": { "minSendable": 1000, "maxSendable": 100000000, "paymentOptions": { "id": "second", "type": "bark" } },
       "expected": null
+    },
+    {
+      "name": "an option that takes a report",
+      "input": { "minSendable": 1000, "maxSendable": 100000000, "paymentOptions": [{ "id": "second", "type": "bark", "reportMethod": "vtxo" }] },
+      "expected": { "id": "second", "minMsat": 1000, "maxMsat": 100000000, "reportMethod": "vtxo" }
+    },
+    {
+      "name": "a malformed report method counts as none",
+      "input": { "minSendable": 1000, "maxSendable": 100000000, "paymentOptions": [{ "id": "second", "type": "bark", "reportMethod": ["vtxo"] }] },
+      "expected": { "id": "second", "minMsat": 1000, "maxMsat": 100000000 }
     }
   ]
 }

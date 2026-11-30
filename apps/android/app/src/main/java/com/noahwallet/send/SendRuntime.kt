@@ -21,7 +21,7 @@ class SendRuntime private constructor(context: Context) {
             val location = WalletDataLocation(context.filesDir, BuildConfig.APP_VARIANT)
             RecurringJournal.shared(File(location.directory, "noah-recurring-journal.json"), RecurringStore.binding(location))
                 .record(attempt, generation, walletGeneration, message, RecurringStore.binding(location), System.currentTimeMillis())
-        }) { body -> session.withSendReservation(body) })
+        }, paid = { payment, receipt -> LnurlPayReports.shared(context).report(payment, receipt) }) { body -> session.withSendReservation(body) })
     // Defer startup until Compose has applied state created by remember.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     init {

@@ -86,15 +86,15 @@ import Observation
     private let offerAmount: (String) async throws -> UInt64?
     /// What Noah can send as LUD-18 payer data; the quote reads it again when it calls the address's callback.
     private let payerIdentity: () -> LnurlPayerIdentity
-    /// The Ark address to pay a Lightning address over Ark, for an amount in sats.
-    private let arkAddress: (SendArkRail, SendRecipientRoute, UInt64) async throws -> String
+    /// Where to pay a Lightning address over Ark, for an amount in sats, a note and the payer data To showed.
+    private let arkDestination: (SendArkRail, SendRecipientRoute, UInt64, String, [String: String]) async throws -> SendArkDestination
     init(session: WalletSession = .shared, controller: SendPaymentController = .shared,
          resolveRecipient: ((String) async throws -> SendRecipientRoute)? = nil,
          quotePayment: ((SendPayment) async throws -> SendQuote)? = nil,
          discardQuote: ((SendQuote) async -> Void)? = nil,
          offerAmount: ((String) async throws -> UInt64?)? = nil,
          payerIdentity: (() -> LnurlPayerIdentity)? = nil,
-         arkAddress: ((SendArkRail, SendRecipientRoute, UInt64) async throws -> String)? = nil) {
+         arkDestination: ((SendArkRail, SendRecipientRoute, UInt64, String, [String: String]) async throws -> SendArkDestination)? = nil) {
         self.session = session
         self.controller = controller
         self.resolveRecipient = resolveRecipient ?? { try await SendRecipientService.resolve($0, session: session) }
@@ -102,7 +102,9 @@ import Observation
         self.discardQuote = discardQuote ?? { await session.discardSend($0) }
         self.offerAmount = offerAmount ?? { try await session.sendOfferAmount($0) }
         self.payerIdentity = payerIdentity ?? { .stored() }
-        self.arkAddress = arkAddress ?? { try await SendRecipientService.arkAddress($0, route: $1, sats: $2, session: session) }
+        self.arkDestination = arkDestination ?? {
+            try await SendRecipientService.arkDestination($0, route: $1, sats: $2, comment: $3, payerData: $4, session: session)
+        }
     }
     var isMax: Bool { progress.entry == .max }
     var sats: UInt64 {
@@ -409,6 +411,7 @@ import Observation
             let amountSats = sats
             var method = parsed.destinationType ?? ""
             var target = SendDestination.cleaned(destination)
+            var arkReport: String?
             if method == "lnurl" { target = target.lowercased() }
             if let request = parsed.bip321 {
                 guard let selected = SendFlow.method(rail: rail, request: request) else { throw SendFailure.invalid }
@@ -416,9 +419,10 @@ import Observation
                 guard let key = SendDestination.requestKeys[selected], let value = request[key] else { throw SendFailure.invalid }
                 target = value
             }
-            if method == "lnurl", let ark = try await lnurlArkAddress(rail: rail, sats: amountSats) {
+            if method == "lnurl", let ark = try await lnurlArkDestination(rail: rail, sats: amountSats) {
                 method = "ark"
-                target = ark
+                target = ark.address
+                arkReport = ark.report
             }
             // A BIP-321 invoice may carry an amount even when its URI does not.
             if method == "lightning", let fixed = PaymentEncoding.invoice(target)?.sats, fixed > 0,
@@ -428,6 +432,7 @@ import Observation
             var payment = SendPayment(
                 destination: target, method: method, amount: amountSats, source: rail == .onchain ? source : nil, max: isMax,
                 comment: comment)
+            payment.arkReport = arkReport
             // The quote sends only what To showed.
             if method == "lnurl", let shared = try payerDataResult?.get(), !shared.isEmpty { payment.payerData = shared }
             if parsed.destinationType == "lnurl", SendDestination.isLightningAddress(destination) {
@@ -458,9 +463,10 @@ import Observation
         }
     }
     private struct OutsideLimits: Error {}
-    /// The Ark address an LNURL-pay recipient takes on the Ark rail, else nil to pay its invoice: a note, or payer data a payment
-    /// option can't carry, goes over Lightning. Throws when the amount or note doesn't fit the recipient's limits.
-    private func lnurlArkAddress(rail: SendRail, sats: UInt64) async throws -> String? {
+    /// Where an LNURL-pay recipient is paid on the Ark rail, else nil to pay its invoice: a note, and payer data a payment
+    /// option can't carry, go only through an option that reports the payment. Throws when the amount or note doesn't fit the
+    /// recipient's limits.
+    private func lnurlArkDestination(rail: SendRail, sats: UInt64) async throws -> SendArkDestination? {
         guard let route = matchingRoute else { throw SendFailure.invalid }
         // A fiat amount can drift out of the limits Amount checked.
         guard route.acceptedSats?.contains(sats) == true else { throw OutsideLimits() }
@@ -469,7 +475,9 @@ import Observation
               comment.utf16.count <= route.commentAllowed
         else { throw SendFailure.invalid }
         guard rail == .ark, let ark = route.arkRail(sats: sats, comment: comment, payerData: sharedPayerData) else { return nil }
-        return try await arkAddress(ark, route, sats)
+        // As on Lightning, the callback gets only what To showed.
+        let shared = try route.arkReports(sats: sats) ? payerDataResult?.get() ?? [:] : [:]
+        return try await arkDestination(ark, route, sats, comment, shared)
     }
     /// A service that refused says why; anything else is the recipient's lookup failing.
     static func lookupError(_ error: Error) -> String {

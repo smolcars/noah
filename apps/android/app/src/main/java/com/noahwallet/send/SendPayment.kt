@@ -9,7 +9,10 @@ import kotlinx.serialization.json.*
 @Serializable data class SendPayment(val destination: String, val method: String, val amount: Long,
     val source: SendSource? = null, val max: Boolean = false, val comment: String = "", val repeatMetadata: String? = null,
     /** LUD-18 payer data the payer agreed to send: what To showed, or the saved identity for a recurring payment. */
-    val payerData: Map<String, String>? = null) {
+    val payerData: Map<String, String>? = null,
+    /** Where an Ark payment through a `bark` option reports the VTXOs it created (docs/lnurl_pay.md, "Report"). Journaled before
+     *  paying; a capability, never logged. */
+    val arkReport: String? = null) {
     companion object {
         fun metadata(destination: String, comment: String, amount: String, currency: String?): String = buildJsonObject {
             putJsonObject("noah") { putJsonObject("repeat_payment") {

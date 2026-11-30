@@ -145,9 +145,9 @@ import Testing
                 reviewed = payment
                 return .init(amount: payment.amount, fee: 0, total: payment.amount)
             },
-            arkAddress: { rail, _, sats in
+            arkDestination: { rail, _, sats, _, _ in
                 asked.append(rail)
-                return "tark-from-callback-\(sats)"
+                return .init(address: "tark-from-callback-\(sats)")
             })
         model.amount = "1000"
         model.arkBalance = 10000
@@ -157,7 +157,44 @@ import Testing
         model.progress.selectedRail = .ark
         await model.review()
         #expect(asked == [.option("second")])
-        #expect(reviewed?.method == "ark" && reviewed?.destination == "tark-from-callback-1000")
+        #expect(reviewed?.method == "ark" && reviewed?.destination == "tark-from-callback-1000" && reviewed?.arkReport == nil)
+    }
+
+    /// An option that takes a report offers Ark with a note too: its callback gets the note and what To showed, and the payment
+    /// keeps the report URL.
+    @Test func reportingOptionCarriesTheNoteOverArk() async {
+        var reviewed: SendPayment?
+        var asked: [String] = []
+        var shared: [String: String] = [:]
+        let model = SendModel(
+            controller: freshController(),
+            resolveRecipient: { recipient in
+                var route = SendRecipientRoute(destination: recipient, minMsat: 1000, maxMsat: 1_000_000_000, commentAllowed: 100,
+                                               payerData: ["name": .init(mandatory: false)])
+                route.arkOption = .init(id: "second", minMsat: 1000, maxMsat: 1_000_000_000, reportMethod: "vtxo")
+                return route
+            },
+            quotePayment: { payment in
+                reviewed = payment
+                return .init(amount: payment.amount, fee: 0, total: payment.amount)
+            },
+            payerIdentity: { .init(name: "Ada", identifier: "ada@noahwallet.io") },
+            arkDestination: { _, _, _, comment, payerData in
+                asked.append(comment)
+                shared = payerData
+                return .init(address: "tark-reported", report: "https://example.com/v0/lnurlp/report/token")
+            })
+        model.amount = "1000"
+        model.arkBalance = 10000
+        model.destination = "alice@example.com"
+        model.comment = "Lunch"
+        await model.acceptRecipient()
+        #expect(model.rails == [.ark, .lightning])
+        model.progress.selectedRail = .ark
+        await model.review()
+        #expect(asked == ["Lunch"] && shared == ["name": "Ada"])
+        #expect(reviewed?.method == "ark" && reviewed?.destination == "tark-reported" && reviewed?.comment == "Lunch")
+        #expect(reviewed?.arkReport == "https://example.com/v0/lnurlp/report/token" && reviewed?.payerData == nil)
     }
 
     @Test func noteTakingAddressStopsOnToBeforeReview() async {

@@ -44,12 +44,22 @@ data class SendRecipientRoute(val destination: String, val minMsat: Long, val ma
         return arkAddress?.let(SendArkRail::Address)
     }
 
-    /** How Ark pays [sats] with [comment], sharing [payerData]: a note never goes over Ark, and neither does payer data through the
-     *  payment option, which can't tie the payment to its callback. Null when Ark can't; Lightning then carries them. The address
-     *  discovery returned still takes a payment without its payer data (a known limit). */
-    fun arkRail(sats: Long, comment: String, payerData: Map<String, String>): SendArkRail? =
-        arkRail(sats)?.takeIf { comment.isEmpty() && (it !is SendArkRail.Option || payerData.isEmpty()) }
+    /** Whether Ark pays [sats] here through an option that takes a `vtxo` report, which carries the comment and payer data to
+     *  the recipient (docs/lnurl_pay.md, "Report"). */
+    fun arkReports(sats: Long) = arkRail(sats) is SendArkRail.Option && arkOption?.reportMethod == LnurlPayReport.METHOD
+
+    /** How Ark pays [sats] with [comment], sharing [payerData]: an option that reports the payment carries both to the recipient.
+     *  Otherwise a note never goes over Ark, and neither does payer data through the option, which can't tie the payment to its
+     *  callback; Lightning then carries them. Null when Ark can't. The address discovery returned still takes a payment without
+     *  its payer data (a known limit). */
+    fun arkRail(sats: Long, comment: String, payerData: Map<String, String>): SendArkRail? = arkRail(sats)?.takeIf {
+        arkReports(sats) || (comment.isEmpty() && (it !is SendArkRail.Option || payerData.isEmpty()))
+    }
 }
+
+/** Where a Lightning address is paid over Ark: the address, and the report URL when the option takes a report. The URL is a
+ *  capability: it, and what is reported to it, are never logged. */
+data class SendArkDestination(val address: String, val report: String? = null)
 
 /** How a Lightning address is paid over Ark. */
 sealed interface SendArkRail {
@@ -60,8 +70,8 @@ sealed interface SendArkRail {
 }
 
 /** The `bark` payment option Noah pays through (lnurl/luds#303, `apps/fixtures/lnurl-pay-options.json`), with the amount range
- *  it allows. */
-data class SendArkOption(val id: String, val minMsat: Long, val maxMsat: Long) {
+ *  it allows and the report method it takes, if any (anything but a string counts as none). */
+data class SendArkOption(val id: String, val minMsat: Long, val maxMsat: Long, val reportMethod: String? = null) {
     companion object {
         /** The first usable `bark` entry of a pay request's `paymentOptions`, its own range narrowing the pay request's. Read
          *  leniently: a malformed entry or field counts as not offered, and anything but an array as no options. An entry naming
@@ -74,7 +84,7 @@ data class SendArkOption(val id: String, val minMsat: Long, val maxMsat: Long) {
             val id = option.text("id")?.takeIf { it.isNotEmpty() } ?: return null
             val low = maxOf(minMsat, option.msat("minSendable", minMsat) ?: return null)
             val high = minOf(maxMsat, option.msat("maxSendable", maxMsat) ?: return null)
-            return SendArkOption(id, low, high).takeIf { low <= high }
+            return SendArkOption(id, low, high, option.text("reportMethod")).takeIf { low <= high }
         }
         /** No `operator`, or one equal to [serverKey] ignoring case. */
         private fun JsonObject.operates(serverKey: String?) =
@@ -153,15 +163,22 @@ class SendRecipientService(private val network: String, private val fetch: suspe
             LnurlPayerData.requirements(response["payerData"]), SendArkOption.first(response["paymentOptions"], min, max, serverKey))
     }
     /** The Ark address to pay: discovery's own, or the one a payment option's callback returns, checked as discovery's is.
-     *  Sends no comment or payer data: an Ark payment can't carry them to the recipient yet. */
-    suspend fun arkAddress(rail: SendArkRail, route: SendRecipientRoute, sats: Long): String = when (rail) {
-        is SendArkRail.Address -> rail.address
+     *  An option that takes a `vtxo` report (docs/lnurl_pay.md, "Report") also gets the comment and the payer data the address
+     *  asks for among [payerData], and its report URL comes back. Other options get neither: nothing would tie them to the
+     *  payment. */
+    suspend fun arkDestination(rail: SendArkRail, route: SendRecipientRoute, sats: Long, comment: String = "",
+        payerData: Map<String, String> = emptyMap()): SendArkDestination = when (rail) {
+        is SendArkRail.Address -> SendArkDestination(rail.address)
         is SendArkRail.Option -> {
-            val response = fetch(callbackUrl(route.callback, Math.multiplyExact(sats, 1000), "", emptyMap(), rail.id))
-            val address = (response["paymentDestination"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-                ?: throw SendFailure(SendFailure.Reason.invalid)
+            val reports = route.arkReports(sats)
+            val shared = if (reports) LnurlPayerData.build(route.payerData, payerData) else emptyMap()
+            val response = get(callbackUrl(route.callback, Math.multiplyExact(sats, 1000), if (reports) comment else "", shared, rail.id,
+                LnurlPayReport.METHOD.takeIf { reports }))
+            fun text(key: String) = (response[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            val address = text("paymentDestination") ?: throw SendFailure(SendFailure.Reason.invalid)
             requireSend(runCatching { validateArk(address) }.getOrDefault(false))
-            address
+            // A report URL Noah wouldn't call back is ignored, as if the service took no report.
+            SendArkDestination(address, text("report")?.toHttpUrlOrNull()?.takeIf { reports && SendDestination.allowsLnurl(it) }?.toString())
         }
     }
     /** Sends only the payer data the payment carries (what To showed), as far as this lookup still asks for it. */
@@ -180,10 +197,12 @@ class SendRecipientService(private val network: String, private val fetch: suspe
     companion object {
         /** Longest reason shown, in code points; a longer one is cut and ends with "…". */
         private const val REASON_LIMIT = 200
-        /** The callback with this payment's `amount`, its note as `comment`, LUD-18 `payerdata` and its `paymentOption`
-         *  (lnurl/luds#303), each only when there is one (`apps/fixtures/lnurl-pay-callback.json`). The service's own query stays
-         *  as it was. The provider enforces commentAllowed. */
-        fun callbackUrl(callback: HttpUrl, msat: Long, comment: String, payerData: Map<String, String>, paymentOption: String? = null): HttpUrl =
+        /** The callback with this payment's `amount`, its note as `comment`, LUD-18 `payerdata`, its `paymentOption`
+         *  (lnurl/luds#303) and the `reportMethod` Noah will report by, each only when there is one
+         *  (`apps/fixtures/lnurl-pay-callback.json`). The service's own query stays as it was. The provider enforces commentAllowed. */
+        @Suppress("LongParameterList") // the callback's query: each parameter but the amount is optional
+        fun callbackUrl(callback: HttpUrl, msat: Long, comment: String, payerData: Map<String, String>, paymentOption: String? = null,
+            reportMethod: String? = null): HttpUrl =
             callback.newBuilder()
                 // Names compared decoded, so a stale `%61mount` goes too. What's kept goes back as the service wrote it.
                 .encodedQuery(callback.encodedQuery?.split('&')?.filter { formName(it) !in replaced }?.joinToString("&")?.ifEmpty { null })
@@ -191,8 +210,9 @@ class SendRecipientService(private val network: String, private val fetch: suspe
                 .apply { if (comment.isNotEmpty()) addQueryParameter("comment", comment) }
                 .apply { if (payerData.isNotEmpty()) addQueryParameter("payerdata", LnurlPayerData.json(payerData)) }
                 .apply { if (paymentOption != null) addQueryParameter("paymentOption", paymentOption) }
+                .apply { if (reportMethod != null) addQueryParameter("reportMethod", reportMethod) }
                 .build()
-        private val replaced = setOf("amount", "comment", "payerdata", "paymentOption")
+        private val replaced = setOf("amount", "comment", "payerdata", "paymentOption", "reportMethod")
         /** A query pair's name as a form decoder reads it; a malformed escape is compared as written. */
         private fun formName(pair: String) = pair.substringBefore('=').let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
         private val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).followRedirects(false).build()

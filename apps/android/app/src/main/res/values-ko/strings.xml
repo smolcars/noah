@@ -87,6 +87,8 @@
   <string name="gt_ba2b359463cd8640">"Ark 수수료"</string>
   <string name="gt_084e20c59e73feb6">"라이트닝이 결제하는 동안 Ark가 보관해요"</string>
   <string name="gt_0bd893d3e340e0fe">"Ark가 더 빠르고 저렴해요"</string>
+  <string name="gt_68c8aa6092af031d">"Ark payment has no destination VTXOs to report"</string>
+  <string name="gt_519e4699118245be">"Ark payment report could not be saved"</string>
   <string name="gt_a82ff39c153e2885">"Ark 수령액"</string>
   <string name="gt_e3fdc6fb344a217d">"Ark 라운드"</string>
   <string name="gt_bb52f900a0567ac9">"Ark 서버"</string>
@@ -260,6 +262,7 @@
   <string name="gt_916a464e6cfffe51">"충돌 발생"</string>
   <string name="gt_f8d6b3c8e8b286e3">"지갑 데이터 충돌"</string>
   <string name="gt_7a766440fe6254ac">"비접촉 결제"</string>
+  <string name="gt_85eb00994d09e4d0">"Content-Type"</string>
   <string name="gt_31fbef162594de01">"계속"</string>
   <string name="gt_065277fcb38b2217">"예상 수수료 없이 계속"</string>
   <string name="gt_aced5f27d837a4e9">"예상 수수료 없이 계속할까요?"</string>
@@ -934,6 +937,7 @@
   <string name="gt_b896460456edd89b">"재정의 확인"</string>
   <string name="gt_33a067f2594b14e7">"중복 결제 방지를 해제할까요?"</string>
   <string name="gt_51a87000f35dc875">"중복 방지 해제…"</string>
+  <string name="gt_9aee6b1bcdf617d8">"POST"</string>
   <string name="gt_fb81b961af456e5e">"결제 완료"</string>
   <string name="gt_fa8b4f5768e435b1">"지불 출처"</string>
   <string name="gt_a0145d18401ff94f">"Ark 잔액에서 결제돼요."</string>
@@ -1192,6 +1196,7 @@
   <string name="gt_2b93f3e367d004bf">"서버 새로 고침 완료"</string>
   <string name="gt_604dce445e326d95">"서비스"</string>
   <string name="gt_74a883a037bc227f">"설정"</string>
+  <string name="gt_22cfeb1a856972f7">"Settled Ark payment reports could not be removed"</string>
   <string name="gt_29887a5ff9846ccc">"공유"</string>
   <string name="gt_0682d833fd5c9126">"앱 로그 공유"</string>
   <string name="gt_483ffbdd70c9c49f">"장소 공유"</string>

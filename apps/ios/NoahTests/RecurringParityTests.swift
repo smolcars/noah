@@ -9,12 +9,12 @@ import Testing
                                        maxMsat: 100_000_000, commentAllowed: 140, arkAddress: "ark-recipient")
         let payment = try await RecurringRecipient.lnurlPayment(
             .init(destination: route.destination, method: "lnurl", amount: 50_000, comment: comment),
-            route: route, arkAddress: Self.address)
+            route: route, arkDestination: Self.destination)
         #expect(payment.method == (comment.isEmpty ? "ark" : "lnurl"))
         #expect(payment.destination == (comment.isEmpty ? "ark-recipient" : route.destination))
         #expect(payment.comment == comment && payment.amount == 50_000)
         var lightningOnly = route; lightningOnly.arkAddress = nil
-        #expect(try await RecurringRecipient.lnurlPayment(payment, route: lightningOnly, arkAddress: Self.address).comment == comment)
+        #expect(try await RecurringRecipient.lnurlPayment(payment, route: lightningOnly, arkDestination: Self.destination).comment == comment)
     }
 
     /// A `bark` payment option (lnurl/luds#303) pays the address its callback returns, while the amount fits its range.
@@ -23,36 +23,59 @@ import Testing
                                        maxMsat: 100_000_000, commentAllowed: 140, arkAddress: "ark-recipient")
         route.arkOption = .init(id: "second", minMsat: 1_000, maxMsat: 60_000_000)
         let input = SendPayment(destination: route.destination, method: "lnurl", amount: 50_000, comment: "")
-        let viaOption = try await RecurringRecipient.lnurlPayment(input, route: route, arkAddress: Self.address)
-        #expect(viaOption.method == "ark" && viaOption.destination == "callback-second")
+        let viaOption = try await RecurringRecipient.lnurlPayment(input, route: route, arkDestination: Self.destination)
+        #expect(viaOption.method == "ark" && viaOption.destination == "callback-second" && viaOption.arkReport == nil)
         // Above the option's range: discovery's address still pays it.
         var large = input; large.amount = 70_000
-        #expect(try await RecurringRecipient.lnurlPayment(large, route: route, arkAddress: Self.address).destination == "ark-recipient")
+        #expect(try await RecurringRecipient.lnurlPayment(large, route: route, arkDestination: Self.destination).destination == "ark-recipient")
     }
 
-    /// Payer data the address asks for doesn't go through a payment option: with the saved identity, Lightning pays, as when
-    /// a mandatory field is missing (the quote then says so). Discovery's address still takes it without (a known limit).
-    @Test func paymentOptionLeavesPayerDataToLightning() async throws {
+    /// Payer data the address asks for goes through a payment option only when it reports the payment: otherwise, with the
+    /// saved identity, Lightning pays, as when a mandatory field is missing (the quote then says so). Discovery's address
+    /// still takes it without (a known limit).
+    @Test func paymentOptionLeavesPayerDataToLightningUnlessItReports() async throws {
         var route = SendRecipientRoute(destination: "recipient@example.com", minMsat: 1_000,
                                        maxMsat: 100_000_000, commentAllowed: 140, arkAddress: "ark-recipient")
         route.arkOption = .init(id: "second", minMsat: 1_000, maxMsat: 60_000_000)
         route.payerData = ["name": .init(mandatory: false)]
         let input = SendPayment(destination: route.destination, method: "lnurl", amount: 50_000, comment: "")
         let alice = ["name": "Alice"]
-        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, identity: alice, arkAddress: Self.address).method == "lnurl")
-        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, arkAddress: Self.address).destination == "callback-second")
+        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, identity: alice, arkDestination: Self.destination).method
+            == "lnurl")
+        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, arkDestination: Self.destination).destination
+            == "callback-second")
+        route.arkOption?.reportMethod = "vtxo"
+        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, identity: alice, arkDestination: Self.destination).method
+            == "ark")
+        route.arkOption = .init(id: "second", minMsat: 1_000, maxMsat: 60_000_000)
         route.payerData = ["name": .init(mandatory: true)]
-        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, arkAddress: Self.address).method == "lnurl")
+        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, arkDestination: Self.destination).method == "lnurl")
         route.arkOption = nil
         route.payerData = ["name": .init(mandatory: false)]
-        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, identity: alice, arkAddress: Self.address).destination
+        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, identity: alice, arkDestination: Self.destination).destination
             == "ark-recipient")
     }
 
-    private nonisolated static func address(_ rail: SendArkRail) -> String {
+    /// An option that takes a report carries a note over Ark, and the payment keeps the report URL.
+    @Test func reportingOptionCarriesTheNoteOverArk() async throws {
+        var route = SendRecipientRoute(destination: "recipient@example.com", minMsat: 1_000,
+                                       maxMsat: 100_000_000, commentAllowed: 140, arkAddress: "ark-recipient")
+        route.arkOption = .init(id: "second", minMsat: 1_000, maxMsat: 60_000_000, reportMethod: "vtxo")
+        let input = SendPayment(destination: route.destination, method: "lnurl", amount: 50_000, comment: "Rent")
+        let payment = try await RecurringRecipient.lnurlPayment(input, route: route) {
+            .init(address: Self.destination($0).address, report: "https://example.com/v0/lnurlp/report/token")
+        }
+        #expect(payment.method == "ark" && payment.destination == "callback-second" && payment.comment == "Rent")
+        #expect(payment.arkReport == "https://example.com/v0/lnurlp/report/token")
+        // Above the option's range the note goes over Lightning: discovery's address can't carry it.
+        var large = input; large.amount = 70_000
+        #expect(try await RecurringRecipient.lnurlPayment(large, route: route, arkDestination: Self.destination).method == "lnurl")
+    }
+
+    private nonisolated static func destination(_ rail: SendArkRail) -> SendArkDestination {
         switch rail {
-        case .address(let address): address
-        case .option(let id): "callback-\(id)"
+        case .address(let address): .init(address: address)
+        case .option(let id): .init(address: "callback-\(id)")
         }
     }
 
@@ -62,7 +85,7 @@ import Testing
                                        maxMsat: 100_000, commentAllowed: 140, arkAddress: "ark-recipient")
         await #expect(throws: (any Error).self) {
             try await RecurringRecipient.lnurlPayment(.init(destination: route.destination, method: "lnurl", amount: amount, comment: "Note"),
-                                                      route: route, arkAddress: Self.address)
+                                                      route: route, arkDestination: Self.destination)
         }
     }
 

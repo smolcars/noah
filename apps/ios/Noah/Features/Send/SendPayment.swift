@@ -11,6 +11,9 @@ struct SendPayment: Codable, Equatable, Sendable {
     var repeatMetadata: String?
     /// LUD-18 payer data the payer agreed to send: what To showed, or the saved identity for a recurring payment.
     var payerData: [String: String]? // swiftlint:disable:this discouraged_optional_collection - persisted send journal field; older records lack it
+    /// Where an Ark payment through a `bark` option reports the VTXOs it created (docs/lnurl_pay.md, "Report"). Journaled
+    /// before paying; a capability, never logged.
+    var arkReport: String?
 
     static func metadata(destination: String, comment: String, amount: String, fiatCurrency: String?) throws -> String {
         var details: [String: Any] = [
@@ -206,6 +209,8 @@ struct SendLightningProgress: Codable, Equatable, Sendable {
         var withRecurringReservation: (@Sendable (@escaping @MainActor @Sendable () async -> Void) async throws -> Void)?
         var recurringEvidence: ((Attempt, Int, Int, State, String?) throws -> Void)?
         var guardedPay: (@Sendable (SendPayment, SendQuote, SendSnapshot, @escaping @Sendable () throws -> Void) async throws -> SendReceipt)?
+        /// A payment proven paid, by its submission or a later check: an Ark payment's report goes out from here.
+        var paid: @Sendable (SendPayment, SendReceipt) -> Void = { _, _ in }
     }
     enum Resolution: Sendable, Equatable {
         case uncertain
@@ -487,6 +492,7 @@ struct SendLightningProgress: Codable, Equatable, Sendable {
             receipt.chainStatusError = nil
             attempt.receipt = receipt
             outcome = receipt.isUnresolved ? .uncertain : .succeeded(receipt)
+            dependencies.paid(attempt.payment, receipt)
         case .alreadyPaid(let receipt):
             attempt.alreadyPaid = receipt
             outcome = .alreadyPaid(receipt)
@@ -612,6 +618,7 @@ extension SendPaymentController.Dependencies {
                     .record(attempt, generations: .init(generation: generation, walletGeneration: walletGeneration),
                             message: message, binding: RecurringStore.binding(location: location), now: RecurringPayment.now)
             },
-            guardedPay: { try await session.submitSend($0, quote: $1, snapshot: $2, wait: true, beforeSubmit: $3) })
+            guardedPay: { try await session.submitSend($0, quote: $1, snapshot: $2, wait: true, beforeSubmit: $3) },
+            paid: { payment, receipt in Task { await LnurlPayReports.shared.paid(payment, receipt: receipt) } })
     }
 }

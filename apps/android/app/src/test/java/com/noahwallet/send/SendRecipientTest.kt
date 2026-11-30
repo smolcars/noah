@@ -118,13 +118,32 @@ class SendRecipientTest {
             { SendRecipientRoute(it, 1000, 10_000_000, 0, null, "https://example.com/callback".toHttpUrl(), "metadata",
                 arkOption = SendArkOption("second", 1000, 10_000_000)) },
             { reviewed = it; FakeSendWallet.quote }, {}, this,
-            arkAddress = { rail, _, sats -> asked += rail; "tark-from-callback-$sats" })
+            arkDestination = { rail, _, sats, _, _ -> asked += rail; SendArkDestination("tark-from-callback-$sats") })
         m.amount = "1000"; m.arkBalance = 10000
         m.setRecipient("alice@example.com"); m.acceptRecipient()
         assertEquals(listOf(SendRail.ark, SendRail.lightning), m.rails)
         m.progress = m.progress.copy(selectedRail = SendRail.ark); m.review()
         assertEquals(listOf<SendArkRail>(SendArkRail.Option("second")), asked)
-        assertEquals("ark", reviewed?.method); assertEquals("tark-from-callback-1000", reviewed?.destination)
+        assertEquals("ark", reviewed?.method); assertEquals("tark-from-callback-1000", reviewed?.destination); assertNull(reviewed?.arkReport)
+    }
+    /** An option that takes a report offers Ark with a note too: its callback gets the note and what To showed, and the payment
+     *  keeps the report URL. */
+    @Test fun reportingOptionCarriesTheNoteOverArk() = runBlocking {
+        var reviewed: SendPayment? = null
+        val asked = mutableListOf<Pair<String, Map<String, String>>>()
+        val m = SendModel(controller(FakeSendWallet(), TestJournal(), this), "regtest",
+            { SendRecipientRoute(it, 1000, 10_000_000, 100, null, "https://example.com/callback".toHttpUrl(), "metadata", mapOf("name" to false),
+                SendArkOption("second", 1000, 10_000_000, "vtxo")) },
+            { reviewed = it; FakeSendWallet.quote }, {}, this, payerIdentity = { LnurlPayerIdentity("Ada", "ada@noahwallet.io") },
+            arkDestination = { _, _, _, comment, payerData -> asked += comment to payerData
+                SendArkDestination("tark-reported", "https://example.com/v0/lnurlp/report/token") })
+        m.amount = "1000"; m.arkBalance = 10000
+        m.setRecipient("alice@example.com"); m.comment = "Lunch"; m.acceptRecipient()
+        assertEquals(listOf(SendRail.ark, SendRail.lightning), m.rails)
+        m.progress = m.progress.copy(selectedRail = SendRail.ark); m.review()
+        assertEquals(listOf("Lunch" to mapOf("name" to "Ada")), asked)
+        assertEquals("ark", reviewed?.method); assertEquals("tark-reported", reviewed?.destination); assertEquals("Lunch", reviewed?.comment)
+        assertEquals("https://example.com/v0/lnurlp/report/token", reviewed?.arkReport); assertNull(reviewed?.payerData)
     }
     @Test fun noteTakingAddressStopsOnToBeforeReview() = runBlocking {
         var reviewed: SendPayment? = null

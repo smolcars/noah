@@ -97,14 +97,14 @@ class SendLnurlTest {
             val route = service.resolve("alice@example.com")
             assertEquals(SendArkOption("second", 1000, 10_000_000), route.arkOption)
             val rail = route.arkRail(330) ?: error("no Ark rail")
-            val address = runCatching { service.arkAddress(rail, route, 330) }
+            val address = runCatching { service.arkDestination(rail, route, 330, "note", mapOf("name" to "Ada")).address }
             if (answer == "tark-ours") assertEquals(answer, address.getOrNull()) else assertTrue(address.isFailure)
             assertEquals("https://example.com/callback?token=keep&amount=330000&paymentOption=second", requests[1].toString())
         }
     }
 
-    /** A payment option carries neither a note nor payer data; with either, Lightning pays. Discovery's address still takes a payment
-     *  without its payer data (a known limit), but never a note. */
+    /** A payment option carries neither a note nor payer data unless it reports the payment; with either, Lightning pays.
+     *  Discovery's address still takes a payment without its payer data (a known limit), but never a note. */
     @Test fun aPaymentOptionCarriesNeitherANoteNorPayerData() {
         val route = SendRecipientRoute("a@example.com", 1000, 10_000_000, 140, "tark-address", "https://example.com/callback".toHttpUrl(), null,
             arkOption = SendArkOption("second", 1000, 10_000_000))
@@ -112,6 +112,9 @@ class SendLnurlTest {
         assertEquals(SendArkRail.Option("second"), route.arkRail(330, "", emptyMap()))
         assertNull(route.arkRail(330, "Thanks", emptyMap()))
         assertNull(route.arkRail(330, "", name))
+        // An option that reports the payment carries both.
+        val reporting = route.copy(arkOption = SendArkOption("second", 1000, 10_000_000, LnurlPayReport.METHOD))
+        assertEquals(SendArkRail.Option("second"), reporting.arkRail(330, "Thanks", name))
         val address = route.copy(arkOption = null)
         assertEquals(SendArkRail.Address("tark-address"), address.arkRail(330, "", name))
         assertNull(address.arkRail(330, "Thanks", emptyMap()))
