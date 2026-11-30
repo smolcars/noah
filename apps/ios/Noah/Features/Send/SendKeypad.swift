@@ -280,7 +280,8 @@ struct SendAmountDisplay: View {
     }
 }
 
-/// Amount's Clear (clear glass, 30%) and Next (70%). Accessibility sizes stack the two, so neither label truncates.
+/// Amount's Clear (clear glass, at least 30%) beside Next when both labels fit; stacked otherwise, and always at
+/// accessibility sizes, so neither label truncates.
 struct SendAmountActions: View {
     let width: CGFloat
     let stacked: Bool
@@ -290,17 +291,31 @@ struct SendAmountActions: View {
     let next: () -> Void
 
     var body: some View {
-        let layout = stacked ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        layout {
-            Button(action: clear) { Text("Clear").minimumScaleFactor(0.6).frame(maxWidth: .infinity) }
-                .buttonStyle(HomePillStyle(prominent: false, height: 52, font: NoahTokens.Typography.button))
-                .frame(width: stacked ? nil : max(0, width - 10) * 0.3)
-                .disabled(!canClear)
-                .accessibilityIdentifier("send-clear")
-            Button(action: next) { Text("Next").minimumScaleFactor(0.6).frame(maxWidth: .infinity) }
-                .buttonStyle(HomePillStyle(height: 52, font: NoahTokens.Typography.button))
-                .disabled(!canContinue)
-                .accessibilityIdentifier("send-continue")
+        let column = VStack(spacing: 10) { clearButton; nextButton }
+        if stacked {
+            column
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    clearButton.frame(minWidth: max(0, width - 10) * 0.3).fixedSize(horizontal: true, vertical: false)
+                    nextButton
+                }
+                column
+            }
         }
+    }
+
+    private var clearButton: some View {
+        Button(action: clear) { Text("Clear").frame(maxWidth: .infinity) }
+            .buttonStyle(HomePillStyle(prominent: false, height: 52, font: NoahTokens.Typography.button))
+            .disabled(!canClear)
+            .accessibilityIdentifier("send-clear")
+    }
+
+    private var nextButton: some View {
+        Button(action: next) { Text("Next").frame(maxWidth: .infinity) }
+            .buttonStyle(HomePillStyle(height: 52, font: NoahTokens.Typography.button))
+            .disabled(!canContinue)
+            .accessibilityIdentifier("send-continue")
     }
 }
