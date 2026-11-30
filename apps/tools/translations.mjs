@@ -82,9 +82,11 @@ export function nativeLiterals(code, swift) {
 export async function inventory(base = root) {
   const result = { ios: new Map(), android: new Map() };
   for (const [platform, directory, ext] of [['ios', 'apps/ios/Noah', '.swift'], ['ios', 'apps/ios/NoahWidget', '.swift'], ['android', 'apps/android/app/src/main/java/com/noahwallet', '.kt']]) {
-    for (const file of await filesBelow(resolve(base, directory), ext)) {
+    for (const path of await filesBelow(resolve(base, directory), ext)) {
+      // The checks below and the recorded occurrences use `/`; Windows paths use `\`.
+      const file = path.replaceAll('\\', '/');
       if (file.includes('/API/') || file.includes('/api/')) continue;
-      const code = await readFile(file, 'utf8');
+      const code = await readFile(path, 'utf8');
       let literals;
       try { literals = nativeLiterals(code, platform === 'ios'); } catch (error) { throw new Error(`${file}: ${error.message}`); }
       for (const { text, index } of literals) {
