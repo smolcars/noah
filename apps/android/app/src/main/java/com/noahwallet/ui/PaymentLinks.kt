@@ -113,7 +113,8 @@ class PaymentLinks : ViewModel() {
          * Null when there's none: Noah just opens.
          */
         fun shared(text: String): String? {
-            val words = words(text).map(::trimEdges).filter(String::isNotEmpty).take(SHARED_WORDS)
+            // Lazily: trimming stops once SHARED_WORDS words are found.
+            val words = words(text).asSequence().map(::trimEdges).filter(String::isNotEmpty).take(SHARED_WORDS).toList()
             return words.firstNotNullOfOrNull { word -> schemeOf(word)?.let { destination(word) } }
                 ?: words.firstOrNull { word -> schemeOf(word) == null && isRequest(word) }
         }
@@ -124,11 +125,19 @@ class PaymentLinks : ViewModel() {
         private fun words(text: String): List<String> {
             val cut = text.length > SHARED_CHARS && !text[SHARED_CHARS - 1].isWhitespace() && !text[SHARED_CHARS].isWhitespace()
             val words = text.take(SHARED_CHARS).split(whitespace).filter(String::isNotEmpty).let { if (cut) it.dropLast(1) else it }
-            return words.fold(mutableListOf()) { joined, word ->
-                val last = joined.lastOrNull()
-                if (last != null && last.endsWith('+') && isOfferStart(last)) joined[joined.lastIndex] = last + word else joined += word
-                joined
+            // An offer's parts collect in one builder, so a long `+` chain is joined in one pass.
+            val joined = mutableListOf<String>()
+            var offer: StringBuilder? = null
+            for (word in words) {
+                val parts = offer
+                when {
+                    parts != null -> { parts.append(word); if (!word.endsWith('+')) { joined += parts.toString(); offer = null } }
+                    word.endsWith('+') && isOfferStart(word) -> offer = StringBuilder(word)
+                    else -> joined += word
+                }
             }
+            offer?.let { joined += it.toString() }
+            return joined
         }
         /** A word an offer starts: `lno1…`, bare or wrapped as a link carries it (`lightning:`, `noahwallet:` or both). */
         private fun isOfferStart(word: String): Boolean {
@@ -139,23 +148,28 @@ class PaymentLinks : ViewModel() {
         }
         /**
          * The word without the quotes, sentence punctuation and brackets around it. A bracket goes only when it wraps the word or
-         * has no partner in it, so a URI's own `(…)` stays whole.
+         * has no partner in it, so a URI's own `(…)` stays whole. Linear in the word: the brackets are counted once and the
+         * counts follow the edges inward, so a word of 20,000 brackets costs one pass, not one per bracket.
          */
         private fun trimEdges(word: String): String {
-            var w = word
-            while (w.isNotEmpty()) {
-                val first = w.first(); val last = w.last()
+            val counts = HashMap<Char, Int>()
+            for (c in word) if (c in closers || c in openers) counts[c] = (counts[c] ?: 0) + 1
+            fun count(c: Char) = counts[c] ?: 0
+            fun drop(c: Char) { counts[c] = count(c) - 1 }
+            var start = 0; var end = word.length
+            while (start < end) {
+                val first = word[start]; val last = word[end - 1]
                 val closer = closers[first]; val opener = openers[last]
-                w = when {
-                    closer != null && last == closer && w.length > 1 -> w.substring(1, w.length - 1)
-                    closer != null && w.count { it == first } > w.count { it == closer } -> w.drop(1)
-                    opener != null && w.count { it == last } > w.count { it == opener } -> w.dropLast(1)
-                    first in PUNCTUATION -> w.drop(1)
-                    last in PUNCTUATION -> w.dropLast(1)
+                when {
+                    closer != null && last == closer && end - start > 1 -> { drop(first); drop(last); start++; end-- }
+                    closer != null && count(first) > count(closer) -> { drop(first); start++ }
+                    opener != null && count(last) > count(opener) -> { drop(last); end-- }
+                    first in PUNCTUATION -> start++
+                    last in PUNCTUATION -> end--
                     else -> break
                 }
             }
-            return w
+            return word.substring(start, end)
         }
         /** A request on some network: it parses as one on mainnet, or is refused only for being another network's. */
         private fun isRequest(word: String) = SendDestination.parse(word, "mainnet")

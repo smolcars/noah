@@ -181,6 +181,28 @@ class PaymentLinksTest {
         assertEquals("lightning:$invoice", held.pending)
     }
 
+    @Test fun sharedTextIsReadWithinItsLimitsAndCheaply() {
+        val invoice = decoderInvoice()
+        // 200 words are read: a request as the 200th is found, as the 201st it isn't. Words that trim to nothing don't count.
+        assertEquals(invoice, PaymentLinks.shared("word ".repeat(199) + invoice))
+        assertNull(PaymentLinks.shared("word ".repeat(200) + invoice))
+        assertEquals(invoice, PaymentLinks.shared("... ".repeat(300) + invoice))
+        // Mixed wrappers trim from both edges; an email-style <link> unwraps; rich text (a Spanned extra) reads as text.
+        assertEquals("alice@example.com", PaymentLinks.shared("\"(alice@example.com).\""))
+        assertEquals("lightning:$invoice", PaymentLinks.shared("<lightning:$invoice>"))
+        val spanned = android.text.SpannableString("Pay lightning:$invoice")
+        assertEquals("lightning:$invoice",
+            PaymentLinks().apply { receive(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, spanned)) }.pending)
+        // Hostile shapes a sharing app could send stay linear in the 20,000 characters read: a word of brackets, brackets
+        // wrapping a request, and a long `+` chain after an offer's start. (Trimming one character at a time used to rescan.)
+        val started = System.nanoTime()
+        assertNull(PaymentLinks.shared("(".repeat(20_000)))
+        assertNull(PaymentLinks.shared(")".repeat(20_000)))
+        assertEquals("alice@example.com", PaymentLinks.shared("(".repeat(9_000) + "alice@example.com" + ")".repeat(9_000)))
+        PaymentLinks.shared("lno1qq+ " + "q+ ".repeat(6_000))
+        assertTrue("took ${(System.nanoTime() - started) / 1_000_000} ms", System.nanoTime() - started < 1_000_000_000L)
+    }
+
     @Test fun sharedTextIsGatedAndAppliedOnceLikeALink() {
         val invoice = decoderInvoice()
         // Behind a gate (no wallet), a shared request is dropped like a link.
