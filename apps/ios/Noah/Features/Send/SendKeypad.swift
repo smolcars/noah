@@ -293,7 +293,7 @@ struct SendAmountActions: View {
             Button(action: clear) { Text("Clear").frame(maxWidth: .infinity) }
                 .buttonStyle(HomePillStyle(prominent: false, height: 52, font: NoahTokens.Typography.button))
                 // At least 30%, wider when a translation or large text needs it.
-                .frame(minWidth: (width - 10) * 0.3)
+                .frame(minWidth: max(0, width - 10) * 0.3)
                 .fixedSize(horizontal: true, vertical: false)
                 .disabled(!canClear)
                 .accessibilityIdentifier("send-clear")

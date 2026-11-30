@@ -34,7 +34,7 @@ class SendAmountClearTest {
         val backOnAmount = { model.stage == SendStage.amount && model.progress.recipientConfirmed }
         repeat(1_000) { if (!backOnAmount()) shadowOf(Looper.getMainLooper()).idle() }
         assertTrue("back on Amount with the recipient", backOnAmount())
-        model.amount = "500"
+        model.amount = "500"; presentation.typedBefore = 500
         compose.activityRule.scenario.onActivity { it.setContent { NoahTheme { SendPreviewHost(presentation, SendFixtures.env()) } } }
 
         compose.onNodeWithTag("send-clear").performClick()
@@ -43,6 +43,7 @@ class SendAmountClearTest {
             assertEquals("", model.amount)
             assertEquals("", model.destination)
             assertFalse(model.progress.recipientConfirmed)
+            assertNull(presentation.typedBefore)
         }
         compose.onNodeWithTag("send-clear").assertIsNotEnabled()
     }
