@@ -242,16 +242,16 @@ struct SendView: View {
                         SendKeypad(amount: $model.amount, decimal: model.useFiat,
                                    keyHeight: min(60, max(40, (proxy.size.height - 80) / 4 - 2))) { _ in keyPressed() }
                     }
-                    Button {
+                    SendAmountActions(width: proxy.size.width, canClear: !(model.amount.isEmpty && model.destination.isEmpty) && !model.busy,
+                                      canContinue: !overBalance && !model.busy) {
+                        haptics.play(.light)
+                        model.reset()
+                        typedAmount = nil
+                    } next: {
                         haptics.play(.light)
                         captureTypedAmount()
                         Task { await model.nextFromAmount() }
-                    } label: {
-                        Text("Next").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(HomePillStyle(height: 52, font: NoahTokens.Typography.button))
-                    .disabled(overBalance || model.busy)
-                    .accessibilityIdentifier("send-continue")
                     .padding(.top, 12)
                     if wide { Spacer(minLength: 0) }
                 }

@@ -279,3 +279,26 @@ struct SendAmountDisplay: View {
             }
     }
 }
+
+/// Amount's Clear (clear glass, 30%) and Next (70%).
+struct SendAmountActions: View {
+    let width: CGFloat
+    let canClear: Bool
+    let canContinue: Bool
+    let clear: () -> Void
+    let next: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: clear) { Text("Clear").frame(maxWidth: .infinity) }
+                .buttonStyle(HomePillStyle(prominent: false, height: 52, font: NoahTokens.Typography.button))
+                .frame(width: (width - 10) * 0.3)
+                .disabled(!canClear)
+                .accessibilityIdentifier("send-clear")
+            Button(action: next) { Text("Next").frame(maxWidth: .infinity) }
+                .buttonStyle(HomePillStyle(height: 52, font: NoahTokens.Typography.button))
+                .disabled(!canContinue)
+                .accessibilityIdentifier("send-continue")
+        }
+    }
+}
