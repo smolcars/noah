@@ -142,6 +142,17 @@ class PaymentLinksTest {
             links.deliver(ready, delivery)
             assertEquals(text, listOf(expected), delivery.scanned)
         }
+        // send-utils vectors: a testnet invoice is no network's of Noah's, yet still opens Send for its network error; a BOLT12
+        // offer split across lines with `+` (BOLT 12's continuation) stays whole, bare or wrapped.
+        val vectors = SharedFixtures.load("send-utils").associate { it.name to it.input.jsonObject["destination"]?.jsonPrimitive?.contentOrNull }
+        val testnet = requireNotNull(vectors["destination 5"]); val split = requireNotNull(vectors["destination 11"])
+        assertTrue(split.contains("+ \n"))
+        val joined = split.replace(Regex("\\+\\s+"), "+")
+        assertEquals(testnet, PaymentLinks.shared("Pay $testnet"))
+        assertTrue(SendDestination.parse(testnet, "regtest").error is SendDestinationError.NetworkMismatch)
+        assertEquals(joined, PaymentLinks.shared("Offer:\n$split\nThanks"))
+        assertEquals("lightning:$joined", PaymentLinks.shared("lightning:$split"))
+        assertEquals("offer", SendDestination.parse(joined, "mainnet").destinationType)
         // No request: nothing is held, and Noah just opens. Unsupported schemes are no request, as in a link.
         for (text in listOf("", "   ", "See you at 12:30 on https://example.com", "lnurlw:LNURL1DP68GURN8GHJ7", "lnbc1notaninvoice")) {
             assertNull(text, PaymentLinks.shared(text))

@@ -109,20 +109,25 @@ class PaymentLinks : ViewModel() {
          * The payment request in text another app shared with Noah: the first `bitcoin:`, `lightning:`, `lnurlp:` or
          * `noahwallet:` link in it, else its first word that is a request on any network (an invoice, offer, LNURL, Lightning
          * address, Ark or Bitcoin address). Send parses it as it parses a scan, so a request for another network says so there.
+         * A BOLT12 offer split across lines (`+` then whitespace, which BOLT 12 lets readers drop) stays one word.
          * Null when there's none: Noah just opens.
          */
         fun shared(text: String): String? {
-            val words = text.take(SHARED_CHARS).split(whitespace).map { it.trim(*wordEdges) }.filter(String::isNotEmpty).take(SHARED_WORDS)
+            val words = text.take(SHARED_CHARS).replace(continuation, "+").split(whitespace)
+                .map { word -> word.trim { it in WORD_EDGES } }.filter(String::isNotEmpty).take(SHARED_WORDS)
             return words.firstNotNullOfOrNull { word -> schemeOf(word)?.let { destination(word) } }
-                ?: words.firstOrNull { word -> schemeOf(word) == null && networks.any { SendDestination.parse(word, it).destinationType != null } }
+                ?: words.firstOrNull { word -> schemeOf(word) == null && isRequest(word) }
         }
+        /** A request on some network: it parses as one on mainnet, or is refused only for being another network's. */
+        private fun isRequest(word: String) = SendDestination.parse(word, "mainnet")
+            .let { it.destinationType != null || it.error is com.noahwallet.send.SendDestinationError.NetworkMismatch }
         /** How much shared text is read: far more than any payment request, so a long message is never parsed whole. */
         private const val SHARED_CHARS = 20_000
         private const val SHARED_WORDS = 200
         private val whitespace = Regex("\\s+")
+        private val continuation = Regex("\\+\\s+")
         /** Punctuation around a request in a sentence or quote, never part of one. */
-        private val wordEdges = charArrayOf('"', '\'', '“', '”', '‘', '’', '<', '>', '(', ')', '[', ']', '{', '}', ',', '.', ';', '!', '?')
-        private val networks = listOf("mainnet", "signet", "regtest")
+        private const val WORD_EDGES = "\"'“”‘’<>()[]{},.;!?"
 
         private fun unwrap(raw: String): String? {
             val trimmed = raw.drop("noahwallet:".length).removePrefix("//").trim()
