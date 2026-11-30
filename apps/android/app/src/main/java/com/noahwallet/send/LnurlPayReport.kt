@@ -8,7 +8,6 @@ import com.noahwallet.services.storage.WalletDataLocation
 import io.github.niteshbalusu11.bark.Movement
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl
@@ -78,45 +77,51 @@ class LnurlPayReports(private val read: () -> List<LnurlPayReports.Pending>, pri
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val storage = Mutex()
+    /** Held for each read and write of the saved reports, never across a post. */
+    private val storage = Any()
     private val flushing = Mutex()
 
-    /** A paid send's report, if it has one, saved and posted in the background. */
+    /** A paid send's report, if it has one: saved before this returns, so Send shows the payment as sent only once Done can't
+     *  discard the report with the journal, then posted in the background. */
     fun report(payment: SendPayment, receipt: SendReceipt) {
-        if (payment.method == "ark" && payment.arkReport != null && !receipt.reportVtxoIds.isNullOrEmpty()) scope.launch { paid(payment, receipt) }
+        if (save(payment, receipt)) scope.launch { flush() }
     }
 
-    /** A paid send's report, if it has one: the VTXOs journaled with its receipt, saved and posted at once. A report already saved
-     *  isn't saved again. */
+    /** A paid send's report, if it has one, saved and posted at once. */
     suspend fun paid(payment: SendPayment, receipt: SendReceipt) {
-        val url = payment.arkReport ?: return
-        val vtxoIds = receipt.reportVtxoIds?.takeIf { it.isNotEmpty() } ?: return
-        if (payment.method != "ark") return
-        try {
-            storage.withLock {
+        if (save(payment, receipt)) flush()
+    }
+
+    /** Saves a paid send's report, if it has one: the VTXOs journaled with its receipt. A report already saved isn't saved again.
+     *  False without a report, or when it couldn't be saved. */
+    fun save(payment: SendPayment, receipt: SendReceipt): Boolean {
+        val url = payment.arkReport ?: return false
+        val vtxoIds = receipt.reportVtxoIds?.takeIf { it.isNotEmpty() } ?: return false
+        if (payment.method != "ark") return false
+        return try {
+            synchronized(storage) {
                 val pending = read()
                 if (pending.none { it.url == url }) write(pending + Pending(url, vtxoIds, now() + LnurlPayReport.LIFETIME_MS))
             }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) {
+            true
+        } catch (_: Exception) {
             warn("""Ark payment report could not be saved""")
-            return
+            false
         }
-        flush()
     }
 
     /** Posts each pending report once. One that may still succeed stays for the next pass, until it expires. */
     suspend fun flush() {
         if (!flushing.tryLock()) return
         try {
-            val pending = storage.withLock { runCatching { read() }.getOrDefault(emptyList()) }
+            val pending = synchronized(storage) { runCatching { read() }.getOrDefault(emptyList()) }
             val settled = pending.filter { report ->
                 val url = report.url.toHttpUrlOrNull()
                 report.expires <= now() || url == null || !LnurlPayReport.retries(answer(url, report))
             }.toSet()
             if (settled.isEmpty()) return
             // Reports saved while this pass posted stay.
-            storage.withLock {
+            synchronized(storage) {
                 try { write(read().filterNot { it in settled }) } catch (_: Exception) { warn("""Settled Ark payment reports could not be removed""") }
             }
         } finally { flushing.unlock() }

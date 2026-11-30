@@ -212,7 +212,8 @@ struct SendLightningProgress: Codable, Equatable, Sendable {
         var withRecurringReservation: (@Sendable (@escaping @MainActor @Sendable () async -> Void) async throws -> Void)?
         var recurringEvidence: ((Attempt, Int, Int, State, String?) throws -> Void)?
         var guardedPay: (@Sendable (SendPayment, SendQuote, SendSnapshot, @escaping @Sendable () throws -> Void) async throws -> SendReceipt)?
-        /// A payment proven paid, by its submission or a later check: an Ark payment's report goes out from here.
+        /// A payment proven paid, by its submission or a later check: an Ark payment's report goes out from here. It's called
+        /// before Send shows the payment as sent and should save the report before returning, as Done discards the journal.
         var paid: @Sendable (SendPayment, SendReceipt) -> Void = { _, _ in }
     }
     enum Resolution: Sendable, Equatable {
@@ -624,6 +625,6 @@ extension SendPaymentController.Dependencies {
                             message: message, binding: RecurringStore.binding(location: location), now: RecurringPayment.now)
             },
             guardedPay: { try await session.submitSend($0, quote: $1, snapshot: $2, wait: true, beforeSubmit: $3) },
-            paid: { payment, receipt in Task { await LnurlPayReports.shared.paid(payment, receipt: receipt) } })
+            paid: { LnurlPayReports.shared.report($0, receipt: $1) })
     }
 }

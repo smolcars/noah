@@ -87,6 +87,14 @@ import Testing
         #expect(service.pending.isEmpty)
     }
 
+    /// Send shows a paid payment once `report` returns, and Done then discards the journal: the report is saved by then,
+    /// whatever its post does.
+    @Test func reportIsSavedBeforeItIsPosted() {
+        let service = Service(answers: [nil])
+        service.reports.report(Self.payment(), receipt: Self.receipt)
+        #expect(service.pending.map(\.vtxoIds) == [["a:0", "b:1"]])
+    }
+
     /// Only the body settles a report (LUD-01): no answer and a body that isn't one keep it for the next pass.
     @Test func failedReportIsPostedAgainUntilTheServiceAnswers() async {
         let service = Service(answers: ["<html>502 Bad Gateway</html>", nil, Self.refused])

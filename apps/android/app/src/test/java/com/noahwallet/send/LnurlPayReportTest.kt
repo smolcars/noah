@@ -54,6 +54,18 @@ class LnurlPayReportTest {
         assertTrue(service.pending.isEmpty())
     }
 
+    /** Send shows a paid payment once [LnurlPayReports.report] returns, and Done then discards the journal: the report is saved by
+     *  then, while its post is still out. */
+    @Test fun reportIsSavedBeforeItIsPosted() = runBlocking {
+        val answered = CompletableDeferred<String?>()
+        val pending = java.util.concurrent.atomic.AtomicReference(emptyList<LnurlPayReports.Pending>())
+        val reports = LnurlPayReports({ pending.get() }, { pending.set(it) }, post = { _, _ -> answered.await() }, warn = {})
+        reports.report(payment(), receipt)
+        assertEquals(listOf(listOf("a:0", "b:1")), pending.get().map { it.vtxoIds })
+        answered.complete(accepted)
+        withTimeout(5_000) { while (pending.get().isNotEmpty()) delay(10) }
+    }
+
     /** Only the body settles a report (LUD-01): no answer and a body that isn't one keep it for the next pass. */
     @Test fun failedReportIsPostedAgainUntilTheServiceAnswers() = runBlocking {
         val service = Service(listOf("<html>502 Bad Gateway</html>", null, refused))

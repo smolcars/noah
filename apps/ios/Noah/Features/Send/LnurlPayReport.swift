@@ -1,5 +1,6 @@
 import BarkBoltFFI
 import Foundation
+import Synchronization
 
 /// The payer's side of an Ark payment report (docs/lnurl_pay.md, "Report"; `apps/fixtures/lnurl-pay-report-*.json`).
 enum LnurlPayReport {
@@ -71,27 +72,43 @@ actor LnurlPayReports {
     static let shared = LnurlPayReports(.live(location: WalletDataLocation(variant: .current)))
 
     private let dependencies: Dependencies
+    /// Held for each change to the saved reports, never across a post.
+    private let storage = Mutex(())
     private var flushing = false
 
     init(_ dependencies: Dependencies) {
         self.dependencies = dependencies
     }
 
-    /// A paid send's report, if it has one: the VTXOs journaled with its receipt, saved and posted at once. A report already
-    /// saved isn't saved again.
+    /// A paid send's report, if it has one: saved before this returns, so Send shows the payment as sent only once Done can't
+    /// discard the report with the journal, then posted in the background.
+    nonisolated func report(_ payment: SendPayment, receipt: SendReceipt) {
+        guard save(payment, receipt: receipt) else { return }
+        Task { await flush() }
+    }
+
+    /// A paid send's report, if it has one, saved and posted at once.
     func paid(_ payment: SendPayment, receipt: SendReceipt) async {
-        guard payment.method == "ark", let url = payment.arkReport, let vtxoIDs = receipt.reportVtxoIDs, !vtxoIDs.isEmpty else { return }
+        guard save(payment, receipt: receipt) else { return }
+        await flush()
+    }
+
+    /// Saves a paid send's report, if it has one: the VTXOs journaled with its receipt. A report already saved isn't saved
+    /// again. False without a report, or when it couldn't be saved.
+    nonisolated func save(_ payment: SendPayment, receipt: SendReceipt) -> Bool {
+        guard payment.method == "ark", let url = payment.arkReport, let vtxoIDs = receipt.reportVtxoIDs, !vtxoIDs.isEmpty else { return false }
         do {
-            var pending = try dependencies.read()
-            if !pending.contains(where: { $0.url == url }) {
+            try storage.withLock { _ in
+                var pending = try dependencies.read()
+                guard !pending.contains(where: { $0.url == url }) else { return }
                 pending.append(.init(url: url, vtxoIds: vtxoIDs, expires: dependencies.now().addingTimeInterval(LnurlPayReport.lifetime)))
                 try dependencies.write(pending)
             }
+            return true
         } catch {
             AppLog("send").w(#"Ark payment report could not be saved"#)
-            return
+            return false
         }
-        await flush()
     }
 
     /// Posts each pending report once. One that may still succeed stays for the next pass, until it expires.
@@ -110,7 +127,7 @@ actor LnurlPayReports {
         }
         guard !settled.isEmpty else { return }
         // Reports saved while this pass posted stay.
-        do { try dependencies.write(try dependencies.read().filter { !settled.contains($0) }) } catch {
+        do { try storage.withLock { _ in try dependencies.write(try dependencies.read().filter { !settled.contains($0) }) } } catch {
             AppLog("send").w(#"Settled Ark payment reports could not be removed"#)
         }
     }

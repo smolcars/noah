@@ -14,7 +14,8 @@ class SendController(private val dependencies: Dependencies,
         val auditOverride: (SendOverrideAudit) -> Unit = { error("""Override audit storage unavailable""") },
         val recurringReservation: (suspend (suspend (SendWallet) -> Unit) -> Unit)? = null,
         val recurringEvidence: ((SendAttempt, Int, Int, State, String?) -> Unit)? = null,
-        /** A payment proven paid, by its submission or a later check: an Ark payment's report goes out from here. */
+        /** A payment proven paid, by its submission or a later check: an Ark payment's report goes out from here. It's called before
+         *  Send shows the payment as sent and should save the report before returning, as Done discards the journal. */
         val paid: (SendPayment, SendReceipt) -> Unit = { _, _ -> },
         val reservation: suspend (suspend (SendWallet) -> Unit) -> Unit)
     var state by mutableStateOf(State.ready); private set
