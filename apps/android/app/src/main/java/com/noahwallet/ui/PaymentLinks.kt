@@ -113,10 +113,44 @@ class PaymentLinks : ViewModel() {
          * Null when there's none: Noah just opens.
          */
         fun shared(text: String): String? {
-            val words = text.take(SHARED_CHARS).replace(continuation, "+").split(whitespace)
-                .map { word -> word.trim { it in WORD_EDGES } }.filter(String::isNotEmpty).take(SHARED_WORDS)
+            val words = words(text).map(::trimEdges).filter(String::isNotEmpty).take(SHARED_WORDS)
             return words.firstNotNullOfOrNull { word -> schemeOf(word)?.let { destination(word) } }
                 ?: words.firstOrNull { word -> schemeOf(word) == null && isRequest(word) }
+        }
+        /**
+         * The text's words, read to [SHARED_CHARS]: a word the limit cuts is dropped, as its prefix could be another request.
+         * Only an offer's words are joined across `+` and whitespace, so a `+` list item stays a word of its own.
+         */
+        private fun words(text: String): List<String> {
+            val cut = text.length > SHARED_CHARS && !text[SHARED_CHARS].isWhitespace()
+            val words = text.take(SHARED_CHARS).split(whitespace).filter(String::isNotEmpty).let { if (cut) it.dropLast(1) else it }
+            return words.fold(mutableListOf()) { joined, word ->
+                val last = joined.lastOrNull()
+                if (last != null && last.endsWith('+') && isOfferStart(last)) joined[joined.lastIndex] = last + word else joined += word
+                joined
+            }
+        }
+        private fun isOfferStart(word: String) =
+            trimEdges(word).let { if (schemeOf(it) == "lightning") it.drop("lightning:".length) else it }.startsWith("lno1", ignoreCase = true)
+        /**
+         * The word without the quotes, sentence punctuation and brackets around it. A bracket goes only when it wraps the word or
+         * has no partner in it, so a URI's own `(…)` stays whole.
+         */
+        private fun trimEdges(word: String): String {
+            var w = word
+            while (w.isNotEmpty()) {
+                val first = w.first(); val last = w.last()
+                val closer = closers[first]; val opener = openers[last]
+                w = when {
+                    closer != null && last == closer && w.length > 1 -> w.substring(1, w.length - 1)
+                    closer != null && w.count { it == first } > w.count { it == closer } -> w.drop(1)
+                    opener != null && w.count { it == last } > w.count { it == opener } -> w.dropLast(1)
+                    first in PUNCTUATION -> w.drop(1)
+                    last in PUNCTUATION -> w.dropLast(1)
+                    else -> break
+                }
+            }
+            return w
         }
         /** A request on some network: it parses as one on mainnet, or is refused only for being another network's. */
         private fun isRequest(word: String) = SendDestination.parse(word, "mainnet")
@@ -125,9 +159,10 @@ class PaymentLinks : ViewModel() {
         private const val SHARED_CHARS = 20_000
         private const val SHARED_WORDS = 200
         private val whitespace = Regex("\\s+")
-        private val continuation = Regex("\\+\\s+")
-        /** Punctuation around a request in a sentence or quote, never part of one. */
-        private const val WORD_EDGES = "\"'“”‘’<>()[]{},.;!?"
+        /** Quotes and sentence punctuation around a request, never part of one. */
+        private const val PUNCTUATION = "\"'“”‘’,.;!?"
+        private val closers = mapOf('(' to ')', '[' to ']', '{' to '}', '<' to '>')
+        private val openers = closers.entries.associate { (open, close) -> close to open }
 
         private fun unwrap(raw: String): String? {
             val trimmed = raw.drop("noahwallet:".length).removePrefix("//").trim()

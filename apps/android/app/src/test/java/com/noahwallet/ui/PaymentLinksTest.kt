@@ -153,6 +153,18 @@ class PaymentLinksTest {
         assertEquals(joined, PaymentLinks.shared("Offer:\n$split\nThanks"))
         assertEquals("lightning:$joined", PaymentLinks.shared("lightning:$split"))
         assertEquals("offer", SendDestination.parse(joined, "mainnet").destinationType)
+        // Only an offer joins across `+`: a Markdown `+` list item stays its own word, so its link still wins.
+        assertEquals("bitcoin:$address", PaymentLinks.shared("alice@example.com\n+ bitcoin:$address"))
+        // A URI's own brackets stay; brackets that wrap it, or have no partner in it, go.
+        val bracketed = "lnurlp://example.com/pay/(alice)"
+        assertEquals(bracketed, PaymentLinks.shared(bracketed))
+        assertEquals(bracketed, PaymentLinks.shared("Pay here ($bracketed)."))
+        assertEquals("alice@example.com", PaymentLinks.shared("[alice@example.com]"))
+        assertEquals("alice@example.com", PaymentLinks.shared("alice@example.com)"))
+        // A word the 20,000-character limit cuts is dropped: its prefix could be another recipient. A whole one is read.
+        assertNull(PaymentLinks.shared(" ".repeat(19_983) + "alice@example.com.evil"))
+        assertEquals("alice@example.com", PaymentLinks.shared(" ".repeat(19_983) + "alice@example.com"))
+        assertEquals("alice@example.com", PaymentLinks.shared(" ".repeat(19_983) + "alice@example.com and more"))
         // No request: nothing is held, and Noah just opens. Unsupported schemes are no request, as in a link.
         for (text in listOf("", "   ", "See you at 12:30 on https://example.com", "lnurlw:LNURL1DP68GURN8GHJ7", "lnbc1notaninvoice")) {
             assertNull(text, PaymentLinks.shared(text))
