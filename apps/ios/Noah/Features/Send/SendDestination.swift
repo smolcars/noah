@@ -106,23 +106,11 @@ struct SendDestination: Equatable, Sendable {
         func atom(_ text: ArraySlice<Unicode.Scalar>) -> Bool {
             !text.isEmpty && text.allSatisfy { $0.value >= 0x80 || alphanumeric($0) || "!#$%&'*+-/=?^_`{|}~".unicodeScalars.contains($0) }
         }
-        func quoted(_ text: ArraySlice<Unicode.Scalar>) -> Bool {
-            var index = text.startIndex
-            while index < text.endIndex {
-                let c = text[index].value
-                index += 1
-                if c == 0x5C {
-                    guard index < text.endIndex, (0x21...0x7E).contains(text[index].value) else { return false }
-                    index += 1
-                } else if !(c == 0x20 || c == 0x09 || c == 0x21 || (0x23...0x5B).contains(c) || (0x5D...0x7E).contains(c) || c >= 0x80) {
-                    return false
-                }
-            }
-            return true
+        // LUD-16: a name is `a-z0-9-_.`, with `+` before a tag. Upper case reads as lower case, as Send lowercases an address.
+        func nameAtom(_ text: ArraySlice<Unicode.Scalar>) -> Bool {
+            !text.isEmpty && text.allSatisfy { $0.isASCII && (alphanumeric($0) || "-_+".unicodeScalars.contains($0)) }
         }
-        let localValid = !local.isEmpty && size(local) <= 64 && (local.first == "\"" && local.last == "\""
-            ? local.count > 2 && quoted(local.dropFirst().dropLast())
-            : local.split(separator: ".", omittingEmptySubsequences: false).allSatisfy(atom))
+        let localValid = !local.isEmpty && size(local) <= 64 && local.split(separator: ".", omittingEmptySubsequences: false).allSatisfy(nameAtom)
         guard localValid, !domain.isEmpty, size(domain) <= 254 else { return false }
         if domain.first == "[" && domain.last == "]" {
             return domain.dropFirst().dropLast().allSatisfy { (0x21...0x5A).contains($0.value) || (0x5E...0x7E).contains($0.value) }

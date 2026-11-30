@@ -356,81 +356,186 @@
       }
     },
     {
-      "name": "row 16 address: quoted name is one path segment (mainnet)",
+      "name": "row 16 address: quoted name refused (LUD-16) (mainnet)",
       "input": {
         "destination": "\"alice smith\"@example.com",
+        "network": "mainnet"
+      },
+      "expected": {
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
+      }
+    },
+    {
+      "name": "row 16 address: quoted name refused (LUD-16) (signet)",
+      "input": {
+        "destination": "\"alice smith\"@example.com",
+        "network": "signet"
+      },
+      "expected": {
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
+      }
+    },
+    {
+      "name": "row 16 address: quoted name refused (LUD-16) (regtest)",
+      "input": {
+        "destination": "\"alice smith\"@example.com",
+        "network": "regtest"
+      },
+      "expected": {
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
+      }
+    },
+    {
+      "name": "row 16 address: / ? # in name refused (LUD-16) (mainnet)",
+      "input": {
+        "destination": "a/b?c#d@example.com",
+        "network": "mainnet"
+      },
+      "expected": {
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
+      }
+    },
+    {
+      "name": "row 16 address: / ? # in name refused (LUD-16) (signet)",
+      "input": {
+        "destination": "a/b?c#d@example.com",
+        "network": "signet"
+      },
+      "expected": {
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
+      }
+    },
+    {
+      "name": "row 16 address: / ? # in name refused (LUD-16) (regtest)",
+      "input": {
+        "destination": "a/b?c#d@example.com",
+        "network": "regtest"
+      },
+      "expected": {
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
+      }
+    },
+    {
+      "name": "row 16 address: every LUD-16 name character (mainnet)",
+      "input": {
+        "destination": "a-b_c.d9+tag@example.com",
         "network": "mainnet"
       },
       "expected": {
         "valid": true,
         "destinationType": "lnurl",
         "isAmountEditable": true,
-        "url": "https://example.com/.well-known/lnurlp/%22alice%20smith%22"
+        "url": "https://example.com/.well-known/lnurlp/a-b_c.d9+tag"
       }
     },
     {
-      "name": "row 16 address: quoted name is one path segment (signet)",
+      "name": "row 16 address: every LUD-16 name character (signet)",
       "input": {
-        "destination": "\"alice smith\"@example.com",
+        "destination": "a-b_c.d9+tag@example.com",
         "network": "signet"
       },
       "expected": {
         "valid": true,
         "destinationType": "lnurl",
         "isAmountEditable": true,
-        "url": "https://example.com/.well-known/lnurlp/%22alice%20smith%22"
+        "url": "https://example.com/.well-known/lnurlp/a-b_c.d9+tag"
       }
     },
     {
-      "name": "row 16 address: quoted name is one path segment (regtest)",
+      "name": "row 16 address: every LUD-16 name character (regtest)",
       "input": {
-        "destination": "\"alice smith\"@example.com",
+        "destination": "a-b_c.d9+tag@example.com",
         "network": "regtest"
       },
       "expected": {
         "valid": true,
         "destinationType": "lnurl",
         "isAmountEditable": true,
-        "url": "https://example.com/.well-known/lnurlp/%22alice%20smith%22"
+        "url": "https://example.com/.well-known/lnurlp/a-b_c.d9+tag"
       }
     },
     {
-      "name": "row 16 address: / ? # in name stay in its segment (mainnet)",
+      "name": "row 16 address: an email symbol beyond LUD-16 refused (mainnet)",
       "input": {
-        "destination": "a/b?c#d@example.com",
+        "destination": "a!b@example.com",
         "network": "mainnet"
       },
       "expected": {
-        "valid": true,
-        "destinationType": "lnurl",
-        "isAmountEditable": true,
-        "url": "https://example.com/.well-known/lnurlp/a%2Fb%3Fc%23d"
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
       }
     },
     {
-      "name": "row 16 address: / ? # in name stay in its segment (signet)",
+      "name": "row 16 address: an email symbol beyond LUD-16 refused (signet)",
       "input": {
-        "destination": "a/b?c#d@example.com",
+        "destination": "a!b@example.com",
         "network": "signet"
       },
       "expected": {
-        "valid": true,
-        "destinationType": "lnurl",
-        "isAmountEditable": true,
-        "url": "https://example.com/.well-known/lnurlp/a%2Fb%3Fc%23d"
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
       }
     },
     {
-      "name": "row 16 address: / ? # in name stay in its segment (regtest)",
+      "name": "row 16 address: an email symbol beyond LUD-16 refused (regtest)",
       "input": {
-        "destination": "a/b?c#d@example.com",
+        "destination": "a!b@example.com",
         "network": "regtest"
       },
       "expected": {
-        "valid": true,
-        "destinationType": "lnurl",
-        "isAmountEditable": true,
-        "url": "https://example.com/.well-known/lnurlp/a%2Fb%3Fc%23d"
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
+      }
+    },
+    {
+      "name": "row 16 address: non-ASCII name refused (LUD-16) (mainnet)",
+      "input": {
+        "destination": "ålice@example.com",
+        "network": "mainnet"
+      },
+      "expected": {
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
+      }
+    },
+    {
+      "name": "row 16 address: non-ASCII name refused (LUD-16) (signet)",
+      "input": {
+        "destination": "ålice@example.com",
+        "network": "signet"
+      },
+      "expected": {
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
+      }
+    },
+    {
+      "name": "row 16 address: non-ASCII name refused (LUD-16) (regtest)",
+      "input": {
+        "destination": "ålice@example.com",
+        "network": "regtest"
+      },
+      "expected": {
+        "valid": false,
+        "destinationType": null,
+        "isAmountEditable": true
       }
     },
     {
