@@ -79,8 +79,8 @@ import Testing
     }
 
     actor Lookups {
-        var count = 0
-        func next() -> Int { count += 1; return count }
+        var made = 0
+        func next() -> Int { made += 1; return made }
     }
 
     @Test func aLatePreviewKeepsWhatNextApplied() async {
@@ -101,7 +101,7 @@ import Testing
         model.recipientFirst()
         model.destination = "a@example.com"
         let preview = Task { await model.previewRecipient() }
-        while await lookups.count == 0 { await Task.yield() }
+        while await lookups.made == 0 { await Task.yield() }
         await model.continueStage()
         await preview.value
         #expect(model.matchingRoute?.acceptedSats == 21000...21000 && !model.parsed.isAmountEditable && model.amount == "21000")
