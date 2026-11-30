@@ -280,24 +280,24 @@ struct SendAmountDisplay: View {
     }
 }
 
-/// Amount's Clear (clear glass, at least 30%) and Next (the rest).
+/// Amount's Clear (clear glass, 30%) and Next (70%). Accessibility sizes stack the two, so neither label truncates.
 struct SendAmountActions: View {
     let width: CGFloat
+    let stacked: Bool
     let canClear: Bool
     let canContinue: Bool
     let clear: () -> Void
     let next: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            Button(action: clear) { Text("Clear").frame(maxWidth: .infinity) }
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        layout {
+            Button(action: clear) { Text("Clear").minimumScaleFactor(0.6).frame(maxWidth: .infinity) }
                 .buttonStyle(HomePillStyle(prominent: false, height: 52, font: NoahTokens.Typography.button))
-                // At least 30%, wider when a translation or large text needs it.
-                .frame(minWidth: max(0, width - 10) * 0.3)
-                .fixedSize(horizontal: true, vertical: false)
+                .frame(width: stacked ? nil : max(0, width - 10) * 0.3)
                 .disabled(!canClear)
                 .accessibilityIdentifier("send-clear")
-            Button(action: next) { Text("Next").frame(maxWidth: .infinity) }
+            Button(action: next) { Text("Next").minimumScaleFactor(0.6).frame(maxWidth: .infinity) }
                 .buttonStyle(HomePillStyle(height: 52, font: NoahTokens.Typography.button))
                 .disabled(!canContinue)
                 .accessibilityIdentifier("send-continue")
