@@ -11,10 +11,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import com.noahwallet.send.SendController
+import com.noahwallet.send.SendDestination
 
 /**
- * OS deep links (docs/native-rewrite/deep-links.md): a `bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:` link takes a
- * scanned code's path into Send. It's held here, in memory only: a fold or rotation keeps it, process death drops it. Never log it.
+ * OS deep links (docs/native-rewrite/deep-links.md): a `bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:` link, or the
+ * payment request in text another app shares with Noah, takes a scanned code's path into Send. It's held here, in memory only:
+ * a fold or rotation keeps it, process death drops it. Never log it.
  */
 class PaymentLinks : ViewModel() {
     var pending by mutableStateOf<String?>(null); private set
@@ -31,7 +33,11 @@ class PaymentLinks : ViewModel() {
     fun receive(intent: Intent, savedState: Bundle? = null) {
         // Recents relaunches a finished task with the intent that first opened it.
         if (savedState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val link = if (intent.action == Intent.ACTION_VIEW) intent.dataString?.let(::destination) else null
+        val link = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString?.let(::destination)
+            Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let(::shared)
+            else -> null
+        }
         if (link != null) pending = link
         else PayRoute.of(intent)?.let { pay = it } ?: WidgetRoute.of(intent)?.let { route = it }
         com.noahwallet.history.PaymentTap.of(intent)?.let { payment = it }
@@ -98,6 +104,25 @@ class PaymentLinks : ViewModel() {
             "noahwallet" -> unwrap(raw)
             else -> null
         }
+
+        /**
+         * The payment request in text another app shared (Share → Noah): the first `bitcoin:`, `lightning:`, `lnurlp:` or
+         * `noahwallet:` link in it, else its first word that is a request on any network (an invoice, offer, LNURL, Lightning
+         * address, Ark or Bitcoin address). Send parses it as it parses a scan, so a request for another network says so there.
+         * Null when there's none: Noah just opens.
+         */
+        fun shared(text: String): String? {
+            val words = text.take(SHARED_CHARS).split(whitespace).map { it.trim(*wordEdges) }.filter(String::isNotEmpty).take(SHARED_WORDS)
+            return words.firstNotNullOfOrNull { word -> schemeOf(word)?.let { destination(word) } }
+                ?: words.firstOrNull { word -> schemeOf(word) == null && networks.any { SendDestination.parse(word, it).destinationType != null } }
+        }
+        /** How much shared text is read: far more than any payment request, so a long message is never parsed whole. */
+        private const val SHARED_CHARS = 20_000
+        private const val SHARED_WORDS = 200
+        private val whitespace = Regex("\\s+")
+        /** Punctuation around a request in a sentence or quote, never part of one. */
+        private val wordEdges = charArrayOf('"', '\'', '“', '”', '‘', '’', '<', '>', '(', ')', '[', ']', '{', '}', ',', '.', ';', '!', '?')
+        private val networks = listOf("mainnet", "signet", "regtest")
 
         private fun unwrap(raw: String): String? {
             val trimmed = raw.drop("noahwallet:".length).removePrefix("//").trim()
