@@ -51,15 +51,8 @@ struct QRHubView: View {
             if let pendingScan { self.pendingScan = nil; onScan(pendingScan) }
             leaveScan()
         }) {
-            SendScanner { value in pendingScan = hub.receive(value) }
-                .safeAreaInset(edge: .bottom) {
-                    PasteButton(payloadType: String.self) { values in
-                        if let value = values.first { pendingScan = hub.receive(value, pasted: true) }
-                    }
-                    .accessibilityLabel("Paste payment request")
-                    .accessibilityIdentifier("qr-scanner-paste")
-                    .padding().frame(maxWidth: .infinity).background(NoahColor.background)
-                }
+            SendScanner(scanned: { value in pendingScan = hub.receive(value) },
+                        pasted: { value in pendingScan = hub.receive(value, pasted: true) })
         }
     }
 

@@ -481,10 +481,17 @@ private fun AmountStep(presentation: SendPresentation, env: SendEnv, actions: Se
             model.amount = keypadInput(model.amount, key, model.useFiat)
         }
         // An empty amount continues recipient-first, as today's "Choose recipient first" did.
-        SendPill(if (model.busy) tr("Preparing…") else tr("Next"), Modifier.fillMaxWidth().padding(top = 12.dp).testTag("send-continue"),
-            enabled = !model.busy && !over) {
-            haptics.light()
-            scope.launch { if (model.amount.isEmpty() && !model.progress.recipientConfirmed) model.recipientFirst() else model.continueStage() }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SendPill(tr("Clear"), Modifier.weight(3f).testTag("send-clear"), outlined = true,
+                enabled = !model.busy && (model.amount.isNotEmpty() || model.destination.isNotEmpty())) {
+                haptics.light()
+                model.reset(); presentation.typedBefore = null
+            }
+            SendPill(if (model.busy) tr("Preparing…") else tr("Next"), Modifier.weight(7f).testTag("send-continue"),
+                enabled = !model.busy && !over) {
+                haptics.light()
+                scope.launch { if (model.amount.isEmpty() && !model.progress.recipientConfirmed) model.recipientFirst() else model.continueStage() }
+            }
         }
     })
 }

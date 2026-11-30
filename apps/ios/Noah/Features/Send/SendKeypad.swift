@@ -279,3 +279,43 @@ struct SendAmountDisplay: View {
             }
     }
 }
+
+/// Amount's Clear (clear glass, at least 30%) beside Next when both labels fit; stacked otherwise, and always at
+/// accessibility sizes, so neither label truncates.
+struct SendAmountActions: View {
+    let width: CGFloat
+    let stacked: Bool
+    let canClear: Bool
+    let canContinue: Bool
+    let clear: () -> Void
+    let next: () -> Void
+
+    var body: some View {
+        let column = VStack(spacing: 10) { clearButton; nextButton }
+        if stacked {
+            column
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    clearButton.frame(minWidth: max(0, width - 10) * 0.3).fixedSize(horizontal: true, vertical: false)
+                    nextButton
+                }
+                column
+            }
+        }
+    }
+
+    private var clearButton: some View {
+        Button(action: clear) { Text("Clear").frame(maxWidth: .infinity) }
+            .buttonStyle(HomePillStyle(prominent: false, height: 52, font: NoahTokens.Typography.button))
+            .disabled(!canClear)
+            .accessibilityIdentifier("send-clear")
+    }
+
+    private var nextButton: some View {
+        Button(action: next) { Text("Next").frame(maxWidth: .infinity) }
+            .buttonStyle(HomePillStyle(height: 52, font: NoahTokens.Typography.button))
+            .disabled(!canContinue)
+            .accessibilityIdentifier("send-continue")
+    }
+}

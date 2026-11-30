@@ -8,6 +8,7 @@ struct SendView: View {
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(AppModel.self) private var app
     @Environment(HistoryModel.self) private var history
     @Environment(\.sendReceiveFixture) private var fixture
@@ -238,20 +239,21 @@ struct SendView: View {
             GeometryReader { proxy in
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
+                    let stacked = dynamicTypeSize.isAccessibilitySize
                     if model.parsed.isAmountEditable {
                         SendKeypad(amount: $model.amount, decimal: model.useFiat,
-                                   keyHeight: min(60, max(40, (proxy.size.height - 80) / 4 - 2))) { _ in keyPressed() }
+                                   keyHeight: min(60, max(40, (proxy.size.height - (stacked ? 142 : 80)) / 4 - 2))) { _ in keyPressed() }
                     }
-                    Button {
+                    SendAmountActions(width: proxy.size.width, stacked: stacked, canClear: !(model.amount.isEmpty && model.destination.isEmpty) && !model.busy,
+                                      canContinue: !overBalance && !model.busy) {
+                        haptics.play(.light)
+                        model.reset()
+                        typedAmount = nil
+                    } next: {
                         haptics.play(.light)
                         captureTypedAmount()
                         Task { await model.nextFromAmount() }
-                    } label: {
-                        Text("Next").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(HomePillStyle(height: 52, font: NoahTokens.Typography.button))
-                    .disabled(overBalance || model.busy)
-                    .accessibilityIdentifier("send-continue")
                     .padding(.top, 12)
                     if wide { Spacer(minLength: 0) }
                 }

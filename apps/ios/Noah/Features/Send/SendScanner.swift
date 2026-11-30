@@ -4,8 +4,24 @@ import SwiftUI
 struct SendScanner: View {
     @Environment(\.dismiss) private var dismiss
     let scanned: @MainActor @Sendable (String) -> Void
+    /// Offers Paste over the camera when set.
+    var pasted: (@MainActor (String) -> Void)?
     @State private var authorized = false
     @State private var message: String?
+    private var pasteButton: some View {
+        // The system paste control reads the clipboard without a prompt.
+        PasteButton(payloadType: String.self) { values in
+            if let value = values.first { pasted?(value) }
+        }
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        // Dark in both appearances, as camera controls are; the system keeps the label white.
+        .tint(Color(white: 0.17))
+        .accessibilityLabel("Paste payment request")
+        .accessibilityIdentifier("qr-scanner-paste")
+        .padding(.bottom, 16)
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -18,7 +34,10 @@ struct SendScanner: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if authorized, let message { Text(LocalizedStringKey(message)).padding().background(.regularMaterial) }
+                VStack(spacing: 16) {
+                    if authorized, let message { Text(LocalizedStringKey(message)).padding().background(.regularMaterial) }
+                    if pasted != nil { pasteButton }
+                }
             }
             .navigationTitle("Scan QR code")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
