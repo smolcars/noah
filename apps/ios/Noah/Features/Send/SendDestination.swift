@@ -8,6 +8,12 @@ struct SendDestination: Equatable, Sendable {
     // swiftlint:disable:next discouraged_optional_collection - nil: not a BIP-321 request
     var bip321: [String: String]?
 
+    /// A scanned, pasted or linked recipient as To shows it: a `lightning:` URI as `cleaned` reads it, without the prefix
+    /// and query. One wrapping `lnurlp://`, refused either way, and anything else stay as given.
+    static func imported(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.hasPrefix("lightning:") && !trimmed.dropFirst(10).hasPrefix("lnurlp://") ? cleaned(value) : value
+    }
     static func cleaned(_ value: String) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if let lnurl = lud17(trimmed) { return lnurl }

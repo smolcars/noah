@@ -95,7 +95,7 @@ class SendModel(val controller: SendController, private val network: String,
     /** Scan, paste and recents. [stay]: Amount's Paste keeps you on Amount until the recipient is accepted, so one it can't accept shows today's error there.
      *  From Amount only a request's own amount skips the keypad; a typed one waits for Next (send-receive.md, Amount). */
     suspend fun importRecipient(value: String, stay: Boolean = false) {
-        setRecipient(value)
+        setRecipient(SendDestination.imported(value))
         val keypad = stage == SendStage.amount
         if (keypad) progress = progress.copy(entry = if (sats > 0) "amount-first" else "recipient-first", amountConfirmed = false)
         if (!stay) stage = SendStage.recipient

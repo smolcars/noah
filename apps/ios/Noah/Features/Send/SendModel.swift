@@ -193,7 +193,7 @@ import Observation
     /// (with any amount typed) and shows the recipient, and one that isn't a destination keeps
     /// today's error on Amount.
     func importRecipient(_ value: String) async {
-        destination = value
+        destination = SendDestination.imported(value)
         let fromAmount = stage == .amount
         if fromAmount { progress.entry = .recipientFirst } else { stage = .recipient }
         await acceptRecipient(keepingKeypad: fromAmount)

@@ -1,5 +1,5 @@
 {
-  "description": "Native-only SendDestination vectors for inputs bark 0.8 (959a489f) accepts and RN refused: ffi-phase-b.md rows 5, 16, 18 and 19, with rows 3, 9 and 17 kept. Same shape as send-utils, plus `url` for lnurl: the HTTPS endpoint resolution requests first (null: resolution refuses before any request). `error` is the English message. Hand-specified; shared by Android and iOS.",
+  "description": "Native-only SendDestination vectors for inputs bark 0.8 (959a489f) accepts and RN refused: ffi-phase-b.md rows 5, 16, 18 and 19, with rows 3, 9 and 17 kept. Same shape as send-utils, plus `url` for lnurl: the HTTPS endpoint resolution requests first (null: resolution refuses before any request). `shown`, where given: what To shows for it scanned, pasted or linked. `error` is the English message. Hand-specified; shared by Android and iOS.",
   "cases": [
     {
       "name": "row 16 address: long TLD (mainnet)",
@@ -281,6 +281,7 @@
         "network": "mainnet"
       },
       "expected": {
+        "shown": "Alice@Example.com",
         "valid": true,
         "destinationType": "lnurl",
         "isAmountEditable": true,
@@ -294,6 +295,7 @@
         "network": "signet"
       },
       "expected": {
+        "shown": "Alice@Example.com",
         "valid": true,
         "destinationType": "lnurl",
         "isAmountEditable": true,
@@ -307,6 +309,7 @@
         "network": "regtest"
       },
       "expected": {
+        "shown": "Alice@Example.com",
         "valid": true,
         "destinationType": "lnurl",
         "isAmountEditable": true,
@@ -2357,6 +2360,7 @@
         "network": "mainnet"
       },
       "expected": {
+        "shown": "lightning:lnurlp://example.com/pay",
         "valid": false,
         "destinationType": null,
         "isAmountEditable": true
@@ -2369,6 +2373,7 @@
         "network": "signet"
       },
       "expected": {
+        "shown": "lightning:lnurlp://example.com/pay",
         "valid": false,
         "destinationType": null,
         "isAmountEditable": true
@@ -2381,6 +2386,7 @@
         "network": "regtest"
       },
       "expected": {
+        "shown": "lightning:lnurlp://example.com/pay",
         "valid": false,
         "destinationType": null,
         "isAmountEditable": true
@@ -3053,6 +3059,7 @@
         "network": "mainnet"
       },
       "expected": {
+        "shown": "LNURL1DP68GURN8GHJ7ETCV9KHQMR99E3K7MF0WPSHJ0M5V9NN6URP09FX2UT4V4EHGHD5UL0",
         "valid": true,
         "destinationType": "lnurl",
         "isAmountEditable": true,
@@ -3066,6 +3073,7 @@
         "network": "signet"
       },
       "expected": {
+        "shown": "LNURL1DP68GURN8GHJ7ETCV9KHQMR99E3K7MF0WPSHJ0M5V9NN6URP09FX2UT4V4EHGHD5UL0",
         "valid": true,
         "destinationType": "lnurl",
         "isAmountEditable": true,
@@ -3079,6 +3087,7 @@
         "network": "regtest"
       },
       "expected": {
+        "shown": "LNURL1DP68GURN8GHJ7ETCV9KHQMR99E3K7MF0WPSHJ0M5V9NN6URP09FX2UT4V4EHGHD5UL0",
         "valid": true,
         "destinationType": "lnurl",
         "isAmountEditable": true,
@@ -3092,6 +3101,7 @@
         "network": "mainnet"
       },
       "expected": {
+        "shown": "alice@example.com",
         "valid": true,
         "destinationType": "lnurl",
         "isAmountEditable": true,
@@ -3105,6 +3115,7 @@
         "network": "signet"
       },
       "expected": {
+        "shown": "alice@example.com",
         "valid": true,
         "destinationType": "lnurl",
         "isAmountEditable": true,
@@ -3118,6 +3129,7 @@
         "network": "regtest"
       },
       "expected": {
+        "shown": "alice@example.com",
         "valid": true,
         "destinationType": "lnurl",
         "isAmountEditable": true,
@@ -3333,6 +3345,7 @@
         "network": "mainnet"
       },
       "expected": {
+        "shown": "bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa?req-amount=0.001",
         "valid": true,
         "destinationType": "bip321",
         "isAmountEditable": false,

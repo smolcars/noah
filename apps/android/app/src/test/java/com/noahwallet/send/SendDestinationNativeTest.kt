@@ -24,6 +24,7 @@ class SendDestinationNativeTest(private val case: FixtureCase) {
         assertEquals(case.name, expected.getValue("isAmountEditable").jsonPrimitive.boolean, actual.isAmountEditable)
         assertEquals(case.name, expected.string("error"), actual.error?.message)
         assertEquals(case.name, expected["bip321"]?.jsonObject?.mapValues { it.value.jsonPrimitive.content }, actual.bip321)
+        expected.string("shown")?.let { assertEquals(case.name, it, SendDestination.imported(destination)) }
         if ("url" !in expected) return
         // Resolution keeps today's client: HTTPS only, and the first request is the endpoint itself.
         val requests = mutableListOf<HttpUrl>()
