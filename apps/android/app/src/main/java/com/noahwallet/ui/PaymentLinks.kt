@@ -106,7 +106,7 @@ class PaymentLinks : ViewModel() {
         }
 
         /**
-         * The payment request in text another app shared (Share → Noah): the first `bitcoin:`, `lightning:`, `lnurlp:` or
+         * The payment request in text another app shared with Noah: the first `bitcoin:`, `lightning:`, `lnurlp:` or
          * `noahwallet:` link in it, else its first word that is a request on any network (an invoice, offer, LNURL, Lightning
          * address, Ark or Bitcoin address). Send parses it as it parses a scan, so a request for another network says so there.
          * Null when there's none: Noah just opens.
