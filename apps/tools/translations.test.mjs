@@ -90,6 +90,26 @@ test('the iOS widget extension is inventoried with the app', async () => {
   });
 });
 
+test('a checkout under directories named api or ui is classified by its paths in the repo', async () => {
+  const outer = await mkdtemp(resolve(tmpdir(), 'noah-i18n-test-'));
+  const base = resolve(outer, 'api', 'ui', 'noah');
+  const put = async (path, content) => { await mkdir(dirname(resolve(base, path)), { recursive: true }); await writeFile(resolve(base, path), content); };
+  try {
+    await put('apps/ios/Noah/Features/Example.swift', 'Text("Shown copy")');
+    await put('apps/ios/Noah/Services/Plain.swift', 'let key = "Not Copy Here"');
+    await put('apps/ios/NoahWidget/Example.swift', '');
+    await put('apps/android/app/src/main/java/com/noahwallet/ui/Example.kt', 'Text(tr("Shown copy"))');
+    await put('apps/android/app/src/main/java/com/noahwallet/services/Plain.kt', 'val key = "Not Copy Here"');
+    await put('apps/i18n/plurals.json', '{}');
+    await put('apps/i18n/platform-only.json', '{}');
+    const { used } = await extract(base);
+    // Not skipped as `/api/`, and a service file isn't UI copy just because the checkout sits under `ui`.
+    expect([...used.ios.get('Shown copy')]).toEqual(['apps/ios/Noah/Features/Example.swift']);
+    expect([...used.android.get('Shown copy')]).toEqual(['apps/android/app/src/main/java/com/noahwallet/ui/Example.kt']);
+    expect(used.ios.has('Not Copy Here') || used.android.has('Not Copy Here')).toBe(false);
+  } finally { await rm(outer, { recursive: true, force: true }); }
+});
+
 test('L10n calls wrapped onto the next line are still inventoried', async () => {
   await fixture(async (base, put) => {
     await put('apps/ios/Noah/Services/Wrapped.swift', 'let body = L10n.text(\n    "Wrapped copy",\n    locale: locale)');

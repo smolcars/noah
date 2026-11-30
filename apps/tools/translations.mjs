@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, writeFile, readdir, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -82,9 +82,12 @@ export function nativeLiterals(code, swift) {
 export async function inventory(base = root) {
   const result = { ios: new Map(), android: new Map() };
   for (const [platform, directory, ext] of [['ios', 'apps/ios/Noah', '.swift'], ['ios', 'apps/ios/NoahWidget', '.swift'], ['android', 'apps/android/app/src/main/java/com/noahwallet', '.kt']]) {
-    for (const file of await filesBelow(resolve(base, directory), ext)) {
+    for (const path of await filesBelow(resolve(base, directory), ext)) {
+      // Classified and recorded by its path in the repo (`apps/ios/Noah/…`) with `/`: a checkout under an `api` or `ui`
+      // directory mustn't match the checks below, and Windows paths use `\`.
+      const file = relative(base, path).replaceAll('\\', '/');
       if (file.includes('/API/') || file.includes('/api/')) continue;
-      const code = await readFile(file, 'utf8');
+      const code = await readFile(path, 'utf8');
       let literals;
       try { literals = nativeLiterals(code, platform === 'ios'); } catch (error) { throw new Error(`${file}: ${error.message}`); }
       for (const { text, index } of literals) {
@@ -101,7 +104,7 @@ export async function inventory(base = root) {
         if (!text || identifier || fontName || (!(localized || notification) && (!(uiLiteral || (uiFile && human) || (errorCopy && human)) || !/[A-Za-z]/.test(visible) || text.includes('://') || (/^[a-z]+[._-]/.test(text) && !text.startsWith('e.g.'))))) continue;
         if (!result[platform].has(text)) result[platform].set(text, new Set());
         const occurrences = result[platform].get(text);
-        occurrences.add(file.slice(base.length + 1));
+        occurrences.add(file);
         if (/(?:L10n\.plural\(\s*(?:context,\s*)?|\btrPlural\(\s*)$/.test(context)) occurrences.plural = true;
       }
     }
