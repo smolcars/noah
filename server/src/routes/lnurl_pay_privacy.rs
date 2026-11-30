@@ -8,6 +8,9 @@ use axum::{
 use crate::errors::ApiError;
 
 const LNURL_PAY_PATH_PREFIX: &str = "/.well-known/lnurlp/";
+const LNURL_PAY_REPORT_PATH_PREFIX: &str = "/v0/lnurlp/report/";
+/// What inner layers see in place of a report URL, without its token or any query.
+const REDACTED_REPORT_PATH: &str = "/v0/lnurlp/report/redacted";
 const MAX_QUERY_BYTES: usize = 7 * 1024;
 
 #[derive(Debug, Clone, Default)]
@@ -16,10 +19,30 @@ pub struct LnurlPaySensitiveQuery {
     pub comment: Option<String>,
 }
 
+/// The token of an LNURL-pay report URL, which is its capability.
+#[derive(Debug, Clone)]
+pub struct LnurlPayReportToken(pub String);
+
 pub async fn redact_lnurl_pay_query_middleware(
     mut request: Request,
     next: Next,
 ) -> Result<Response, Response> {
+    if let Some(token) = request
+        .uri()
+        .path()
+        .strip_prefix(LNURL_PAY_REPORT_PATH_PREFIX)
+    {
+        let token = LnurlPayReportToken(token.to_string());
+        let mut parts = request.uri().clone().into_parts();
+        parts.path_and_query = Some(PathAndQuery::from_static(REDACTED_REPORT_PATH));
+        let sanitized_uri = Uri::from_parts(parts)
+            .map_err(|_| ApiError::InvalidArgument("Invalid LNURL-pay report URI".to_string()))
+            .map_err(IntoResponse::into_response)?;
+        *request.uri_mut() = sanitized_uri.clone();
+        request.extensions_mut().insert(OriginalUri(sanitized_uri));
+        request.extensions_mut().insert(token);
+        return Ok(next.run(request).await);
+    }
     if !request.uri().path().starts_with(LNURL_PAY_PATH_PREFIX) {
         return Ok(next.run(request).await);
     }
@@ -124,6 +147,37 @@ mod tests {
         assert_eq!(
             std::str::from_utf8(&body).unwrap(),
             "/.well-known/lnurlp/test?amount=1000|{}|private"
+        );
+    }
+
+    #[tokio::test]
+    async fn takes_the_report_token_out_of_the_uri() {
+        async fn handler(
+            Extension(LnurlPayReportToken(token)): Extension<LnurlPayReportToken>,
+            OriginalUri(original): OriginalUri,
+            request: Request,
+        ) -> String {
+            format!("{}|{original}|{token}", request.uri())
+        }
+
+        let app = Router::new()
+            .route("/v0/lnurlp/report/{token}", axum::routing::post(handler))
+            .layer(axum::middleware::from_fn(redact_lnurl_pay_query_middleware));
+        let response = app
+            .oneshot(
+                Request::post("/v0/lnurlp/report/secret-token?also=dropped")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let body = http_body_util::BodyExt::collect(response.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
+        assert_eq!(
+            body,
+            "/v0/lnurlp/report/redacted|/v0/lnurlp/report/redacted|secret-token"
         );
     }
 

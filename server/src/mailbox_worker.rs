@@ -45,7 +45,8 @@ use crate::{
     db::{
         fiat_rate_repo::{FiatRate, FiatRateRepository},
         lnurl_pay_receive_metadata_repo::{
-            CorrelationCandidate, LiveCorrelation, LnurlPayReceiveMetadataRepository,
+            ArkoorObservation, CorrelationCandidate, LiveCorrelation,
+            LnurlPayReceiveMetadataRepository, ReportCandidate,
         },
         mailbox_authorization_repo::{ActiveMailboxAuthorization, MailboxAuthorizationRepository},
         push_token_repo::PushTokenRepository,
@@ -72,6 +73,9 @@ pub struct MailboxWorkerConfig {
     pub max_streams_per_channel: usize,
     /// Connections to the Ark server the worker may hold open at once.
     pub max_channels: usize,
+    /// How long a delivery that fits an LNURL-pay record still waiting for its payer's report
+    /// waits for the report, so the push can name the payer. Payers report right after paying.
+    pub lnurl_report_wait: Duration,
 }
 
 const DEFAULT_MAX_STREAMS_PER_CHANNEL: usize = 100;
@@ -96,6 +100,7 @@ impl Default for MailboxWorkerConfig {
             stream_idle_reconnect: Duration::from_secs(600),
             max_streams_per_channel: DEFAULT_MAX_STREAMS_PER_CHANNEL,
             max_channels: concurrency_limit.div_ceil(DEFAULT_MAX_STREAMS_PER_CHANNEL),
+            lnurl_report_wait: Duration::from_secs(15),
         }
     }
 }
@@ -144,6 +149,10 @@ impl MailboxWorkerConfig {
             ),
             max_streams_per_channel,
             max_channels,
+            lnurl_report_wait: env_duration_secs(
+                "MAILBOX_WORKER_LNURL_REPORT_WAIT_SECS",
+                default.lnurl_report_wait,
+            ),
         }
         .with_safe_claim_renew_interval()
     }
@@ -176,6 +185,7 @@ impl MailboxWorkerConfig {
             stream_idle_reconnect_secs = self.stream_idle_reconnect.as_secs(),
             max_streams_per_channel = self.max_streams_per_channel,
             max_channels = self.max_channels,
+            lnurl_report_wait_secs = self.lnurl_report_wait.as_secs(),
             "mailbox worker config loaded"
         );
     }
@@ -208,6 +218,8 @@ pub struct MailboxSessionContext {
     pub worker_id: String,
     pub stream_idle_reconnect: Duration,
     pub cancellation_token: CancellationToken,
+    /// `MailboxWorkerConfig::lnurl_report_wait`.
+    pub lnurl_report_wait: Duration,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -580,6 +592,7 @@ where
         worker_id: worker_id.clone(),
         stream_idle_reconnect: config.stream_idle_reconnect,
         cancellation_token,
+        lnurl_report_wait: config.lnurl_report_wait,
     };
 
     let outcome = match transport
@@ -1059,6 +1072,7 @@ pub(crate) async fn process_mailbox_message(
             app_state,
             metadata_repo,
             mailbox,
+            session,
             checkpoint,
             &observation,
         )
@@ -1194,7 +1208,7 @@ pub(crate) async fn process_mailbox_message(
                 pubkey = %mailbox.pubkey,
                 checkpoint = message.checkpoint,
                 metadata_id = %metadata_id,
-                "mailbox forwarded Lightning receive matched its LNURL-pay record"
+                "mailbox delivery matched its LNURL-pay record"
             );
             return Ok(true);
         }
@@ -1480,14 +1494,19 @@ const CORRELATION_LOOKUP_CONCURRENCY: usize = 8;
 /// ordinary payment, without payer data: with the default backoff, about two and a half minutes in.
 const UNDECIDED_CORRELATION_HOLD: Duration = Duration::from_secs(120);
 
-/// Matches one Arkoor delivery against a page of the recipient's pending LNURL-pay records by
-/// asking barkd which HTLC VTXOs each record's invoice was paid with. An error (a failed or still
-/// pending lookup) keeps the checkpoint so the message replays, until the first retry after
+/// How often a delivery waiting for its payer's report checks for it.
+const REPORT_POLL_INTERVAL: Duration = Duration::from_millis(250);
+
+/// Matches one Arkoor delivery to the recipient's pending LNURL-pay records: one its payer
+/// reported, or one barkd forwarded. A delivery that fits a record still waiting for its report
+/// waits a little for it, and is then kept for a late report. An error keeps the checkpoint so
+/// the message replays; one barkd can't decide, until the first retry after
 /// `UNDECIDED_CORRELATION_HOLD`.
 async fn correlate_arkoor_observation(
     app_state: &AppState,
     repo: &LnurlPayReceiveMetadataRepository,
     mailbox: &ActiveMailboxAuthorization,
+    session: &MailboxSessionContext,
     mailbox_checkpoint: i64,
     observation: &DecodedArkoorObservation,
 ) -> Result<ArkoorCorrelation> {
@@ -1502,6 +1521,151 @@ async fn correlate_arkoor_observation(
         )
         .await
         .context("failed to store the mailbox Ark observation")?;
+    let matched = |metadata_id| ArkoorCorrelation::Matched {
+        metadata_id,
+        observation_id: stored.id,
+    };
+    let cancel = &session.cancellation_token;
+
+    // A payment its payer already reported needs no barkd lookup.
+    if let ReportCorrelation::Matched(metadata_id) =
+        correlate_reported_delivery(app_state, repo, &stored, observation, None, cancel).await?
+    {
+        return Ok(matched(metadata_id));
+    }
+    match correlate_forwarded_delivery(app_state, repo, &stored, observation).await? {
+        ArkoorCorrelation::Unmatched => {}
+        decided => return Ok(decided),
+    }
+
+    let wait_until = chrono::Duration::from_std(session.lnurl_report_wait)
+        .map(|wait| stored.first_seen_at + wait)
+        .ok();
+    match correlate_reported_delivery(app_state, repo, &stored, observation, wait_until, cancel)
+        .await?
+    {
+        ReportCorrelation::Matched(metadata_id) => return Ok(matched(metadata_id)),
+        ReportCorrelation::Unreported { ark_address } => {
+            repo.keep_arkoor_observation_for_report(stored.id, &ark_address)
+                .await
+                .context("failed to keep a mailbox Ark observation for its report")?;
+            // A report that came while this was being kept found nothing to bind; look again.
+            if let ReportCorrelation::Matched(metadata_id) =
+                correlate_reported_delivery(app_state, repo, &stored, observation, None, cancel)
+                    .await?
+            {
+                return Ok(matched(metadata_id));
+            }
+            return Ok(ArkoorCorrelation::Unmatched);
+        }
+        ReportCorrelation::None => {}
+    }
+
+    repo.delete_arkoor_observation(stored.id)
+        .await
+        .context("failed to discard an unmatched mailbox Ark observation")?;
+    Ok(ArkoorCorrelation::Unmatched)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ReportCorrelation {
+    /// No record waiting for a report fits this delivery.
+    None,
+    Matched(Uuid),
+    /// A record fits by address and amount, but its payer hasn't reported yet.
+    Unreported {
+        ark_address: String,
+    },
+}
+
+/// Matches a delivery to the records waiting for their payer's report. With `wait_until`, a
+/// delivery that fits an unreported record checks again until then.
+async fn correlate_reported_delivery(
+    app_state: &AppState,
+    repo: &LnurlPayReceiveMetadataRepository,
+    stored: &ArkoorObservation,
+    observation: &DecodedArkoorObservation,
+    wait_until: Option<chrono::DateTime<Utc>>,
+    cancel: &CancellationToken,
+) -> Result<ReportCorrelation> {
+    loop {
+        let candidates = repo
+            .list_report_candidates(stored.id)
+            .await
+            .context("failed to list LNURL-pay receives waiting for a report")?;
+        let expected_server_pubkey = app_state.ark_server_pubkey.read().await.clone();
+        let correlation = classify_reported_delivery(
+            observation,
+            &candidates,
+            expected_server_pubkey.as_deref(),
+        )?;
+        let wait = matches!(correlation, ReportCorrelation::Unreported { .. })
+            && wait_until.is_some_and(|until| Utc::now() < until)
+            && !cancel.is_cancelled();
+        if !wait {
+            return Ok(correlation);
+        }
+        tokio::select! {
+            _ = sleep(REPORT_POLL_INTERVAL) => {}
+            _ = cancel.cancelled() => {}
+        }
+    }
+}
+
+/// Whether a delivery is the payment a record's payer reported: exactly the reported VTXOs, paying
+/// the record's address on our Ark server for its amount.
+fn classify_reported_delivery(
+    observation: &DecodedArkoorObservation,
+    candidates: &[ReportCandidate],
+    expected_server_pubkey: Option<&str>,
+) -> Result<ReportCorrelation> {
+    let mut matched = None;
+    let mut unreported = None;
+    for candidate in candidates {
+        if observation.delivered_amount_sat.checked_mul(1000) != Some(candidate.amount_msat) {
+            continue;
+        }
+        let expected_server_pubkey = expected_server_pubkey
+            .context("Ark server pubkey is unavailable while matching an LNURL-pay report")?;
+        if validate_correlated_arkoor_outputs(
+            observation,
+            &candidate.ark_address,
+            expected_server_pubkey,
+        )
+        .is_err()
+        {
+            continue;
+        }
+        match &candidate.reported_vtxo_ids {
+            Some(reported) if *reported == observation.output_vtxo_ids => {
+                if matched.is_some_and(|id| id != candidate.metadata_id) {
+                    anyhow::bail!("mailbox Ark observation matched several LNURL-pay reports");
+                }
+                matched = Some(candidate.metadata_id);
+            }
+            Some(_) => {}
+            None => {
+                unreported.get_or_insert_with(|| candidate.ark_address.clone());
+            }
+        }
+    }
+    Ok(match (matched, unreported) {
+        (Some(metadata_id), _) => ReportCorrelation::Matched(metadata_id),
+        (None, Some(ark_address)) => ReportCorrelation::Unreported { ark_address },
+        (None, None) => ReportCorrelation::None,
+    })
+}
+
+/// Matches one Arkoor delivery against a page of the recipient's pending LNURL-pay records by
+/// asking barkd which HTLC VTXOs each record's invoice was paid with. An error (a failed or still
+/// pending lookup) keeps the checkpoint so the message replays, until the first retry after
+/// `UNDECIDED_CORRELATION_HOLD`.
+async fn correlate_forwarded_delivery(
+    app_state: &AppState,
+    repo: &LnurlPayReceiveMetadataRepository,
+    stored: &ArkoorObservation,
+    observation: &DecodedArkoorObservation,
+) -> Result<ArkoorCorrelation> {
     let candidates = repo
         .list_unchecked_correlations(stored.id, CORRELATION_PAGE_SIZE)
         .await
@@ -1612,9 +1776,8 @@ async fn correlate_arkoor_observation(
         if page.matched_metadata_id.is_none() {
             tracing::warn!(
                 service = "mailbox_worker",
-                pubkey = %mailbox.pubkey,
-                checkpoint = mailbox_checkpoint,
-                "LNURL-pay receive correlation stayed undecided; delivering the payment without payer data"
+                observation_id = %stored.id,
+                "barkd stayed undecided about a delivery; moving on without its forwarded record"
             );
         }
     }
@@ -1624,10 +1787,6 @@ async fn correlate_arkoor_observation(
             observation_id: stored.id,
         });
     }
-
-    repo.delete_arkoor_observation(stored.id)
-        .await
-        .context("failed to discard an unmatched mailbox Ark observation")?;
     Ok(ArkoorCorrelation::Unmatched)
 }
 

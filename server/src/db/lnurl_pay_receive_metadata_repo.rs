@@ -3,14 +3,20 @@
 //! A record is reserved before barkd is asked for an invoice, finalized with that invoice, and
 //! made ready when the recipient's mailbox delivers the forwarded VTXOs. The app lists ready
 //! records and acknowledges each once Bark's movement carries it, which deletes it.
+//!
+//! An Ark payment the payer reports (`reportMethod=vtxo`) gets an `awaiting_report` record at the
+//! callback instead. It becomes ready once the payer has reported the VTXOs its payment created
+//! and the mailbox has delivered exactly those, in either order.
 
 use anyhow::{Context, anyhow};
+use base64::Engine;
 use bitcoin::hashes::{Hash, HashEngine, sha256};
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, AeadCore, KeyInit, OsRng, Payload},
 };
 use chrono::{DateTime, Duration, Utc};
+use rand::Rng;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sqlx::{PgPool, Postgres, Row, Transaction};
 use uuid::Uuid;
@@ -28,6 +34,8 @@ const ABSOLUTE_RETENTION: Duration = Duration::days(7);
 pub(crate) const MAX_ACTIVE_CORRELATIONS_PER_RECIPIENT: i64 = 128;
 /// Serializes one recipient's quota checks; the second key of `hashtextextended`.
 const QUOTA_LOCK_SEED: i64 = 1313816904;
+/// Random bytes in a report URL's token: well over the 128 bits the design asks for.
+const REPORT_TOKEN_BYTES: usize = 32;
 
 /// The pending records an observation (`$1`) can match that its current scan hasn't checked.
 /// Records created after the delivery can't be its payment. A macro so the SQL stays a literal.
@@ -93,6 +101,26 @@ pub struct ArkoorObservation {
     pub first_seen_at: DateTime<Utc>,
 }
 
+/// A record waiting for its payer's report, as the mailbox worker matches a delivery against it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportCandidate {
+    pub metadata_id: Uuid,
+    pub amount_msat: u64,
+    pub ark_address: String,
+    /// What the payer reported, sorted. `None` until the report comes.
+    pub reported_vtxo_ids: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportOutcome {
+    /// Recorded, or the same report again.
+    Accepted,
+    /// No such report URL, or its record can no longer be matched.
+    Unknown,
+    /// The record already has a different report, or another record has one of these VTXOs.
+    Conflict,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct StoredMetadataPayload {
     version: u8,
@@ -103,6 +131,9 @@ struct StoredMetadataPayload {
     payment_hash: Option<String>,
     ark_address: Option<String>,
     target: Option<LnurlPayReceiveTarget>,
+    /// The VTXOs the payer of an Ark payment reported, sorted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reported_vtxo_ids: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -111,6 +142,19 @@ struct StoredArkoorObservation {
     output_vtxo_ids: Vec<String>,
     ancestor_vtxo_ids: Vec<String>,
     delivered_amount_sat: u64,
+    /// For a delivery kept for a late report: the stored address every output pays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ark_address: Option<String>,
+}
+
+impl StoredArkoorObservation {
+    /// The same delivery, whether or not it was kept for a report since.
+    fn same_delivery(&self, other: &Self) -> bool {
+        self.version == other.version
+            && self.output_vtxo_ids == other.output_vtxo_ids
+            && self.ancestor_vtxo_ids == other.ancestor_vtxo_ids
+            && self.delivered_amount_sat == other.delivered_amount_sat
+    }
 }
 
 #[derive(Clone)]
@@ -150,6 +194,7 @@ impl LnurlPayReceiveMetadataRepository {
             payment_hash: None,
             ark_address: Some(ark_address.to_string()),
             target: None,
+            reported_vtxo_ids: None,
         };
         let (nonce, ciphertext) = self.encrypt(metadata_aad(id), &payload)?;
         let mut tx = self.pool.begin().await?;
@@ -182,6 +227,65 @@ impl LnurlPayReceiveMetadataRepository {
         tx.commit().await?;
 
         Ok(Some(id))
+    }
+
+    /// Reserves a record for an Ark payment its payer will report, and returns the token for the
+    /// report URL. Only a keyed hash of it is stored. `None` when the recipient already has the
+    /// maximum number of pending records.
+    pub async fn reserve_report(
+        &self,
+        recipient_pubkey: &str,
+        amount_msat: u64,
+        payer_data: Option<LnurlPayReceivePayerData>,
+        comment: Option<String>,
+        ark_address: &str,
+    ) -> anyhow::Result<Option<String>> {
+        let id = Uuid::new_v4();
+        let now = Utc::now();
+        let mut token = [0u8; REPORT_TOKEN_BYTES];
+        rand::rng().fill_bytes(&mut token);
+        let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(token);
+        let payload = StoredMetadataPayload {
+            version: PAYLOAD_SCHEMA_VERSION,
+            amount_msat,
+            payer_data,
+            comment,
+            invoice: None,
+            payment_hash: None,
+            ark_address: Some(ark_address.to_string()),
+            target: None,
+            reported_vtxo_ids: None,
+        };
+        let (nonce, ciphertext) = self.encrypt(metadata_aad(id), &payload)?;
+        let mut tx = self.pool.begin().await?;
+
+        lock_recipient_quota(&mut tx, recipient_pubkey).await?;
+        let pending_count = sqlx::query_scalar::<_, i64>(PENDING_COUNT_SQL)
+            .bind(recipient_pubkey)
+            .fetch_one(&mut *tx)
+            .await?;
+        if pending_count >= MAX_ACTIVE_CORRELATIONS_PER_RECIPIENT {
+            return Ok(None);
+        }
+
+        sqlx::query(
+            "INSERT INTO lnurl_pay_receive_metadata (
+                id, recipient_pubkey, state, encrypted_payload, nonce, report_token_lookup,
+                correlation_expires_at, expires_at
+             ) VALUES ($1, $2, 'awaiting_report', $3, $4, $5, $6, $7)",
+        )
+        .bind(id)
+        .bind(recipient_pubkey)
+        .bind(ciphertext)
+        .bind(nonce)
+        .bind(self.lookup(b"report-token", &token).to_vec())
+        .bind(now + CORRELATION_TTL)
+        .bind(now + ABSOLUTE_RETENTION)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+
+        Ok(Some(token))
     }
 
     /// Binds barkd's invoice to a reservation, which then waits for the payment.
@@ -279,6 +383,7 @@ impl LnurlPayReceiveMetadataRepository {
             output_vtxo_ids: output_vtxo_ids.to_vec(),
             ancestor_vtxo_ids: ancestor_vtxo_ids.to_vec(),
             delivered_amount_sat,
+            ark_address: None,
         };
         let mut tx = self.pool.begin().await?;
         if let Some(row) = sqlx::query(
@@ -302,7 +407,7 @@ impl LnurlPayReceiveMetadataRepository {
                 row.get::<Vec<u8>, _>("encrypted_payload").as_slice(),
             ) {
                 Ok(existing) => {
-                    if existing != observation {
+                    if !existing.same_delivery(&observation) {
                         return Err(anyhow!(
                             "mailbox checkpoint is already bound to a different Ark observation"
                         ));
@@ -376,6 +481,245 @@ impl LnurlPayReceiveMetadataRepository {
             delivered_amount_sat,
             first_seen_at,
         })
+    }
+
+    /// The records waiting for a report that this observation could be the payment for: the
+    /// recipient's, created before the delivery and still matchable.
+    pub async fn list_report_candidates(
+        &self,
+        observation_id: Uuid,
+    ) -> anyhow::Result<Vec<ReportCandidate>> {
+        let rows = sqlx::query(
+            "SELECT metadata.id, metadata.encrypted_payload, metadata.nonce
+             FROM lnurl_pay_receive_metadata AS metadata
+             INNER JOIN lnurl_pay_receive_arkoor_observations AS observation
+                ON observation.id = $1
+               AND observation.recipient_pubkey = metadata.recipient_pubkey
+               AND observation.metadata_id IS NULL
+             WHERE metadata.state = 'awaiting_report'
+               AND metadata.expires_at > now()
+               AND metadata.correlation_expires_at > clock_timestamp()
+               AND metadata.created_at <= observation.created_at
+             ORDER BY metadata.created_at DESC, metadata.id DESC
+             LIMIT $2",
+        )
+        .bind(observation_id)
+        .bind(MAX_ACTIVE_CORRELATIONS_PER_RECIPIENT)
+        .fetch_all(&self.pool)
+        .await?;
+
+        let mut candidates = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let id: Uuid = row.get("id");
+            let decoded = self.decrypt_metadata_row(id, row).and_then(|payload| {
+                Ok(ReportCandidate {
+                    metadata_id: id,
+                    amount_msat: payload.amount_msat,
+                    ark_address: payload
+                        .ark_address
+                        .context("reported record has no Ark address")?,
+                    reported_vtxo_ids: payload.reported_vtxo_ids,
+                })
+            });
+            match decoded {
+                Ok(candidate) => candidates.push(candidate),
+                // A newer server may read it; until then its payment goes unlabeled.
+                Err(error) => tracing::warn!(
+                    metadata_id = %id,
+                    error = %error,
+                    "LNURL-pay report record could not be read by this server version"
+                ),
+            }
+        }
+        Ok(candidates)
+    }
+
+    /// Keeps a delivery that fits a record still waiting for its report after the mailbox moves
+    /// on, for as long as a record could still match it.
+    pub async fn keep_arkoor_observation_for_report(
+        &self,
+        observation_id: Uuid,
+        ark_address: &str,
+    ) -> anyhow::Result<()> {
+        let mut tx = self.pool.begin().await?;
+        let row = sqlx::query(
+            "SELECT recipient_pubkey, mailbox_id, mailbox_checkpoint, encrypted_payload, nonce
+             FROM lnurl_pay_receive_arkoor_observations
+             WHERE id = $1 AND metadata_id IS NULL
+             FOR UPDATE",
+        )
+        .bind(observation_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .context("Ark observation disappeared before it could be kept for a report")?;
+        let aad = observation_aad(
+            observation_id,
+            &row.get::<String, _>("recipient_pubkey"),
+            &row.get::<String, _>("mailbox_id"),
+            row.get("mailbox_checkpoint"),
+        );
+        let mut observation: StoredArkoorObservation = self.decrypt(
+            aad.clone(),
+            row.get::<Vec<u8>, _>("nonce").as_slice(),
+            row.get::<Vec<u8>, _>("encrypted_payload").as_slice(),
+        )?;
+        observation.ark_address = Some(ark_address.to_string());
+        let (nonce, ciphertext) = self.encrypt(aad, &observation)?;
+        sqlx::query(
+            "UPDATE lnurl_pay_receive_arkoor_observations
+             SET encrypted_payload = $2, nonce = $3, kept_for_report = TRUE,
+                 expires_at = LEAST(expires_at, $4)
+             WHERE id = $1",
+        )
+        .bind(observation_id)
+        .bind(ciphertext)
+        .bind(nonce)
+        .bind(Utc::now() + CORRELATION_TTL)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Records the VTXOs a payer reported for the record behind `token`, sorted, then binds a
+    /// delivery the mailbox worker kept for it, if it has already come.
+    pub async fn record_report(
+        &self,
+        token: &str,
+        vtxo_ids: &[String],
+    ) -> anyhow::Result<ReportOutcome> {
+        if vtxo_ids.is_empty() {
+            anyhow::bail!("a report names at least one VTXO");
+        }
+        let mut tx = self.pool.begin().await?;
+        let Some(row) = sqlx::query(
+            "SELECT id, recipient_pubkey, state, encrypted_payload, nonce,
+                    correlation_expires_at > clock_timestamp() AS matchable
+             FROM lnurl_pay_receive_metadata
+             WHERE report_token_lookup = $1 AND expires_at > now()
+             FOR UPDATE",
+        )
+        .bind(self.lookup(b"report-token", token).to_vec())
+        .fetch_optional(&mut *tx)
+        .await?
+        else {
+            return Ok(ReportOutcome::Unknown);
+        };
+        let id: Uuid = row.get("id");
+        let recipient_pubkey: String = row.get("recipient_pubkey");
+        let waiting = row.get::<String, _>("state") == "awaiting_report";
+        let mut payload = self.decrypt_metadata_row(id, &row)?;
+
+        match &payload.reported_vtxo_ids {
+            // The same report again, as when the payer didn't get the first response.
+            Some(reported) if reported == vtxo_ids => {
+                tx.commit().await?;
+                if !waiting {
+                    return Ok(ReportOutcome::Accepted);
+                }
+            }
+            Some(_) => return Ok(ReportOutcome::Conflict),
+            None => {
+                if !waiting || !row.get::<bool, _>("matchable") {
+                    return Ok(ReportOutcome::Unknown);
+                }
+                let lookups: Vec<Vec<u8>> = vtxo_ids
+                    .iter()
+                    .map(|vtxo_id| self.lookup(b"reported-vtxo", vtxo_id).to_vec())
+                    .collect();
+                let inserted = sqlx::query(
+                    "INSERT INTO lnurl_pay_receive_reported_vtxos (
+                        recipient_pubkey, vtxo_lookup, metadata_id
+                     )
+                     SELECT $1, lookup, $3 FROM unnest($2::bytea[]) AS lookup
+                     ON CONFLICT DO NOTHING",
+                )
+                .bind(&recipient_pubkey)
+                .bind(&lookups)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+                if inserted.rows_affected() != lookups.len() as u64 {
+                    // Another report already named one of them.
+                    return Ok(ReportOutcome::Conflict);
+                }
+                payload.reported_vtxo_ids = Some(vtxo_ids.to_vec());
+                let (nonce, ciphertext) = self.encrypt(metadata_aad(id), &payload)?;
+                sqlx::query(
+                    "UPDATE lnurl_pay_receive_metadata
+                     SET encrypted_payload = $2, nonce = $3, updated_at = now()
+                     WHERE id = $1",
+                )
+                .bind(id)
+                .bind(ciphertext)
+                .bind(nonce)
+                .execute(&mut *tx)
+                .await?;
+                tx.commit().await?;
+            }
+        }
+
+        // The report is committed first: a worker keeping the delivery right now checks the
+        // records again afterwards, so one of the two always sees the other.
+        self.bind_kept_observation(id, &recipient_pubkey, &payload)
+            .await?;
+        Ok(ReportOutcome::Accepted)
+    }
+
+    /// Makes a reported record ready for a delivery the mailbox worker kept because the report
+    /// hadn't come yet. Its push went out without payer data; the app lists the record instead.
+    async fn bind_kept_observation(
+        &self,
+        metadata_id: Uuid,
+        recipient_pubkey: &str,
+        payload: &StoredMetadataPayload,
+    ) -> anyhow::Result<()> {
+        let mut tx = self.pool.begin().await?;
+        let rows = sqlx::query(
+            "SELECT id, mailbox_id, mailbox_checkpoint, encrypted_payload, nonce
+             FROM lnurl_pay_receive_arkoor_observations
+             WHERE recipient_pubkey = $1
+               AND kept_for_report
+               AND metadata_id IS NULL
+               AND expires_at > now()
+             ORDER BY created_at
+             LIMIT $2
+             FOR UPDATE",
+        )
+        .bind(recipient_pubkey)
+        .bind(MAX_ACTIVE_CORRELATIONS_PER_RECIPIENT)
+        .fetch_all(&mut *tx)
+        .await?;
+        for row in &rows {
+            let observation_id: Uuid = row.get("id");
+            let observation: StoredArkoorObservation = self.decrypt(
+                observation_aad(
+                    observation_id,
+                    recipient_pubkey,
+                    &row.get::<String, _>("mailbox_id"),
+                    row.get("mailbox_checkpoint"),
+                ),
+                row.get::<Vec<u8>, _>("nonce").as_slice(),
+                row.get::<Vec<u8>, _>("encrypted_payload").as_slice(),
+            )?;
+            if payload.reported_vtxo_ids.as_ref() == Some(&observation.output_vtxo_ids)
+                && observation.ark_address.is_some()
+                && observation.ark_address == payload.ark_address
+                && observation.delivered_amount_sat.checked_mul(1000) == Some(payload.amount_msat)
+            {
+                self.mark_ready_in_tx(
+                    &mut tx,
+                    metadata_id,
+                    observation_id,
+                    &observation.output_vtxo_ids,
+                    observation.delivered_amount_sat,
+                )
+                .await?;
+                break;
+            }
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     /// One page of the recipient's pending records this observation's scan hasn't checked yet,
@@ -640,10 +984,15 @@ impl LnurlPayReceiveMetadataRepository {
             return Ok(None);
         };
         let recipient_pubkey: String = metadata_row.get("recipient_pubkey");
-        if metadata_row.get::<String, _>("state") != "awaiting_payment" {
-            return Ok(None);
-        }
         let mut payload = self.decrypt_metadata_row(metadata_id, &metadata_row)?;
+        match metadata_row.get::<String, _>("state").as_str() {
+            "awaiting_payment" => {}
+            // A reported Ark payment matches only the delivery of exactly what its payer reported.
+            "awaiting_report"
+                if payload.reported_vtxo_ids.as_deref() == Some(output_vtxo_ids)
+                    && delivered_amount_sat.checked_mul(1000) == Some(payload.amount_msat) => {}
+            _ => return Ok(None),
+        }
         let observation = sqlx::query(
             "SELECT recipient_pubkey, mailbox_id, mailbox_checkpoint, metadata_id,
                     encrypted_payload, nonce
@@ -911,6 +1260,7 @@ impl LnurlPayReceiveMetadataRepository {
             target: Some(LnurlPayReceiveTarget::ArkOutputVtxos {
                 vtxo_ids: vec![format!("{}:0", "11".repeat(32))],
             }),
+            reported_vtxo_ids: None,
         };
         let (nonce, ciphertext) = self.encrypt(metadata_aad(id), &payload)?;
         sqlx::query(
@@ -979,6 +1329,16 @@ impl LnurlPayReceiveMetadataRepository {
         sha256::Hash::from_engine(engine).to_byte_array()
     }
 
+    /// A keyed hash of `value`, separated by `domain` from the other lookups.
+    fn lookup(&self, domain: &[u8], value: &str) -> [u8; 32] {
+        let mut engine = sha256::Hash::engine();
+        engine.input(&self.lookup_key);
+        engine.input(domain);
+        engine.input(b":");
+        engine.input(value.as_bytes());
+        sha256::Hash::from_engine(engine).to_byte_array()
+    }
+
     fn encrypt<T: Serialize>(&self, aad: String, value: &T) -> anyhow::Result<(Vec<u8>, Vec<u8>)> {
         let plaintext = serde_json::to_vec(value).context("failed to encode metadata payload")?;
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
@@ -1035,13 +1395,13 @@ impl LnurlPayReceiveMetadataRepository {
     }
 }
 
-/// Reservations still waiting for barkd plus records waiting for their payment.
+/// Reservations still waiting for barkd plus records waiting for their payment or report.
 const PENDING_COUNT_SQL: &str = "SELECT count(*)
      FROM lnurl_pay_receive_metadata
      WHERE recipient_pubkey = $1
        AND (
            (state = 'awaiting_invoice' AND request_expires_at > now())
-           OR state = 'awaiting_payment'
+           OR state IN ('awaiting_payment', 'awaiting_report')
        )
        AND correlation_expires_at > clock_timestamp()";
 
@@ -1093,6 +1453,7 @@ mod tests {
             payment_hash: Some("sensitive-payment-hash".to_string()),
             ark_address: None,
             target: None,
+            reported_vtxo_ids: None,
         };
         let (nonce, ciphertext) = repo.encrypt(metadata_aad(id), &payload).unwrap();
         let raw = String::from_utf8_lossy(&ciphertext);

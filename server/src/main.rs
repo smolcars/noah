@@ -51,7 +51,8 @@ use crate::{
         lnurl_pay_privacy::redact_lnurl_pay_query_middleware,
         public_api_v0::{
             auth_login, check_app_version, fiat_prices, get_k1, historical_fiat_price,
-            lnurlp_request, nip05_request, register, send_verification_email, verify_email,
+            lnurlp_report, lnurlp_request, nip05_request, register, send_verification_email,
+            verify_email,
         },
     },
 };
@@ -85,6 +86,8 @@ use sqlx::postgres::PgPoolOptions;
 type AppState = Arc<AppStruct>;
 const K1_TTL_SECONDS: usize = 600;
 const SUPPORT_TICKET_BODY_LIMIT_BYTES: usize = 8 * 1024 * 1024;
+/// A report names at most 64 VTXO IDs of about 70 bytes each.
+const LNURL_PAY_REPORT_BODY_LIMIT_BYTES: usize = 16 * 1024;
 
 #[derive(Clone)]
 pub struct AppStruct {
@@ -457,6 +460,22 @@ fn app_router(app_state: AppState) -> Router {
             post(auth_login).layer(auth_login_rate_limiter),
         )
         .route("/app_version", post(check_app_version))
+        // Wallets post here after an Ark payment through an LNURL-pay callback, so it is limited
+        // and open to browsers like the callback. Outer middleware strips the token from the URI.
+        .route(
+            "/lnurlp/report/{token}",
+            post(lnurlp_report).layer(
+                tower::ServiceBuilder::new()
+                    .layer(
+                        CorsLayer::new()
+                            .allow_origin(Any)
+                            .allow_methods([Method::POST])
+                            .allow_headers(Any),
+                    )
+                    .layer(rate_limit::create_lnurl_rate_limiter())
+                    .layer(DefaultBodyLimit::max(LNURL_PAY_REPORT_BODY_LIMIT_BYTES)),
+            ),
+        )
         .merge(fiat_router)
         .merge(bearer_router);
 

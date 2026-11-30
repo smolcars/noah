@@ -127,7 +127,7 @@ async fn every_operation_is_served_behind_its_documented_gates() {
             .values()
             .map(|item| item.as_object().unwrap().len())
             .sum::<usize>(),
-        39
+        40
     );
 
     for (path, item) in paths {
@@ -144,6 +144,13 @@ async fn every_operation_is_served_behind_its_documented_gates() {
                     assert_eq!(status, StatusCode::OK, "{method} {path}");
                     assert_eq!(
                         headers["access-control-allow-methods"], "GET",
+                        "{method} {path}"
+                    );
+                } else if method == "options" && path == "/v0/lnurlp/report/{token}" {
+                    // The same for the report a browser wallet posts after paying over Ark.
+                    assert_eq!(status, StatusCode::OK, "{method} {path}");
+                    assert_eq!(
+                        headers["access-control-allow-methods"], "POST",
                         "{method} {path}"
                     );
                 } else {
@@ -1261,7 +1268,7 @@ fn all_schema_types_and_unsigned_fields_have_schemas() {
             }
         }
     }
-    assert_eq!(schema_types, 77);
+    assert_eq!(schema_types, 79);
     let amount = &doc["paths"]["/.well-known/lnurlp/{username}"]["get"]["parameters"][1]["schema"];
     assert_eq!(amount["format"], "int64");
     assert_eq!(amount["minimum"].as_f64(), Some(0.0));

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use tokio::time::sleep;
 use validator::Validate;
 
-use super::lnurl_pay_privacy::LnurlPaySensitiveQuery;
+use super::lnurl_pay_privacy::{LnurlPayReportToken, LnurlPaySensitiveQuery};
 use crate::{
     AppState,
     auth::mint_access_token,
@@ -25,7 +25,9 @@ use crate::{
     db::{
         device_repo::DeviceRepository,
         fiat_rate_repo::FiatRateRepository,
-        lnurl_pay_receive_metadata_repo::{CORRELATION_TTL, LnurlPayReceiveMetadataRepository},
+        lnurl_pay_receive_metadata_repo::{
+            CORRELATION_TTL, LnurlPayReceiveMetadataRepository, ReportOutcome,
+        },
         mailbox_authorization_repo::MailboxAuthorizationRepository,
         user_repo::UserRepository,
     },
@@ -59,6 +61,8 @@ const COMMENT_ALLOWED_SIZE: u16 = 280;
 const MAX_PAYER_DATA_BYTES: usize = 2 * 1024;
 const MAX_PAYER_NAME_CHARS: usize = 80;
 const MAX_PAYER_IDENTIFIER_CHARS: usize = 320;
+/// A report names the VTXOs one Ark payment created for its recipient.
+const MAX_REPORTED_VTXOS: usize = 64;
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 const TIMEOUT: Duration = Duration::from_secs(45);
 
@@ -406,12 +410,19 @@ pub struct LnurlPayOption {
     /// lnurl/luds#303.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub operator: Option<String>,
+    /// For `bark`, `vtxo` while payer data and a comment can reach the recipient: a callback with
+    /// `reportMethod=vtxo` returns a `report` URL, where the wallet posts the VTXOs it paid.
+    /// Noah's extension, proposed on lnurl/luds#303.
+    #[serde(rename = "reportMethod", skip_serializing_if = "Option::is_none")]
+    pub report_method: Option<String>,
 }
 
 /// The `paymentOption` for a Lightning invoice, the default.
 pub const PAYMENT_OPTION_LIGHTNING: &str = "lightning";
 /// The `paymentOption` for an Ark payment to the user's address on Second's Ark server.
 pub const PAYMENT_OPTION_SECOND: &str = "second";
+/// The `reportMethod` for a bark payment: the payer reports the VTXOs it created.
+pub const REPORT_METHOD_VTXO: &str = "vtxo";
 
 /// The LUD-18 fields Noah accepts; neither is mandatory.
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
@@ -449,6 +460,25 @@ pub struct LnurlpDestinationResponse {
     pub payment_option: String,
     /// Where to pay: for `second`, the user's Ark address.
     pub payment_destination: String,
+    /// With `reportMethod=vtxo`: where to post the VTXOs the payment created for the recipient,
+    /// after paying. A capability: keep it, and what is reported to it, out of logs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+}
+
+/// The VTXOs an Ark payment created for its recipient, which the payer reports.
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LnurlPayReportPayload {
+    /// Each VTXO the payment created for the recipient, as `<txid>:<vout>`.
+    pub vtxo_ids: Vec<String>,
+}
+
+/// The answer to a report.
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LnurlPayReportResponse {
+    /// Always `OK`: the report is recorded, or it was already.
+    pub status: String,
 }
 
 /// Schema for the query-dependent JSON returned by `lnurlp_request`.
@@ -476,6 +506,10 @@ pub struct LnurlpRequestQuery {
     /// absent.
     #[serde(rename = "paymentOption")]
     payment_option: Option<String>,
+    /// `vtxo` with `paymentOption=second`: the wallet will report the VTXOs it paid, so payer data
+    /// and a comment can reach the recipient.
+    #[serde(rename = "reportMethod")]
+    report_method: Option<String>,
 }
 
 async fn negotiated_ark_address(
@@ -498,12 +532,18 @@ async fn negotiated_ark_address(
 }
 
 /// The rails discovery lists: Lightning always, and Ark while the user has an address, with the
-/// Ark server's key as its `operator` once the server knows it.
-async fn payment_options(state: &AppState, has_ark_address: bool) -> Vec<LnurlPayOption> {
+/// Ark server's key as its `operator` once the server knows it, and `reportMethod` while payer
+/// data and comments can reach the recipient.
+async fn payment_options(
+    state: &AppState,
+    has_ark_address: bool,
+    reports_accepted: bool,
+) -> Vec<LnurlPayOption> {
     let mut options = vec![LnurlPayOption {
         id: PAYMENT_OPTION_LIGHTNING.to_string(),
         option_type: "lightning".to_string(),
         operator: None,
+        report_method: None,
     }];
     if has_ark_address {
         options.push(LnurlPayOption {
@@ -515,6 +555,7 @@ async fn payment_options(state: &AppState, has_ark_address: bool) -> Vec<LnurlPa
                 .await
                 .as_deref()
                 .map(str::to_lowercase),
+            report_method: reports_accepted.then(|| REPORT_METHOD_VTXO.to_string()),
         });
     }
     options
@@ -760,7 +801,12 @@ pub async fn lnurlp_request(
                 identifier: LnurlPayPayerDataFieldSpec { mandatory: false },
             }),
             ark: negotiated_ark_address(&state, &query, user.ark_address.as_ref()).await,
-            payment_options: payment_options(&state, user.ark_address.is_some()).await,
+            payment_options: payment_options(
+                &state,
+                user.ark_address.is_some(),
+                receive_metadata_available,
+            )
+            .await,
         };
         return Ok(Json(
             serde_json::to_value(response).map_err(|e| ApiError::SerializeErr(e.to_string()))?,
@@ -809,12 +855,38 @@ pub async fn lnurlp_request(
                     "Amount must be a whole number of satoshis".to_string(),
                 ));
             }
-            // Checked like any callback's, then dropped: nothing ties an Ark payment to this
-            // request yet, and a note isn't worth failing the payment over.
-            validate_sensitive_lnurl_pay_query(&sensitive)?;
+            let reports = match query.report_method.as_deref() {
+                None => false,
+                Some(REPORT_METHOD_VTXO) => true,
+                Some(_) => {
+                    return Err(ApiError::InvalidArgument(
+                        "Unsupported reportMethod".to_string(),
+                    ));
+                }
+            };
+            let (payer_data, comment) = validate_sensitive_lnurl_pay_query(&sensitive)?;
+            // Only the payer's report ties an Ark payment to this request, so without one payer
+            // data and a comment are refused rather than dropped unseen.
+            let metadata_repo = if reports {
+                receive_metadata_repo(&state, &pubkey, Some(&ark_address)).await?
+            } else {
+                None
+            };
+            let token = match metadata_repo {
+                Some(repo) => {
+                    repo.reserve_report(&pubkey, amount, payer_data, comment, &ark_address)
+                        .await?
+                }
+                None => None,
+            };
+            if token.is_none() && metadata_submitted {
+                return Err(metadata_unavailable());
+            }
             let response = LnurlpDestinationResponse {
                 payment_option: PAYMENT_OPTION_SECOND.to_string(),
                 payment_destination: ark_address,
+                report: token
+                    .map(|token| format!("https://{lnurl_domain}/v0/lnurlp/report/{token}")),
             };
             return Ok(Json(
                 serde_json::to_value(response)
@@ -1077,6 +1149,66 @@ pub async fn lnurlp_request(
     Ok(Json(
         serde_json::to_value(response).map_err(|e| ApiError::SerializeErr(e.to_string()))?,
     ))
+}
+
+/// Takes the VTXOs an Ark payment created for its recipient, from the payer who called back with
+/// `reportMethod=vtxo`. The URL is the capability, and outer middleware keeps its token out of
+/// logs. The record becomes ready once the mailbox has delivered exactly these VTXOs.
+#[utoipa::path(
+    post, path = "/v0/lnurlp/report/{token}",
+    description = "Public endpoint; no bearer token required. The token comes from the report URL an LNURL-pay callback with reportMethod=vtxo returned. Sending the same report again is accepted.",
+    params(("token" = String, Path, description = "The report URL's token")),
+    request_body = LnurlPayReportPayload,
+    responses(
+        (status = 200, description = "Recorded", body = LnurlPayReportResponse),
+        (status = 400, description = "Invalid VTXO IDs (ApiError), or malformed JSON (plain text)", content((crate::types::ApiErrorResponse = "application/json"), (String = "text/plain"))),
+        (status = 404, description = "Unknown or expired report URL; stop reporting", body = crate::types::ApiErrorResponse),
+        (status = 409, description = "A different report was already recorded; stop reporting", body = crate::types::ApiErrorResponse),
+        (status = 413, description = "Request body too large", body = String, content_type = "text/plain"),
+        (status = 415, description = "Expected application/json", body = String, content_type = "text/plain"),
+        (status = 422, description = "JSON does not match the request payload", body = String, content_type = "text/plain"),
+        (status = 429, description = "IP rate limit exceeded", body = String, content_type = "text/plain"),
+        (status = 500, description = "Internal server error", body = crate::types::ApiErrorResponse),
+    ),
+)]
+pub async fn lnurlp_report(
+    State(state): State<AppState>,
+    Extension(LnurlPayReportToken(token)): Extension<LnurlPayReportToken>,
+    Json(payload): Json<LnurlPayReportPayload>,
+) -> Result<Json<LnurlPayReportResponse>, ApiError> {
+    let unknown = || ApiError::NotFound("Unknown or expired report".to_string());
+    let Some(repo) = state.lnurl_pay_receive_metadata_repo.as_ref() else {
+        return Err(unknown());
+    };
+    if payload.vtxo_ids.is_empty() || payload.vtxo_ids.len() > MAX_REPORTED_VTXOS {
+        return Err(ApiError::InvalidArgument(format!(
+            "A report names between 1 and {MAX_REPORTED_VTXOS} VTXOs"
+        )));
+    }
+    let mut vtxo_ids = payload
+        .vtxo_ids
+        .iter()
+        .map(|vtxo_id| {
+            vtxo_id
+                .parse::<ark::VtxoId>()
+                .map(|vtxo_id| vtxo_id.to_string())
+                .map_err(|_| ApiError::InvalidArgument("Invalid VTXO ID".to_string()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    vtxo_ids.sort_unstable();
+    if vtxo_ids.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err(ApiError::InvalidArgument("Duplicate VTXO ID".to_string()));
+    }
+
+    match repo.record_report(&token, &vtxo_ids).await? {
+        ReportOutcome::Accepted => Ok(Json(LnurlPayReportResponse {
+            status: "OK".to_string(),
+        })),
+        ReportOutcome::Unknown => Err(unknown()),
+        ReportOutcome::Conflict => Err(ApiError::Conflict(
+            "A different payment was already reported".to_string(),
+        )),
+    }
 }
 
 /// Handles user registration via LNURL-auth.

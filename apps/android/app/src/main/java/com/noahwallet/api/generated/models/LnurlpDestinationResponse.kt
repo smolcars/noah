@@ -19,4 +19,10 @@ public data class LnurlpDestinationResponse(
    */
   @SerialName("paymentOption")
   public val paymentOption: String,
+  /**
+   * With `reportMethod=vtxo`: where to post the VTXOs the payment created for the recipient,
+   * after paying. A capability: keep it, and what is reported to it, out of logs.
+   */
+  @SerialName("report")
+  public val report: String? = null,
 ) : LnurlpResponse

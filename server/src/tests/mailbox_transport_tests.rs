@@ -255,6 +255,7 @@ fn spawn_session(
         worker_id: "transport-test".to_string(),
         stream_idle_reconnect,
         cancellation_token: cancellation_token.clone(),
+        lnurl_report_wait: Duration::ZERO,
     };
     sessions.spawn(async move { transport.run_session(app_state, mailbox, session).await });
 }
@@ -339,6 +340,7 @@ async fn mailbox_sessions_share_ark_server_connections() {
                 worker_id: "transport-test".to_string(),
                 stream_idle_reconnect: idle_reconnect,
                 cancellation_token: cancel.clone(),
+                lnurl_report_wait: Duration::ZERO,
             },
         )
         .await

@@ -671,6 +671,13 @@
               "null"
             ]
           },
+          "reportMethod": {
+            "description": "For `bark`, `vtxo` while payer data and a comment can reach the recipient: a callback with\n`reportMethod=vtxo` returns a `report` URL, where the wallet posts the VTXOs it paid.\nNoah's extension, proposed on lnurl/luds#303.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "type": {
             "description": "The payment method: `lightning` or `bark`.",
             "type": "string"
@@ -858,6 +865,35 @@
           }
         ]
       },
+      "LnurlPayReportPayload": {
+        "description": "The VTXOs an Ark payment created for its recipient, which the payer reports.",
+        "properties": {
+          "vtxoIds": {
+            "description": "Each VTXO the payment created for the recipient, as `<txid>:<vout>`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "vtxoIds"
+        ],
+        "type": "object"
+      },
+      "LnurlPayReportResponse": {
+        "description": "The answer to a report.",
+        "properties": {
+          "status": {
+            "description": "Always `OK`: the report is recorded, or it was already.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
       "LnurlpDefaultResponse": {
         "description": "Represents the first response in the LNURL-pay protocol.\n\nThis response provides the necessary details for a wallet to make a payment,\nsuch as the callback URL, sendable amounts, and metadata.",
         "properties": {
@@ -948,6 +984,13 @@
           "paymentOption": {
             "description": "The `paymentOption` the wallet chose.",
             "type": "string"
+          },
+          "report": {
+            "description": "With `reportMethod=vtxo`: where to post the VTXOs the payment created for the recipient,\nafter paying. A capability: keep it, and what is reported to it, out of logs.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1011,6 +1054,13 @@
           },
           "paymentOption": {
             "description": "The `id` of the `paymentOptions` entry to pay through (lnurl/luds#303); `lightning` when\nabsent.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reportMethod": {
+            "description": "`vtxo` with `paymentOption=second`: the wallet will report the VTXOs it paid, so payer data\nand a comment can reach the recipient.",
             "type": [
               "string",
               "null"
@@ -1916,6 +1966,15 @@
             "description": "The `id` of the `paymentOptions` entry to pay through (lnurl/luds#303); `lightning` when\nabsent.",
             "in": "query",
             "name": "paymentOption",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`vtxo` with `paymentOption=second`: the wallet will report the VTXOs it paid, so payer data\nand a comment can reach the recipient.",
+            "in": "query",
+            "name": "reportMethod",
             "required": false,
             "schema": {
               "type": "string"
@@ -4224,6 +4283,134 @@
         "summary": "Lists the caller's settled LNURL-pay receives that carry payer data or a comment.",
         "tags": [
           "gated_api_v0"
+        ]
+      }
+    },
+    "/v0/lnurlp/report/{token}": {
+      "post": {
+        "description": "Public endpoint; no bearer token required. The token comes from the report URL an LNURL-pay callback with reportMethod=vtxo returned. Sending the same report again is accepted.",
+        "operationId": "lnurlp_report",
+        "parameters": [
+          {
+            "description": "The report URL's token",
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LnurlPayReportPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LnurlPayReportResponse"
+                }
+              }
+            },
+            "description": "Recorded"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Invalid VTXO IDs (ApiError), or malformed JSON (plain text)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Unknown or expired report URL; stop reporting"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "A different report was already recorded; stop reporting"
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "415": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Expected application/json"
+          },
+          "422": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "JSON does not match the request payload"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "IP rate limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "summary": "Takes the VTXOs an Ark payment created for its recipient, from the payer who called back with\n`reportMethod=vtxo`. The URL is the capability, and outer middleware keeps its token out of\nlogs. The record becomes ready once the mailbox has delivered exactly these VTXOs.",
+        "tags": [
+          "public_api_v0"
         ]
       }
     },

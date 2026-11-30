@@ -125,6 +125,8 @@ struct Recipient {
     user: TestUser,
     pubkey: String,
     pushes: Mutex<UnboundedReceiver<(String, PushNotificationData)>>,
+    /// How long a delivery waits for its payer's report; none unless a test sets it.
+    report_wait: Duration,
     _guard: TestDbGuard,
 }
 
@@ -165,6 +167,7 @@ impl Recipient {
             user,
             pubkey,
             pushes: Mutex::new(pushes),
+            report_wait: Duration::ZERO,
             _guard: guard,
         }
     }
@@ -229,6 +232,49 @@ impl Recipient {
             .await
     }
 
+    /// A callback for the `second` option and the delivered VTXO's amount.
+    async fn ark_callback(
+        &self,
+        report_method: Option<&str>,
+        payer_data: Option<&str>,
+        comment: Option<&str>,
+    ) -> (StatusCode, Value) {
+        let mut query = form_urlencoded::Serializer::new(String::new());
+        let amount_msat = delivered_vtxo().amount().to_sat() * 1000;
+        query.append_pair("amount", &amount_msat.to_string());
+        query.append_pair("paymentOption", "second");
+        if let Some(report_method) = report_method {
+            query.append_pair("reportMethod", report_method);
+        }
+        if let Some(payer_data) = payer_data {
+            query.append_pair("payerdata", payer_data);
+        }
+        if let Some(comment) = comment {
+            query.append_pair("comment", comment);
+        }
+        self.get(&format!("/.well-known/lnurlp/test?{}", query.finish()))
+            .await
+    }
+
+    /// Posts `vtxo_ids` to a report URL a callback returned, as the payer does after paying.
+    async fn report(&self, url: &str, vtxo_ids: &[String]) -> (StatusCode, Value) {
+        let path = &url[url.find("/v0/").expect("a report URL")..];
+        let response = self
+            .app
+            .clone()
+            .oneshot(
+                Request::post(path)
+                    .header(http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(json!({ "vtxoIds": vtxo_ids }).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+    }
+
     /// Delivers the forwarded VTXO to the recipient's mailbox at `checkpoint`.
     async fn deliver(&self, checkpoint: u64) -> Result<bool, crate::errors::ApiError> {
         let repo = MailboxAuthorizationRepository::new(&self.state.db_pool);
@@ -236,6 +282,7 @@ impl Recipient {
             worker_id: "lnurl-pay-receive-test".to_string(),
             stream_idle_reconnect: Duration::from_secs(10),
             cancellation_token: CancellationToken::new(),
+            lnurl_report_wait: self.report_wait,
         };
         // Each delivery claims the mailbox afresh, as a new session would.
         repo.release_all_claims(&session.worker_id).await.unwrap();
@@ -295,6 +342,34 @@ fn forwarded(invoice: &str, status: ForwardedReceiveStatus) -> ForwardedReceiveH
 
 fn barkd_invoice() -> String {
     test_invoice(bitcoin::Network::Regtest, AMOUNT_MSAT, 7)
+}
+
+/// What the payer reports for the delivered VTXO.
+fn delivered_ids() -> Vec<String> {
+    vec![delivered_vtxo().id().to_string()]
+}
+
+/// The sealed payer data and comment a push carries for `record_id`.
+fn opened_push(push: &Value, record_id: Uuid) -> LnurlPayReceiveNotification {
+    let lnurl_pay = &push["lnurl_pay_receive"];
+    assert_eq!(lnurl_pay["id"], record_id.to_string());
+    lnurl_pay_notification::open(
+        &NOTIFICATION_KEY,
+        &record_id.to_string(),
+        lnurl_pay["sealed"].as_str().unwrap(),
+    )
+    .unwrap()
+}
+
+fn alice_with_comment() -> LnurlPayReceiveNotification {
+    LnurlPayReceiveNotification {
+        amount_sat: delivered_vtxo().amount().to_sat(),
+        payer_data: Some(LnurlPayReceivePayerData {
+            name: Some("Alice Payer".to_string()),
+            identifier: Some("alice@example.com".to_string()),
+        }),
+        comment: Some(COMMENT.to_string()),
+    }
 }
 
 #[tracing_test::traced_test]
@@ -751,4 +826,236 @@ async fn the_push_token_registers_and_replaces_a_notification_key() {
             .unwrap(),
         None
     );
+}
+
+#[tracing_test::traced_test]
+#[tokio::test]
+async fn a_reported_ark_payment_carries_payer_data_to_the_recipient() {
+    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+
+    let (_, discovery) = recipient.get("/.well-known/lnurlp/test").await;
+    assert_eq!(discovery["paymentOptions"][1]["id"], "second");
+    assert_eq!(discovery["paymentOptions"][1]["reportMethod"], "vtxo");
+
+    let (status, response) = recipient
+        .ark_callback(Some("vtxo"), Some(PAYER_DATA), Some(COMMENT))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(response["paymentOption"], "second");
+    assert_eq!(
+        response["paymentDestination"],
+        recipient_address(delivered_vtxo()).to_string()
+    );
+    let report_url = response["report"].as_str().unwrap().to_string();
+    assert!(report_url.starts_with("https://"));
+    let token = report_url.rsplit('/').next().unwrap();
+    let [(record_id, state)] = recipient.records().await.try_into().unwrap();
+    assert_eq!(state, "awaiting_report");
+
+    let (status, response) = recipient.report(&report_url, &delivered_ids()).await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(response, json!({"status": "OK"}));
+    // A payer that didn't get the answer sends the same report again.
+    assert_eq!(
+        recipient.report(&report_url, &delivered_ids()).await.0,
+        StatusCode::OK
+    );
+
+    assert!(recipient.deliver(9).await.unwrap());
+    assert_eq!(recipient.checkpoint().await, 9);
+    assert_eq!(
+        recipient.records().await,
+        vec![(record_id, "ready".to_string())]
+    );
+    assert_eq!(
+        opened_push(&recipient.next_push_data(), record_id),
+        alice_with_comment()
+    );
+    let (_, list) = recipient
+        .post(
+            &recipient.user,
+            "/v0/lnurlp/receive_metadata/list",
+            json!({}),
+        )
+        .await;
+    assert_eq!(
+        list["items"][0]["target"],
+        json!({"type": "ark_output_vtxos", "vtxo_ids": delivered_ids()})
+    );
+    assert_eq!(list["items"][0]["comment"], COMMENT);
+
+    // Neither the payer data nor the report URL's capability reached the logs.
+    assert!(!logs_contain("Alice"));
+    assert!(!logs_contain("coffee"));
+    assert!(!logs_contain(token));
+}
+
+#[tokio::test]
+async fn a_delivery_waits_for_the_report_that_follows_it() {
+    let mut recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+    recipient.report_wait = Duration::from_secs(10);
+    let (_, response) = recipient
+        .ark_callback(Some("vtxo"), Some(PAYER_DATA), Some(COMMENT))
+        .await;
+    let report_url = response["report"].as_str().unwrap().to_string();
+    let [(record_id, _)] = recipient.records().await.try_into().unwrap();
+
+    // The mailbox delivers while the payer is still about to report.
+    let (delivered, (status, _)) = tokio::join!(recipient.deliver(2), async {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        recipient.report(&report_url, &delivered_ids()).await
+    });
+    assert_eq!(status, StatusCode::OK);
+    assert!(delivered.unwrap());
+    assert_eq!(recipient.records().await[0].1, "ready");
+    assert_eq!(
+        opened_push(&recipient.next_push_data(), record_id),
+        alice_with_comment()
+    );
+}
+
+#[tokio::test]
+async fn a_late_report_still_labels_the_payment() {
+    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+    let (_, response) = recipient
+        .ark_callback(Some("vtxo"), Some(PAYER_DATA), None)
+        .await;
+    let report_url = response["report"].as_str().unwrap().to_string();
+
+    // No report in time: the payment goes out as a plain receive and the mailbox moves on.
+    assert!(recipient.deliver(4).await.unwrap());
+    assert_eq!(recipient.checkpoint().await, 4);
+    assert_eq!(recipient.next_push_data().get("lnurl_pay_receive"), None);
+    assert_eq!(recipient.records().await[0].1, "awaiting_report");
+
+    // The payer reports on a later pass; the app lists the record on its next sync.
+    assert_eq!(
+        recipient.report(&report_url, &delivered_ids()).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(recipient.records().await[0].1, "ready");
+    let (_, list) = recipient
+        .post(
+            &recipient.user,
+            "/v0/lnurlp/receive_metadata/list",
+            json!({}),
+        )
+        .await;
+    assert_eq!(list["items"][0]["payer_data"]["name"], "Alice Payer");
+}
+
+#[tokio::test]
+async fn a_report_binds_only_the_payment_it_names() {
+    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+    let other_vtxo = vec![format!("{}:0", "ee".repeat(32))];
+    let (_, first) = recipient
+        .ark_callback(Some("vtxo"), Some(PAYER_DATA), None)
+        .await;
+    let first = first["report"].as_str().unwrap().to_string();
+    let (_, second) = recipient.ark_callback(Some("vtxo"), None, None).await;
+    let second = second["report"].as_str().unwrap().to_string();
+
+    // A report for some other payment leaves this delivery unlabeled.
+    assert_eq!(
+        recipient.report(&first, &other_vtxo).await.0,
+        StatusCode::OK
+    );
+    assert!(recipient.deliver(1).await.unwrap());
+    assert_eq!(recipient.next_push_data().get("lnurl_pay_receive"), None);
+    // The first report binds: a different one for the same record is refused, and so is one
+    // naming a VTXO another record already reported.
+    assert_eq!(
+        recipient.report(&first, &delivered_ids()).await.0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        recipient.report(&second, &other_vtxo).await.0,
+        StatusCode::CONFLICT
+    );
+    // The second record's own report still binds the kept delivery.
+    assert_eq!(
+        recipient.report(&second, &delivered_ids()).await.0,
+        StatusCode::OK
+    );
+    let states: Vec<String> = recipient
+        .records()
+        .await
+        .into_iter()
+        .map(|(_, state)| state)
+        .collect();
+    assert_eq!(states, vec!["awaiting_report", "ready"]);
+
+    // Unknown URLs, and reports that aren't VTXO IDs.
+    let unknown = format!("{}x", &first[..first.len() - 1]);
+    assert_eq!(
+        recipient.report(&unknown, &delivered_ids()).await.0,
+        StatusCode::NOT_FOUND
+    );
+    for vtxo_ids in [
+        vec![],
+        vec!["not a vtxo".to_string()],
+        vec![other_vtxo[0].clone(), other_vtxo[0].clone()],
+    ] {
+        assert_eq!(
+            recipient.report(&first, &vtxo_ids).await.0,
+            StatusCode::BAD_REQUEST,
+            "{vtxo_ids:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_delivery_for_another_amount_does_not_match_its_report() {
+    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+    let amount_msat = (delivered_vtxo().amount().to_sat() + 1) * 1000;
+    let (_, response) = recipient
+        .get(&format!(
+            "/.well-known/lnurlp/test?amount={amount_msat}&paymentOption=second&reportMethod=vtxo"
+        ))
+        .await;
+    let report_url = response["report"].as_str().unwrap().to_string();
+    assert_eq!(
+        recipient.report(&report_url, &delivered_ids()).await.0,
+        StatusCode::OK
+    );
+
+    assert!(recipient.deliver(3).await.unwrap());
+    assert_eq!(recipient.next_push_data().get("lnurl_pay_receive"), None);
+    assert_eq!(recipient.records().await[0].1, "awaiting_report");
+}
+
+#[tokio::test]
+async fn the_ark_option_refuses_payer_data_it_cannot_tie_to_a_payment() {
+    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+
+    // Without a report nothing ties the Ark payment to this callback.
+    let (status, _) = recipient.ark_callback(None, Some(PAYER_DATA), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = recipient.ark_callback(None, None, Some(COMMENT)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, response) = recipient.ark_callback(None, None, Some("")).await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(response.get("report"), None);
+    let (status, response) = recipient
+        .ark_callback(Some("tx"), Some(PAYER_DATA), None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(response["message"], "Unsupported reportMethod");
+    assert!(recipient.records().await.is_empty());
+
+    // Nor can a report reach the recipient when the worker can't see their mailbox.
+    MailboxAuthorizationRepository::new(&recipient.state.db_pool)
+        .revoke(&recipient.pubkey)
+        .await
+        .unwrap();
+    let (_, discovery) = recipient.get("/.well-known/lnurlp/test").await;
+    assert_eq!(discovery["paymentOptions"][1].get("reportMethod"), None);
+    let (status, _) = recipient
+        .ark_callback(Some("vtxo"), Some(PAYER_DATA), None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, response) = recipient.ark_callback(Some("vtxo"), None, None).await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    assert_eq!(response.get("report"), None);
+    assert!(recipient.records().await.is_empty());
 }

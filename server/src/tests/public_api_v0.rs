@@ -648,13 +648,12 @@ async fn test_lnurlp_callback_returns_the_ark_address_for_second() {
         .await
         .unwrap();
 
-    // A comment and payer data are accepted, then dropped: nothing ties the Ark payment to this
-    // request yet. No mailbox authorization or push token is needed, and barkd isn't asked.
-    let payer_data = "%7B%22name%22%3A%22Alice%22%7D";
+    // No mailbox authorization or push token is needed, and barkd isn't asked. Released Noah
+    // apps send an empty `comment=`.
     let (status, res) = lnurlp_get(
         app.clone(),
         &format!(
-            "/.well-known/lnurlp/test?amount=330000&paymentOption=second&comment=Hi&payerdata={payer_data}&ark={server_pubkey}"
+            "/.well-known/lnurlp/test?amount=330000&paymentOption=second&comment=&ark={server_pubkey}"
         ),
     )
     .await;
@@ -665,14 +664,18 @@ async fn test_lnurlp_callback_returns_the_ark_address_for_second() {
     );
     assert!(barkd.calls().is_empty());
 
-    // Still checked like any callback's.
-    let (status, res) = lnurlp_get(
-        app.clone(),
-        "/.well-known/lnurlp/test?amount=330000&paymentOption=second&comment=%07",
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(res["code"], "INVALID_ARGUMENT");
+    // Without a report (`reportMethod`) nothing ties the Ark payment to this request, so payer
+    // data and a comment are refused rather than dropped unseen.
+    let payer_data = "%7B%22name%22%3A%22Alice%22%7D";
+    for query in ["comment=Hi".to_string(), format!("payerdata={payer_data}")] {
+        let (status, res) = lnurlp_get(
+            app.clone(),
+            &format!("/.well-known/lnurlp/test?amount=330000&paymentOption=second&{query}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+        assert_eq!(res["code"], "INVALID_ARGUMENT", "{query}");
+    }
 
     let (status, res) = lnurlp_get(
         app,

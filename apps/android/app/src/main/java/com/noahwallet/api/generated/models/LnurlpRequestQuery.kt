@@ -26,4 +26,10 @@ public data class LnurlpRequestQuery(
    */
   @SerialName("paymentOption")
   public val paymentOption: String? = null,
+  /**
+   * `vtxo` with `paymentOption=second`: the wallet will report the VTXOs it paid, so payer data
+   * and a comment can reach the recipient.
+   */
+  @SerialName("reportMethod")
+  public val reportMethod: String? = null,
 )

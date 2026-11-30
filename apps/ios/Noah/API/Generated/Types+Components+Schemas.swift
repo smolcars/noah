@@ -937,6 +937,12 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlPayOption/operator`.
             internal var _operator: Swift.String?
+            /// For `bark`, `vtxo` while payer data and a comment can reach the recipient: a callback with
+            /// `reportMethod=vtxo` returns a `report` URL, where the wallet posts the VTXOs it paid.
+            /// Noah's extension, proposed on lnurl/luds#303.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayOption/reportMethod`.
+            internal var reportMethod: Swift.String?
             /// The payment method: `lightning` or `bark`.
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlPayOption/type`.
@@ -946,19 +952,23 @@ extension Components {
             /// - Parameters:
             ///   - id: The value a wallet sends to the callback as `paymentOption`.
             ///   - _operator: For `bark`, the Ark server's public key (compressed, lowercase hex), so a wallet can tell
+            ///   - reportMethod: For `bark`, `vtxo` while payer data and a comment can reach the recipient: a callback with
             ///   - _type: The payment method: `lightning` or `bark`.
             internal init(
                 id: Swift.String,
                 _operator: Swift.String? = nil,
+                reportMethod: Swift.String? = nil,
                 _type: Swift.String
             ) {
                 self.id = id
                 self._operator = _operator
+                self.reportMethod = reportMethod
                 self._type = _type
             }
             internal enum CodingKeys: String, CodingKey {
                 case id
                 case _operator = "operator"
+                case reportMethod
                 case _type = "type"
             }
         }
@@ -1244,6 +1254,44 @@ extension Components {
                 }
             }
         }
+        /// The VTXOs an Ark payment created for its recipient, which the payer reports.
+        ///
+        /// - Remark: Generated from `#/components/schemas/LnurlPayReportPayload`.
+        internal struct LnurlPayReportPayload: Codable, Hashable, Sendable {
+            /// Each VTXO the payment created for the recipient, as `<txid>:<vout>`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReportPayload/vtxoIds`.
+            internal var vtxoIds: [Swift.String]
+            /// Creates a new `LnurlPayReportPayload`.
+            ///
+            /// - Parameters:
+            ///   - vtxoIds: Each VTXO the payment created for the recipient, as `<txid>:<vout>`.
+            internal init(vtxoIds: [Swift.String]) {
+                self.vtxoIds = vtxoIds
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case vtxoIds
+            }
+        }
+        /// The answer to a report.
+        ///
+        /// - Remark: Generated from `#/components/schemas/LnurlPayReportResponse`.
+        internal struct LnurlPayReportResponse: Codable, Hashable, Sendable {
+            /// Always `OK`: the report is recorded, or it was already.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReportResponse/status`.
+            internal var status: Swift.String
+            /// Creates a new `LnurlPayReportResponse`.
+            ///
+            /// - Parameters:
+            ///   - status: Always `OK`: the report is recorded, or it was already.
+            internal init(status: Swift.String) {
+                self.status = status
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case status
+            }
+        }
         /// Represents the first response in the LNURL-pay protocol.
         ///
         /// This response provides the necessary details for a wallet to make a payment,
@@ -1371,21 +1419,30 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlpDestinationResponse/paymentOption`.
             internal var paymentOption: Swift.String
+            /// With `reportMethod=vtxo`: where to post the VTXOs the payment created for the recipient,
+            /// after paying. A capability: keep it, and what is reported to it, out of logs.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlpDestinationResponse/report`.
+            internal var report: Swift.String?
             /// Creates a new `LnurlpDestinationResponse`.
             ///
             /// - Parameters:
             ///   - paymentDestination: Where to pay: for `second`, the user's Ark address.
             ///   - paymentOption: The `paymentOption` the wallet chose.
+            ///   - report: With `reportMethod=vtxo`: where to post the VTXOs the payment created for the recipient,
             internal init(
                 paymentDestination: Swift.String,
-                paymentOption: Swift.String
+                paymentOption: Swift.String,
+                report: Swift.String? = nil
             ) {
                 self.paymentDestination = paymentDestination
                 self.paymentOption = paymentOption
+                self.report = report
             }
             internal enum CodingKeys: String, CodingKey {
                 case paymentDestination
                 case paymentOption
+                case report
             }
         }
         /// Represents the second response in the LNURL-pay protocol.
@@ -1450,25 +1507,34 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlpRequestQuery/paymentOption`.
             internal var paymentOption: Swift.String?
+            /// `vtxo` with `paymentOption=second`: the wallet will report the VTXOs it paid, so payer data
+            /// and a comment can reach the recipient.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlpRequestQuery/reportMethod`.
+            internal var reportMethod: Swift.String?
             /// Creates a new `LnurlpRequestQuery`.
             ///
             /// - Parameters:
             ///   - amount: The amount of the payment in millisatoshis. Unsigned Rust u64; values are below 2^63 in practice for native Int64/Long clients.
             ///   - ark: The payer's Ark server pubkey, used to negotiate a compatible Ark address.
             ///   - paymentOption: The `id` of the `paymentOptions` entry to pay through (lnurl/luds#303); `lightning` when
+            ///   - reportMethod: `vtxo` with `paymentOption=second`: the wallet will report the VTXOs it paid, so payer data
             internal init(
                 amount: Swift.Int64? = nil,
                 ark: Swift.String? = nil,
-                paymentOption: Swift.String? = nil
+                paymentOption: Swift.String? = nil,
+                reportMethod: Swift.String? = nil
             ) {
                 self.amount = amount
                 self.ark = ark
                 self.paymentOption = paymentOption
+                self.reportMethod = reportMethod
             }
             internal enum CodingKeys: String, CodingKey {
                 case amount
                 case ark
                 case paymentOption
+                case reportMethod
             }
         }
         /// Schema for the query-dependent JSON returned by `lnurlp_request`.

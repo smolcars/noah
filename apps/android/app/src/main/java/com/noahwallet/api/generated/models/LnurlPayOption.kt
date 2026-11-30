@@ -22,6 +22,13 @@ public data class LnurlPayOption(
   @SerialName("operator")
   public val `operator`: String? = null,
   /**
+   * For `bark`, `vtxo` while payer data and a comment can reach the recipient: a callback with
+   * `reportMethod=vtxo` returns a `report` URL, where the wallet posts the VTXOs it paid.
+   * Noah's extension, proposed on lnurl/luds#303.
+   */
+  @SerialName("reportMethod")
+  public val reportMethod: String? = null,
+  /**
    * The payment method: `lightning` or `bark`.
    */
   @SerialName("type")
