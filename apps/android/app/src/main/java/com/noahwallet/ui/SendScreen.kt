@@ -136,7 +136,8 @@ private fun SendInputs(app: AppModel, presentation: SendPresentation, closeScann
 private suspend fun suggestRecipients(app: AppModel, model: SendModel) {
     val candidate = model.destination
     coroutineScope {
-        launch { model.previewRecipient() }
+        // Like suggestions, the lookup waits for typing to pause, so no half-typed domain is asked.
+        launch { delay(200); model.previewRecipient() }
         launch {
             val query = SendRecipientService.suggestionQuery(candidate, LightningIdentity.domain(BuildConfig.APP_VARIANT)) ?: return@launch
             delay(200)

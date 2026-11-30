@@ -78,6 +78,35 @@ import Testing
         #expect(model.amount == "500" && model.error == SendModel.amountLimitError)
     }
 
+    actor Lookups {
+        var count = 0
+        func next() -> Int { count += 1; return count }
+    }
+
+    @Test func aLatePreviewKeepsWhatNextApplied() async {
+        // To's lookup is still out when Next looks the recipient up itself and fixes its amount; the endpoint answered
+        // To's lookup with a range.
+        let lookups = Lookups()
+        let model = SendModel(
+            controller: SendPaymentTests().make(SendPaymentTests.Backend(), SendPaymentTests.Storage()),
+            resolveRecipient: { recipient in
+                guard await lookups.next() > 1 else {
+                    try await Task.sleep(for: .milliseconds(50))
+                    return .init(destination: recipient, minMsat: 1000, maxMsat: 100_000_000, commentAllowed: 0)
+                }
+                return .init(destination: recipient, minMsat: 21_000_000, maxMsat: 21_000_000, commentAllowed: 0)
+            },
+            quotePayment: { .init(amount: $0.amount, fee: 0, total: $0.amount) })
+        model.arkBalance = 500_000
+        model.recipientFirst()
+        model.destination = "a@example.com"
+        let preview = Task { await model.previewRecipient() }
+        while await lookups.count == 0 { await Task.yield() }
+        await model.continueStage()
+        await preview.value
+        #expect(model.matchingRoute?.acceptedSats == 21000...21000 && !model.parsed.isAmountEditable && model.amount == "21000")
+    }
+
     @Test func anAmountTypedFirstOutsideTheLimitsGoesBackToAmount() async {
         var reviewed: [SendPayment] = []
         let model = model(min: 10_000_000, max: 100_000_000) { reviewed.append($0) }

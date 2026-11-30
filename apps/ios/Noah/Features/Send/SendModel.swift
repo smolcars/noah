@@ -213,7 +213,8 @@ import Observation
         defer { if revision == recipientRevision { resolvingRecipient = false } }
         let resolved = try? await resolveRecipient(SendDestination.cleaned(candidate).lowercased())
         guard !Task.isCancelled, revision == recipientRevision else { return }
-        route = resolved
+        // Next may have looked the recipient up meanwhile; what it applied (a fixed amount, say) stands.
+        if matchingRoute == nil { route = resolved }
     }
     /// `keepingKeypad`: a recipient without its own amount leaves the amount unconfirmed, even
     /// one confirmed by an earlier Next, so Amount comes next with whatever is typed.

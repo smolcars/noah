@@ -109,7 +109,9 @@ class SendModel(val controller: SendController, private val network: String,
         resolvingRecipient = true
         val resolved = runCatching { resolveRecipient(SendDestination.cleaned(candidate).lowercase()) }.getOrNull()
         if (revision != recipientRevision || !currentCoroutineContext().isActive) return
-        route = resolved; resolvingRecipient = false
+        // Next may have looked the recipient up meanwhile; what it applied (a fixed amount, say) stands.
+        if (matchingRoute == null) route = resolved
+        resolvingRecipient = false
     }
     suspend fun acceptRecipient(keypad: Boolean = false) {
         if (busy || controller.locked) return
