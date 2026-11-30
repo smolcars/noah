@@ -11333,16 +11333,16 @@ internal enum Operations {
             internal struct InternalServerError: Sendable, Hashable {
                 /// - Remark: Generated from `#/paths/v0/lnurlp/report/{token}/POST/responses/500/content`.
                 internal enum Body: Sendable, Hashable {
-                    /// - Remark: Generated from `#/paths/v0/lnurlp/report/{token}/POST/responses/500/content/application\/json`.
-                    case json(Components.Schemas.ApiErrorResponse)
-                    /// The associated value of the enum case if `self` is `.json`.
+                    /// - Remark: Generated from `#/paths/v0/lnurlp/report/{token}/POST/responses/500/content/text\/plain`.
+                    case plainText(OpenAPIRuntime.HTTPBody)
+                    /// The associated value of the enum case if `self` is `.plainText`.
                     ///
-                    /// - Throws: An error if `self` is not `.json`.
-                    /// - SeeAlso: `.json`.
-                    internal var json: Components.Schemas.ApiErrorResponse {
+                    /// - Throws: An error if `self` is not `.plainText`.
+                    /// - SeeAlso: `.plainText`.
+                    internal var plainText: OpenAPIRuntime.HTTPBody {
                         get throws {
                             switch self {
-                            case let .json(body):
+                            case let .plainText(body):
                                 return body
                             }
                         }
@@ -11358,7 +11358,7 @@ internal enum Operations {
                     self.body = body
                 }
             }
-            /// Internal server error
+            /// Not recorded this time; send the same report again
             ///
             /// - Remark: Generated from `#/paths//v0/lnurlp/report/{token}/post(lnurlp_report)/responses/500`.
             ///

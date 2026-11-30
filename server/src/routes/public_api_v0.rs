@@ -6,6 +6,7 @@ use axum::{
     Extension, Json,
     extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use chrono::{TimeZone, Utc};
 use expo_push_notification_client::Priority;
@@ -1168,14 +1169,14 @@ pub async fn lnurlp_request(
         (status = 415, description = "Expected application/json", body = String, content_type = "text/plain"),
         (status = 422, description = "JSON does not match the request payload", body = String, content_type = "text/plain"),
         (status = 429, description = "IP rate limit exceeded", body = String, content_type = "text/plain"),
-        (status = 500, description = "Internal server error", body = crate::types::ApiErrorResponse),
+        (status = 500, description = "Not recorded this time; send the same report again", body = String, content_type = "text/plain"),
     ),
 )]
 pub async fn lnurlp_report(
     State(state): State<AppState>,
     Extension(LnurlPayReportToken(token)): Extension<LnurlPayReportToken>,
     Json(payload): Json<LnurlPayReportPayload>,
-) -> Result<Json<LnurlPayReportResponse>, ApiError> {
+) -> Result<Response, ApiError> {
     let unknown = || ApiError::NotFound("Unknown or expired report".to_string());
     let Some(repo) = state.lnurl_pay_receive_metadata_repo.as_ref() else {
         return Err(unknown());
@@ -1200,10 +1201,24 @@ pub async fn lnurlp_report(
         return Err(ApiError::InvalidArgument("Duplicate VTXO ID".to_string()));
     }
 
-    match repo.record_report(&token, &vtxo_ids).await? {
+    let outcome = match repo.record_report(&token, &vtxo_ids).await {
+        Ok(outcome) => outcome,
+        // Not an LNURL answer, so the payer sends the same report again and it binds then (LUD-01:
+        // only the body counts). An `ERROR` body would end the payer's reporting.
+        Err(error) => {
+            tracing::error!(error = %error, "Failed to record an LNURL-pay report");
+            return Ok((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Not recorded this time; send the same report again",
+            )
+                .into_response());
+        }
+    };
+    match outcome {
         ReportOutcome::Accepted => Ok(Json(LnurlPayReportResponse {
             status: "OK".to_string(),
-        })),
+        })
+        .into_response()),
         ReportOutcome::Unknown => Err(unknown()),
         ReportOutcome::Conflict => Err(ApiError::Conflict(
             "A different payment was already reported".to_string(),

@@ -1297,6 +1297,30 @@ impl LnurlPayReceiveMetadataRepository {
         .await?)
     }
 
+    /// Swaps a record's sealed payload and returns the one it had. One that doesn't open fails
+    /// the record's next report, as a database outage would.
+    #[cfg(test)]
+    pub async fn swap_payload_for_test(
+        &self,
+        id: Uuid,
+        encrypted_payload: Vec<u8>,
+    ) -> anyhow::Result<Vec<u8>> {
+        let mut tx = self.pool.begin().await?;
+        let previous = sqlx::query_scalar::<_, Vec<u8>>(
+            "SELECT encrypted_payload FROM lnurl_pay_receive_metadata WHERE id = $1 FOR UPDATE",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::query("UPDATE lnurl_pay_receive_metadata SET encrypted_payload = $2 WHERE id = $1")
+            .bind(id)
+            .bind(encrypted_payload)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(previous)
+    }
+
     /// A ready record for `recipient_pubkey`, as if a forwarded payment had matched it.
     #[cfg(test)]
     pub async fn insert_ready_for_test(&self, recipient_pubkey: &str) -> anyhow::Result<Uuid> {

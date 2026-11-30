@@ -152,7 +152,8 @@ another record's report named one of these VTXOs (each reported VTXO is kept as 
 the first report binds it). Both settle the report. As LUD-01 says, only the body counts: the
 server also sets 200, 404 or 409, but clients ignore status codes. Anything else (no answer, a
 timeout, a body that isn't one of these, such as a proxy's error page or a rate limiter's plain
-text) is worth retrying.
+text) is worth retrying. So when the server can't record a report (its database failing, say),
+it answers in plain text rather than with `ERROR`, and the same report sent again records it.
 
 For an Arkoor message to a recipient with records waiting for a report, the mailbox worker:
 

@@ -965,6 +965,41 @@ async fn a_replay_after_a_late_report_moves_on() {
 }
 
 #[tokio::test]
+async fn a_report_the_server_could_not_record_is_sent_again() {
+    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+    let (_, response) = recipient
+        .ark_callback(Some("vtxo"), Some(PAYER_DATA), None)
+        .await;
+    let report_url = response["report"].as_str().unwrap().to_string();
+    let [(record_id, _)] = recipient.records().await.try_into().unwrap();
+    assert!(recipient.deliver(4).await.unwrap());
+
+    // Recording fails: the answer has no LNURL status, so the payer keeps the report.
+    let sealed = recipient
+        .repo()
+        .swap_payload_for_test(record_id, vec![0; 32])
+        .await
+        .unwrap();
+    let (status, body) = recipient.report(&report_url, &delivered_ids()).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(body, Value::Null);
+    assert_eq!(recipient.records().await[0].1, "awaiting_report");
+
+    // The same report on a later pass binds the delivery the worker kept.
+    recipient
+        .repo()
+        .swap_payload_for_test(record_id, sealed)
+        .await
+        .unwrap();
+    let (status, body) = recipient.report(&report_url, &delivered_ids()).await;
+    assert_eq!(
+        (status, body["status"].as_str()),
+        (StatusCode::OK, Some("OK"))
+    );
+    assert_eq!(recipient.records().await[0].1, "ready");
+}
+
+#[tokio::test]
 async fn a_report_does_not_bind_a_delivery_older_than_its_callback() {
     let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
     recipient

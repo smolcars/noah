@@ -4399,13 +4399,13 @@
           },
           "500": {
             "content": {
-              "application/json": {
+              "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponse"
+                  "type": "string"
                 }
               }
             },
-            "description": "Internal server error"
+            "description": "Not recorded this time; send the same report again"
           }
         },
         "summary": "Takes the VTXOs an Ark payment created for its recipient, from the payer who called back with\n`reportMethod=vtxo`. The URL is the capability, and outer middleware keeps its token out of\nlogs. The record becomes ready once the mailbox has delivered exactly these VTXOs.",
