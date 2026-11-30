@@ -59,21 +59,9 @@ data class SendDestination(val destinationType: String? = null, val amount: BigD
         private fun alphanumeric(c: Int) = Character.isAlphabetic(c) || Character.isDigit(c) || Character.getType(c) == Character.OTHER_NUMBER.toInt()
         private fun atom(text: String) =
             text.isNotEmpty() && text.codePoints().allMatch { it >= 0x80 || alphanumeric(it) || it.toChar() in "!#$%&'*+-/=?^_`{|}~" }
-        private fun quotedText(c: Int) = c == 0x20 || c == 0x09 || c == 0x21 || c in 0x23..0x5b || c in 0x5d..0x7e || c >= 0x80
-        private fun quoted(text: String): Boolean {
-            val chars = text.codePoints().toArray(); var i = 0
-            while (i < chars.size) {
-                val c = chars[i++]
-                val valid = if (c == '\\'.code) i < chars.size && chars[i++] in 0x21..0x7e else quotedText(c)
-                if (!valid) return false
-            }
-            return true
-        }
-        private fun validLocal(local: String) = when {
-            local.isEmpty() || utf8Size(local) > 64 -> false
-            local.startsWith('"') && local.endsWith('"') -> local.length > 2 && quoted(local.substring(1, local.length - 1))
-            else -> local.split('.').all(::atom)
-        }
+        // LUD-16: a name is `a-z0-9-_.`, with `+` before a tag. Upper case reads as lower case, as Send lowercases an address.
+        private fun nameAtom(text: String) = text.isNotEmpty() && text.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "-_+" }
+        private fun validLocal(local: String) = local.isNotEmpty() && local.length <= 64 && local.split('.').all(::nameAtom)
         private fun validDomain(domain: String) = when {
             domain.isEmpty() || utf8Size(domain) > 254 -> false
             domain.startsWith('[') && domain.endsWith(']') -> domain.substring(1, domain.length - 1).all { it.code in 0x21..0x5a || it.code in 0x5e..0x7e }
