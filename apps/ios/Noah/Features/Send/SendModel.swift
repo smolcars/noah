@@ -265,12 +265,7 @@ import Observation
                 guard matchingRoute != nil else { throw SendFailure.invalid }
             } catch {
                 guard revision == recipientRevision else { return }
-                // A service that refused says why; anything else is the recipient's lookup failing.
-                if let failure = error as? SendFailure, case .refused = failure {
-                    self.error = failure.errorDescription
-                } else {
-                    self.error = "Unable to resolve this recipient. Please check the address."
-                }
+                self.error = Self.lookupError(error)
                 return
             }
             // A scan, paste or tapped result hasn't shown the note field yet: stop on To so a note can be added.
@@ -387,6 +382,11 @@ import Observation
                     ?? "Unable to prepare this payment. Check the destination and available funds."
             stage = .recipient
         }
+    }
+    /// A service that refused says why; anything else is the recipient's lookup failing.
+    static func lookupError(_ error: Error) -> String {
+        if let failure = error as? SendFailure, case .refused = failure, let message = failure.errorDescription { return message }
+        return "Unable to resolve this recipient. Please check the address."
     }
     func discardReview() {
         reviewGeneration += 1

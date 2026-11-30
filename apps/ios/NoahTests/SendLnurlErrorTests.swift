@@ -9,14 +9,14 @@ import Testing
         let body: String
         let host: String
     }
+    enum ExpectedKeys: String, CodingKey { case ok, invalid, refused }
     enum Expected: Decodable {
         case ok, invalid
         /// The message shown; nil for the generic refusal.
         case refused(String?)
 
-        enum Keys: String, CodingKey { case ok, invalid, refused }
         init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: Keys.self)
+            let container = try decoder.container(keyedBy: ExpectedKeys.self)
             if container.contains(.refused) {
                 self = try .refused(container.decodeNil(forKey: .refused) ? nil : container.decode(String.self, forKey: .refused))
             } else {
