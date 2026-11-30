@@ -152,24 +152,34 @@ class PaymentLinks : ViewModel() {
          * counts follow the edges inward, so a word of 20,000 brackets costs one pass, not one per bracket.
          */
         private fun trimEdges(word: String): String {
-            val counts = HashMap<Char, Int>()
-            for (c in word) if (c in closers || c in openers) counts[c] = (counts[c] ?: 0) + 1
-            fun count(c: Char) = counts[c] ?: 0
-            fun drop(c: Char) { counts[c] = count(c) - 1 }
+            val brackets = Brackets(word)
             var start = 0; var end = word.length
             while (start < end) {
                 val first = word[start]; val last = word[end - 1]
-                val closer = closers[first]; val opener = openers[last]
-                when {
-                    closer != null && last == closer && end - start > 1 -> { drop(first); drop(last); start++; end-- }
-                    closer != null && count(first) > count(closer) -> { drop(first); start++ }
-                    opener != null && count(last) > count(opener) -> { drop(last); end-- }
-                    first in PUNCTUATION -> start++
-                    last in PUNCTUATION -> end--
+                val (front, back) = brackets.trim(first, last, end - start) ?: when {
+                    first in PUNCTUATION -> 1 to 0
+                    last in PUNCTUATION -> 0 to 1
                     else -> break
                 }
+                start += front; end -= back
             }
             return word.substring(start, end)
+        }
+        /** The brackets left in a word as its edges move inward, counted once. */
+        private class Brackets(word: String) {
+            private val counts = HashMap<Char, Int>().apply { for (c in word) if (c in closers || c in openers) merge(c, 1, Int::plus) }
+            private fun count(c: Char) = counts[c] ?: 0
+            private fun drop(c: Char) { counts[c] = count(c) - 1 }
+            /** How many characters to trim from the front and back: a wrapping pair, or one bracket without a partner; else null. */
+            fun trim(first: Char, last: Char, length: Int): Pair<Int, Int>? {
+                val closer = closers[first]; val opener = openers[last]
+                return when {
+                    closer != null && last == closer && length > 1 -> { drop(first); drop(last); 1 to 1 }
+                    closer != null && count(first) > count(closer) -> { drop(first); 1 to 0 }
+                    opener != null && count(last) > count(opener) -> { drop(last); 0 to 1 }
+                    else -> null
+                }
+            }
         }
         /** A request on some network: it parses as one on mainnet, or is refused only for being another network's. */
         private fun isRequest(word: String) = SendDestination.parse(word, "mainnet")
