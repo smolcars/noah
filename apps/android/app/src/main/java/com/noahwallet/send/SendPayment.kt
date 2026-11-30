@@ -83,10 +83,12 @@ import kotlinx.serialization.json.*
 @Serializable data class SendLightningProgress(val amount: Long, val fee: Long) {
     val message get() = "A payment of $amount sats for this invoice is already in progress. Do not pay again."
 }
-class SendFailure(val reason: Reason) : Exception(reason.message) {
+/** [message] is the reason's, except a [Reason.refused] that gives the service's own words (SendRecipientService.refusal). */
+class SendFailure(val reason: Reason, message: String = reason.message) : Exception(message) {
     enum class Reason(val message: String) {
         recurringStopped("Recurring payment stopped before submission. No payment was sent."),
         invalid("Enter a valid destination and a whole-satoshi amount greater than zero."),
+        refused("The recipient's service refused this payment."),
         insufficient("The selected balance cannot cover this payment and its fee."),
         expired("This Lightning invoice has expired. Request a new invoice."),
         ownAddress("Your Ark balance cannot be swept to this wallet's own onchain address. Use an external Bitcoin address."),

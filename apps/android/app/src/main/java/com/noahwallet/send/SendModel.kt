@@ -120,14 +120,19 @@ class SendModel(val controller: SendController, private val network: String,
         val unchanged = { revision == recipientRevision && reviewAtStart == reviewGeneration }
         try {
             if (!recipientAccepted(keypad || keypadAfterNote, unchanged)) return
+        } catch (failure: SendFailure) {
+            // A service that refused says why; anything else is the recipient's lookup failing.
+            if (revision == recipientRevision) lookupFailed(failure.message.takeIf { failure.reason == SendFailure.Reason.refused })
+            return
         } catch (_: Exception) {
-            if (revision == recipientRevision) {
-                error = "Unable to resolve this recipient. Please check the address."
-                destinationError = parsed.error
-            }
+            if (revision == recipientRevision) lookupFailed(null)
             return
         } finally { busy = false }
         if (unchanged()) advance()
+    }
+    private fun lookupFailed(message: String?) {
+        error = message ?: "Unable to resolve this recipient. Please check the address."
+        destinationError = parsed.error
     }
     /** A payment request's own amount replaces the typed one. */
     private fun applyRequestAmount() = parsed.amount?.let { fixed ->

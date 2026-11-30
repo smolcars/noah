@@ -245,7 +245,7 @@ import Observation
                 guard matchingRoute != nil else { throw SendFailure.invalid }
             } catch {
                 guard revision == recipientRevision else { return false }
-                self.error = "Unable to resolve this recipient. Please check the address."
+                self.error = Self.lookupError(error)
                 return false
             }
         }
@@ -429,6 +429,11 @@ import Observation
               comment.utf16.count <= route.commentAllowed
         else { throw SendFailure.invalid }
         return rail == .ark && comment.isEmpty ? route.arkAddress : nil
+    }
+    /// A service that refused says why; anything else is the recipient's lookup failing.
+    static func lookupError(_ error: Error) -> String {
+        if let failure = error as? SendFailure, case .refused = failure, let message = failure.errorDescription { return message }
+        return "Unable to resolve this recipient. Please check the address."
     }
     func discardReview() {
         reviewGeneration += 1
