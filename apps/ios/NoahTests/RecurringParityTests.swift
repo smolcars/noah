@@ -62,14 +62,17 @@ import Testing
                                        maxMsat: 100_000_000, commentAllowed: 140, arkAddress: "ark-recipient")
         route.arkOption = .init(id: "second", minMsat: 1_000, maxMsat: 60_000_000, reportMethod: "vtxo")
         let input = SendPayment(destination: route.destination, method: "lnurl", amount: 50_000, comment: "Rent")
-        let payment = try await RecurringRecipient.lnurlPayment(input, route: route) {
-            .init(address: Self.destination($0).address, report: "https://example.com/v0/lnurlp/report/token")
-        }
+        let payment = try await RecurringRecipient.lnurlPayment(input, route: route, arkDestination: Self.reported)
         #expect(payment.method == "ark" && payment.destination == "callback-second" && payment.comment == "Rent")
         #expect(payment.arkReport == "https://example.com/v0/lnurlp/report/token")
         // Above the option's range the note goes over Lightning: discovery's address can't carry it.
         var large = input; large.amount = 70_000
         #expect(try await RecurringRecipient.lnurlPayment(large, route: route, arkDestination: Self.destination).method == "lnurl")
+    }
+
+    /// What a `bark` option that takes a report answers with.
+    private nonisolated static func reported(_ rail: SendArkRail) -> SendArkDestination {
+        .init(address: destination(rail).address, report: "https://example.com/v0/lnurlp/report/token")
     }
 
     private nonisolated static func destination(_ rail: SendArkRail) -> SendArkDestination {

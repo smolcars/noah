@@ -68,7 +68,7 @@ actor LnurlPayReports {
         do {
             let vtxoIDs = try await dependencies.metadata(movementID).map(LnurlPayReport.destinationVtxos) ?? []
             guard !vtxoIDs.isEmpty else {
-                AppLog("send").w("Ark payment has no destination VTXOs to report")
+                AppLog("send").w(#"Ark payment has no destination VTXOs to report"#)
                 return
             }
             var pending = try dependencies.read()
@@ -77,7 +77,7 @@ actor LnurlPayReports {
                 try dependencies.write(pending)
             }
         } catch {
-            AppLog("send").w("Ark payment report could not be saved")
+            AppLog("send").w(#"Ark payment report could not be saved"#)
             return
         }
         await flush()
@@ -100,7 +100,7 @@ actor LnurlPayReports {
         guard !settled.isEmpty else { return }
         // Reports saved while this pass posted stay.
         do { try dependencies.write(try dependencies.read().filter { !settled.contains($0) }) } catch {
-            AppLog("send").w("Settled Ark payment reports could not be removed")
+            AppLog("send").w(#"Settled Ark payment reports could not be removed"#)
         }
     }
 }
@@ -112,8 +112,8 @@ extension LnurlPayReports.Dependencies {
             metadata: { id in try await session.movements().first { $0.id == id }?.metadataJson },
             post: { url, body in
                 var request = URLRequest(url: url, timeoutInterval: 20)
-                request.httpMethod = "POST"
-                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpMethod = #"POST"#
+                request.setValue("application/json", forHTTPHeaderField: #"Content-Type"#)
                 request.httpBody = body
                 let configuration = URLSessionConfiguration.ephemeral
                 configuration.timeoutIntervalForResource = 20

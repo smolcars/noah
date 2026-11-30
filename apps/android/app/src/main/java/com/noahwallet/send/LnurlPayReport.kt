@@ -78,7 +78,7 @@ class LnurlPayReports(private val read: () -> List<LnurlPayReports.Pending>, pri
         try {
             val vtxoIds = metadata(movementID)?.let(LnurlPayReport::destinationVtxos).orEmpty()
             if (vtxoIds.isEmpty()) {
-                warn("Ark payment has no destination VTXOs to report")
+                warn("""Ark payment has no destination VTXOs to report""")
                 return
             }
             storage.withLock {
@@ -87,7 +87,7 @@ class LnurlPayReports(private val read: () -> List<LnurlPayReports.Pending>, pri
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) {
-            warn("Ark payment report could not be saved")
+            warn("""Ark payment report could not be saved""")
             return
         }
         flush()
@@ -105,7 +105,7 @@ class LnurlPayReports(private val read: () -> List<LnurlPayReports.Pending>, pri
             if (settled.isEmpty()) return
             // Reports saved while this pass posted stay.
             storage.withLock {
-                try { write(read().filterNot { it in settled }) } catch (_: Exception) { warn("Settled Ark payment reports could not be removed") }
+                try { write(read().filterNot { it in settled }) } catch (_: Exception) { warn("""Settled Ark payment reports could not be removed""") }
             }
         } finally { flushing.unlock() }
     }

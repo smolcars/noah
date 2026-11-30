@@ -88,8 +88,6 @@
   <string name="gt_ba2b359463cd8640">"Comisión de Ark"</string>
   <string name="gt_084e20c59e73feb6">"Ark lo guarda mientras Lightning paga"</string>
   <string name="gt_0bd893d3e340e0fe">"Ark es más rápido y barato"</string>
-  <string name="gt_68c8aa6092af031d">"Ark payment has no destination VTXOs to report"</string>
-  <string name="gt_519e4699118245be">"Ark payment report could not be saved"</string>
   <string name="gt_a82ff39c153e2885">"Ark recibe"</string>
   <string name="gt_e3fdc6fb344a217d">"Ronda de Ark"</string>
   <string name="gt_bb52f900a0567ac9">"Servidor Ark"</string>
@@ -264,7 +262,6 @@
   <string name="gt_916a464e6cfffe51">"En conflicto"</string>
   <string name="gt_f8d6b3c8e8b286e3">"Datos de la billetera en conflicto"</string>
   <string name="gt_7a766440fe6254ac">"Sin contacto"</string>
-  <string name="gt_85eb00994d09e4d0">"Content-Type"</string>
   <string name="gt_31fbef162594de01">"Continuar"</string>
   <string name="gt_065277fcb38b2217">"Continuar sin estimación"</string>
   <string name="gt_aced5f27d837a4e9">"¿Continuar sin estimación?"</string>
@@ -951,7 +948,6 @@
   <string name="gt_b896460456edd89b">"Confirmación de anulación"</string>
   <string name="gt_33a067f2594b14e7">"¿Anular la protección contra repeticiones?"</string>
   <string name="gt_51a87000f35dc875">"Omitir la protección contra pagos repetidos…"</string>
-  <string name="gt_9aee6b1bcdf617d8">"POST"</string>
   <string name="gt_fb81b961af456e5e">"Pagado"</string>
   <string name="gt_fa8b4f5768e435b1">"Pagado desde"</string>
   <string name="gt_a0145d18401ff94f">"Se paga con tu saldo de Ark."</string>
@@ -1212,7 +1208,6 @@
   <string name="gt_2b93f3e367d004bf">"Servidor actualizado"</string>
   <string name="gt_604dce445e326d95">"Servicios"</string>
   <string name="gt_74a883a037bc227f">"Ajustes"</string>
-  <string name="gt_22cfeb1a856972f7">"Settled Ark payment reports could not be removed"</string>
   <string name="gt_29887a5ff9846ccc">"Compartir"</string>
   <string name="gt_0682d833fd5c9126">"Compartir registros de la aplicación"</string>
   <string name="gt_483ffbdd70c9c49f">"Compartir lugar"</string>

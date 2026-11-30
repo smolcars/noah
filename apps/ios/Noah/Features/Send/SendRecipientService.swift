@@ -206,6 +206,20 @@ enum LnurlPayerData {
     }
 }
 
+/// A payment option's callback response; a `report` that isn't a string counts as none.
+private struct ArkCallbackResponse: Decodable {
+    let paymentDestination: String
+    let report: String?
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        paymentDestination = try container.decode(String.self, forKey: .paymentDestination)
+        report = try? container.decode(String.self, forKey: .report)
+    }
+
+    private enum CodingKeys: String, CodingKey { case paymentDestination, report }
+}
+
 /// One advertised `payerData` field; `field` is nil when it's malformed (not an object, or `mandatory` isn't a boolean).
 private struct AdvertisedPayerDataField: Decodable {
     let field: LnurlPayerData.Field?
@@ -320,19 +334,6 @@ enum SendRecipientService {
         // A report URL Noah wouldn't call back is ignored, as if the service took no report.
         let report = decoded.report.flatMap(URLComponents.init(string:)).flatMap { SendDestination.allowsLnurl($0) ? $0.string : nil }
         return .init(address: address, report: reports ? report : nil)
-    }
-    /// A payment option's callback response; a `report` that isn't a string counts as none.
-    private struct ArkCallbackResponse: Decodable {
-        let paymentDestination: String
-        let report: String?
-
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            paymentDestination = try container.decode(String.self, forKey: .paymentDestination)
-            report = try? container.decode(String.self, forKey: .report)
-        }
-
-        private enum CodingKeys: String, CodingKey { case paymentDestination, report }
     }
     /// Resolve without paying: Bark's payLnurl/payLightningAddress can resume an old checkpoint. Sends only the payer data
     /// the payment carries (what To showed), as far as this lookup still asks for it.

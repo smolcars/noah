@@ -87,8 +87,6 @@
   <string name="gt_ba2b359463cd8640">"Ark手数料"</string>
   <string name="gt_084e20c59e73feb6">"Lightningの支払い中はArkが預かります"</string>
   <string name="gt_0bd893d3e340e0fe">"Arkの方が速くて安い"</string>
-  <string name="gt_68c8aa6092af031d">"Ark payment has no destination VTXOs to report"</string>
-  <string name="gt_519e4699118245be">"Ark payment report could not be saved"</string>
   <string name="gt_a82ff39c153e2885">"Arkの受取額"</string>
   <string name="gt_e3fdc6fb344a217d">"Arkラウンド"</string>
   <string name="gt_bb52f900a0567ac9">"Arkサーバー"</string>
@@ -262,7 +260,6 @@
   <string name="gt_916a464e6cfffe51">"競合あり"</string>
   <string name="gt_f8d6b3c8e8b286e3">"ウォレットデータの不整合"</string>
   <string name="gt_7a766440fe6254ac">"非接触"</string>
-  <string name="gt_85eb00994d09e4d0">"Content-Type"</string>
   <string name="gt_31fbef162594de01">"続ける"</string>
   <string name="gt_065277fcb38b2217">"見積もりなしで続行"</string>
   <string name="gt_aced5f27d837a4e9">"見積もりなしで続行しますか？"</string>
@@ -937,7 +934,6 @@
   <string name="gt_b896460456edd89b">"制限解除の確認"</string>
   <string name="gt_33a067f2594b14e7">"重複送金防止を解除しますか？"</string>
   <string name="gt_51a87000f35dc875">"重複支払い防止を解除…"</string>
-  <string name="gt_9aee6b1bcdf617d8">"POST"</string>
   <string name="gt_fb81b961af456e5e">"支払い完了"</string>
   <string name="gt_fa8b4f5768e435b1">"支払い元"</string>
   <string name="gt_a0145d18401ff94f">"Ark残高から支払われます。"</string>
@@ -1196,7 +1192,6 @@
   <string name="gt_2b93f3e367d004bf">"サーバーを更新しました"</string>
   <string name="gt_604dce445e326d95">"サービス"</string>
   <string name="gt_74a883a037bc227f">"設定"</string>
-  <string name="gt_22cfeb1a856972f7">"Settled Ark payment reports could not be removed"</string>
   <string name="gt_29887a5ff9846ccc">"共有"</string>
   <string name="gt_0682d833fd5c9126">"アプリのログを共有"</string>
   <string name="gt_483ffbdd70c9c49f">"場所を共有"</string>
