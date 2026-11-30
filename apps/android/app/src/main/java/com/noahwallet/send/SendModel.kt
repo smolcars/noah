@@ -106,9 +106,11 @@ class SendModel(val controller: SendController, private val network: String,
         val unchanged = { revision == recipientRevision && reviewAtStart == reviewGeneration }
         try {
             if (!recipientAccepted(keypad || keypadAfterNote, unchanged)) return
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
             if (revision == recipientRevision) {
-                error = "Unable to resolve this recipient. Please check the address."
+                // A service that refused says why; anything else is the recipient's lookup failing.
+                error = (failure as? SendFailure)?.takeIf { it.reason == SendFailure.Reason.refused }?.message
+                    ?: "Unable to resolve this recipient. Please check the address."
                 destinationError = parsed.error
             }
             return

@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1592,
-  "sourceKeys": 1637,
+  "catalogEntries": 1593,
+  "sourceKeys": 1638,
   "coverage": {
     "ios": {
       "used": [
@@ -1139,6 +1139,7 @@
         "The operation may have been submitted. Check its status before repeating it. Other recovery operations remain available.",
         "The outcome isn't known yet. This checks the payment. It won't send it again.",
         "The recipient no longer accepts this amount. Update or cancel the recurring payment.",
+        "The recipient's service refused this payment.",
         "The recorded transaction was found. Review its network status.",
         "The round,",
         "The selected balance cannot cover this payment and its fee.",
@@ -1436,10 +1437,18 @@
         "₿1 = 1 sat."
       ],
       "untranslated": {
-        "es": [],
-        "ja": [],
-        "ko": [],
-        "sv": []
+        "es": [
+          "gt_146410e38f34f10a"
+        ],
+        "ja": [
+          "gt_146410e38f34f10a"
+        ],
+        "ko": [
+          "gt_146410e38f34f10a"
+        ],
+        "sv": [
+          "gt_146410e38f34f10a"
+        ]
       }
     },
     "android": {
@@ -2578,6 +2587,7 @@
         "The operation may have been submitted. Check its status before repeating it. Other recovery operations remain available.",
         "The outcome isn't known yet. This checks the payment. It won't send it again.",
         "The recipient no longer accepts this amount. Update or cancel the recurring payment.",
+        "The recipient's service refused this payment.",
         "The recorded transaction was found. Review its network status.",
         "The round,",
         "The selected balance cannot cover this payment and its fee.",
@@ -2891,10 +2901,18 @@
         "₿1 = 1 sat."
       ],
       "untranslated": {
-        "es": [],
-        "ja": [],
-        "ko": [],
-        "sv": []
+        "es": [
+          "gt_146410e38f34f10a"
+        ],
+        "ja": [
+          "gt_146410e38f34f10a"
+        ],
+        "ko": [
+          "gt_146410e38f34f10a"
+        ],
+        "sv": [
+          "gt_146410e38f34f10a"
+        ]
       }
     }
   }

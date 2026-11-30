@@ -1,0 +1,214 @@
+{
+  "description": "Hand-specified LUD-06 error responses from an LNURL-pay endpoint or its callback, for SendRecipientService.response(status, body, host) on both platforms. expected.refused is the message shown (null: the generic refusal); invalid fails as before; ok passes the JSON through.",
+  "cases": [
+    {
+      "name": "200 with LUD-06 error shows the service's reason",
+      "input": {
+        "status": 200,
+        "body": "{\"status\":\"ERROR\",\"reason\":\"Please include a comment\"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "refused": "chat.example.com: Please include a comment"
+      }
+    },
+    {
+      "name": "4xx with LUD-06 error shows the service's reason",
+      "input": {
+        "status": 400,
+        "body": "{\"status\":\"ERROR\",\"reason\":\"Please include a comment\"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "refused": "chat.example.com: Please include a comment"
+      }
+    },
+    {
+      "name": "5xx with LUD-06 error shows the service's reason",
+      "input": {
+        "status": 500,
+        "body": "{\"status\":\"ERROR\",\"reason\":\"Try again later\"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "refused": "chat.example.com: Try again later"
+      }
+    },
+    {
+      "name": "status is matched without case",
+      "input": {
+        "status": 200,
+        "body": "{\"status\":\"error\",\"reason\":\"Amount too low\"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "refused": "chat.example.com: Amount too low"
+      }
+    },
+    {
+      "name": "error without a reason is the generic refusal",
+      "input": {
+        "status": 200,
+        "body": "{\"status\":\"ERROR\"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "refused": null
+      }
+    },
+    {
+      "name": "blank reason is the generic refusal",
+      "input": {
+        "status": 400,
+        "body": "{\"status\": \"ERROR\", \"reason\": \" \\n\\t \"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "refused": null
+      }
+    },
+    {
+      "name": "non-string reason is the generic refusal",
+      "input": {
+        "status": 200,
+        "body": "{\"status\":\"ERROR\",\"reason\":42}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "refused": null
+      }
+    },
+    {
+      "name": "line breaks, tabs and format characters become single spaces",
+      "input": {
+        "status": 200,
+        "body": "{\"status\": \"ERROR\", \"reason\": \"  Line one\\r\\nline\\ttwo\\u202eend\\u0000 \"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "refused": "chat.example.com: Line one line two end"
+      }
+    },
+    {
+      "name": "long reason is cut at 200 code points",
+      "input": {
+        "status": 200,
+        "body": "{\"status\": \"ERROR\", \"reason\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "refused": "chat.example.com: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+      }
+    },
+    {
+      "name": "reason of exactly 200 code points is kept whole",
+      "input": {
+        "status": 200,
+        "body": "{\"status\": \"ERROR\", \"reason\": \"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "refused": "chat.example.com: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+      }
+    },
+    {
+      "name": "astral characters count once",
+      "input": {
+        "status": 200,
+        "body": "{\"status\": \"ERROR\", \"reason\": \"😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "refused": "chat.example.com: 😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…"
+      }
+    },
+    {
+      "name": "200 pay request passes through",
+      "input": {
+        "status": 200,
+        "body": "{\"tag\":\"payRequest\",\"callback\":\"https://chat.example.com/cb\",\"minSendable\":1000,\"maxSendable\":2000}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "200 invoice passes through",
+      "input": {
+        "status": 200,
+        "body": "{\"pr\":\"lnbc1\",\"routes\":[]}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "status OK passes through",
+      "input": {
+        "status": 200,
+        "body": "{\"status\":\"OK\",\"pr\":\"lnbc1\"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "non-string status is not an error response",
+      "input": {
+        "status": 200,
+        "body": "{\"status\":1,\"pr\":\"lnbc1\"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "ok": true
+      }
+    },
+    {
+      "name": "4xx without an error response is invalid",
+      "input": {
+        "status": 404,
+        "body": "{\"tag\":\"payRequest\"}",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "invalid": true
+      }
+    },
+    {
+      "name": "non-JSON 5xx is invalid",
+      "input": {
+        "status": 502,
+        "body": "<html>Bad gateway</html>",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "invalid": true
+      }
+    },
+    {
+      "name": "non-JSON 200 is invalid",
+      "input": {
+        "status": 200,
+        "body": "not json",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "invalid": true
+      }
+    },
+    {
+      "name": "JSON array is invalid",
+      "input": {
+        "status": 200,
+        "body": "[{\"status\":\"ERROR\",\"reason\":\"nope\"}]",
+        "host": "chat.example.com"
+      },
+      "expected": {
+        "invalid": true
+      }
+    }
+  ]
+}

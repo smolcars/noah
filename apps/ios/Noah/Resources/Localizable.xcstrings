@@ -45961,6 +45961,42 @@
         }
       }
     },
+    "The recipient's service refused this payment.": {
+      "comment": "GT gt_146410e38f34f10a; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipient's service refused this payment."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipient's service refused this payment."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipient's service refused this payment."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipient's service refused this payment."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recipient's service refused this payment."
+          }
+        }
+      }
+    },
     "The recorded transaction was found. Review its network status.": {
       "comment": "GT gt_0d09cc372ee7f6aa; arguments: none",
       "extractionState": "manual",

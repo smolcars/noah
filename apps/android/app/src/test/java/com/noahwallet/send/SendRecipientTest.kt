@@ -125,6 +125,24 @@ class SendRecipientTest {
         m.continueStage()
         assertEquals("Carlos", reviewed?.comment); assertTrue(m.showReview)
     }
+    @Test fun aServicesRefusalIsShownInSteadOfOurGuess() = runBlocking {
+        val refused = SendFailure(SendFailure.Reason.refused, "example.com: Please include a comment")
+        // Refused while looking the address up: To shows the service's reason, not "check the address".
+        val lookup = model(this, resolve = { throw refused }); lookup.arkBalance = 10000
+        lookup.recipientFirst(); lookup.setRecipient("alice@example.com"); lookup.continueStage()
+        assertEquals(SendStage.recipient, lookup.stage); assertEquals(refused.message, lookup.error)
+        // Refused at the callback, when Review asks for the invoice: the same, and nothing is submitted.
+        var quotes = 0
+        val m = model(this, resolve = { SendRecipientRoute(it, 1000, 10_000_000, 10, null, "https://example.com/callback".toHttpUrl(), null) },
+            quote = { quotes++; throw refused })
+        m.amount = "1000"; m.arkBalance = 10000
+        m.importRecipient("alice@example.com", stay = true); m.continueStage(); m.continueStage()
+        assertEquals(1, quotes); assertEquals(refused.message, m.error); assertFalse(m.showReview); assertNull(m.controller.attempt)
+        // Anything else that fails a lookup keeps the generic advice.
+        val other = model(this, resolve = { throw SendFailure(SendFailure.Reason.invalid) }); other.arkBalance = 10000
+        other.recipientFirst(); other.setRecipient("alice@example.com"); other.continueStage()
+        assertEquals("Unable to resolve this recipient. Please check the address.", other.error)
+    }
     @Test fun lnurlValidatesExactAmountNetworkAndExpiry() {
         val value = invoice()
         assertTrue(runCatching { SendRecipientService.validateInvoice(value, 1000, "regtest") }.isFailure)

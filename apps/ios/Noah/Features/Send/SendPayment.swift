@@ -114,10 +114,14 @@ struct SendSnapshot: Codable, Sendable {
     /// in journals from before it was recorded.
     var invoicePaid: Bool? // swiftlint:disable:this discouraged_optional_boolean - persisted send journal fields; older records lack them
 }
-enum SendFailure: LocalizedError {
+enum SendFailure: LocalizedError, Equatable {
     case invalid, insufficient, expired, ownAddress, feeChanged, unresolved, fundsChanged, constructionFailed, lightningInProgress, recurringStopped
+    /// An LNURL service's LUD-06 error: its own words, prefixed by its host (`SendRecipientService.refusal`), or nil when it
+    /// gave none.
+    case refused(String?)
     var errorDescription: String? {
         switch self {
+        case .refused(let message): message ?? "The recipient's service refused this payment."
         case .recurringStopped: "Recurring payment stopped before submission. No payment was sent."
         case .lightningInProgress: "Another Lightning payment is still in progress. Try again once it completes."
         case .constructionFailed: "The transaction could not be built. No payment was submitted. Review the amount and fee."

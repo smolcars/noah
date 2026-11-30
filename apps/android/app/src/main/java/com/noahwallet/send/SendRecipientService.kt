@@ -21,7 +21,7 @@ class SendRecipientService(private val network: String, private val warn: (Strin
         else PaymentEncoding.bech32(value)?.let { PaymentEncoding.bytes(it.words)?.toString(Charsets.UTF_8)?.toHttpUrlOrNull() }
         requireSend(SendDestination.allowsLnurl(endpoint))
         val request = endpoint!!.newBuilder().apply { runCatching { arkServerKey() }.getOrNull()?.let { addQueryParameter("ark", it) } }.build()
-        val response = fetch(request)
+        val response = get(request)
         fun string(key: String) = response[key]?.jsonPrimitive?.contentOrNull
         val callback = string("callback")?.toHttpUrlOrNull()
         val min = response["minSendable"]?.jsonPrimitive?.longOrNull; val max = response["maxSendable"]?.jsonPrimitive?.longOrNull
@@ -35,23 +35,49 @@ class SendRecipientService(private val network: String, private val warn: (Strin
         requireSend(msat in route.minMsat..route.maxMsat && payment.comment.length <= route.commentAllowed)
         val url = route.callback.newBuilder().removeAllQueryParameters("amount").removeAllQueryParameters("comment")
             .addQueryParameter("amount", msat.toString()).addQueryParameter("comment", payment.comment).build()
-        val invoice = fetch(url)["pr"]?.jsonPrimitive?.contentOrNull ?: throw SendFailure(SendFailure.Reason.invalid)
+        val invoice = get(url)["pr"]?.jsonPrimitive?.contentOrNull ?: throw SendFailure(SendFailure.Reason.invalid)
         validateInvoice(invoice, payment.amount, network)
         val decoded = PaymentEncoding.invoice(invoice)!!
         if (route.metadata != null && decoded.descriptionHash != PaymentEncoding.hex(PaymentEncoding.sha256(route.metadata.toByteArray())))
             warn("LNURL invoice description hash does not commit to endpoint metadata")
         return invoice
     }
+    /** A service may answer either request with LUD-06's `{"status": "ERROR", "reason": …}`: its reason is shown, not ours. */
+    private suspend fun get(url: HttpUrl): JsonObject = fetch(url).also { response -> refusal(response, url.host)?.let { throw it } }
     companion object {
+        /** Longest reason shown, in code points; a longer one is cut and ends with "…". */
+        private const val REASON_LIMIT = 200
         private val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).followRedirects(false).build()
         private suspend fun fetchJSON(url: HttpUrl): JsonObject = withContext(Dispatchers.IO) {
-            http.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                requireSend(response.code == 200)
-                val source = response.body.source()
+            http.newCall(Request.Builder().url(url).build()).execute().use { reply ->
+                val source = reply.body.source()
                 source.request(65537); requireSend(source.buffer.size <= 65536)
-                Json.parseToJsonElement(source.readUtf8()).jsonObject
+                response(reply.code, source.readUtf8(), url.host)
             }
         }
+        /** A response's JSON object. Anything but 200 is refused with the service's error when its body is one (LUD-06 allows
+         *  either status), and fails otherwise. */
+        fun response(code: Int, body: String, host: String): JsonObject {
+            val json = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
+            json?.let { refusal(it, host) }?.let { throw it }
+            if (code != 200 || json == null) throw SendFailure(SendFailure.Reason.invalid)
+            return json
+        }
+        /** LUD-06's error response as a failure that shows its reason, prefixed by the [host] that gave it: the words are the
+         *  service's, never Noah's. Control and format characters and line breaks become spaces, and a long reason is cut. */
+        fun refusal(response: JsonObject, host: String): SendFailure? {
+            val status = (response["status"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (!status.equals("error", ignoreCase = true)) return null
+            val raw = (response["reason"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+            val points = raw.codePoints().map { if (Character.getType(it) in hidden) ' '.code else it }.toArray()
+            val reason = String(points, 0, points.size).split(' ').filter(String::isNotEmpty).joinToString(" ")
+            if (reason.isEmpty()) return SendFailure(SendFailure.Reason.refused)
+            val count = reason.codePointCount(0, reason.length)
+            val shown = if (count <= REASON_LIMIT) reason else reason.substring(0, reason.offsetByCodePoints(0, REASON_LIMIT)).trimEnd() + "…"
+            return SendFailure(SendFailure.Reason.refused, "$host: $shown")
+        }
+        private val hidden = setOf(Character.CONTROL, Character.FORMAT, Character.SPACE_SEPARATOR, Character.LINE_SEPARATOR,
+            Character.PARAGRAPH_SEPARATOR).map(Byte::toInt).toSet()
         fun validateInvoice(value: String, amount: Long, network: String) {
             val parsed = SendDestination.parse(value, network); val invoice = PaymentEncoding.invoice(value)
             requireSend(parsed.destinationType == "lightning" && parsed.error == null && invoice?.sats?.compareTo(amount.toBigDecimal()) == 0)

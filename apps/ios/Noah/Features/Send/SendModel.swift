@@ -265,7 +265,12 @@ import Observation
                 guard matchingRoute != nil else { throw SendFailure.invalid }
             } catch {
                 guard revision == recipientRevision else { return }
-                self.error = "Unable to resolve this recipient. Please check the address."
+                // A service that refused says why; anything else is the recipient's lookup failing.
+                if let failure = error as? SendFailure, case .refused = failure {
+                    self.error = failure.errorDescription
+                } else {
+                    self.error = "Unable to resolve this recipient. Please check the address."
+                }
                 return
             }
             // A scan, paste or tapped result hasn't shown the note field yet: stop on To so a note can be added.

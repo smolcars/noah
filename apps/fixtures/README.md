@@ -41,6 +41,14 @@ resolution refuses before any request. `error` is the English message. The RN-ge
 `send-utils.json` and `send-amount-safety.json` have no vectors for these inputs and pass
 unchanged, so no RN vector is overridden.
 
+LNURL error replies: `lnurl-error-responses.json` is native-only and hand-specified from
+LUD-06's `{"status": "ERROR", "reason": …}`. It covers the endpoint and callback replies
+`SendRecipientService.response(status, body, host)` reads: an error reply with any HTTP
+status refuses the payment with the service's reason, prefixed by its host (line breaks,
+control and format characters become single spaces; past 200 code points it is cut and
+ends with `…`), or with the generic refusal when it gives none; anything else but a 200
+JSON object fails as before.
+
 M6 boarding/exits: the fixtures are frozen from the React Native app and edited by hand; keep both platforms' tests passing. Their generator imported
 RN's `exitFeeEstimate`, `exitTimeline`, `useExitOverview`, and `buildAutoBoardPlan`;
 only platform/network dependencies were mocked. `exit-fee-estimate` (82),

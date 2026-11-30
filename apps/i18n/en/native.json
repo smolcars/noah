@@ -145,6 +145,7 @@
   "gt_13f480745fda01b8": "Waiting for block {{height}} · {{n}} of {{total}}",
   "gt_13f9f26fa93bba36": "In use right now",
   "gt_14303aa0c4a08d39": "End date",
+  "gt_146410e38f34f10a": "The recipient's service refused this payment.",
   "gt_1478662458cf20d0": "Chain anchor",
   "gt_14835c06d76778bb": "No Lightning payments",
   "gt_14c805ec3e8cb07b": "Waiting for secure storage",

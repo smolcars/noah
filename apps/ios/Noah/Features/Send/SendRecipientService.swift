@@ -13,14 +13,15 @@ struct SendRecipientRoute: Sendable {
 enum SendRecipientService {
     typealias Fetch = @Sendable (URLRequest) async throws -> (Data, URLResponse)
     /// LNURL's HTTP client, as Android's: no redirects (a 3xx fails the lookup), nothing cached, 20 s in total, and at most
-    /// 64 KiB read, refused from `Content-Length` before the body or as soon as the stream passes it.
+    /// 64 KiB read, refused from `Content-Length` before the body or as soon as the stream passes it. Any status is read:
+    /// `response(status:data:host:)` decides, so a service's error reply can say why.
     static func fetch(_ request: URLRequest) async throws -> (Data, URLResponse) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForResource = 20
         let session = URLSession(configuration: configuration, delegate: RefuseRedirects(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         let (bytes, response) = try await session.bytes(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200, response.expectedContentLength <= 65536 else { throw SendFailure.invalid }
+        guard response.expectedContentLength <= 65536 else { throw SendFailure.invalid }
         var data = Data()
         for try await byte in bytes {
             guard data.count < 65536 else { throw SendFailure.invalid }
@@ -57,6 +58,7 @@ enum SendRecipientService {
         }
         guard let url = endpoint?.url else { throw SendFailure.invalid }
         let (data, response) = try await fetch(URLRequest(url: url, timeoutInterval: 20))
+        let body = try Self.response(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data, host: url.host ?? "")
         struct Response: Decodable {
             let tag: String
             let callback: String
@@ -66,8 +68,8 @@ enum SendRecipientService {
             let ark: String?
             let metadata: String?
         }
-        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 65536 else { throw SendFailure.invalid }
-        let decoded = try JSONDecoder().decode(Response.self, from: data)
+        guard data.count <= 65536 else { throw SendFailure.invalid }
+        let decoded = try JSONDecoder().decode(Response.self, from: body)
         guard decoded.tag == "payRequest", let callback = URL(string: decoded.callback),
               URLComponents(url: callback, resolvingAgainstBaseURL: false).map(SendDestination.allowsLnurl) == true,
               decoded.minSendable <= decoded.maxSendable
@@ -95,11 +97,38 @@ enum SendRecipientService {
         components.queryItems = items
         guard let url = components.url else { throw SendFailure.invalid }
         let (data, response) = try await fetch(URLRequest(url: url, timeoutInterval: 20))
+        let body = try Self.response(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data, host: url.host ?? "")
         struct Response: Decodable { let pr: String }
-        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 65536 else { throw SendFailure.invalid }
-        let invoice = try JSONDecoder().decode(Response.self, from: data).pr
+        guard data.count <= 65536 else { throw SendFailure.invalid }
+        let invoice = try JSONDecoder().decode(Response.self, from: body).pr
         try validateInvoice(invoice, amount: payment.amount, metadata: route.metadata)
         return invoice
+    }
+    /// The body when it is a JSON object. A service may answer either request with LUD-06's
+    /// `{"status": "ERROR", "reason": …}`, with any status: that is refused with its reason. Anything else but 200 fails.
+    static func response(status: Int, data: Data, host: String) throws -> Data {
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        if let object, let refusal = refusal(object, host: host) { throw refusal }
+        guard status == 200, object != nil else { throw SendFailure.invalid }
+        return data
+    }
+    /// Longest reason shown, in Unicode scalars; a longer one is cut and ends with "…".
+    static let reasonLimit = 200
+    /// LUD-06's error response as a failure that shows its reason, prefixed by the `host` that gave it: the words are the
+    /// service's, never Noah's. Control and format characters and line breaks become spaces, and a long reason is cut.
+    static func refusal(_ response: [String: Any], host: String) -> SendFailure? {
+        guard let status = response["status"] as? String, status.caseInsensitiveCompare("error") == .orderedSame else { return nil }
+        let hidden: [Unicode.GeneralCategory] = [.control, .format, .spaceSeparator, .lineSeparator, .paragraphSeparator]
+        var scalars = String.UnicodeScalarView()
+        for scalar in ((response["reason"] as? String) ?? "").unicodeScalars {
+            scalars.append(hidden.contains(scalar.properties.generalCategory) ? " " : scalar)
+        }
+        let reason = String(scalars).split(separator: " ").joined(separator: " ")
+        guard !reason.isEmpty else { return .refused(nil) }
+        guard reason.unicodeScalars.count > reasonLimit else { return .refused("\(host): \(reason)") }
+        var cut = String(reason.unicodeScalars.prefix(reasonLimit))
+        while cut.hasSuffix(" ") { cut.removeLast() }
+        return .refused("\(host): \(cut)…")
     }
     static func validateInvoice(_ value: String, amount: UInt64, metadata: String?) throws {
         let parsed = SendDestination.parse(value)

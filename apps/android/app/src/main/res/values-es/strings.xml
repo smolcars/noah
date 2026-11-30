@@ -1315,6 +1315,7 @@
   <string name="gt_bc71b743861782dc">"Es posible que la operación se haya iniciado. Comprueba su estado antes de repetirla. Las demás operaciones de recuperación siguen disponibles."</string>
   <string name="gt_58031d0ba8c82f55">"Aún no se conoce el resultado. Esta acción comprueba el estado del pago sin volver a enviarlo."</string>
   <string name="gt_b0186376f1dac3ea">"El destinatario ya no acepta este importe. Actualiza o cancela el pago recurrente."</string>
+  <string name="gt_146410e38f34f10a">"The recipient\'s service refused this payment."</string>
   <string name="gt_0d09cc372ee7f6aa">"Se encontró la transacción registrada. Revisa su estado en la red."</string>
   <string name="gt_75b3d8381b514e22">"La ronda,"</string>
   <string name="gt_a8e2a0913b846c88">"El saldo seleccionado no alcanza para cubrir este pago y su comisión."</string>
