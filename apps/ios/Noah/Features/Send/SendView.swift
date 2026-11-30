@@ -370,7 +370,8 @@ extension SendView {
         }
         .task(id: model.destination) {
             async let suggestions: Void = loadSuggestions()
-            await model.previewRecipient()
+            // Like suggestions, the lookup waits for typing to pause, so no half-typed domain is asked.
+            if (try? await Task.sleep(for: .milliseconds(200))) != nil { await model.previewRecipient() }
             await suggestions
         }
     }

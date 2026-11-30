@@ -59,6 +59,21 @@ class SendLnurlLimitsTest {
         assertEquals("500", m.amount); assertEquals(amountLimit, m.error)
     }
 
+    @Test fun aLatePreviewKeepsWhatNextApplied() = runBlocking {
+        // To's lookup is still out when Next looks the recipient up itself and fixes its amount; the endpoint answered
+        // To's lookup with a range.
+        val gate = CompletableDeferred<Unit>(); var lookups = 0
+        val m = SendModel(controller(FakeSendWallet(), TestJournal(), this), "regtest", {
+            if (++lookups == 1) { gate.await(); route(it, 1000, 100_000_000) } else route(it, 21_000_000, 21_000_000)
+        }, { SendQuote(it.amount, 0, it.amount) }, {}, this).apply { arkBalance = 500_000 }
+        m.recipientFirst(); m.setRecipient("a@example.com")
+        val preview = launch { m.previewRecipient() }
+        yield()
+        m.continueStage()
+        gate.complete(Unit); preview.join()
+        assertEquals(21_000L..21_000L, m.matchingRoute?.acceptedSats); assertFalse(m.parsed.isAmountEditable); assertEquals("21000", m.amount)
+    }
+
     @Test fun anAmountTypedFirstOutsideTheLimitsGoesBackToAmount() = runBlocking {
         val reviewed = mutableListOf<SendPayment>()
         val m = model(this, 10_000_000, 100_000_000, reviewed)
