@@ -122,7 +122,7 @@ class PaymentLinks : ViewModel() {
          * Only an offer's words are joined across `+` and whitespace, so a `+` list item stays a word of its own.
          */
         private fun words(text: String): List<String> {
-            val cut = text.length > SHARED_CHARS && !text[SHARED_CHARS].isWhitespace()
+            val cut = text.length > SHARED_CHARS && !text[SHARED_CHARS - 1].isWhitespace() && !text[SHARED_CHARS].isWhitespace()
             val words = text.take(SHARED_CHARS).split(whitespace).filter(String::isNotEmpty).let { if (cut) it.dropLast(1) else it }
             return words.fold(mutableListOf()) { joined, word ->
                 val last = joined.lastOrNull()
@@ -130,8 +130,13 @@ class PaymentLinks : ViewModel() {
                 joined
             }
         }
-        private fun isOfferStart(word: String) =
-            trimEdges(word).let { if (schemeOf(it) == "lightning") it.drop("lightning:".length) else it }.startsWith("lno1", ignoreCase = true)
+        /** A word an offer starts: `lno1…`, bare or wrapped as a link carries it (`lightning:`, `noahwallet:` or both). */
+        private fun isOfferStart(word: String): Boolean {
+            var w = trimEdges(word)
+            if (schemeOf(w) == "noahwallet") w = w.drop("noahwallet:".length).removePrefix("//")
+            if (schemeOf(w) == "lightning") w = w.drop("lightning:".length)
+            return w.startsWith("lno1", ignoreCase = true)
+        }
         /**
          * The word without the quotes, sentence punctuation and brackets around it. A bracket goes only when it wraps the word or
          * has no partner in it, so a URI's own `(…)` stays whole.

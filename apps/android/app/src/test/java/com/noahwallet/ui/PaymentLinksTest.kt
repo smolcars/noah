@@ -152,6 +152,8 @@ class PaymentLinksTest {
         assertTrue(SendDestination.parse(testnet, "regtest").error is SendDestinationError.NetworkMismatch)
         assertEquals(joined, PaymentLinks.shared("Offer:\n$split\nThanks"))
         assertEquals("lightning:$joined", PaymentLinks.shared("lightning:$split"))
+        assertEquals("lightning:$joined", PaymentLinks.shared("noahwallet:lightning:$split"))
+        assertEquals(joined, PaymentLinks.shared("noahwallet://$split"))
         assertEquals("offer", SendDestination.parse(joined, "mainnet").destinationType)
         // Only an offer joins across `+`: a Markdown `+` list item stays its own word, so its link still wins.
         assertEquals("bitcoin:$address", PaymentLinks.shared("alice@example.com\n+ bitcoin:$address"))
@@ -165,6 +167,7 @@ class PaymentLinksTest {
         assertNull(PaymentLinks.shared(" ".repeat(19_983) + "alice@example.com.evil"))
         assertEquals("alice@example.com", PaymentLinks.shared(" ".repeat(19_983) + "alice@example.com"))
         assertEquals("alice@example.com", PaymentLinks.shared(" ".repeat(19_983) + "alice@example.com and more"))
+        assertEquals("alice@example.com", PaymentLinks.shared(" ".repeat(19_982) + "alice@example.com more"))
         // No request: nothing is held, and Noah just opens. Unsupported schemes are no request, as in a link.
         for (text in listOf("", "   ", "See you at 12:30 on https://example.com", "lnurlw:LNURL1DP68GURN8GHJ7", "lnbc1notaninvoice")) {
             assertNull(text, PaymentLinks.shared(text))
