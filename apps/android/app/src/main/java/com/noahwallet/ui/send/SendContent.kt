@@ -541,10 +541,28 @@ private fun AmountNotes(model: SendModel, env: SendEnv) {
             model.maxSend(); keep?.let(model::setRecipient)
         }
     }
-    listOfNotNull(env.pendingRound, if (!model.parsed.isAmountEditable) tr("Amount set by payment request") else null).forEach {
+    val request = if (model.parsed.isAmountEditable) limitsLine(model, env) else tr("Amount set by payment request")
+    listOfNotNull(env.pendingRound, request).forEach {
         Text(it, Modifier.fillMaxWidth().padding(top = 10.dp), style = SendType.small, color = palette.muted, textAlign = TextAlign.Center)
     }
-    model.error?.let { ErrorLine(it, model) }
+    // An amount outside an LNURL-pay recipient's limits names the limit it broke.
+    val limitError = model.brokenLimit?.let { (below, sats) ->
+        val limit = formatted(sats, env)
+        if (below) tr("This recipient accepts at least {amount}.", limit) else tr("This recipient accepts at most {amount}.", limit)
+    }
+    model.error?.let { ErrorLine(it, model, limitError) }
+}
+
+/** An LNURL-pay recipient's limits worth knowing before Next ([com.noahwallet.send.SendRecipientRoute.shownLimits]). */
+@Composable
+private fun limitsLine(model: SendModel, env: SendEnv): String? {
+    val (min, max) = model.matchingRoute?.shownLimits(maxOf(model.arkBalance, model.onchainBalance)) ?: return null
+    return when {
+        min != null && max != null -> tr("Between {min} and {max}", formatted(min, env), formatted(max, env))
+        min != null -> tr("Minimum {amount}", formatted(min, env))
+        max != null -> tr("Maximum {amount}", formatted(max, env))
+        else -> null
+    }
 }
 
 private fun fiatTyping(amount: String, currency: String, locale: Locale): String {
@@ -569,11 +587,11 @@ private fun AutoFit(content: @Composable () -> Unit) {
 private fun Modifier.clickableNoRipple(onClick: () -> Unit) = clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
 
 @Composable
-private fun ErrorLine(text: String, model: SendModel? = null) {
+private fun ErrorLine(text: String, model: SendModel? = null, shown: String? = null) {
     val context = LocalContext.current
     // A wrong network says so plainly; the parser's own wording ("expected regtest, got mainnet") stays in its error.
     val wrongNetwork = wrongNetwork(model?.destinationError)
-    Text(if (wrongNetwork) tr("This address is for a different Bitcoin network.") else model?.destinationError?.localized(context) ?: tr(text),
+    Text(if (wrongNetwork) tr("This address is for a different Bitcoin network.") else model?.destinationError?.localized(context) ?: shown ?: tr(text),
         Modifier.fillMaxWidth().padding(top = 12.dp), style = SendType.small,
         color = LocalPalette.current.failure, textAlign = TextAlign.Center)
 }

@@ -9,6 +9,19 @@ struct SendRecipientRoute: Sendable {
     var arkAddress: String?
     var callback: URL?
     var metadata: String?
+
+    /// The whole satoshis it accepts (Noah never pays a fraction of one), or nil when none fits between its limits.
+    var acceptedSats: ClosedRange<UInt64>? {
+        let low = max(1, minMsat / 1000 + (minMsat.isMultiple(of: 1000) ? 0 : 1)), high = maxMsat / 1000
+        return low <= high ? low...high : nil
+    }
+
+    /// The limits Amount shows: a minimum above 1 sat, and a maximum below `available` (Amount already stops more than
+    /// that). Neither for a fixed amount, which Amount shows as set by the request.
+    func shownLimits(available: UInt64) -> (min: UInt64?, max: UInt64?) {
+        guard let accepted = acceptedSats, accepted.lowerBound < accepted.upperBound else { return (nil, nil) }
+        return (minMsat > 1000 ? accepted.lowerBound : nil, accepted.upperBound < available ? accepted.upperBound : nil)
+    }
 }
 enum SendRecipientService {
     typealias Fetch = @Sendable (URLRequest) async throws -> (Data, URLResponse)

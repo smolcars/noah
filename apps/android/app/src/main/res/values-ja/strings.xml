@@ -136,6 +136,7 @@
   <string name="gt_74e492d5d0df0bab">"始める前に"</string>
   <string name="gt_c47d21c643c02c57">"おすすめ"</string>
   <string name="gt_703390318bd55aef">"ベータ"</string>
+  <string name="gt_07809a0f6f86cce6">"Between %1$s and %2$s"</string>
   <string name="gt_b4056df6691f8dc7">"ビットコイン"</string>
   <string name="gt_a7b822040637297e">"Bitcoin (BIP-177)"</string>
   <string name="gt_f7cf2bcf911db9ad">"Bitcoin Core"</string>
@@ -405,6 +406,7 @@
   <string name="gt_d250d2a02a78eb03">"Arkアドレス、ライトニングアドレス、またはBOLT12オファーを入力してください。"</string>
   <string name="gt_09694e31973d26c1">"Esplora APIのエンドポイントを入力してください。"</string>
   <string name="gt_b07b96712b96ce92">"0より大きい金額を入力してください。"</string>
+  <string name="gt_e3759401b36528dd">"Enter an amount this recipient accepts."</string>
   <string name="gt_4e0f1fca29a8da4a">"このネットワークのオンチェーンのビットコインアドレスを入力してください。"</string>
   <string name="gt_a553c3e6a86cf907">"支払い回数を入力してください。"</string>
   <string name="gt_d22d6bb98979c568">"%1$s に送信したコードを入力してください"</string>
@@ -707,8 +709,10 @@
   <string name="gt_5926f9770e915ee6">"メンテナンス更新が完了しました"</string>
   <string name="gt_a1a5936d3b0f8a69">"最大"</string>
   <string name="gt_f62bb082d169c40c">"利用可能な最大額"</string>
+  <string name="gt_ae878140e63d1e46">"Maximum %1$s"</string>
   <string name="gt_2f77668a9dfbf8d5">"メッセージ"</string>
   <string name="gt_9eddf573cb509f1f">"メタデータ"</string>
+  <string name="gt_564f052920ffb00f">"Minimum %1$s"</string>
   <string name="gt_9b11f6b707d2a03e">"毎月"</string>
   <string name="gt_d47d7cb0e4f8fd2b">"その他"</string>
   <string name="gt_6ecc3df6bffdd06c">"移動"</string>
@@ -1357,6 +1361,9 @@
   <string name="gt_40db1d4d49d0c277">"このフレーズではバックアップのロックを解除できないか、バックアップが破損しています。12個または24個すべての単語とその順序を確認してください。"</string>
   <string name="gt_7d13ecdf60d28aa9">"この店舗では別の決済アプリが必要な場合があります"</string>
   <string name="gt_44f3e818daadd169">"この場所に登録されているリンクは無効です。"</string>
+  <string name="gt_cd13ab1455231d56">"This recipient accepts at least %1$s."</string>
+  <string name="gt_554fdfde49800aa7">"This recipient accepts at most %1$s."</string>
+  <string name="gt_f586a1f492b18b9f">"This recipient asks for a fraction of a satoshi, which can\'t be sent."</string>
   <string name="gt_5d5cfeffe0f4ad97">"委任されたArkラウンドで選択したVTXOを更新します。"</string>
   <string name="gt_01d7d06401b5eaad">"このスマートフォンからウォレットと復元フレーズを削除します。元に戻すことはできません。"</string>
   <string name="gt_e3475188c78e15ad">"この端末からウォレットと復元フレーズを削除します。復元フレーズを保存してあることを確認してください。確認のため delete と入力してください。"</string>

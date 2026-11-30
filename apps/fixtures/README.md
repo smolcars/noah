@@ -37,7 +37,8 @@ checks, HTTPS-only LNURL and typed errors stay as they are; every LNURL form (ad
 `lnurlp://`, `lnurl1` and the pay-request callback) refuses userinfo and `.onion` hosts,
 which would need cleartext. Its shape is `send-utils`, plus `url` for `lnurl` results and
 refused LNURL forms: the HTTPS endpoint resolution requests first, or null when
-resolution refuses before any request. `error` is the English message. The RN-generated
+resolution refuses before any request, and `shown` where given: what To shows for the input
+scanned, pasted or linked. `error` is the English message. The RN-generated
 `send-utils.json` and `send-amount-safety.json` have no vectors for these inputs and pass
 unchanged, so no RN vector is overridden.
 

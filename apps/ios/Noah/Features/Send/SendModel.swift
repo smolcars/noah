@@ -4,9 +4,15 @@ import Observation
 @MainActor @Observable final class SendModel {
     static let amountRange: ClosedRange<UInt64> = 1...2_100_000_000_000_000
     static let zeroAmountError = "Enter an amount greater than zero."
+    /// Amount shows it with the limit the amount broke (SendView); this is the text without one.
+    static let amountLimitError = "Enter an amount this recipient accepts."
+    static let subSatoshiError = "This recipient asks for a fraction of a satoshi, which can't be sent."
     var amount = "" {
         // Only Next asks for an amount; a valid one answers it. Other errors (an invalid paste) stay.
-        didSet { if errorSource == Self.zeroAmountError, Self.amountRange.contains(sats) { errorSource = nil } }
+        didSet {
+            if errorSource == Self.zeroAmountError, Self.amountRange.contains(sats) { errorSource = nil }
+            if errorSource == Self.amountLimitError, acceptsAmount { errorSource = nil }
+        }
     }
     var destination = "" {
         didSet {
@@ -98,6 +104,11 @@ import Observation
               route.destination == SendDestination.cleaned(destination).lowercased() else { return nil }
         return route
     }
+    /// Whether an LNURL-pay recipient's limits take this amount; true for every other recipient.
+    var acceptsAmount: Bool {
+        guard let route = matchingRoute else { return true }
+        return route.acceptedSats?.contains(sats) == true
+    }
     var rails: [SendRail] {
         if parsed.destinationType == "lnurl", matchingRoute?.arkAddress != nil, comment.isEmpty { return [.ark, .lightning] }
         return SendFlow.rails(type: parsed.destinationType, request: parsed.bip321)
@@ -182,7 +193,7 @@ import Observation
     /// (with any amount typed) and shows the recipient, and one that isn't a destination keeps
     /// today's error on Amount.
     func importRecipient(_ value: String) async {
-        destination = value
+        destination = SendDestination.imported(value)
         let fromAmount = stage == .amount
         if fromAmount { progress.entry = .recipientFirst } else { stage = .recipient }
         await acceptRecipient(keepingKeypad: fromAmount)
@@ -191,7 +202,8 @@ import Observation
         let candidate = destination
         let revision = recipientRevision
         let preview = SendDestination.parse(candidate)
-        guard preview.destinationType == "lnurl" else {
+        // One already looked up keeps what To made of it, such as a fixed amount.
+        guard preview.destinationType == "lnurl", matchingRoute == nil else {
             resolvingRecipient = false
             return
         }
@@ -220,6 +232,33 @@ import Observation
         }
     }
 
+    /// An LNURL-pay recipient, looked up unless the preview already has: one whose limits leave a single whole-sat
+    /// amount behaves like an invoice with one. False: stop here, superseded, unresolved or unpayable.
+    private func applyLnurlRoute() async -> Bool {
+        if matchingRoute == nil {
+            let revision = recipientRevision
+            do {
+                let resolved = try await resolveRecipient(SendDestination.cleaned(destination).lowercased())
+                guard revision == recipientRevision else { return false }
+                route = resolved
+                guard matchingRoute != nil else { throw SendFailure.invalid }
+            } catch {
+                guard revision == recipientRevision else { return false }
+                self.error = "Unable to resolve this recipient. Please check the address."
+                return false
+            }
+        }
+        guard let accepted = matchingRoute?.acceptedSats else {
+            error = Self.subSatoshiError
+            return false
+        }
+        if accepted.lowerBound == accepted.upperBound {
+            parsed.amount = Decimal(accepted.lowerBound)
+            parsed.isAmountEditable = false
+        }
+        return true
+    }
+
     func acceptRecipient(keepingKeypad fromKeypad: Bool = false) async {
         guard !busy, !controller.locked else { return }
         let keepingKeypad = fromKeypad || keypadAfterNote
@@ -244,6 +283,8 @@ import Observation
             return
         }
         if type == "offer", await !applyOfferAmount() { return }
+        let resolvingNow = type == "lnurl" && matchingRoute == nil
+        if type == "lnurl", await !applyLnurlRoute() { return }
         if let fixed = parsed.amount {
             // swiftlint:disable:next legacy_objc_type - Decimal converts to an integer only through NSDecimalNumber
             let number = NSDecimalNumber(decimal: fixed)
@@ -255,31 +296,21 @@ import Observation
             useFiat = false
             progress.amountConfirmed = true
         }
-        if type == "lnurl", matchingRoute == nil {
-            let revision = recipientRevision
-            let candidate = SendDestination.cleaned(destination).lowercased()
-            do {
-                let resolved = try await resolveRecipient(candidate)
-                guard revision == recipientRevision else { return }
-                route = resolved
-                guard matchingRoute != nil else { throw SendFailure.invalid }
-            } catch {
-                guard revision == recipientRevision else { return }
-                self.error = "Unable to resolve this recipient. Please check the address."
-                return
-            }
-            // A scan, paste or tapped result hasn't shown the note field yet: stop on To so a note can be added.
-            if (matchingRoute?.commentAllowed ?? 0) > 0, comment.isEmpty {
-                keypadAfterNote = keepingKeypad
-                stage = .recipient
-                return
-            }
+        // A scan, paste or tapped result hasn't shown the note field yet: stop on To so a note can be added.
+        if resolvingNow, (matchingRoute?.commentAllowed ?? 0) > 0, comment.isEmpty {
+            keypadAfterNote = keepingKeypad
+            stage = .recipient
+            return
         }
         progress.recipientConfirmed = true
         keypadAfterNote = false
         if keepingKeypad { progress.amountConfirmed = parsed.amount != nil } else if sats > 0 { progress.amountConfirmed = true }
+        // An amount typed first that this recipient doesn't accept goes back to Amount, kept for editing.
+        let outsideLimits = progress.amountConfirmed && !acceptsAmount
+        if outsideLimits { progress.amountConfirmed = false }
         progress.selectedRail = isMax ? .onchain : SendFlow.recommend(rails, availability: availability)
         await advance()
+        if outsideLimits { error = Self.amountLimitError }
     }
     func advance() async {
         error = nil
@@ -303,6 +334,10 @@ import Observation
         case .amount:
             guard Self.amountRange.contains(sats) else {
                 error = Self.zeroAmountError
+                return
+            }
+            guard acceptsAmount else {
+                error = Self.amountLimitError
                 return
             }
             progress.amountConfirmed = true
@@ -342,16 +377,9 @@ import Observation
                 guard let key = SendDestination.requestKeys[selected], let value = request[key] else { throw SendFailure.invalid }
                 target = value
             }
-            if method == "lnurl" {
-                guard let route = matchingRoute else { throw SendFailure.invalid }
-                let (msat, overflow) = sats.multipliedReportingOverflow(by: 1000)
-                guard !overflow, msat >= route.minMsat, msat <= route.maxMsat,
-                      comment.utf16.count <= route.commentAllowed
-                else { throw SendFailure.invalid }
-                if rail == .ark, comment.isEmpty, let ark = route.arkAddress {
-                    method = "ark"
-                    target = ark
-                }
+            if method == "lnurl", let ark = try lnurlArkAddress(rail: rail) {
+                method = "ark"
+                target = ark
             }
             // A BIP-321 invoice may carry an amount even when its URI does not.
             if method == "lightning", let fixed = PaymentEncoding.invoice(target)?.sats, fixed > 0,
@@ -375,6 +403,11 @@ import Observation
             quote = reviewed
             self.payment = payment
             showReview = true
+        } catch is OutsideLimits {
+            guard !Task.isCancelled, generation == reviewGeneration else { return }
+            progress.amountConfirmed = false
+            stage = .amount
+            self.error = Self.amountLimitError
         } catch {
             guard !Task.isCancelled, generation == reviewGeneration else { return }
             self.error =
@@ -382,6 +415,19 @@ import Observation
                     ?? "Unable to prepare this payment. Check the destination and available funds."
             stage = .recipient
         }
+    }
+    private struct OutsideLimits: Error {}
+    /// The Ark address an LNURL-pay recipient takes on the Ark rail without a note, else nil to pay its invoice. Throws when the
+    /// amount or note doesn't fit the recipient's limits.
+    private func lnurlArkAddress(rail: SendRail) throws -> String? {
+        guard let route = matchingRoute else { throw SendFailure.invalid }
+        // A fiat amount can drift out of the limits Amount checked.
+        guard acceptsAmount else { throw OutsideLimits() }
+        let (msat, overflow) = sats.multipliedReportingOverflow(by: 1000)
+        guard !overflow, msat >= route.minMsat, msat <= route.maxMsat,
+              comment.utf16.count <= route.commentAllowed
+        else { throw SendFailure.invalid }
+        return rail == .ark && comment.isEmpty ? route.arkAddress : nil
     }
     func discardReview() {
         reviewGeneration += 1
@@ -421,10 +467,12 @@ import Observation
     }
 
     func toggleCurrency() {
-        guard let btcPrice else { return }
+        // A fixed amount stays in sats: a fiat round trip could round it away from what the request asks for.
+        guard parsed.isAmountEditable, let btcPrice else { return }
         let sats = sats
-        amount =
-            useFiat ? String(sats) : FiatCurrency.satsToFiat(Int64(sats), btcPrice: btcPrice, currency: fiatCurrency)
+        // The currency first, so amount's didSet checks the converted text in it.
         useFiat.toggle()
+        amount =
+            useFiat ? FiatCurrency.satsToFiat(Int64(sats), btcPrice: btcPrice, currency: fiatCurrency) : String(sats)
     }
 }

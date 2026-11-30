@@ -10,6 +10,12 @@ import java.net.URLDecoder
 data class SendDestination(val destinationType: String? = null, val amount: BigDecimal? = null,
     val isAmountEditable: Boolean = true, val error: SendDestinationError? = null, val bip321: Map<String, String>? = null) {
     companion object {
+        /** A scanned, pasted or linked recipient as To shows it: a `lightning:` URI as [cleaned] reads it, without the prefix and
+         *  query. One wrapping `lnurlp://`, refused either way, and anything else stay as given. */
+        fun imported(value: String): String {
+            val trimmed = value.trim()
+            return if (trimmed.startsWith("lightning:", true) && !trimmed.drop(10).startsWith("lnurlp://", true)) cleaned(trimmed) else value
+        }
         fun cleaned(value: String): String {
             val trimmed = value.trim()
             lud17(trimmed)?.let { return it }

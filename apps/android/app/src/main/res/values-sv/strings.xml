@@ -136,6 +136,7 @@
   <string name="gt_74e492d5d0df0bab">"Innan du börjar"</string>
   <string name="gt_c47d21c643c02c57">"Bäst"</string>
   <string name="gt_703390318bd55aef">"Beta"</string>
+  <string name="gt_07809a0f6f86cce6">"Between %1$s and %2$s"</string>
   <string name="gt_b4056df6691f8dc7">"Bitcoin"</string>
   <string name="gt_a7b822040637297e">"Bitcoin (BIP-177)"</string>
   <string name="gt_f7cf2bcf911db9ad">"Bitcoin Core"</string>
@@ -405,6 +406,7 @@
   <string name="gt_d250d2a02a78eb03">"Ange en Ark-adress, en Lightning-adress eller ett BOLT12-erbjudande."</string>
   <string name="gt_09694e31973d26c1">"Ange en slutpunkt för Esploras API."</string>
   <string name="gt_b07b96712b96ce92">"Ange ett belopp som är större än noll."</string>
+  <string name="gt_e3759401b36528dd">"Enter an amount this recipient accepts."</string>
   <string name="gt_4e0f1fca29a8da4a">"Ange en Bitcoin-adress på blockkedjan för det här nätverket."</string>
   <string name="gt_a553c3e6a86cf907">"Ange hur många betalningar som ska göras."</string>
   <string name="gt_d22d6bb98979c568">"Ange koden vi skickade till %1$s"</string>
@@ -707,8 +709,10 @@
   <string name="gt_5926f9770e915ee6">"Underhållsförnyelse slutförd"</string>
   <string name="gt_a1a5936d3b0f8a69">"Max"</string>
   <string name="gt_f62bb082d169c40c">"Högsta tillgängliga belopp"</string>
+  <string name="gt_ae878140e63d1e46">"Maximum %1$s"</string>
   <string name="gt_2f77668a9dfbf8d5">"Meddelande"</string>
   <string name="gt_9eddf573cb509f1f">"Metadata"</string>
+  <string name="gt_564f052920ffb00f">"Minimum %1$s"</string>
   <string name="gt_9b11f6b707d2a03e">"Varje månad"</string>
   <string name="gt_d47d7cb0e4f8fd2b">"Mer"</string>
   <string name="gt_6ecc3df6bffdd06c">"Flytta"</string>
@@ -1357,6 +1361,9 @@
   <string name="gt_40db1d4d49d0c277">"Det gick inte att låsa upp säkerhetskopian med den här frasen, eller så är säkerhetskopian skadad. Kontrollera alla 12 eller 24 ord och deras ordning."</string>
   <string name="gt_7d13ecdf60d28aa9">"Det här stället kan kräva en annan betalapp"</string>
   <string name="gt_44f3e818daadd169">"Den här platsen angav en ogiltig länk."</string>
+  <string name="gt_cd13ab1455231d56">"This recipient accepts at least %1$s."</string>
+  <string name="gt_554fdfde49800aa7">"This recipient accepts at most %1$s."</string>
+  <string name="gt_f586a1f492b18b9f">"This recipient asks for a fraction of a satoshi, which can\'t be sent."</string>
   <string name="gt_5d5cfeffe0f4ad97">"De valda VTXO:erna förnyas i en delegerad Ark-omgång."</string>
   <string name="gt_01d7d06401b5eaad">"Det här tar bort plånboken och dess återställningsfras från telefonen. Det går inte att ångra."</string>
   <string name="gt_e3475188c78e15ad">"Det här tar bort din plånbok och återställningsfras från den här enheten. Se till att du har sparat din återställningsfras. Skriv delete för att bekräfta."</string>
