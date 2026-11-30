@@ -1521,6 +1521,11 @@ async fn correlate_arkoor_observation(
         )
         .await
         .context("failed to store the mailbox Ark observation")?;
+    // A replay of a delivery that a late report already made ready: the record is the app's to
+    // list, and the message only has to move on.
+    if stored.metadata_id.is_some() {
+        return Ok(ArkoorCorrelation::Unmatched);
+    }
     let matched = |metadata_id| ArkoorCorrelation::Matched {
         metadata_id,
         observation_id: stored.id,

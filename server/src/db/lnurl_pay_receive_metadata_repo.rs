@@ -99,6 +99,8 @@ pub struct ArkoorObservation {
     pub delivered_amount_sat: u64,
     /// When the worker first stored this delivery; a replay keeps it.
     pub first_seen_at: DateTime<Utc>,
+    /// The record a late report already made ready with this delivery, on a replay.
+    pub metadata_id: Option<Uuid>,
 }
 
 /// A record waiting for its payer's report, as the mailbox worker matches a delivery against it.
@@ -387,7 +389,7 @@ impl LnurlPayReceiveMetadataRepository {
         };
         let mut tx = self.pool.begin().await?;
         if let Some(row) = sqlx::query(
-            "SELECT id, created_at, encrypted_payload, nonce
+            "SELECT id, created_at, metadata_id, encrypted_payload, nonce
              FROM lnurl_pay_receive_arkoor_observations
              WHERE recipient_pubkey = $1 AND mailbox_id = $2 AND mailbox_checkpoint = $3
              FOR UPDATE",
@@ -400,6 +402,7 @@ impl LnurlPayReceiveMetadataRepository {
         {
             let id: Uuid = row.get("id");
             let first_seen_at = row.get("created_at");
+            let metadata_id = row.get("metadata_id");
             let aad = observation_aad(id, recipient_pubkey, mailbox_id, mailbox_checkpoint);
             match self.decrypt::<StoredArkoorObservation>(
                 aad.clone(),
@@ -418,6 +421,7 @@ impl LnurlPayReceiveMetadataRepository {
                         ancestor_vtxo_ids: existing.ancestor_vtxo_ids,
                         delivered_amount_sat: existing.delivered_amount_sat,
                         first_seen_at,
+                        metadata_id,
                     });
                 }
                 Err(error) => {
@@ -446,6 +450,7 @@ impl LnurlPayReceiveMetadataRepository {
                         ancestor_vtxo_ids: ancestor_vtxo_ids.to_vec(),
                         delivered_amount_sat,
                         first_seen_at,
+                        metadata_id,
                     });
                 }
             }
@@ -480,6 +485,7 @@ impl LnurlPayReceiveMetadataRepository {
             ancestor_vtxo_ids: ancestor_vtxo_ids.to_vec(),
             delivered_amount_sat,
             first_seen_at,
+            metadata_id: None,
         })
     }
 
@@ -668,6 +674,8 @@ impl LnurlPayReceiveMetadataRepository {
 
     /// Makes a reported record ready for a delivery the mailbox worker kept because the report
     /// hadn't come yet. Its push went out without payer data; the app lists the record instead.
+    /// Only a delivery seen after the record's callback can be its payment, as for the worker's
+    /// own match.
     async fn bind_kept_observation(
         &self,
         metadata_id: Uuid,
@@ -675,22 +683,66 @@ impl LnurlPayReceiveMetadataRepository {
         payload: &StoredMetadataPayload,
     ) -> anyhow::Result<()> {
         let mut tx = self.pool.begin().await?;
-        let rows = sqlx::query(
-            "SELECT id, mailbox_id, mailbox_checkpoint, encrypted_payload, nonce
-             FROM lnurl_pay_receive_arkoor_observations
-             WHERE recipient_pubkey = $1
-               AND kept_for_report
-               AND metadata_id IS NULL
-               AND expires_at > now()
-             ORDER BY created_at
-             LIMIT $2
-             FOR UPDATE",
+        // The record before its deliveries, in the order the worker's ready-and-checkpoint
+        // transaction takes them, so the two can't deadlock over one delivery.
+        let Some(record_created_at) = sqlx::query_scalar::<_, DateTime<Utc>>(
+            "SELECT created_at FROM lnurl_pay_receive_metadata WHERE id = $1 FOR UPDATE",
         )
-        .bind(recipient_pubkey)
-        .bind(MAX_ACTIVE_CORRELATIONS_PER_RECIPIENT)
-        .fetch_all(&mut *tx)
-        .await?;
-        for row in &rows {
+        .bind(metadata_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        else {
+            return Ok(());
+        };
+        // Every kept delivery, a page at a time: more than one page can wait for reports.
+        let mut after: Option<(DateTime<Utc>, Uuid)> = None;
+        loop {
+            let rows = sqlx::query(
+                "SELECT id, created_at, mailbox_id, mailbox_checkpoint, encrypted_payload, nonce
+                 FROM lnurl_pay_receive_arkoor_observations
+                 WHERE recipient_pubkey = $1
+                   AND kept_for_report
+                   AND metadata_id IS NULL
+                   AND expires_at > now()
+                   AND created_at >= $2
+                   AND ($3::timestamptz IS NULL OR (created_at, id) > ($3, $4::uuid))
+                 ORDER BY created_at, id
+                 LIMIT $5
+                 FOR UPDATE",
+            )
+            .bind(recipient_pubkey)
+            .bind(record_created_at)
+            .bind(after.map(|(created_at, _)| created_at))
+            .bind(after.map(|(_, id)| id))
+            .bind(MAX_ACTIVE_CORRELATIONS_PER_RECIPIENT)
+            .fetch_all(&mut *tx)
+            .await?;
+            if self
+                .bind_first_reported(&mut tx, metadata_id, recipient_pubkey, payload, &rows)
+                .await?
+                || rows.len() < MAX_ACTIVE_CORRELATIONS_PER_RECIPIENT as usize
+            {
+                break;
+            }
+            after = rows
+                .last()
+                .map(|row| (row.get("created_at"), row.get("id")));
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Makes the record ready with the first of `rows` whose delivery is exactly what its payer
+    /// reported. `true` once one is.
+    async fn bind_first_reported(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        metadata_id: Uuid,
+        recipient_pubkey: &str,
+        payload: &StoredMetadataPayload,
+        rows: &[sqlx::postgres::PgRow],
+    ) -> anyhow::Result<bool> {
+        for row in rows {
             let observation_id: Uuid = row.get("id");
             let observation: StoredArkoorObservation = self.decrypt(
                 observation_aad(
@@ -707,19 +759,19 @@ impl LnurlPayReceiveMetadataRepository {
                 && observation.ark_address == payload.ark_address
                 && observation.delivered_amount_sat.checked_mul(1000) == Some(payload.amount_msat)
             {
-                self.mark_ready_in_tx(
-                    &mut tx,
-                    metadata_id,
-                    observation_id,
-                    &observation.output_vtxo_ids,
-                    observation.delivered_amount_sat,
-                )
-                .await?;
-                break;
+                return Ok(self
+                    .mark_ready_in_tx(
+                        tx,
+                        metadata_id,
+                        observation_id,
+                        &observation.output_vtxo_ids,
+                        observation.delivered_amount_sat,
+                    )
+                    .await?
+                    .is_some());
             }
         }
-        tx.commit().await?;
-        Ok(())
+        Ok(false)
     }
 
     /// One page of the recipient's pending records this observation's scan hasn't checked yet,

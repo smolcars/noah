@@ -945,6 +945,50 @@ async fn a_late_report_still_labels_the_payment() {
 }
 
 #[tokio::test]
+async fn a_replay_after_a_late_report_moves_on() {
+    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+    let (_, response) = recipient
+        .ark_callback(Some("vtxo"), Some(PAYER_DATA), None)
+        .await;
+    let report_url = response["report"].as_str().unwrap().to_string();
+    assert!(recipient.deliver(4).await.unwrap());
+    assert_eq!(
+        recipient.report(&report_url, &delivered_ids()).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(recipient.records().await[0].1, "ready");
+
+    // The worker stopped before its checkpoint committed: the message comes again, already bound.
+    assert!(recipient.deliver(4).await.unwrap());
+    assert_eq!(recipient.checkpoint().await, 4);
+    assert_eq!(recipient.records().await[0].1, "ready");
+}
+
+#[tokio::test]
+async fn a_report_does_not_bind_a_delivery_older_than_its_callback() {
+    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+    recipient
+        .ark_callback(Some("vtxo"), Some(PAYER_DATA), None)
+        .await;
+    assert!(recipient.deliver(1).await.unwrap());
+
+    // A callback made after the delivery can't have been paid by it.
+    let (_, later) = recipient.ark_callback(Some("vtxo"), None, None).await;
+    let later = later["report"].as_str().unwrap().to_string();
+    assert_eq!(
+        recipient.report(&later, &delivered_ids()).await.0,
+        StatusCode::OK
+    );
+    let states: Vec<_> = recipient
+        .records()
+        .await
+        .into_iter()
+        .map(|(_, state)| state)
+        .collect();
+    assert_eq!(states, ["awaiting_report", "awaiting_report"]);
+}
+
+#[tokio::test]
 async fn a_report_binds_only_the_payment_it_names() {
     let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
     let other_vtxo = vec![format!("{}:0", "ee".repeat(32))];
