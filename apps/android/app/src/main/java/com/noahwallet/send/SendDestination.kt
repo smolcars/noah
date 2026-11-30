@@ -13,7 +13,9 @@ data class SendDestination(val destinationType: String? = null, val amount: BigD
         fun cleaned(value: String): String {
             val trimmed = value.trim()
             lud17(trimmed)?.let { return it }
-            val payload = if (trimmed.startsWith("lightning:", true)) trimmed.drop(10) else trimmed
+            // A `lightning:` URI's query is dropped: no invoice, offer, LNURL or Lightning address contains `?`, and sites add one
+            // so each tap is a new link (lnurl-pay chat opens `lightning:LNURL1…?<random>`).
+            val payload = if (trimmed.startsWith("lightning:", true)) trimmed.drop(10).substringBefore('?') else trimmed
             val address = payload.trimStart('₿')
             return if (address != payload && isLightningAddress(address)) address else payload
         }

@@ -11,7 +11,9 @@ struct SendDestination: Equatable, Sendable {
     static func cleaned(_ value: String) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         if let lnurl = lud17(trimmed) { return lnurl }
-        let payload = trimmed.lowercased().hasPrefix("lightning:") ? String(trimmed.dropFirst(10)) : trimmed
+        // A `lightning:` URI's query is dropped: no invoice, offer, LNURL or Lightning address contains `?`, and sites add one
+        // so each tap is a new link (lnurl-pay chat opens `lightning:LNURL1…?<random>`).
+        let payload = trimmed.lowercased().hasPrefix("lightning:") ? String(trimmed.dropFirst(10).prefix { $0 != "?" }) : trimmed
         let address = String(payload.unicodeScalars.drop(while: { $0 == "₿" }))
         return address != payload && isLightningAddress(address) ? address : payload
     }

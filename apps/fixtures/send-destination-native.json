@@ -3047,6 +3047,84 @@
       }
     },
     {
+      "name": "lightning: query dropped: pay LNURL (mainnet)",
+      "input": {
+        "destination": "lightning:LNURL1DP68GURN8GHJ7ETCV9KHQMR99E3K7MF0WPSHJ0M5V9NN6URP09FX2UT4V4EHGHD5UL0?1234",
+        "network": "mainnet"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/pay?tag=payRequest"
+      }
+    },
+    {
+      "name": "lightning: query dropped: pay LNURL (signet)",
+      "input": {
+        "destination": "lightning:LNURL1DP68GURN8GHJ7ETCV9KHQMR99E3K7MF0WPSHJ0M5V9NN6URP09FX2UT4V4EHGHD5UL0?1234",
+        "network": "signet"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/pay?tag=payRequest"
+      }
+    },
+    {
+      "name": "lightning: query dropped: pay LNURL (regtest)",
+      "input": {
+        "destination": "lightning:LNURL1DP68GURN8GHJ7ETCV9KHQMR99E3K7MF0WPSHJ0M5V9NN6URP09FX2UT4V4EHGHD5UL0?1234",
+        "network": "regtest"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/pay?tag=payRequest"
+      }
+    },
+    {
+      "name": "lightning: query dropped: Lightning address (mainnet)",
+      "input": {
+        "destination": "lightning:alice@example.com?1234",
+        "network": "mainnet"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/.well-known/lnurlp/alice"
+      }
+    },
+    {
+      "name": "lightning: query dropped: Lightning address (signet)",
+      "input": {
+        "destination": "lightning:alice@example.com?1234",
+        "network": "signet"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/.well-known/lnurlp/alice"
+      }
+    },
+    {
+      "name": "lightning: query dropped: Lightning address (regtest)",
+      "input": {
+        "destination": "lightning:alice@example.com?1234",
+        "network": "regtest"
+      },
+      "expected": {
+        "valid": true,
+        "destinationType": "lnurl",
+        "isAmountEditable": true,
+        "url": "https://example.com/.well-known/lnurlp/alice"
+      }
+    },
+    {
       "name": "row 17 http LNURL (mainnet)",
       "input": {
         "destination": "lnurl1dp68gup69uhk27rpd4cxcefwvdhk6tmsv9ushv9n5v",
