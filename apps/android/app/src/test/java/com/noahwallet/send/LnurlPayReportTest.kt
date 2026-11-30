@@ -1,6 +1,7 @@
 package com.noahwallet.send
 
 import com.noahwallet.fixtures.SharedFixtures
+import io.github.niteshbalusu11.bark.Movement
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl
@@ -19,40 +20,43 @@ class LnurlPayReportTest {
         }
     }
 
-    @Test fun statusFixture() {
-        val cases = SharedFixtures.load("lnurl-pay-report-status")
-        assertEquals(10, cases.size)
+    @Test fun answerFixture() {
+        val cases = SharedFixtures.load("lnurl-pay-report-answer")
+        assertEquals(12, cases.size)
         for (case in cases) {
-            val status = case.input.jsonObject.getValue("status").jsonPrimitive.intOrNull
-            assertEquals(case.name, case.expected.jsonObject.getValue("retry").jsonPrimitive.boolean, LnurlPayReport.retries(status))
+            val body = case.input.jsonObject.getValue("body").jsonPrimitive.contentOrNull
+            assertEquals(case.name, case.expected.jsonObject.getValue("retry").jsonPrimitive.boolean, LnurlPayReport.retries(body))
         }
     }
 
-    /** Reports kept in memory, a service answering with [answers] in turn (null: no answer), and a clock. */
-    private class Service(answering: List<Int?>, private val movementMetadata: String = """{"destination_vtxos":["a:0","b:1"]}""") {
+    /** Reports kept in memory, a service answering with [answering] in turn (null: no answer), and a clock. */
+    private class Service(answering: List<String?>) {
         private val answers = answering.toMutableList()
         var pending = emptyList<LnurlPayReports.Pending>()
         val posted = mutableListOf<Pair<HttpUrl, List<String>>>()
         var clock = 1_000_000_000L
-        val reports = LnurlPayReports({ pending }, { pending = it }, metadata = { if (it == 7u) movementMetadata else null }, post = { url, body ->
+        val reports = LnurlPayReports({ pending }, { pending = it }, post = { url, body ->
             posted += url to Json.parseToJsonElement(body).jsonObject.getValue("vtxoIds").jsonArray.map { it.jsonPrimitive.content }
             answers.removeFirstOrNull() ?: throw java.io.IOException("no answer")
         }, warn = {}, now = { clock })
     }
 
     private val report = "https://example.com/v0/lnurlp/report/token"
+    private val accepted = """{"status":"OK"}"""
+    private val refused = """{"status":"ERROR","reason":"Unknown or expired report"}"""
     private fun payment(method: String = "ark", report: String? = this.report) = SendPayment("tark-recipient", method, 1000, arkReport = report)
-    private val receipt = SendReceipt(1000, movementID = 7u, proof = SendReceipt.Proof.submitReturnedArkSuccess)
+    private val receipt = SendReceipt(1000, movementID = 7u, proof = SendReceipt.Proof.submitReturnedArkSuccess, reportVtxoIds = listOf("a:0", "b:1"))
 
-    @Test fun paidReportPostsTheDestinationVtxos() = runBlocking {
-        val service = Service(listOf(200))
+    @Test fun paidReportPostsTheJournaledVtxos() = runBlocking {
+        val service = Service(listOf(accepted))
         service.reports.paid(payment(), receipt)
         assertEquals(listOf(report.toHttpUrl() to listOf("a:0", "b:1")), service.posted)
         assertTrue(service.pending.isEmpty())
     }
 
-    @Test fun failedReportIsPostedAgainUntilTheServiceSettlesIt() = runBlocking {
-        val service = Service(listOf(503, null, 409))
+    /** Only the body settles a report (LUD-01): no answer and a body that isn't one keep it for the next pass. */
+    @Test fun failedReportIsPostedAgainUntilTheServiceAnswers() = runBlocking {
+        val service = Service(listOf("<html>502 Bad Gateway</html>", null, refused))
         service.reports.paid(payment(), receipt)
         assertEquals(1, service.pending.size)
         service.reports.flush()
@@ -64,31 +68,42 @@ class LnurlPayReportTest {
     }
 
     @Test fun expiredReportIsDroppedUnposted() = runBlocking {
-        val service = Service(listOf(503))
+        val service = Service(listOf("Too Many Requests"))
         service.reports.paid(payment(), receipt)
         service.clock += LnurlPayReport.LIFETIME_MS
         service.reports.flush()
         assertTrue(service.pending.isEmpty()); assertEquals(1, service.posted.size)
     }
 
+    /** Restoring a paid attempt saves its report again: a report already saved isn't saved twice. */
     @Test fun reportIsSavedOnce() = runBlocking {
-        val service = Service(listOf(503, 503))
+        val service = Service(listOf(null, null))
         service.reports.paid(payment(), receipt)
         service.reports.paid(payment(), receipt)
         assertEquals(1, service.pending.size); assertEquals(2, service.posted.size)
     }
 
-    /** Nothing is saved or posted without an Ark payment, its report URL and destination VTXOs from its own movement. */
+    /** Nothing is saved or posted without an Ark payment, its report URL and the VTXOs journaled with its receipt. */
     @Test fun onlyAnArkPaymentWithAReportAndItsVtxosIsReported() = runBlocking {
-        for ((service, payment, receipt) in listOf(
-            Triple(Service(listOf(200)), payment(method = "lnurl"), receipt),
-            Triple(Service(listOf(200)), payment(report = null), receipt),
-            Triple(Service(listOf(200)), payment(), receipt.copy(movementID = 8u)),
-            Triple(Service(listOf(200), """{"noah":{}}"""), payment(), receipt),
-        )) {
+        for ((payment, receipt) in listOf(payment(method = "lnurl") to receipt, payment(report = null) to receipt,
+            payment() to receipt.copy(reportVtxoIds = null))) {
+            val service = Service(listOf(accepted))
             service.reports.paid(payment, receipt)
             assertTrue(service.pending.isEmpty()); assertTrue(service.posted.isEmpty())
         }
+    }
+
+    private fun movement(id: UInt, metadata: String) = Movement(id, "successful", "bark.arkoor", "send", metadata, -1_000, -1_000, 0uL, emptyList(),
+        emptyList(), emptyList(), emptyList(), emptyList(), "2026-11-30T09:12:00Z", "2026-11-30T09:12:00Z", null, null, null, null)
+
+    /** The VTXOs come from the paid payment's own movement, and only for a payment with a report URL. */
+    @Test fun receiptJournalsTheVtxosOfItsOwnMovement() = runBlocking {
+        val movements = listOf(movement(6u, """{"destination_vtxos":["x:0"]}"""), movement(7u, """{"destination_vtxos":["a:0","b:1"]}"""))
+        val paid = receipt.copy(reportVtxoIds = null)
+        assertEquals(listOf("a:0", "b:1"), LnurlPayReport.withReportVtxos(paid, payment()) { movements }.reportVtxoIds)
+        assertNull(LnurlPayReport.withReportVtxos(paid, payment(report = null)) { movements }.reportVtxoIds)
+        assertNull(LnurlPayReport.withReportVtxos(paid, payment()) { emptyList() }.reportVtxoIds)
+        assertNull(LnurlPayReport.withReportVtxos(paid, payment()) { throw java.io.IOException("busy") }.reportVtxoIds)
     }
 
     /** The callback's query and the destination, for an option taking [reportMethod] that answers with [report]. */

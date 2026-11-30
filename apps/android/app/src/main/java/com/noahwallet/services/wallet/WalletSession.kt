@@ -239,8 +239,6 @@ class WalletSession internal constructor(
         val sdk = handles.send as? SdkSendWallet ?: throw SessionError()
         sdk.recipientService().arkDestination(rail, route, sats, comment, payerData)
     }
-    /** Bark's movements, by ID: an Ark payment's report reads its destination VTXOs from one. */
-    suspend fun movementMetadata(id: UInt): String? = movements().firstOrNull { it.id == id }?.metadataJson
     suspend fun pendingSendHashes(): Set<String> = withOpen { (it.send as SdkSendWallet).pendingHashes() }
     /** The amount a BOLT12 offer fixes, for Send's keypad; the quote checks it again. */
     suspend fun sendOfferAmount(offer: String): Long? = withOpen { (it.send as SdkSendWallet).offerAmount(offer) }

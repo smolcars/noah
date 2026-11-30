@@ -5,7 +5,7 @@ import android.util.AtomicFile
 import com.noahwallet.BuildConfig
 import com.noahwallet.services.logging.AppLog
 import com.noahwallet.services.storage.WalletDataLocation
-import com.noahwallet.services.wallet.WalletSession
+import io.github.niteshbalusu11.bark.Movement
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -31,6 +31,9 @@ object LnurlPayReport {
     /** The most VTXOs one report names. */
     const val MAXIMUM_VTXOS = 64
 
+    /** The longest answer read, as for LNURL lookups; a longer one counts as none. */
+    const val MAXIMUM_ANSWER_BYTES = 65_536L
+
     /** The VTXOs an arkoor send created for the recipient, from its movement's metadata (`destination_vtxos`, bark !2907), in
      *  order and without repeats. Empty when there are none to report: missing, not all strings, or more than a report takes. */
     fun destinationVtxos(metadataJson: String): List<String> {
@@ -42,20 +45,33 @@ object LnurlPayReport {
         return if (ids.size > MAXIMUM_VTXOS) emptyList() else ids
     }
 
+    /** [receipt] with the VTXOs its paid Ark payment created for the recipient, read from its movement in [movements], when the
+     *  payment has a report URL. Read while the wallet that paid is open, and journaled with the receipt, so reporting never
+     *  reads a wallet. */
+    suspend fun withReportVtxos(receipt: SendReceipt, payment: SendPayment, movements: suspend () -> List<Movement>): SendReceipt {
+        if (payment.method != "ark" || payment.arkReport == null || receipt.reportVtxoIds != null) return receipt
+        val id = receipt.movementID ?: return receipt
+        val metadata = try { movements().firstOrNull { it.id == id }?.metadataJson } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { null }
+        val ids = metadata?.let(::destinationVtxos).orEmpty()
+        return if (ids.isEmpty()) receipt else receipt.copy(reportVtxoIds = ids)
+    }
+
     fun body(vtxoIds: List<String>) = buildJsonObject { putJsonArray("vtxoIds") { vtxoIds.forEach { add(it) } } }.toString()
 
-    /** Whether a report is worth posting again after [status] (null: no answer): after a timeout, a rate limit or a server error.
-     *  Any other answer settles it: accepted, unknown (404), reported otherwise (409), or one it will never take. */
-    fun retries(status: Int?) = status == null || status == 408 || status == 429 || status >= 500
+    /** Whether a report is worth posting again after [answer] (null: none). Only the body counts, never the HTTP status
+     *  (LUD-01): `{"status": "OK"}` and `{"status": "ERROR", ...}` settle it, anything else is no answer. */
+    fun retries(answer: String?): Boolean {
+        val status = (answer?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonObject)?.get("status") as? JsonPrimitive
+        return status?.takeIf { it.isString }?.content !in setOf("""OK""", """ERROR""")
+    }
 }
 
 /** Reports of paid Ark payments, kept (by [read] and [write]) until the service settles them or they expire, so one that fails is
  *  posted again on a later foreground pass. A report URL is a capability: neither it nor a reported VTXO is ever logged. */
 class LnurlPayReports(private val read: () -> List<LnurlPayReports.Pending>, private val write: (List<LnurlPayReports.Pending>) -> Unit,
-    /** A movement's metadata JSON; null when bark has no movement with that ID. */
-    private val metadata: suspend (UInt) -> String?,
-    /** Posts a report and returns the answer's HTTP status. */
-    private val post: suspend (HttpUrl, String) -> Int,
+    /** Posts a report and returns the answer's body, at most [LnurlPayReport.MAXIMUM_ANSWER_BYTES]; null when it's longer. */
+    private val post: suspend (HttpUrl, String) -> String?,
     private val warn: (String) -> Unit,
     private val now: () -> Long = System::currentTimeMillis) {
     @Serializable data class Pending(val url: String, val vtxoIds: List<String>, val expires: Long)
@@ -65,22 +81,18 @@ class LnurlPayReports(private val read: () -> List<LnurlPayReports.Pending>, pri
     private val storage = Mutex()
     private val flushing = Mutex()
 
-    /** A paid send's report, if it has one, posted in the background. */
+    /** A paid send's report, if it has one, saved and posted in the background. */
     fun report(payment: SendPayment, receipt: SendReceipt) {
-        if (payment.method == "ark" && payment.arkReport != null && receipt.movementID != null) scope.launch { paid(payment, receipt) }
+        if (payment.method == "ark" && payment.arkReport != null && !receipt.reportVtxoIds.isNullOrEmpty()) scope.launch { paid(payment, receipt) }
     }
 
-    /** A paid send's report, if it has one: the VTXOs its movement says it created for the recipient, posted at once. */
+    /** A paid send's report, if it has one: the VTXOs journaled with its receipt, saved and posted at once. A report already saved
+     *  isn't saved again. */
     suspend fun paid(payment: SendPayment, receipt: SendReceipt) {
         val url = payment.arkReport ?: return
-        val movementID = receipt.movementID ?: return
+        val vtxoIds = receipt.reportVtxoIds?.takeIf { it.isNotEmpty() } ?: return
         if (payment.method != "ark") return
         try {
-            val vtxoIds = metadata(movementID)?.let(LnurlPayReport::destinationVtxos).orEmpty()
-            if (vtxoIds.isEmpty()) {
-                warn("""Ark payment has no destination VTXOs to report""")
-                return
-            }
             storage.withLock {
                 val pending = read()
                 if (pending.none { it.url == url }) write(pending + Pending(url, vtxoIds, now() + LnurlPayReport.LIFETIME_MS))
@@ -100,7 +112,7 @@ class LnurlPayReports(private val read: () -> List<LnurlPayReports.Pending>, pri
             val pending = storage.withLock { runCatching { read() }.getOrDefault(emptyList()) }
             val settled = pending.filter { report ->
                 val url = report.url.toHttpUrlOrNull()
-                report.expires <= now() || url == null || !LnurlPayReport.retries(status(url, report))
+                report.expires <= now() || url == null || !LnurlPayReport.retries(answer(url, report))
             }.toSet()
             if (settled.isEmpty()) return
             // Reports saved while this pass posted stay.
@@ -110,8 +122,8 @@ class LnurlPayReports(private val read: () -> List<LnurlPayReports.Pending>, pri
         } finally { flushing.unlock() }
     }
 
-    /** The answer's HTTP status, or null without one. */
-    private suspend fun status(url: HttpUrl, report: Pending): Int? = try {
+    /** The answer's body, or null without one. */
+    private suspend fun answer(url: HttpUrl, report: Pending): String? = try {
         post(url, LnurlPayReport.body(report.vtxoIds))
     } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
 
@@ -122,10 +134,8 @@ class LnurlPayReports(private val read: () -> List<LnurlPayReports.Pending>, pri
 
         fun shared(context: Context): LnurlPayReports = instance ?: synchronized(this) {
             instance ?: context.applicationContext.let { app ->
-                val session = WalletSession.shared(app)
                 val file = File(WalletDataLocation(app.filesDir, BuildConfig.APP_VARIANT).directory, "noah-lnurl-pay-reports.json")
-                LnurlPayReports({ read(file) }, { write(file, it) }, metadata = session::movementMetadata, post = ::postReport,
-                    warn = AppLog(app, "send")::w)
+                LnurlPayReports({ read(file) }, { write(file, it) }, post = ::postReport, warn = AppLog(app, "send")::w)
             }.also { instance = it }
         }
 
@@ -150,8 +160,13 @@ class LnurlPayReports(private val read: () -> List<LnurlPayReports.Pending>, pri
 
         private val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
 
-        private suspend fun postReport(url: HttpUrl, body: String): Int = withContext(Dispatchers.IO) {
-            http.newCall(Request.Builder().url(url).post(body.toRequestBody("application/json".toMediaType())).build()).execute().use { it.code }
+        /** The answer's body, whatever its HTTP status (LUD-01); null when it's longer than the most read. */
+        private suspend fun postReport(url: HttpUrl, body: String): String? = withContext(Dispatchers.IO) {
+            http.newCall(Request.Builder().url(url).post(body.toRequestBody("application/json".toMediaType())).build()).execute().use { response ->
+                val source = response.body.source()
+                source.request(LnurlPayReport.MAXIMUM_ANSWER_BYTES + 1)
+                if (source.buffer.size > LnurlPayReport.MAXIMUM_ANSWER_BYTES) null else source.buffer.readUtf8()
+            }
         }
     }
 }

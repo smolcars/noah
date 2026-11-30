@@ -146,10 +146,13 @@ the 128-record quota like any other.
 
 `POST <report URL>` with `{"vtxoIds": ["<txid>:<vout>", …]}` (1 to 64 distinct IDs, body at most
 16 KiB, the callback's rate limit) answers `{"status": "OK"}` once the report is recorded, also
-for the same report again. `404` means the URL is unknown or its record can no longer be matched,
-and `409` that the record already has a different report, or that another record's report named
-one of these VTXOs (each reported VTXO is kept as a keyed hash, so the first report binds it).
-Both mean: stop reporting. Anything else (a 5xx, a timeout) is worth retrying.
+for the same report again. It answers `{"status": "ERROR", "reason": …}` when the URL is unknown
+or its record can no longer be matched, when the record already has a different report, or when
+another record's report named one of these VTXOs (each reported VTXO is kept as a keyed hash, so
+the first report binds it). Both settle the report. As LUD-01 says, only the body counts: the
+server also sets 200, 404 or 409, but clients ignore status codes. Anything else (no answer, a
+timeout, a body that isn't one of these, such as a proxy's error page or a rate limiter's plain
+text) is worth retrying.
 
 For an Arkoor message to a recipient with records waiting for a report, the mailbox worker:
 
@@ -161,8 +164,10 @@ For an Arkoor message to a recipient with records waiting for a report, the mail
    `MAILBOX_WORKER_LNURL_REPORT_WAIT_SECS` (default 15) after it first stored the delivery, while
    that one recipient's later messages wait.
 3. without a report by then, keeps the delivery for an hour at most, sends a plain push and moves
-   on. A report that comes later binds the kept delivery and makes the record ready; the app shows
-   the payer data on its next sync of the list, without a second push.
+   on. A report that comes later binds the kept delivery, if the worker saw it after the record's
+   callback, and makes the record ready; the app shows the payer data on its next sync of the
+   list, without a second push. A report can bind before the worker commits its checkpoint; if
+   the worker then stops, the replayed message finds its delivery already bound and moves on.
 
 Both sides write first and look second (the report before looking for a kept delivery, the worker
 keeping the delivery before looking for reports once more), so a report and a delivery that cross
@@ -339,11 +344,14 @@ Methods:
    `paymentDestination` plus `report`.
 3. **Payment.** The app keeps the report URL with the payment in the send journal before paying,
    as it keeps the invoice on the Lightning rail, then pays with `send_arkoor_payment`.
-4. **Report.** Once the payment is proven paid, the app reads the VTXOs the send created for the
-   recipient from its movement (`metadata.destination_vtxos`, see [bark change](#bark-change)),
-   saves the report and posts it (`LnurlPayReports` on each platform). A report that gets no
-   answer, a 408, a 429 or a 5xx is posted again on later foreground passes, for an hour; any other
-   answer settles it. A failed report never makes the payment fail.
+4. **Report.** Right after `send_arkoor_payment` (or the check that later proves the payment), while
+   the wallet that paid is open, the app reads the VTXOs the send created for the recipient from
+   its movement (`metadata.destination_vtxos`, see [bark change](#bark-change)) and journals them
+   with the receipt. It then saves the report and posts it (`LnurlPayReports` on each platform);
+   a paid attempt restored from the journal saves it again, in case Noah stopped in between. Only
+   an `OK` or `ERROR` body settles a report (LUD-01); after anything else it is posted again on
+   later foreground passes, outside the wallet locks, for an hour. A failed report never makes the
+   payment fail.
 5. **Match.** The server matches the reported set against one delivery to the recipient that the
    mailbox worker saw, in either order. It also checks that every VTXO pays the recipient's
    address on our Ark server, that they add up to the callback's amount, and that no other

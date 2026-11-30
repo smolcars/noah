@@ -1,3 +1,4 @@
+import BarkBoltFFI
 import Foundation
 
 /// The payer's side of an Ark payment report (docs/lnurl_pay.md, "Report"; `apps/fixtures/lnurl-pay-report-*.json`).
@@ -8,6 +9,8 @@ enum LnurlPayReport {
     static let lifetime: TimeInterval = 3600
     /// The most VTXOs one report names.
     static let maximumVtxos = 64
+    /// The longest answer read, as for LNURL lookups; a longer one counts as none.
+    static let maximumAnswerBytes = 65536
 
     /// The VTXOs an arkoor send created for the recipient, from its movement's metadata (`destination_vtxos`, bark !2907), in
     /// order and without repeats. Empty when there are none to report: missing, not all strings, or more than a report takes.
@@ -22,15 +25,29 @@ enum LnurlPayReport {
         return ids.count > maximumVtxos ? [] : ids
     }
 
+    /// `receipt` with the VTXOs its paid Ark payment created for the recipient, read from its movement in `movements`, when
+    /// the payment has a report URL. Read while the wallet that paid is open, and journaled with the receipt, so reporting
+    /// never reads a wallet.
+    static func withReportVtxos(_ receipt: SendReceipt, payment: SendPayment, movements: () async throws -> [Movement]) async -> SendReceipt {
+        guard payment.method == "ark", payment.arkReport != nil, receipt.reportVtxoIDs == nil, let id = receipt.movementID,
+              let metadata = try? await movements().first(where: { $0.id == id })?.metadataJson else { return receipt }
+        let ids = destinationVtxos(metadata)
+        guard !ids.isEmpty else { return receipt }
+        var reported = receipt
+        reported.reportVtxoIDs = ids
+        return reported
+    }
+
     static func body(_ vtxoIDs: [String]) throws -> Data {
         try JSONSerialization.data(withJSONObject: ["vtxoIds": vtxoIDs])
     }
 
-    /// Whether a report is worth posting again after `status` (nil: no answer): after a timeout, a rate limit or a server
-    /// error. Any other answer settles it: accepted, unknown (404), reported otherwise (409), or one it will never take.
-    static func retries(status: Int?) -> Bool {
-        guard let status else { return true }
-        return status == 408 || status == 429 || status >= 500
+    /// Whether a report is worth posting again after `answer` (nil: none). Only the body counts, never the HTTP status
+    /// (LUD-01): `{"status": "OK"}` and `{"status": "ERROR", ...}` settle it, anything else is no answer.
+    static func retries(answer: Data?) -> Bool {
+        guard let answer, let object = try? JSONSerialization.jsonObject(with: answer) as? [String: Any],
+              let status = object["status"] as? String else { return true }
+        return status != #"OK"# && status != #"ERROR"#
     }
 }
 
@@ -44,16 +61,14 @@ actor LnurlPayReports {
     }
 
     struct Dependencies: Sendable {
-        /// A movement's metadata JSON; nil when bark has no movement with that ID.
-        var metadata: @Sendable (_ movementID: UInt32) async throws -> String?
-        /// Posts a report and returns the answer's HTTP status.
-        var post: @Sendable (URL, Data) async throws -> Int
+        /// Posts a report and returns the answer's body, at most `LnurlPayReport.maximumAnswerBytes`; nil when it's longer.
+        var post: @Sendable (URL, Data) async throws -> Data?
         var read: @Sendable () throws -> [Pending]
         var write: @Sendable ([Pending]) throws -> Void
         var now: @Sendable () -> Date = { Date() }
     }
 
-    static let shared = LnurlPayReports(.live(session: .shared, location: WalletDataLocation(variant: .current)))
+    static let shared = LnurlPayReports(.live(location: WalletDataLocation(variant: .current)))
 
     private let dependencies: Dependencies
     private var flushing = false
@@ -62,15 +77,11 @@ actor LnurlPayReports {
         self.dependencies = dependencies
     }
 
-    /// A paid send's report, if it has one: the VTXOs its movement says it created for the recipient, posted at once.
+    /// A paid send's report, if it has one: the VTXOs journaled with its receipt, saved and posted at once. A report already
+    /// saved isn't saved again.
     func paid(_ payment: SendPayment, receipt: SendReceipt) async {
-        guard payment.method == "ark", let url = payment.arkReport, let movementID = receipt.movementID else { return }
+        guard payment.method == "ark", let url = payment.arkReport, let vtxoIDs = receipt.reportVtxoIDs, !vtxoIDs.isEmpty else { return }
         do {
-            let vtxoIDs = try await dependencies.metadata(movementID).map(LnurlPayReport.destinationVtxos) ?? []
-            guard !vtxoIDs.isEmpty else {
-                AppLog("send").w(#"Ark payment has no destination VTXOs to report"#)
-                return
-            }
             var pending = try dependencies.read()
             if !pending.contains(where: { $0.url == url }) {
                 pending.append(.init(url: url, vtxoIds: vtxoIDs, expires: dependencies.now().addingTimeInterval(LnurlPayReport.lifetime)))
@@ -92,8 +103,8 @@ actor LnurlPayReports {
         var settled: [Pending] = []
         for report in pending {
             if report.expires > dependencies.now(), let url = URL(string: report.url), let body = try? LnurlPayReport.body(report.vtxoIds) {
-                let status = try? await dependencies.post(url, body)
-                if LnurlPayReport.retries(status: status) { continue }
+                let answer = try? await dependencies.post(url, body)
+                if LnurlPayReport.retries(answer: answer) { continue }
             }
             settled.append(report)
         }
@@ -106,10 +117,9 @@ actor LnurlPayReports {
 }
 
 extension LnurlPayReports.Dependencies {
-    static func live(session: WalletSession, location: WalletDataLocation) -> Self {
+    static func live(location: WalletDataLocation) -> Self {
         let file = location.directory.appending(path: "noah-lnurl-pay-reports.json")
         return Self(
-            metadata: { id in try await session.movements().first { $0.id == id }?.metadataJson },
             post: { url, body in
                 var request = URLRequest(url: url, timeoutInterval: 20)
                 request.httpMethod = #"POST"#
@@ -119,8 +129,13 @@ extension LnurlPayReports.Dependencies {
                 configuration.timeoutIntervalForResource = 20
                 let urlSession = URLSession(configuration: configuration, delegate: SendRecipientService.RefuseRedirects(), delegateQueue: nil)
                 defer { urlSession.invalidateAndCancel() }
-                let (_, response) = try await urlSession.data(for: request)
-                return (response as? HTTPURLResponse)?.statusCode ?? 0
+                let (bytes, _) = try await urlSession.bytes(for: request)
+                var answer = Data()
+                for try await byte in bytes {
+                    guard answer.count < LnurlPayReport.maximumAnswerBytes else { return nil }
+                    answer.append(byte)
+                }
+                return answer
             },
             read: {
                 guard FileManager.default.fileExists(atPath: file.path) else { return [] }

@@ -63,9 +63,12 @@ struct SendReceipt: Codable, Equatable, Sendable {
     var chainStatus: ChainTransactionStatus?
     // Lookup failures are display state, never durable payment evidence.
     var chainStatusError: String?
+    /// The VTXOs a paid Ark payment created for the recipient, read from its movement while the wallet that paid was open,
+    /// for its report (docs/lnurl_pay.md, "Report"). Nil without a report URL.
+    var reportVtxoIDs: [String]? // swiftlint:disable:this discouraged_optional_collection - persisted send journal field; older records lack it
     private enum CodingKeys: String, CodingKey {
         case amount, txid, paymentHash, movementID, amountIsEstimated, amountIsPending, status, fee, proof
-        case broadcastRetryPending, confirmedConflictTxid, chainStatus
+        case broadcastRetryPending, confirmedConflictTxid, chainStatus, reportVtxoIDs
     }
     // swiftlint:disable:next raw_value_for_camel_cased_codable_enum - case names are the wire strings; SwiftFormat strips equal raw values
     enum Proof: String, Codable, Sendable { case preparedTxid, submitReturnedTxid, actualMovement, submitReturnedArkSuccess }
@@ -313,6 +316,8 @@ struct SendLightningProgress: Codable, Equatable, Sendable {
                     recurringEvidenceDurable = true
                 }
                 state = outcome
+                // A paid Ark payment's report again, in case Noah stopped before saving it; a saved one isn't saved twice.
+                if case .succeeded(let receipt) = outcome { dependencies.paid(saved.payment, receipt) }
             }
         } catch {
             state = .storageBlocked

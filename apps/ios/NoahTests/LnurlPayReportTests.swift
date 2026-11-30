@@ -1,3 +1,4 @@
+import BarkBoltFFI
 import Foundation
 @testable import Noah
 import Testing
@@ -6,8 +7,8 @@ import Testing
 @MainActor struct LnurlPayReportTests {
     struct VtxosInput: Decodable { let metadata: String }
     struct VtxosExpected: Decodable { let vtxoIds: [String] }
-    struct StatusInput: Decodable { let status: Int? }
-    struct StatusExpected: Decodable { let retry: Bool }
+    struct AnswerInput: Decodable { let body: String? }
+    struct AnswerExpected: Decodable { let retry: Bool }
 
     @Test func destinationVtxosFixture() throws {
         let cases = try Fixtures.load("lnurl-pay-report-vtxos", input: VtxosInput.self, expected: VtxosExpected.self)
@@ -17,11 +18,11 @@ import Testing
         }
     }
 
-    @Test func statusFixture() throws {
-        let cases = try Fixtures.load("lnurl-pay-report-status", input: StatusInput.self, expected: StatusExpected.self)
-        #expect(cases.count == 10)
+    @Test func answerFixture() throws {
+        let cases = try Fixtures.load("lnurl-pay-report-answer", input: AnswerInput.self, expected: AnswerExpected.self)
+        #expect(cases.count == 12)
         for fixture in cases {
-            #expect(LnurlPayReport.retries(status: fixture.input.status) == fixture.expected.retry, "\(fixture.name)")
+            #expect(LnurlPayReport.retries(answer: fixture.input.body.map { Data($0.utf8) }) == fixture.expected.retry, "\(fixture.name)")
         }
     }
 
@@ -30,18 +31,15 @@ import Testing
         private let lock = NSLock()
         private var stored: [LnurlPayReports.Pending] = []
         private var posts: [(url: URL, vtxoIds: [String])] = []
-        private var answers: [Int?]
+        private var answers: [String?]
         private var clock = Date(timeIntervalSince1970: 1_000_000)
-        private let movementMetadata: String
 
-        init(answers: [Int?], metadata: String = #"{"destination_vtxos":["a:0","b:1"]}"#) {
+        init(answers: [String?]) {
             self.answers = answers
-            movementMetadata = metadata
         }
 
         var reports: LnurlPayReports {
             LnurlPayReports(.init(
-                metadata: { [self] id in id == 7 ? movementMetadata : nil },
                 post: { [self] url, body in try answer(url, body) },
                 read: { [self] in locked { stored } },
                 write: { [self] pending in locked { stored = pending } },
@@ -58,33 +56,40 @@ import Testing
             return try body()
         }
 
-        private func answer(_ url: URL, _ body: Data) throws -> Int {
+        private func answer(_ url: URL, _ body: Data) throws -> Data? {
             try locked {
                 posts.append((url, try JSONDecoder().decode([String: [String]].self, from: body)["vtxoIds"] ?? []))
-                guard !answers.isEmpty, let status = answers.removeFirst() else { throw URLError(.timedOut) }
-                return status
+                guard !answers.isEmpty, let answer = answers.removeFirst() else { throw URLError(.timedOut) }
+                return Data(answer.utf8)
             }
         }
     }
 
     static let report = "https://example.com/v0/lnurlp/report/token"
+    static let accepted = #"{"status":"OK"}"#
+    static let refused = #"{"status":"ERROR","reason":"Unknown or expired report"}"#
     static func payment(method: String = "ark", report: String? = Self.report) -> SendPayment {
         var payment = SendPayment(destination: "tark-recipient", method: method, amount: 1000)
         payment.arkReport = report
         return payment
     }
-    static let receipt = SendReceipt(amount: 1000, movementID: 7, proof: .submitReturnedArkSuccess)
+    static let receipt: SendReceipt = {
+        var receipt = SendReceipt(amount: 1000, movementID: 7, proof: .submitReturnedArkSuccess)
+        receipt.reportVtxoIDs = ["a:0", "b:1"]
+        return receipt
+    }()
 
-    @Test func paidReportPostsTheDestinationVtxos() async {
-        let service = Service(answers: [200])
+    @Test func paidReportPostsTheJournaledVtxos() async {
+        let service = Service(answers: [Self.accepted])
         await service.reports.paid(Self.payment(), receipt: Self.receipt)
         #expect(service.posted.map(\.url.absoluteString) == [Self.report])
         #expect(service.posted.map(\.vtxoIds) == [["a:0", "b:1"]])
         #expect(service.pending.isEmpty)
     }
 
-    @Test func failedReportIsPostedAgainUntilTheServiceSettlesIt() async {
-        let service = Service(answers: [503, nil, 409])
+    /// Only the body settles a report (LUD-01): no answer and a body that isn't one keep it for the next pass.
+    @Test func failedReportIsPostedAgainUntilTheServiceAnswers() async {
+        let service = Service(answers: ["<html>502 Bad Gateway</html>", nil, Self.refused])
         let reports = service.reports
         await reports.paid(Self.payment(), receipt: Self.receipt)
         #expect(service.pending.count == 1)
@@ -97,7 +102,7 @@ import Testing
     }
 
     @Test func expiredReportIsDroppedUnposted() async {
-        let service = Service(answers: [503])
+        let service = Service(answers: ["Too Many Requests"])
         let reports = service.reports
         await reports.paid(Self.payment(), receipt: Self.receipt)
         service.advance(LnurlPayReport.lifetime)
@@ -105,27 +110,48 @@ import Testing
         #expect(service.pending.isEmpty && service.posted.count == 1)
     }
 
+    /// Restoring a paid attempt saves its report again: a report already saved isn't saved twice.
     @Test func reportIsSavedOnce() async {
-        let service = Service(answers: [503, 503])
+        let service = Service(answers: [nil, nil])
         let reports = service.reports
         await reports.paid(Self.payment(), receipt: Self.receipt)
         await reports.paid(Self.payment(), receipt: Self.receipt)
         #expect(service.pending.count == 1 && service.posted.count == 2)
     }
 
-    /// Nothing is saved or posted without an Ark payment, its report URL and destination VTXOs from its own movement.
+    /// Nothing is saved or posted without an Ark payment, its report URL and the VTXOs journaled with its receipt.
     @Test func onlyAnArkPaymentWithAReportAndItsVtxosIsReported() async {
-        var unknown = Self.receipt
-        unknown.movementID = 8
-        for (service, payment, receipt) in [
-            (Service(answers: [200]), Self.payment(method: "lnurl"), Self.receipt),
-            (Service(answers: [200]), Self.payment(report: nil), Self.receipt),
-            (Service(answers: [200]), Self.payment(), unknown),
-            (Service(answers: [200], metadata: #"{"noah":{}}"#), Self.payment(), Self.receipt),
-        ] {
+        var unread = Self.receipt
+        unread.reportVtxoIDs = nil
+        for (payment, receipt) in [(Self.payment(method: "lnurl"), Self.receipt), (Self.payment(report: nil), Self.receipt), (Self.payment(), unread)] {
+            let service = Service(answers: [Self.accepted])
             await service.reports.paid(payment, receipt: receipt)
             #expect(service.pending.isEmpty && service.posted.isEmpty)
         }
+    }
+
+    private nonisolated static func movement(_ id: UInt32, metadata: String) -> Movement {
+        Movement(id: id, status: "successful", subsystemName: "bark.arkoor", subsystemKind: "send", metadataJson: metadata,
+                 intendedBalanceSats: -1000, effectiveBalanceSats: -1000, offchainFeeSats: 0,
+                 sentToAddresses: [], receivedOnAddresses: [],
+                 inputVtxoIds: [], outputVtxoIds: [], exitedVtxoIds: [],
+                 createdAt: "2026-11-30T09:12:00Z", updatedAt: "2026-11-30T09:12:00Z", completedAt: nil,
+                 paymentHash: nil, lightningInvoice: nil, lightningOffer: nil)
+    }
+
+    private nonisolated static func movements() -> [Movement] {
+        [movement(6, metadata: #"{"destination_vtxos":["x:0"]}"#), movement(7, metadata: #"{"destination_vtxos":["a:0","b:1"]}"#)]
+    }
+
+    private nonisolated static func noMovements() -> [Movement] { [] }
+
+    /// The VTXOs come from the paid payment's own movement, and only for a payment with a report URL.
+    @Test func receiptJournalsTheVtxosOfItsOwnMovement() async {
+        var paid = Self.receipt
+        paid.reportVtxoIDs = nil
+        #expect(await LnurlPayReport.withReportVtxos(paid, payment: Self.payment(), movements: Self.movements).reportVtxoIDs == ["a:0", "b:1"])
+        #expect(await LnurlPayReport.withReportVtxos(paid, payment: Self.payment(report: nil), movements: Self.movements).reportVtxoIDs == nil)
+        #expect(await LnurlPayReport.withReportVtxos(paid, payment: Self.payment(), movements: Self.noMovements).reportVtxoIDs == nil)
     }
 
     /// A `bark` payment option's callback, answering with `answer`.

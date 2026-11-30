@@ -41,6 +41,9 @@ import kotlinx.serialization.json.*
     val movementID: UInt? = null, val amountIsPending: Boolean = false, val status: Status = Status.submitted,
     val fee: Long? = null, val proof: Proof? = null, val broadcastRetryPending: Boolean = false,
     val confirmedConflictTxid: String? = null,
+    /** The VTXOs a paid Ark payment created for the recipient, read from its movement while the wallet that paid was open, for
+     *  its report (docs/lnurl_pay.md, "Report"). Null without a report URL. */
+    val reportVtxoIds: List<String>? = null,
     val chainStatus: com.noahwallet.services.wallet.ChainStatus? = null, @kotlinx.serialization.Transient val statusError: String? = null) {
     companion object {
         const val broadcastPendingMessage = "Submitted, awaiting broadcast. Noah will keep retrying the broadcast. Do not send this payment again."

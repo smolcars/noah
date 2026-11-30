@@ -113,15 +113,13 @@ final class AppServices: Sendable {
                 // A failed stage (on-chain sync offline, say) still leaves the Ark movements to update.
                 var failure: (any Error)?
                 do { try await session.syncInForeground() } catch { failure = error }
-                if !(failure is CancellationError) {
-                    await storeLnurlPayReceives()
-                    // Ark payment reports that failed earlier.
-                    await LnurlPayReports.shared.flush()
-                }
+                if !(failure is CancellationError) { await storeLnurlPayReceives() }
                 await WalletBackgroundActivity.shared.end()
                 if let failure { throw failure }
             }
         } catch { /* A later foreground tick retries; no secrets or provider errors are logged. */ }
+        // Ark payment reports that failed earlier, outside the wallet gates: posting reads no wallet and can take a while.
+        await LnurlPayReports.shared.flush()
     }
 
     /// An initialized, unsuspended wallet that is open and not being restored or deleted.

@@ -96,6 +96,8 @@ class SendController(private val dependencies: Dependencies,
         loaded.attempt = migrated
         loaded.state = savedState(migrated)
         loaded.message = migrated.failureMessage
+        // A paid Ark payment's report again, in case Noah stopped before saving it; a saved one isn't saved twice.
+        if (loaded.state == State.succeeded) migrated.receipt?.let { dependencies.paid(migrated.payment, it) }
         if (migrated.recurringOccurrenceKey != null) {
             checkNotNull(persistRecurringEvidence)(migrated, current, walletGeneration, loaded.state, loaded.message)
             recurringEvidenceDurable = true

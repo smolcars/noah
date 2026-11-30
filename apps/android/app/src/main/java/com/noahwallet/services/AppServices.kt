@@ -358,6 +358,8 @@ class AppServices private constructor(private val context: Context) {
                     reconcileMailboxProcessor()
                     com.noahwallet.services.wallet.WalletBackgroundActivity.during(foreground = true) { runForegroundWork() }
                 }
+                // Ark payment reports that failed earlier, outside the wallet gate: posting reads no wallet and can take a while.
+                com.noahwallet.send.LnurlPayReports.shared(context).flush()
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { /* The next foreground tick retries without provider diagnostics. */ }
@@ -369,8 +371,6 @@ class AppServices private constructor(private val context: Context) {
         val failure = runCatching { foregroundWork.run(session.walletChanges.value) }.exceptionOrNull()
         if (failure is CancellationException) throw failure
         storeLnurlPayReceives()
-        // Ark payment reports that failed earlier.
-        com.noahwallet.send.LnurlPayReports.shared(context).flush()
         failure?.let { throw it }
     }
 

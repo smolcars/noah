@@ -1,0 +1,113 @@
+{
+  "description": "Whether Noah posts an Ark payment report again after the service's answer (docs/lnurl_pay.md, \"Reported Ark payments\"). As LUD-01 says, only the body counts and never the HTTP status: `{\"status\": \"OK\"}` and `{\"status\": \"ERROR\", ...}` settle the report, and anything else is no answer (`body` null when none came at all, or when it was longer than 64 KiB), so the report is posted again on later passes until it expires an hour after it was saved.",
+  "cases": [
+    {
+      "name": "accepted",
+      "input": {
+        "body": "{\"status\":\"OK\"}"
+      },
+      "expected": {
+        "retry": false
+      }
+    },
+    {
+      "name": "refused",
+      "input": {
+        "body": "{\"status\":\"ERROR\",\"reason\":\"Unknown or expired report\"}"
+      },
+      "expected": {
+        "retry": false
+      }
+    },
+    {
+      "name": "refused, with Noah's error fields",
+      "input": {
+        "body": "{\"status\":\"ERROR\",\"code\":\"CONFLICT\",\"message\":\"Report conflicts\",\"reason\":\"Report conflicts\"}"
+      },
+      "expected": {
+        "retry": false
+      }
+    },
+    {
+      "name": "accepted, with more fields",
+      "input": {
+        "body": "{\"status\":\"OK\",\"extra\":1}"
+      },
+      "expected": {
+        "retry": false
+      }
+    },
+    {
+      "name": "no answer",
+      "input": {
+        "body": null
+      },
+      "expected": {
+        "retry": true
+      }
+    },
+    {
+      "name": "an empty body",
+      "input": {
+        "body": ""
+      },
+      "expected": {
+        "retry": true
+      }
+    },
+    {
+      "name": "a proxy's error page",
+      "input": {
+        "body": "<html>502 Bad Gateway</html>"
+      },
+      "expected": {
+        "retry": true
+      }
+    },
+    {
+      "name": "plain text",
+      "input": {
+        "body": "Too Many Requests"
+      },
+      "expected": {
+        "retry": true
+      }
+    },
+    {
+      "name": "JSON without a status",
+      "input": {
+        "body": "{\"reason\":\"busy\"}"
+      },
+      "expected": {
+        "retry": true
+      }
+    },
+    {
+      "name": "another status",
+      "input": {
+        "body": "{\"status\":\"PENDING\"}"
+      },
+      "expected": {
+        "retry": true
+      }
+    },
+    {
+      "name": "a status that isn't a string",
+      "input": {
+        "body": "{\"status\":true}"
+      },
+      "expected": {
+        "retry": true
+      }
+    },
+    {
+      "name": "JSON that isn't an object",
+      "input": {
+        "body": "[\"OK\"]"
+      },
+      "expected": {
+        "retry": true
+      }
+    }
+  ]
+}
