@@ -64,7 +64,9 @@ matched. Otherwise both fields are left out, so wallets don't offer a comment th
    control characters are refused. An empty `comment=` counts as no comment (released Noah apps
    always send one).
 3. Payer data or a comment sent where it can't reach the recipient (none of the conditions above,
-   or the 128-record quota is full) is refused with an LNURL error, never dropped unseen.
+   or the 128-record quota is full) is refused with an LNURL error, never dropped unseen. The one
+   exception is the device-invoice fallback below: when barkd fails, the payment going through
+   matters more than its label.
 4. When the recipient qualifies, the server reserves an encrypted record before asking barkd for
    the invoice, then stores the invoice and its payment hash in it. A record is kept for every such
    payment, with or without payer data, so the app can show the payment as a Lightning address
