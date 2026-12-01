@@ -43,6 +43,12 @@ data class SendRecipientRoute(val destination: String, val minMsat: Long, val ma
         }
         return arkAddress?.let(SendArkRail::Address)
     }
+
+    /** How Ark pays [sats] with [comment], sharing [payerData]: a note never goes over Ark, and neither does payer data through the
+     *  payment option, which can't tie the payment to its callback. Null when Ark can't; Lightning then carries them. The address
+     *  discovery returned still takes a payment without its payer data (a known limit). */
+    fun arkRail(sats: Long, comment: String, payerData: Map<String, String>): SendArkRail? =
+        arkRail(sats)?.takeIf { comment.isEmpty() && (it !is SendArkRail.Option || payerData.isEmpty()) }
 }
 
 /** How a Lightning address is paid over Ark. */

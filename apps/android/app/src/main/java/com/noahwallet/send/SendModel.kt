@@ -81,8 +81,10 @@ class SendModel(val controller: SendController, private val network: String,
     val payerShare: LnurlPayerData.Share? get() = matchingRoute?.let { payerData?.getOrNull() }?.let(LnurlPayerData::share)
     /** Why this Lightning address can't be paid: it requires payer data Noah can't send. */
     private val payerDataFailure get() = matchingRoute?.let { payerData?.exceptionOrNull() }
-    val rails get() = if (parsed.destinationType == "lnurl" && matchingRoute?.arkRail(sats) != null && comment.isEmpty()) listOf(SendRail.ark,
-        SendRail.lightning) else SendFlow.rails(parsed.destinationType, parsed.bip321)
+    /** What To showed this Lightning address will be sent. */
+    private val sharedPayerData get() = payerData?.getOrNull().orEmpty()
+    private val offersArkRail get() = parsed.destinationType == "lnurl" && matchingRoute?.arkRail(sats, comment, sharedPayerData) != null
+    val rails get() = if (offersArkRail) listOf(SendRail.ark, SendRail.lightning) else SendFlow.rails(parsed.destinationType, parsed.bip321)
     val availability: Map<String, Boolean> get() {
         val invoice = parsed.bip321?.get("lightningInvoice") ?: destination
         val pending = PaymentEncoding.invoice(invoice)?.hash in pendingLightningHashes
@@ -272,8 +274,8 @@ class SendModel(val controller: SendController, private val network: String,
             // A fiat amount can drift out of the limits Amount checked.
             if (!acceptsAmount) throw OutsideLimits()
             val msat = Math.multiplyExact(sats, 1000); requireSend(msat in route.minMsat..route.maxMsat && comment.length <= route.commentAllowed)
-            val ark = route.arkRail(sats)
-            if (rail == SendRail.ark && comment.isEmpty() && ark != null) { method = "ark"; target = arkAddress(ark, route, sats) }
+            val ark = route.arkRail(sats, comment, sharedPayerData)
+            if (rail == SendRail.ark && ark != null) { method = "ark"; target = arkAddress(ark, route, sats) }
         }
         if (method == "lightning") requireInvoiceAmount(target)
         // The quote sends only what To showed.

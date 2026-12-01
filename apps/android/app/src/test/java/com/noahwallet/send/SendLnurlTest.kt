@@ -3,6 +3,7 @@ package com.noahwallet.send
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -100,5 +101,19 @@ class SendLnurlTest {
             if (answer == "tark-ours") assertEquals(answer, address.getOrNull()) else assertTrue(address.isFailure)
             assertEquals("https://example.com/callback?token=keep&amount=330000&paymentOption=second", requests[1].toString())
         }
+    }
+
+    /** A payment option carries neither a note nor payer data; with either, Lightning pays. Discovery's address still takes a payment
+     *  without its payer data (a known limit), but never a note. */
+    @Test fun aPaymentOptionCarriesNeitherANoteNorPayerData() {
+        val route = SendRecipientRoute("a@example.com", 1000, 10_000_000, 140, "tark-address", "https://example.com/callback".toHttpUrl(), null,
+            arkOption = SendArkOption("second", 1000, 10_000_000))
+        val name = mapOf("name" to "Alice")
+        assertEquals(SendArkRail.Option("second"), route.arkRail(330, "", emptyMap()))
+        assertNull(route.arkRail(330, "Thanks", emptyMap()))
+        assertNull(route.arkRail(330, "", name))
+        val address = route.copy(arkOption = null)
+        assertEquals(SendArkRail.Address("tark-address"), address.arkRail(330, "", name))
+        assertNull(address.arkRail(330, "Thanks", emptyMap()))
     }
 }

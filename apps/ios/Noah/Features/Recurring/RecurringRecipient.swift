@@ -72,11 +72,11 @@ enum RecurringRecipient {
         if recipient.type == "lnurl" {
             let route = try await SendRecipientService.resolve(recipient.destination, session: session)
             let sats = payment.amount
-            payment = try await lnurlPayment(payment, route: route) {
-                try await SendRecipientService.arkAddress($0, route: route, sats: sats, session: session)
-            }
             // The editor's notice covers sharing the saved identity; the quote sends what the address asks for.
             let fields = LnurlPayerIdentity.stored().fields
+            payment = try await lnurlPayment(payment, route: route, identity: fields) {
+                try await SendRecipientService.arkAddress($0, route: route, sats: sats, session: session)
+            }
             if payment.method == "lnurl", !fields.isEmpty { payment.payerData = fields }
         }
         payment.repeatMetadata = try SendPayment.metadata(
@@ -90,16 +90,18 @@ enum RecurringRecipient {
         }
         return .init(payment: payment, quote: quote, fees: fees)
     }
-    /// `arkAddress` gives the address to pay when the payment goes over Ark.
-    static func lnurlPayment(_ input: SendPayment, route: SendRecipientRoute,
+    /// `arkAddress` gives the address to pay when the payment goes over Ark; `identity` is the saved payer identity.
+    static func lnurlPayment(_ input: SendPayment, route: SendRecipientRoute, identity: [String: String] = [:],
                              arkAddress: (SendArkRail) async throws -> String) async throws -> SendPayment {
         var payment = input
         let (msat, overflow) = payment.amount.multipliedReportingOverflow(by: 1000)
         guard !overflow, msat >= route.minMsat, msat <= route.maxMsat else {
             throw RecurringError.message("The recipient no longer accepts this amount. Update or cancel the recurring payment.")
         }
-        // RN uses Lightning when a note is present so it reaches the recipient.
-        if payment.comment.isEmpty, let rail = route.arkRail(sats: payment.amount) {
+        // As attended Send: a note, and payer data the address asks for, reach the recipient through LNURL. When the saved
+        // identity lacks a mandatory field, the Lightning quote says so.
+        if let sharing = try? LnurlPayerData.build(route.payerData, available: identity),
+           let rail = route.arkRail(sats: payment.amount, comment: payment.comment, payerData: sharing) {
             payment.destination = try await arkAddress(rail)
             payment.method = "ark"
         }

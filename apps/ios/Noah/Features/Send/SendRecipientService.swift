@@ -37,6 +37,15 @@ struct SendRecipientRoute: Sendable {
         }
         return arkAddress.map(SendArkRail.address)
     }
+
+    /// How Ark pays `sats` with `comment`, sharing `payerData`: a note never goes over Ark, and neither does payer data through
+    /// the payment option, which can't tie the payment to its callback. Nil when Ark can't; Lightning then carries them. The
+    /// address discovery returned still takes a payment without its payer data (a known limit).
+    func arkRail(sats: UInt64, comment: String, payerData: [String: String]) -> SendArkRail? {
+        guard comment.isEmpty, let rail = arkRail(sats: sats) else { return nil }
+        if case .option = rail, !payerData.isEmpty { return nil }
+        return rail
+    }
 }
 
 /// How a Lightning address is paid over Ark.

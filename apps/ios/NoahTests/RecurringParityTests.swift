@@ -30,6 +30,25 @@ import Testing
         #expect(try await RecurringRecipient.lnurlPayment(large, route: route, arkAddress: Self.address).destination == "ark-recipient")
     }
 
+    /// Payer data the address asks for doesn't go through a payment option: with the saved identity, Lightning pays, as when
+    /// a mandatory field is missing (the quote then says so). Discovery's address still takes it without (a known limit).
+    @Test func paymentOptionLeavesPayerDataToLightning() async throws {
+        var route = SendRecipientRoute(destination: "recipient@example.com", minMsat: 1_000,
+                                       maxMsat: 100_000_000, commentAllowed: 140, arkAddress: "ark-recipient")
+        route.arkOption = .init(id: "second", minMsat: 1_000, maxMsat: 60_000_000)
+        route.payerData = ["name": .init(mandatory: false)]
+        let input = SendPayment(destination: route.destination, method: "lnurl", amount: 50_000, comment: "")
+        let alice = ["name": "Alice"]
+        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, identity: alice, arkAddress: Self.address).method == "lnurl")
+        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, arkAddress: Self.address).destination == "callback-second")
+        route.payerData = ["name": .init(mandatory: true)]
+        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, arkAddress: Self.address).method == "lnurl")
+        route.arkOption = nil
+        route.payerData = ["name": .init(mandatory: false)]
+        #expect(try await RecurringRecipient.lnurlPayment(input, route: route, identity: alice, arkAddress: Self.address).destination
+            == "ark-recipient")
+    }
+
     private nonisolated static func address(_ rail: SendArkRail) -> String {
         switch rail {
         case .address(let address): address

@@ -133,8 +133,12 @@ import Observation
         guard matchingRoute != nil, case .failure(let failure) = payerDataResult else { return nil }
         return failure as? SendFailure
     }
+    /// What To showed this Lightning address will be sent.
+    private var sharedPayerData: [String: String] { (try? payerDataResult?.get()) ?? [:] }
     var rails: [SendRail] {
-        if parsed.destinationType == "lnurl", matchingRoute?.arkRail(sats: sats) != nil, comment.isEmpty { return [.ark, .lightning] }
+        if parsed.destinationType == "lnurl", matchingRoute?.arkRail(sats: sats, comment: comment, payerData: sharedPayerData) != nil {
+            return [.ark, .lightning]
+        }
         return SendFlow.rails(type: parsed.destinationType, request: parsed.bip321)
     }
     var availability: [String: Bool] {
@@ -452,8 +456,8 @@ import Observation
         }
     }
     private struct OutsideLimits: Error {}
-    /// The Ark address an LNURL-pay recipient takes on the Ark rail without a note, else nil to pay its invoice. Throws when the
-    /// amount or note doesn't fit the recipient's limits.
+    /// The Ark address an LNURL-pay recipient takes on the Ark rail, else nil to pay its invoice: a note, or payer data a payment
+    /// option can't carry, goes over Lightning. Throws when the amount or note doesn't fit the recipient's limits.
     private func lnurlArkAddress(rail: SendRail) async throws -> String? {
         guard let route = matchingRoute else { throw SendFailure.invalid }
         // A fiat amount can drift out of the limits Amount checked.
@@ -462,7 +466,7 @@ import Observation
         guard !overflow, msat >= route.minMsat, msat <= route.maxMsat,
               comment.utf16.count <= route.commentAllowed
         else { throw SendFailure.invalid }
-        guard rail == .ark, comment.isEmpty, let ark = route.arkRail(sats: sats) else { return nil }
+        guard rail == .ark, let ark = route.arkRail(sats: sats, comment: comment, payerData: sharedPayerData) else { return nil }
         return try await arkAddress(ark, route, sats)
     }
     /// A service that refused says why; anything else is the recipient's lookup failing.
