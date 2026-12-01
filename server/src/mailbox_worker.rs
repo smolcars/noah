@@ -1475,10 +1475,14 @@ enum ArkoorCandidateDecision {
 
 const CORRELATION_PAGE_SIZE: usize = 16;
 const CORRELATION_LOOKUP_CONCURRENCY: usize = 8;
+/// How long a delivery barkd can't decide about holds the recipient's mailbox, Lightning claims
+/// included. After that it goes through as an ordinary payment, without payer data.
+const UNDECIDED_CORRELATION_HOLD: Duration = Duration::from_secs(120);
 
 /// Matches one Arkoor delivery against a page of the recipient's pending LNURL-pay records by
 /// asking barkd which HTLC VTXOs each record's invoice was paid with. An error (a failed or still
-/// pending lookup) keeps the checkpoint so the message replays.
+/// pending lookup) keeps the checkpoint so the message replays, for
+/// `UNDECIDED_CORRELATION_HOLD` at most.
 async fn correlate_arkoor_observation(
     app_state: &AppState,
     repo: &LnurlPayReceiveMetadataRepository,
@@ -1595,11 +1599,23 @@ async fn correlate_arkoor_observation(
         return Ok(ArkoorCorrelation::Continue);
     }
     if page.requires_retry {
-        repo.reset_correlation_scan(stored.id)
-            .await
-            .context("failed to reset an undecided correlation scan")?;
-        // barkd can post to the mailbox before it marks its movement successful.
-        anyhow::bail!("LNURL-pay receive correlation is pending or undecided");
+        let held = chrono::TimeDelta::from_std(UNDECIDED_CORRELATION_HOLD)
+            .is_ok_and(|hold| Utc::now() - stored.first_seen_at >= hold);
+        if !held {
+            repo.reset_correlation_scan(stored.id)
+                .await
+                .context("failed to reset an undecided correlation scan")?;
+            // barkd can post to the mailbox before it marks its movement successful.
+            anyhow::bail!("LNURL-pay receive correlation is pending or undecided");
+        }
+        if page.matched_metadata_id.is_none() {
+            tracing::warn!(
+                service = "mailbox_worker",
+                pubkey = %mailbox.pubkey,
+                checkpoint = mailbox_checkpoint,
+                "LNURL-pay receive correlation stayed undecided; delivering the payment without payer data"
+            );
+        }
     }
     if let Some(metadata_id) = page.matched_metadata_id {
         return Ok(ArkoorCorrelation::Matched {

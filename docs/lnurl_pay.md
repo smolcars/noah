@@ -35,7 +35,9 @@ Not covered yet:
 
 The two flags let a rolling deploy finish before wallets start sending data: turn on `ENABLED` once
 no instance without this code is running, then `ADVERTISED` once every instance accepts the data.
-Rotating the key makes stored records unreadable; they expire within seven days.
+Rotating the key makes stored records unreadable; they expire within seven days. A delivery the
+mailbox worker stored under the old key and replays is stored again under the new one. Removing
+the key still lets the hourly cleanup delete expired records.
 
 ## Discovery
 
@@ -92,7 +94,10 @@ For an Arkoor message to a recipient with waiting records, the mailbox worker:
    transaction, so the app can't acknowledge the record before the message is consumed.
 
 A movement barkd still reports as pending, a failed lookup, or a record this server version can't
-read keeps the checkpoint where it is, and the message replays. More waiting records than one page
+read keeps the checkpoint where it is, and the message replays, for two minutes from the delivery's
+first read at most. The rest of the recipient's mailbox, Lightning claims included, waits behind
+it, so after that the delivery goes through as an ordinary payment without payer data (or with the
+record it did match). More waiting records than one page
 end the session without advancing, and the replay checks the next page. This runs while catch-up
 notifications are suppressed too. barkd's movement metadata also holds the payment preimage; the
 server never reads or logs it.

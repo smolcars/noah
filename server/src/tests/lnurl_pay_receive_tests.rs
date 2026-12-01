@@ -425,6 +425,55 @@ async fn a_pending_barkd_movement_replays_the_delivery() {
     assert_eq!(recipient.records().await[0].1, "ready");
 }
 
+/// barkd can't decide for long: the rest of the mailbox, Lightning claims too, must not wait
+/// behind the delivery, so after two minutes it goes through without payer data.
+#[tokio::test]
+async fn an_undecided_lookup_holds_the_mailbox_two_minutes_at_most() {
+    let invoice = barkd_invoice();
+    let barkd = ForwardingBarkd::new(Some(invoice.clone()));
+    let recipient = Recipient::new(barkd.clone()).await;
+    assert_eq!(
+        recipient.callback(Some(PAYER_DATA), None).await.0,
+        StatusCode::OK
+    );
+    barkd.report(forwarded(&invoice, ForwardedReceiveStatus::Pending));
+    assert!(recipient.deliver(3).await.is_err());
+    assert_eq!(recipient.checkpoint().await, 0);
+
+    recipient
+        .repo()
+        .backdate_for_test(&recipient.pubkey, 121)
+        .await
+        .unwrap();
+    assert!(recipient.deliver(3).await.unwrap());
+    assert_eq!(recipient.checkpoint().await, 3);
+    assert_eq!(recipient.records().await[0].1, "awaiting_payment");
+}
+
+/// A delivery stored under a key since rotated away replays instead of failing until it expires.
+#[tokio::test]
+async fn a_delivery_stored_under_a_rotated_key_replays() {
+    let invoice = barkd_invoice();
+    let barkd = ForwardingBarkd::new(Some(invoice.clone()));
+    let recipient = Recipient::new(barkd.clone()).await;
+    assert_eq!(
+        recipient.callback(Some(PAYER_DATA), None).await.0,
+        StatusCode::OK
+    );
+    barkd.report(forwarded(&invoice, ForwardedReceiveStatus::Pending));
+    assert!(recipient.deliver(3).await.is_err());
+
+    recipient
+        .repo()
+        .scramble_observations_for_test(&recipient.pubkey)
+        .await
+        .unwrap();
+    barkd.report(forwarded(&invoice, ForwardedReceiveStatus::Successful));
+    assert!(recipient.deliver(3).await.unwrap());
+    assert_eq!(recipient.checkpoint().await, 3);
+    assert_eq!(recipient.records().await[0].1, "ready");
+}
+
 #[tokio::test]
 async fn an_unrelated_delivery_leaves_the_record_waiting() {
     let invoice = barkd_invoice();

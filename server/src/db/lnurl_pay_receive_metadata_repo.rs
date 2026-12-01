@@ -89,6 +89,8 @@ pub struct ArkoorObservation {
     pub output_vtxo_ids: Vec<String>,
     pub ancestor_vtxo_ids: Vec<String>,
     pub delivered_amount_sat: u64,
+    /// When the worker first stored this delivery; a replay keeps it.
+    pub first_seen_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -280,7 +282,7 @@ impl LnurlPayReceiveMetadataRepository {
         };
         let mut tx = self.pool.begin().await?;
         if let Some(row) = sqlx::query(
-            "SELECT id, encrypted_payload, nonce
+            "SELECT id, created_at, encrypted_payload, nonce
              FROM lnurl_pay_receive_arkoor_observations
              WHERE recipient_pubkey = $1 AND mailbox_id = $2 AND mailbox_checkpoint = $3
              FOR UPDATE",
@@ -292,22 +294,56 @@ impl LnurlPayReceiveMetadataRepository {
         .await?
         {
             let id: Uuid = row.get("id");
-            let existing: StoredArkoorObservation = self.decrypt(
-                observation_aad(id, recipient_pubkey, mailbox_id, mailbox_checkpoint),
+            let first_seen_at = row.get("created_at");
+            let aad = observation_aad(id, recipient_pubkey, mailbox_id, mailbox_checkpoint);
+            match self.decrypt::<StoredArkoorObservation>(
+                aad.clone(),
                 row.get::<Vec<u8>, _>("nonce").as_slice(),
                 row.get::<Vec<u8>, _>("encrypted_payload").as_slice(),
-            )?;
-            if existing != observation {
-                return Err(anyhow!(
-                    "mailbox checkpoint is already bound to a different Ark observation"
-                ));
+            ) {
+                Ok(existing) => {
+                    if existing != observation {
+                        return Err(anyhow!(
+                            "mailbox checkpoint is already bound to a different Ark observation"
+                        ));
+                    }
+                    return Ok(ArkoorObservation {
+                        id,
+                        output_vtxo_ids: existing.output_vtxo_ids,
+                        ancestor_vtxo_ids: existing.ancestor_vtxo_ids,
+                        delivered_amount_sat: existing.delivered_amount_sat,
+                        first_seen_at,
+                    });
+                }
+                Err(error) => {
+                    // Stored under a key since rotated away. This replay read the same mailbox
+                    // message, so it takes the old copy's place instead of failing until expiry.
+                    tracing::warn!(
+                        observation_id = %id,
+                        error = %error,
+                        "replacing a mailbox Ark observation this key can't read"
+                    );
+                    let (nonce, ciphertext) = self.encrypt(aad, &observation)?;
+                    sqlx::query(
+                        "UPDATE lnurl_pay_receive_arkoor_observations
+                         SET encrypted_payload = $2, nonce = $3
+                         WHERE id = $1",
+                    )
+                    .bind(id)
+                    .bind(ciphertext)
+                    .bind(nonce)
+                    .execute(&mut *tx)
+                    .await?;
+                    tx.commit().await?;
+                    return Ok(ArkoorObservation {
+                        id,
+                        output_vtxo_ids: output_vtxo_ids.to_vec(),
+                        ancestor_vtxo_ids: ancestor_vtxo_ids.to_vec(),
+                        delivered_amount_sat,
+                        first_seen_at,
+                    });
+                }
             }
-            return Ok(ArkoorObservation {
-                id,
-                output_vtxo_ids: existing.output_vtxo_ids,
-                ancestor_vtxo_ids: existing.ancestor_vtxo_ids,
-                delivered_amount_sat: existing.delivered_amount_sat,
-            });
         }
 
         let id = Uuid::new_v4();
@@ -315,11 +351,12 @@ impl LnurlPayReceiveMetadataRepository {
             observation_aad(id, recipient_pubkey, mailbox_id, mailbox_checkpoint),
             &observation,
         )?;
-        sqlx::query(
+        let first_seen_at = sqlx::query_scalar::<_, DateTime<Utc>>(
             "INSERT INTO lnurl_pay_receive_arkoor_observations (
                 id, recipient_pubkey, mailbox_id, mailbox_checkpoint, encrypted_payload, nonce,
                 expires_at
-             ) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+             RETURNING created_at",
         )
         .bind(id)
         .bind(recipient_pubkey)
@@ -328,7 +365,7 @@ impl LnurlPayReceiveMetadataRepository {
         .bind(ciphertext)
         .bind(nonce)
         .bind(Utc::now() + ABSOLUTE_RETENTION)
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await?;
         tx.commit().await?;
 
@@ -337,6 +374,7 @@ impl LnurlPayReceiveMetadataRepository {
             output_vtxo_ids: output_vtxo_ids.to_vec(),
             ancestor_vtxo_ids: ancestor_vtxo_ids.to_vec(),
             delivered_amount_sat,
+            first_seen_at,
         })
     }
 
@@ -765,6 +803,52 @@ impl LnurlPayReceiveMetadataRepository {
         .execute(pool)
         .await?;
         Ok(result.rows_affected() + observations.rows_affected())
+    }
+
+    /// Moves the recipient's records and deliveries `seconds` into the past, together, so a
+    /// delivery stays later than the records it can match.
+    #[cfg(test)]
+    pub async fn backdate_for_test(
+        &self,
+        recipient_pubkey: &str,
+        seconds: i64,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE lnurl_pay_receive_metadata
+             SET created_at = created_at - $2::bigint * interval '1 second'
+             WHERE recipient_pubkey = $1",
+        )
+        .bind(recipient_pubkey)
+        .bind(seconds)
+        .execute(&self.pool)
+        .await?;
+        sqlx::query(
+            "UPDATE lnurl_pay_receive_arkoor_observations
+             SET created_at = created_at - $2::bigint * interval '1 second'
+             WHERE recipient_pubkey = $1",
+        )
+        .bind(recipient_pubkey)
+        .bind(seconds)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// Makes the recipient's stored deliveries unreadable, as a key rotation would.
+    #[cfg(test)]
+    pub async fn scramble_observations_for_test(
+        &self,
+        recipient_pubkey: &str,
+    ) -> anyhow::Result<()> {
+        sqlx::query(
+            "UPDATE lnurl_pay_receive_arkoor_observations
+             SET encrypted_payload = '\\x00'::bytea
+             WHERE recipient_pubkey = $1",
+        )
+        .bind(recipient_pubkey)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 
     #[cfg(test)]
