@@ -103,12 +103,13 @@ class LnurlPayReceiveTest {
         assertNull(LnurlPayReceiveSync.arkOutputs(unknown))
     }
 
-    @Test fun anAlreadyStoredRecordIsAcknowledgedWithoutAnotherWrite() = runBlocking {
+    /** As after a pass that wrote it and stopped before its backup: the backup still comes before the server's copy goes. */
+    @Test fun anAlreadyStoredRecordIsBackedUpAndAcknowledgedWithoutAnotherWrite() = runBlocking {
         val metadata = LnurlPayReceive.of("Alice", null, "Thanks").patch()
         val wallet = Wallet(listOf(movement(2u, outputs, metadata)))
         assertEquals(listOf("r1"), wallet.sync(listOf(record("r1", outputs))).run())
         assertTrue(wallet.writes.isEmpty())
-        assertEquals(0, wallet.backups)
+        assertEquals(1, wallet.backups)
     }
 
     @Test fun aWriteThatDidNotStickIsNotAcknowledged() = runBlocking {

@@ -179,12 +179,13 @@ struct LnurlPayReceiveTests {
         #expect(LnurlPayReceiveSync.arkOutputs(hash).isEmpty)
     }
 
-    @Test func anAlreadyStoredRecordIsAcknowledgedWithoutAnotherWrite() async throws {
+    /// As after a pass that wrote it and stopped before its backup: the backup still comes before the server's copy goes.
+    @Test func anAlreadyStoredRecordIsBackedUpAndAcknowledgedWithoutAnotherWrite() async throws {
         let stored = try LnurlPayReceive.checked(name: "Alice", identifier: nil, comment: "Thanks").patch()
         let wallet = Wallet([Self.movement(2, outputs: Self.outputs, metadata: stored)])
         #expect(try await wallet.sync([Self.record("r1", outputs: Self.outputs)]).run() == ["r1"])
         #expect(await wallet.writes.isEmpty)
-        #expect(await wallet.backups == 0)
+        #expect(await wallet.backups == 1)
     }
 
     @Test func aWriteThatDidNotStickIsNotAcknowledged() async throws {

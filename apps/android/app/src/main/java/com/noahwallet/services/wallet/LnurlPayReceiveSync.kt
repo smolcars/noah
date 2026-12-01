@@ -50,7 +50,8 @@ class LnurlPayReceiveSync(
                 LnurlPayReceive.parse(history.firstOrNull { it.id == id }?.metadataJson) == metadata
             }.keys.toList()
             if (stored.isEmpty()) return emptyList()
-            if (wrote) backup()
+            // Also when an earlier pass wrote them and stopped before its backup: the server's copy goes with the acknowledgement.
+            backup()
             acknowledge(stored)
             return stored
         } finally { running.unlock() }

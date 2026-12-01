@@ -76,7 +76,8 @@ actor LnurlPayReceiveSync {
             LnurlPayReceive.parse(history.first { $0.id == value.movementId }?.metadataJson) == value.metadata
         }.keys.sorted()
         guard !stored.isEmpty else { return [] }
-        if wrote { await dependencies.backup() }
+        // Also when an earlier pass wrote them and stopped before its backup: the server's copy goes with the acknowledgement.
+        await dependencies.backup()
         try await dependencies.acknowledge(stored)
         return stored
     }
