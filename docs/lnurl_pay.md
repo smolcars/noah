@@ -123,9 +123,10 @@ even when the app isn't running, including after the user swiped it away, withou
 a UnifiedPush distributor seeing the payer data. The title is the payer (`Name (⚡ identifier)`),
 the body "Sent you {amount}" with the comment below. Decided on 2026-11-27:
 
-- **End-to-end encrypted content.** When the app registers its push token it also sends a random
-  notification key it keeps. The matched payment's push carries, besides today's text, the record
-  ID and the payer data encrypted with that key.
+- **Content encrypted past the push provider.** When the app registers its push token it also sends
+  a random notification key it keeps; the server stores it with the token. The matched payment's
+  push carries, besides today's text, the record ID and the payer data encrypted with that key, so
+  only the app and our server can read them, not Apple, Google or a distributor.
 - **Structured, not text.** The encrypted part is JSON (amount, name, identifier, comment), so the
   device writes the notification in the user's language and can shorten it, for example for a
   watch.

@@ -37,7 +37,7 @@ Sentry's data collection is configured with privacy in mind. We use Sentry's dat
 When someone pays your Noah Lightning address, their wallet can include a name, their own Lightning address and a comment. The payer chooses what to send, and Noah does not verify it. Noah's server:
 
 - Stores it encrypted until your app has saved it with the payment, for at most seven days. If the payment doesn't arrive within an hour, it is deleted.
-- Sends it to your phone inside the payment notification, encrypted with a key only your app holds, so Apple, Google and push services can't read it.
+- Sends it to your phone inside the payment notification, encrypted with a key that only your app and Noah's server hold, so Apple, Google and push services can't read it.
 - Keeps it out of its logs and out of Sentry.
 
 Your app saves it with the payment in your wallet, and so in your wallet backup, which is encrypted with your recovery phrase.
