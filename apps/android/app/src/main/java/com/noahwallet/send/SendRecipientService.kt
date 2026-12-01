@@ -175,6 +175,8 @@ class SendRecipientService(private val network: String, private val fetch: suspe
             val response = get(callbackUrl(route.callback, Math.multiplyExact(sats, 1000), if (reports) comment else "", shared, rail.id,
                 LnurlPayReport.METHOD.takeIf { reports }))
             fun text(key: String) = (response[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            // The reply names the option it answers (lnurl/luds#303): one that names another isn't this payment's.
+            requireSend(text("paymentOption") == rail.id)
             val address = text("paymentDestination") ?: throw SendFailure(SendFailure.Reason.invalid)
             requireSend(runCatching { validateArk(address) }.getOrDefault(false))
             // A report URL Noah wouldn't call back is ignored, as if the service took no report.

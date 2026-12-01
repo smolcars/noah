@@ -103,6 +103,18 @@ class SendLnurlTest {
         }
     }
 
+    /** A reply that doesn't name the option asked for (lnurl/luds#303) isn't paid, even with an address the wallet accepts. */
+    @Test fun aReplyForAnotherOptionIsRefused() = runBlocking {
+        val route = SendRecipientRoute("a@example.com", 1000, 10_000_000, 0, null, "https://example.com/callback".toHttpUrl(), null,
+            arkOption = SendArkOption("second", 1000, 10_000_000))
+        val replies = listOf(buildJsonObject { put("paymentDestination", "tark-ours") },
+            buildJsonObject { put("paymentOption", "lightning"); put("paymentDestination", "tark-ours") })
+        for (reply in replies) {
+            val service = SendRecipientService("regtest", fetch = { reply }, validateArk = { it == "tark-ours" })
+            assertTrue(runCatching { service.arkDestination(SendArkRail.Option("second"), route, 330) }.isFailure)
+        }
+    }
+
     /** A payment option carries neither a note nor payer data unless it reports the payment; with either, Lightning pays.
      *  Discovery's address still takes a payment without its payer data (a known limit), but never a note. */
     @Test fun aPaymentOptionCarriesNeitherANoteNorPayerData() {

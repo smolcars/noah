@@ -208,16 +208,18 @@ enum LnurlPayerData {
 
 /// A payment option's callback response; a `report` that isn't a string counts as none.
 private struct ArkCallbackResponse: Decodable {
+    let paymentOption: String
     let paymentDestination: String
     let report: String?
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        paymentOption = try container.decode(String.self, forKey: .paymentOption)
         paymentDestination = try container.decode(String.self, forKey: .paymentDestination)
         report = try? container.decode(String.self, forKey: .report)
     }
 
-    private enum CodingKeys: String, CodingKey { case paymentDestination, report }
+    private enum CodingKeys: String, CodingKey { case paymentOption, paymentDestination, report }
 }
 
 /// One advertised `payerData` field; `field` is nil when it's malformed (not an object, or `mandatory` isn't a boolean).
@@ -328,6 +330,8 @@ enum SendRecipientService {
         guard data.count <= 65536 else { throw SendFailure.invalid }
         let body = try Self.response(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data, host: url.host ?? "")
         let decoded = try JSONDecoder().decode(ArkCallbackResponse.self, from: body)
+        // The reply names the option it answers (lnurl/luds#303): one that names another isn't this payment's.
+        guard decoded.paymentOption == option else { throw SendFailure.invalid }
         let address = decoded.paymentDestination
         let valid = if let validate { try? await validate(address) } else { try? await session.validateSendArkAddress(address) }
         guard valid == true else { throw SendFailure.invalid }

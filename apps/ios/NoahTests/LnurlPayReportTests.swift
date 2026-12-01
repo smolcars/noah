@@ -201,6 +201,21 @@ import Testing
         #expect(try await Self.destination(reportMethod: "vtxo", report: "http://example.com/report").destination.report == nil)
     }
 
+    /// A reply that doesn't name the option asked for (lnurl/luds#303) isn't paid, even with an address the wallet accepts.
+    @Test func aReplyForAnotherOptionIsRefused() async throws {
+        var route = SendRecipientRoute(destination: "alice@example.com", minMsat: 1000, maxMsat: 10_000_000, commentAllowed: 0,
+                                       callback: URL(string: "https://example.com/callback"))
+        route.arkOption = .init(id: "second", minMsat: 1000, maxMsat: 10_000_000)
+        for answer in [["paymentDestination": "tark-ours"], ["paymentOption": "lightning", "paymentDestination": "tark-ours"]] {
+            let callback = try Callback(answer)
+            await #expect(throws: (any Error).self) {
+                _ = try await SendRecipientService.arkDestination(
+                    .option("second"), route: route, sats: 330, session: WalletSession(variant: .regtest),
+                    fetch: { try await callback.fetch($0) }, validate: { $0 == "tark-ours" })
+            }
+        }
+    }
+
     /// Any other option gets neither the note nor the payer data, and a report it returns is ignored.
     @Test func otherOptionsGetNoNoteAndNoReport() async throws {
         for method in [nil, "tx"] {
