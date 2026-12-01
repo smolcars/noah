@@ -96,10 +96,10 @@ For an Arkoor message to a recipient with waiting records, the mailbox worker:
    transaction, so the app can't acknowledge the record before the message is consumed.
 
 A movement barkd still reports as pending, a failed lookup, or a record this server version can't
-read keeps the checkpoint where it is, and the message replays, for two minutes from the delivery's
-first read at most. The rest of the recipient's mailbox, Lightning claims included, waits behind
-it, so after that the delivery goes through as an ordinary payment without payer data (or with the
-record it did match). More waiting records than one page
+read keeps the checkpoint where it is, and the message replays. The rest of the recipient's
+mailbox, Lightning claims included, waits behind it, so the first retry two minutes or more after
+the delivery's first read lets it go through as an ordinary payment without payer data (or with the
+record it did match): with the default backoff, about two and a half minutes in. More waiting records than one page
 end the session without advancing, and the replay checks the next page. This runs while catch-up
 notifications are suppressed too. barkd's movement metadata also holds the payment preimage; the
 server never reads or logs it.

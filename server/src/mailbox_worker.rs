@@ -1475,14 +1475,15 @@ enum ArkoorCandidateDecision {
 
 const CORRELATION_PAGE_SIZE: usize = 16;
 const CORRELATION_LOOKUP_CONCURRENCY: usize = 8;
-/// How long a delivery barkd can't decide about holds the recipient's mailbox, Lightning claims
-/// included. After that it goes through as an ordinary payment, without payer data.
+/// How long a delivery barkd can't decide about keeps being retried while it holds the recipient's
+/// mailbox, Lightning claims included. The first retry after it lets the delivery go through as an
+/// ordinary payment, without payer data: with the default backoff, about two and a half minutes in.
 const UNDECIDED_CORRELATION_HOLD: Duration = Duration::from_secs(120);
 
 /// Matches one Arkoor delivery against a page of the recipient's pending LNURL-pay records by
 /// asking barkd which HTLC VTXOs each record's invoice was paid with. An error (a failed or still
-/// pending lookup) keeps the checkpoint so the message replays, for
-/// `UNDECIDED_CORRELATION_HOLD` at most.
+/// pending lookup) keeps the checkpoint so the message replays, until the first retry after
+/// `UNDECIDED_CORRELATION_HOLD`.
 async fn correlate_arkoor_observation(
     app_state: &AppState,
     repo: &LnurlPayReceiveMetadataRepository,
