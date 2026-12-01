@@ -749,19 +749,20 @@ impl LnurlPayReceiveMetadataRepository {
         Ok(result.rows_affected())
     }
 
-    pub async fn cleanup_expired(&self) -> anyhow::Result<u64> {
+    /// Needs no key, so records stored before the key was removed still go.
+    pub async fn cleanup_expired(pool: &PgPool) -> anyhow::Result<u64> {
         let result = sqlx::query(
             "DELETE FROM lnurl_pay_receive_metadata
              WHERE expires_at <= now()
                 OR (state <> 'ready' AND correlation_expires_at <= clock_timestamp())
                 OR (state = 'awaiting_invoice' AND request_expires_at <= now())",
         )
-        .execute(&self.pool)
+        .execute(pool)
         .await?;
         let observations = sqlx::query(
             "DELETE FROM lnurl_pay_receive_arkoor_observations WHERE expires_at <= now()",
         )
-        .execute(&self.pool)
+        .execute(pool)
         .await?;
         Ok(result.rows_affected() + observations.rows_affected())
     }

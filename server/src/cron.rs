@@ -3,6 +3,7 @@ use crate::{
     db::{
         backup_repo::BackupRepository, fiat_rate_repo::FiatRateRepository,
         heartbeat_repo::HeartbeatRepository, job_status_repo::JobStatusRepository,
+        lnurl_pay_receive_metadata_repo::LnurlPayReceiveMetadataRepository,
         mailbox_authorization_repo::MailboxAuthorizationRepository,
         push_token_repo::PushTokenRepository, recurring_payment_repo::RecurringPaymentRepository,
         user_repo::UserRepository,
@@ -297,12 +298,10 @@ pub async fn cleanup_stale_backup_uploads(app_state: AppState) -> anyhow::Result
 }
 
 /// Deletes LNURL-pay receive metadata past its window: unpaid after an hour, unacknowledged after
-/// seven days.
+/// seven days. Also without the encryption key, so turning the feature off still deletes what it
+/// stored.
 pub async fn cleanup_lnurl_pay_receive_metadata(app_state: AppState) -> anyhow::Result<()> {
-    let Some(repo) = app_state.lnurl_pay_receive_metadata_repo.as_ref() else {
-        return Ok(());
-    };
-    let deleted = repo.cleanup_expired().await?;
+    let deleted = LnurlPayReceiveMetadataRepository::cleanup_expired(&app_state.db_pool).await?;
     if deleted > 0 {
         tracing::info!(
             job = "lnurl_pay_receive_cleanup",

@@ -586,7 +586,12 @@ async fn expired_records_are_cleaned_up() {
         )
         .await
         .unwrap();
-    assert_eq!(recipient.repo().cleanup_expired().await.unwrap(), 1);
+    // The key was removed since: the cleanup still deletes the expired record.
+    let mut keyless = (*recipient.state).clone();
+    keyless.lnurl_pay_receive_metadata_repo = None;
+    crate::cron::cleanup_lnurl_pay_receive_metadata(std::sync::Arc::new(keyless))
+        .await
+        .unwrap();
     assert!(!recipient.repo().contains_for_test(record_id).await.unwrap());
 }
 
