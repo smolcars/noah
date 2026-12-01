@@ -268,23 +268,25 @@ class SendModel(val controller: SendController, private val network: String,
     }
     /** The payment the chosen rail sends: a payment request's rail-specific target, or a Lightning address's Ark one. */
     private suspend fun reviewedPayment(rail: SendRail): SendPayment {
+        // One amount throughout: in fiat, sats follow the price, which can move while the callback answers.
+        val sats = this.sats
         var (method, target) = railTarget(rail)
         if (method == "lnurl") {
             val route = matchingRoute ?: throw SendFailure(SendFailure.Reason.invalid)
             // A fiat amount can drift out of the limits Amount checked.
-            if (!acceptsAmount) throw OutsideLimits()
+            if (route.acceptedSats?.contains(sats) != true) throw OutsideLimits()
             val msat = Math.multiplyExact(sats, 1000); requireSend(msat in route.minMsat..route.maxMsat && comment.length <= route.commentAllowed)
             val ark = route.arkRail(sats, comment, sharedPayerData)
             if (rail == SendRail.ark && ark != null) { method = "ark"; target = arkAddress(ark, route, sats) }
         }
-        if (method == "lightning") requireInvoiceAmount(target)
+        if (method == "lightning") requireInvoiceAmount(target, sats)
         // The quote sends only what To showed.
         val shared = if (method == "lnurl") payerData?.getOrThrow()?.takeIf { it.isNotEmpty() } else null
         val payment = SendPayment(target, method, sats, if (rail == SendRail.onchain) source else null, isMax, comment, repeatMetadata(), shared)
         requireSend(!isMax || (method == "onchain" && source != null))
         return payment
     }
-    private fun requireInvoiceAmount(invoice: String) {
+    private fun requireInvoiceAmount(invoice: String, sats: Long) {
         PaymentEncoding.invoice(invoice)?.sats?.takeIf { it.signum() > 0 }?.let { requireSend(it.compareTo(sats.toBigDecimal()) == 0) }
     }
     /** What Repeat needs to send to a Lightning address again. */

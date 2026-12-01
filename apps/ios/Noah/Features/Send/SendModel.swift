@@ -405,6 +405,8 @@ import Observation
         defer { busy = false }
         do {
             guard let rail = progress.selectedRail else { throw SendFailure.invalid }
+            // One amount throughout: in fiat, sats follow the price, which can move while the callback answers.
+            let amountSats = sats
             var method = parsed.destinationType ?? ""
             var target = SendDestination.cleaned(destination)
             if method == "lnurl" { target = target.lowercased() }
@@ -414,17 +416,17 @@ import Observation
                 guard let key = SendDestination.requestKeys[selected], let value = request[key] else { throw SendFailure.invalid }
                 target = value
             }
-            if method == "lnurl", let ark = try await lnurlArkAddress(rail: rail) {
+            if method == "lnurl", let ark = try await lnurlArkAddress(rail: rail, sats: amountSats) {
                 method = "ark"
                 target = ark
             }
             // A BIP-321 invoice may carry an amount even when its URI does not.
             if method == "lightning", let fixed = PaymentEncoding.invoice(target)?.sats, fixed > 0,
-               fixed != Decimal(sats) {
+               fixed != Decimal(amountSats) {
                 throw SendFailure.invalid
             }
             var payment = SendPayment(
-                destination: target, method: method, amount: sats, source: rail == .onchain ? source : nil, max: isMax,
+                destination: target, method: method, amount: amountSats, source: rail == .onchain ? source : nil, max: isMax,
                 comment: comment)
             // The quote sends only what To showed.
             if method == "lnurl", let shared = try payerDataResult?.get(), !shared.isEmpty { payment.payerData = shared }
@@ -458,10 +460,10 @@ import Observation
     private struct OutsideLimits: Error {}
     /// The Ark address an LNURL-pay recipient takes on the Ark rail, else nil to pay its invoice: a note, or payer data a payment
     /// option can't carry, goes over Lightning. Throws when the amount or note doesn't fit the recipient's limits.
-    private func lnurlArkAddress(rail: SendRail) async throws -> String? {
+    private func lnurlArkAddress(rail: SendRail, sats: UInt64) async throws -> String? {
         guard let route = matchingRoute else { throw SendFailure.invalid }
         // A fiat amount can drift out of the limits Amount checked.
-        guard acceptsAmount else { throw OutsideLimits() }
+        guard route.acceptedSats?.contains(sats) == true else { throw OutsideLimits() }
         let (msat, overflow) = sats.multipliedReportingOverflow(by: 1000)
         guard !overflow, msat >= route.minMsat, msat <= route.maxMsat,
               comment.utf16.count <= route.commentAllowed
