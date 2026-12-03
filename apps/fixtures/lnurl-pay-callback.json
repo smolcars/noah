@@ -1,0 +1,112 @@
+{
+  "description": "The LNURL-pay callback URL Noah requests: the service's own query is kept, stale `amount`, `comment`, `payerdata`, `paymentOption` and `reportMethod` are replaced or removed (however their names are percent-encoded, so none is sent twice), an empty note sends no `comment`, no payer data sends no `payerdata`, `paymentOption` (lnurl/luds#303) is sent only for a payment through one, and `reportMethod` only when Noah will report the payment (docs/lnurl_pay.md, \"Report\"). `params` is the query as an application/x-www-form-urlencoded decoder reads it (`+` is a space), without `payerdata`; `payerData` is that parameter's JSON, or null when it is absent. Every value must come back exactly, whatever characters it holds.",
+  "cases": [
+    {
+      "name": "amount only when the note is empty",
+      "input": { "callback": "https://pay.example.com/cb", "amountMsat": 1000000, "comment": "", "payerData": null },
+      "expected": { "params": { "amount": "1000000" }, "payerData": null }
+    },
+    {
+      "name": "note with form-sensitive characters",
+      "input": { "callback": "https://pay.example.com/cb", "amountMsat": 1000000, "comment": "1+1 = 2 & more #tag ?/%", "payerData": null },
+      "expected": { "params": { "amount": "1000000", "comment": "1+1 = 2 & more #tag ?/%" }, "payerData": null }
+    },
+    {
+      "name": "non-ASCII note",
+      "input": { "callback": "https://pay.example.com/cb", "amountMsat": 21000, "comment": "Tack för fikan ☕️ 🙏", "payerData": null },
+      "expected": { "params": { "amount": "21000", "comment": "Tack för fikan ☕️ 🙏" }, "payerData": null }
+    },
+    {
+      "name": "payer data alongside a note",
+      "input": {
+        "callback": "https://pay.example.com/cb",
+        "amountMsat": 1000000,
+        "comment": "hi",
+        "payerData": { "name": "Ada + Bob & Co = \"us\" 🌊", "identifier": "ada@noahwallet.io" }
+      },
+      "expected": {
+        "params": { "amount": "1000000", "comment": "hi" },
+        "payerData": { "name": "Ada + Bob & Co = \"us\" 🌊", "identifier": "ada@noahwallet.io" }
+      }
+    },
+    {
+      "name": "payer data without a note",
+      "input": { "callback": "https://pay.example.com/cb", "amountMsat": 5000, "comment": "", "payerData": { "identifier": "ada@noahwallet.io" } },
+      "expected": { "params": { "amount": "5000" }, "payerData": { "identifier": "ada@noahwallet.io" } }
+    },
+    {
+      "name": "service query kept, stale values removed",
+      "input": {
+        "callback": "https://pay.example.com/cb?token=keep&amount=1&comment=old&payerdata=old&tag=a%2Bb",
+        "amountMsat": 2000,
+        "comment": "",
+        "payerData": null
+      },
+      "expected": { "params": { "token": "keep", "tag": "a+b", "amount": "2000" }, "payerData": null }
+    },
+    {
+      "name": "stale values replaced by new ones",
+      "input": {
+        "callback": "https://pay.example.com/cb?amount=1&comment=old&payerdata=%7B%7D&token=keep",
+        "amountMsat": 3000,
+        "comment": "new",
+        "payerData": { "name": "Ada" }
+      },
+      "expected": { "params": { "token": "keep", "amount": "3000", "comment": "new" }, "payerData": { "name": "Ada" } }
+    },
+    {
+      "name": "stale values with percent-encoded names removed",
+      "input": {
+        "callback": "https://pay.example.com/cb?%61mount=1&%63omment=old&payer%64ata=old&paymentOpti%6Fn=old&token=keep",
+        "amountMsat": 4000,
+        "comment": "new",
+        "payerData": null
+      },
+      "expected": { "params": { "token": "keep", "amount": "4000", "comment": "new" }, "payerData": null }
+    },
+    {
+      "name": "a payment option",
+      "input": { "callback": "https://pay.example.com/cb", "amountMsat": 330000, "comment": "", "payerData": null, "paymentOption": "second" },
+      "expected": { "params": { "amount": "330000", "paymentOption": "second" }, "payerData": null }
+    },
+    {
+      "name": "a stale payment option replaced",
+      "input": {
+        "callback": "https://pay.example.com/cb?paymentOption=old&token=keep",
+        "amountMsat": 330000,
+        "comment": "",
+        "payerData": null,
+        "paymentOption": "second + more"
+      },
+      "expected": { "params": { "token": "keep", "amount": "330000", "paymentOption": "second + more" }, "payerData": null }
+    },
+    {
+      "name": "no payment option removes a stale one",
+      "input": { "callback": "https://pay.example.com/cb?paymentOption=old", "amountMsat": 1000, "comment": "", "payerData": null },
+      "expected": { "params": { "amount": "1000" }, "payerData": null }
+    },
+    {
+      "name": "a report method with its payment option",
+      "input": {
+        "callback": "https://pay.example.com/cb",
+        "amountMsat": 330000,
+        "comment": "hi",
+        "payerData": { "name": "Ada" },
+        "paymentOption": "second",
+        "reportMethod": "vtxo"
+      },
+      "expected": { "params": { "amount": "330000", "comment": "hi", "paymentOption": "second", "reportMethod": "vtxo" }, "payerData": { "name": "Ada" } }
+    },
+    {
+      "name": "a stale report method removed",
+      "input": {
+        "callback": "https://pay.example.com/cb?reportMethod=old&token=keep",
+        "amountMsat": 330000,
+        "comment": "",
+        "payerData": null,
+        "paymentOption": "second"
+      },
+      "expected": { "params": { "token": "keep", "amount": "330000", "paymentOption": "second" }, "payerData": null }
+    }
+  ]
+}

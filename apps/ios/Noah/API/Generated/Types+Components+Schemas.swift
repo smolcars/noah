@@ -923,6 +923,375 @@ extension Components {
                 case notificationId = "notification_id"
             }
         }
+        /// One rail in `paymentOptions` (lnurl/luds#303).
+        ///
+        /// - Remark: Generated from `#/components/schemas/LnurlPayOption`.
+        internal struct LnurlPayOption: Codable, Hashable, Sendable {
+            /// The value a wallet sends to the callback as `paymentOption`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayOption/id`.
+            internal var id: Swift.String
+            /// For `bark`, the Ark server's public key (compressed, lowercase hex), so a wallet can tell
+            /// whether it can pay this option before calling back. Noah's extension, proposed on
+            /// lnurl/luds#303.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayOption/operator`.
+            internal var _operator: Swift.String?
+            /// For `bark`, `vtxo` while payer data and a comment can reach the recipient: a callback with
+            /// `reportMethod=vtxo` returns a `report` URL, where the wallet posts the VTXOs it paid.
+            /// Noah's extension, proposed on lnurl/luds#303.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayOption/reportMethod`.
+            internal var reportMethod: Swift.String?
+            /// The payment method: `lightning` or `bark`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayOption/type`.
+            internal var _type: Swift.String
+            /// Creates a new `LnurlPayOption`.
+            ///
+            /// - Parameters:
+            ///   - id: The value a wallet sends to the callback as `paymentOption`.
+            ///   - _operator: For `bark`, the Ark server's public key (compressed, lowercase hex), so a wallet can tell
+            ///   - reportMethod: For `bark`, `vtxo` while payer data and a comment can reach the recipient: a callback with
+            ///   - _type: The payment method: `lightning` or `bark`.
+            internal init(
+                id: Swift.String,
+                _operator: Swift.String? = nil,
+                reportMethod: Swift.String? = nil,
+                _type: Swift.String
+            ) {
+                self.id = id
+                self._operator = _operator
+                self.reportMethod = reportMethod
+                self._type = _type
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case id
+                case _operator = "operator"
+                case reportMethod
+                case _type = "type"
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LnurlPayPayerDataFieldSpec`.
+        internal struct LnurlPayPayerDataFieldSpec: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LnurlPayPayerDataFieldSpec/mandatory`.
+            internal var mandatory: Swift.Bool
+            /// Creates a new `LnurlPayPayerDataFieldSpec`.
+            ///
+            /// - Parameters:
+            ///   - mandatory:
+            internal init(mandatory: Swift.Bool) {
+                self.mandatory = mandatory
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case mandatory
+            }
+        }
+        /// The LUD-18 fields Noah accepts; neither is mandatory.
+        ///
+        /// - Remark: Generated from `#/components/schemas/LnurlPayPayerDataSpec`.
+        internal struct LnurlPayPayerDataSpec: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LnurlPayPayerDataSpec/identifier`.
+            internal var identifier: Components.Schemas.LnurlPayPayerDataFieldSpec
+            /// - Remark: Generated from `#/components/schemas/LnurlPayPayerDataSpec/name`.
+            internal var name: Components.Schemas.LnurlPayPayerDataFieldSpec
+            /// Creates a new `LnurlPayPayerDataSpec`.
+            ///
+            /// - Parameters:
+            ///   - identifier:
+            ///   - name:
+            internal init(
+                identifier: Components.Schemas.LnurlPayPayerDataFieldSpec,
+                name: Components.Schemas.LnurlPayPayerDataFieldSpec
+            ) {
+                self.identifier = identifier
+                self.name = name
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case identifier
+                case name
+            }
+        }
+        /// Payer data and comment for one settled LNURL-pay receive.
+        ///
+        /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata`.
+        internal struct LnurlPayReceiveMetadata: Codable, Hashable, Sendable {
+            /// The amount the recipient received. Unsigned Rust u64; values are below 2^63 in practice for native Int64/Long clients.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata/amount_sat`.
+            internal var amountSat: Swift.Int64
+            /// The payer's LUD-12 comment.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata/comment`.
+            internal var comment: Swift.String?
+            /// Identifier to acknowledge once the metadata is stored with the movement.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata/id`.
+            internal var id: Swift.String
+            /// LUD-18 identity a payer sent with an LNURL-pay callback. Payer-provided and unverified.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata/payer_data`.
+            internal struct PayerDataPayload: Codable, Hashable, Sendable {
+                /// The payer's Lightning address, normalized to lowercase.
+                ///
+                /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata/payer_data/identifier`.
+                internal var identifier: Swift.String?
+                /// The payer's name.
+                ///
+                /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata/payer_data/name`.
+                internal var name: Swift.String?
+                /// Creates a new `PayerDataPayload`.
+                ///
+                /// - Parameters:
+                ///   - identifier: The payer's Lightning address, normalized to lowercase.
+                ///   - name: The payer's name.
+                internal init(
+                    identifier: Swift.String? = nil,
+                    name: Swift.String? = nil
+                ) {
+                    self.identifier = identifier
+                    self.name = name
+                }
+                internal enum CodingKeys: String, CodingKey {
+                    case identifier
+                    case name
+                }
+            }
+            /// LUD-18 identity a payer sent with an LNURL-pay callback. Payer-provided and unverified.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata/payer_data`.
+            internal var payerData: Components.Schemas.LnurlPayReceiveMetadata.PayerDataPayload?
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata/target`.
+            internal var target: Components.Schemas.LnurlPayReceiveTarget
+            /// Creates a new `LnurlPayReceiveMetadata`.
+            ///
+            /// - Parameters:
+            ///   - amountSat: The amount the recipient received. Unsigned Rust u64; values are below 2^63 in practice for native Int64/Long clients.
+            ///   - comment: The payer's LUD-12 comment.
+            ///   - id: Identifier to acknowledge once the metadata is stored with the movement.
+            ///   - payerData: LUD-18 identity a payer sent with an LNURL-pay callback. Payer-provided and unverified.
+            ///   - target:
+            internal init(
+                amountSat: Swift.Int64,
+                comment: Swift.String? = nil,
+                id: Swift.String,
+                payerData: Components.Schemas.LnurlPayReceiveMetadata.PayerDataPayload? = nil,
+                target: Components.Schemas.LnurlPayReceiveTarget
+            ) {
+                self.amountSat = amountSat
+                self.comment = comment
+                self.id = id
+                self.payerData = payerData
+                self.target = target
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case amountSat = "amount_sat"
+                case comment
+                case id
+                case payerData = "payer_data"
+                case target
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataAckPayload`.
+        internal struct LnurlPayReceiveMetadataAckPayload: Codable, Hashable, Sendable {
+            /// Identifiers from the list response, at most 100.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataAckPayload/ids`.
+            internal var ids: [Swift.String]
+            /// Creates a new `LnurlPayReceiveMetadataAckPayload`.
+            ///
+            /// - Parameters:
+            ///   - ids: Identifiers from the list response, at most 100.
+            internal init(ids: [Swift.String]) {
+                self.ids = ids
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case ids
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataListResponse`.
+        internal struct LnurlPayReceiveMetadataListResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataListResponse/items`.
+            internal var items: [Components.Schemas.LnurlPayReceiveMetadata]
+            /// Creates a new `LnurlPayReceiveMetadataListResponse`.
+            ///
+            /// - Parameters:
+            ///   - items:
+            internal init(items: [Components.Schemas.LnurlPayReceiveMetadata]) {
+                self.items = items
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case items
+            }
+        }
+        /// LUD-18 identity a payer sent with an LNURL-pay callback. Payer-provided and unverified.
+        ///
+        /// - Remark: Generated from `#/components/schemas/LnurlPayReceivePayerData`.
+        internal struct LnurlPayReceivePayerData: Codable, Hashable, Sendable {
+            /// The payer's Lightning address, normalized to lowercase.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceivePayerData/identifier`.
+            internal var identifier: Swift.String?
+            /// The payer's name.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceivePayerData/name`.
+            internal var name: Swift.String?
+            /// Creates a new `LnurlPayReceivePayerData`.
+            ///
+            /// - Parameters:
+            ///   - identifier: The payer's Lightning address, normalized to lowercase.
+            ///   - name: The payer's name.
+            internal init(
+                identifier: Swift.String? = nil,
+                name: Swift.String? = nil
+            ) {
+                self.identifier = identifier
+                self.name = name
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case identifier
+                case name
+            }
+        }
+        /// The wallet movement a receive's metadata belongs to.
+        ///
+        /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveTarget`.
+        internal enum LnurlPayReceiveTarget: Codable, Hashable, Sendable {
+            /// A Lightning receive with this payment hash. Reserved for invoices the device creates; the
+            /// server does not produce it yet.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveTarget/case1`.
+            internal struct Case1Payload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveTarget/case1/payment_hash`.
+                internal var paymentHash: Swift.String
+                /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveTarget/case1/type`.
+                internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case lightningPaymentHash = "lightning_payment_hash"
+                }
+                /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveTarget/case1/type`.
+                internal var _type: Components.Schemas.LnurlPayReceiveTarget.Case1Payload._TypePayload
+                /// Creates a new `Case1Payload`.
+                ///
+                /// - Parameters:
+                ///   - paymentHash:
+                ///   - _type:
+                internal init(
+                    paymentHash: Swift.String,
+                    _type: Components.Schemas.LnurlPayReceiveTarget.Case1Payload._TypePayload
+                ) {
+                    self.paymentHash = paymentHash
+                    self._type = _type
+                }
+                internal enum CodingKeys: String, CodingKey {
+                    case paymentHash = "payment_hash"
+                    case _type = "type"
+                }
+            }
+            /// A Lightning receive with this payment hash. Reserved for invoices the device creates; the
+            /// server does not produce it yet.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveTarget/case1`.
+            case case1(Components.Schemas.LnurlPayReceiveTarget.Case1Payload)
+            /// An Arkoor receive with exactly these output VTXOs: a payment barkd forwarded.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveTarget/case2`.
+            internal struct Case2Payload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveTarget/case2/type`.
+                internal enum _TypePayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case arkOutputVtxos = "ark_output_vtxos"
+                }
+                /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveTarget/case2/type`.
+                internal var _type: Components.Schemas.LnurlPayReceiveTarget.Case2Payload._TypePayload
+                /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveTarget/case2/vtxo_ids`.
+                internal var vtxoIds: [Swift.String]
+                /// Creates a new `Case2Payload`.
+                ///
+                /// - Parameters:
+                ///   - _type:
+                ///   - vtxoIds:
+                internal init(
+                    _type: Components.Schemas.LnurlPayReceiveTarget.Case2Payload._TypePayload,
+                    vtxoIds: [Swift.String]
+                ) {
+                    self._type = _type
+                    self.vtxoIds = vtxoIds
+                }
+                internal enum CodingKeys: String, CodingKey {
+                    case _type = "type"
+                    case vtxoIds = "vtxo_ids"
+                }
+            }
+            /// An Arkoor receive with exactly these output VTXOs: a payment barkd forwarded.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveTarget/case2`.
+            case case2(Components.Schemas.LnurlPayReceiveTarget.Case2Payload)
+            internal init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self = .case1(try .init(from: decoder))
+                    return
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self = .case2(try .init(from: decoder))
+                    return
+                } catch {
+                    errors.append(error)
+                }
+                throw Swift.DecodingError.failedToDecodeOneOfSchema(
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            internal func encode(to encoder: any Swift.Encoder) throws {
+                switch self {
+                case let .case1(value):
+                    try value.encode(to: encoder)
+                case let .case2(value):
+                    try value.encode(to: encoder)
+                }
+            }
+        }
+        /// The VTXOs an Ark payment created for its recipient, which the payer reports.
+        ///
+        /// - Remark: Generated from `#/components/schemas/LnurlPayReportPayload`.
+        internal struct LnurlPayReportPayload: Codable, Hashable, Sendable {
+            /// Each VTXO the payment created for the recipient, as `<txid>:<vout>`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReportPayload/vtxoIds`.
+            internal var vtxoIds: [Swift.String]
+            /// Creates a new `LnurlPayReportPayload`.
+            ///
+            /// - Parameters:
+            ///   - vtxoIds: Each VTXO the payment created for the recipient, as `<txid>:<vout>`.
+            internal init(vtxoIds: [Swift.String]) {
+                self.vtxoIds = vtxoIds
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case vtxoIds
+            }
+        }
+        /// The answer to a report.
+        ///
+        /// - Remark: Generated from `#/components/schemas/LnurlPayReportResponse`.
+        internal struct LnurlPayReportResponse: Codable, Hashable, Sendable {
+            /// Always `OK`: the report is recorded, or it was already.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReportResponse/status`.
+            internal var status: Swift.String
+            /// Creates a new `LnurlPayReportResponse`.
+            ///
+            /// - Parameters:
+            ///   - status: Always `OK`: the report is recorded, or it was already.
+            internal init(status: Swift.String) {
+                self.status = status
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case status
+            }
+        }
         /// Represents the first response in the LNURL-pay protocol.
         ///
         /// This response provides the necessary details for a wallet to make a payment,
@@ -938,10 +1307,11 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlpDefaultResponse/callback`.
             internal var callback: Swift.String
-            /// The maximum length of a comment that can be included with the payment.
+            /// The maximum length of a LUD-12 comment, in characters. Present only while the server can
+            /// pass a comment on to the recipient.
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlpDefaultResponse/commentAllowed`.
-            internal var commentAllowed: Swift.Int
+            internal var commentAllowed: Swift.Int?
             /// The maximum amount that can be sent in a single payment, in millisatoshis. Unsigned Rust u64; values are below 2^63 in practice for native Int64/Long clients.
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlpDefaultResponse/maxSendable`.
@@ -954,6 +1324,40 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlpDefaultResponse/minSendable`.
             internal var minSendable: Swift.Int64
+            /// The LUD-18 fields Noah accepts; neither is mandatory.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlpDefaultResponse/payerData`.
+            internal struct PayerDataPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/LnurlpDefaultResponse/payerData/identifier`.
+                internal var identifier: Components.Schemas.LnurlPayPayerDataFieldSpec
+                /// - Remark: Generated from `#/components/schemas/LnurlpDefaultResponse/payerData/name`.
+                internal var name: Components.Schemas.LnurlPayPayerDataFieldSpec
+                /// Creates a new `PayerDataPayload`.
+                ///
+                /// - Parameters:
+                ///   - identifier:
+                ///   - name:
+                internal init(
+                    identifier: Components.Schemas.LnurlPayPayerDataFieldSpec,
+                    name: Components.Schemas.LnurlPayPayerDataFieldSpec
+                ) {
+                    self.identifier = identifier
+                    self.name = name
+                }
+                internal enum CodingKeys: String, CodingKey {
+                    case identifier
+                    case name
+                }
+            }
+            /// The LUD-18 fields Noah accepts; neither is mandatory.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlpDefaultResponse/payerData`.
+            internal var payerData: Components.Schemas.LnurlpDefaultResponse.PayerDataPayload?
+            /// The rails the callback can pay through (lnurl/luds#303): always `lightning`, and `second`
+            /// (type `bark`) while the user has an Ark address.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlpDefaultResponse/paymentOptions`.
+            internal var paymentOptions: [Components.Schemas.LnurlPayOption]
             /// The LNURL-pay tag, which is always "payRequest".
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlpDefaultResponse/tag`.
@@ -963,18 +1367,22 @@ extension Components {
             /// - Parameters:
             ///   - ark: The user's Ark address when requested for a compatible Ark server.
             ///   - callback: The URL where the wallet should send the second request.
-            ///   - commentAllowed: The maximum length of a comment that can be included with the payment.
+            ///   - commentAllowed: The maximum length of a LUD-12 comment, in characters. Present only while the server can
             ///   - maxSendable: The maximum amount that can be sent in a single payment, in millisatoshis. Unsigned Rust u64; values are below 2^63 in practice for native Int64/Long clients.
             ///   - metadata: A JSON string containing metadata about the payment.
             ///   - minSendable: The minimum amount that can be sent in a single payment, in millisatoshis. Unsigned Rust u64; values are below 2^63 in practice for native Int64/Long clients.
+            ///   - payerData: The LUD-18 fields Noah accepts; neither is mandatory.
+            ///   - paymentOptions: The rails the callback can pay through (lnurl/luds#303): always `lightning`, and `second`
             ///   - tag: The LNURL-pay tag, which is always "payRequest".
             internal init(
                 ark: Swift.String? = nil,
                 callback: Swift.String,
-                commentAllowed: Swift.Int,
+                commentAllowed: Swift.Int? = nil,
                 maxSendable: Swift.Int64,
                 metadata: Swift.String,
                 minSendable: Swift.Int64,
+                payerData: Components.Schemas.LnurlpDefaultResponse.PayerDataPayload? = nil,
+                paymentOptions: [Components.Schemas.LnurlPayOption],
                 tag: Swift.String
             ) {
                 self.ark = ark
@@ -983,6 +1391,8 @@ extension Components {
                 self.maxSendable = maxSendable
                 self.metadata = metadata
                 self.minSendable = minSendable
+                self.payerData = payerData
+                self.paymentOptions = paymentOptions
                 self.tag = tag
             }
             internal enum CodingKeys: String, CodingKey {
@@ -992,7 +1402,47 @@ extension Components {
                 case maxSendable
                 case metadata
                 case minSendable
+                case payerData
+                case paymentOptions
                 case tag
+            }
+        }
+        /// The callback response for a `paymentOption` paid without an invoice (lnurl/luds#303).
+        ///
+        /// - Remark: Generated from `#/components/schemas/LnurlpDestinationResponse`.
+        internal struct LnurlpDestinationResponse: Codable, Hashable, Sendable {
+            /// Where to pay: for `second`, the user's Ark address.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlpDestinationResponse/paymentDestination`.
+            internal var paymentDestination: Swift.String
+            /// The `paymentOption` the wallet chose.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlpDestinationResponse/paymentOption`.
+            internal var paymentOption: Swift.String
+            /// With `reportMethod=vtxo`: where to post the VTXOs the payment created for the recipient,
+            /// after paying. A capability: keep it, and what is reported to it, out of logs.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlpDestinationResponse/report`.
+            internal var report: Swift.String?
+            /// Creates a new `LnurlpDestinationResponse`.
+            ///
+            /// - Parameters:
+            ///   - paymentDestination: Where to pay: for `second`, the user's Ark address.
+            ///   - paymentOption: The `paymentOption` the wallet chose.
+            ///   - report: With `reportMethod=vtxo`: where to post the VTXOs the payment created for the recipient,
+            internal init(
+                paymentDestination: Swift.String,
+                paymentOption: Swift.String,
+                report: Swift.String? = nil
+            ) {
+                self.paymentDestination = paymentDestination
+                self.paymentOption = paymentOption
+                self.report = report
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case paymentDestination
+                case paymentOption
+                case report
             }
         }
         /// Represents the second response in the LNURL-pay protocol.
@@ -1003,6 +1453,10 @@ extension Components {
         internal struct LnurlpInvoiceResponse: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/LnurlpInvoiceResponse/ark`.
             internal var ark: Swift.String?
+            /// `lightning` when the wallet chose it as its `paymentOption` (lnurl/luds#303).
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlpInvoiceResponse/paymentOption`.
+            internal var paymentOption: Swift.String?
             /// The BOLT11 payment request (invoice).
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlpInvoiceResponse/pr`.
@@ -1015,19 +1469,23 @@ extension Components {
             ///
             /// - Parameters:
             ///   - ark:
+            ///   - paymentOption: `lightning` when the wallet chose it as its `paymentOption` (lnurl/luds#303).
             ///   - pr: The BOLT11 payment request (invoice).
             ///   - routes: A list of routes for the payment, typically empty.
             internal init(
                 ark: Swift.String? = nil,
+                paymentOption: Swift.String? = nil,
                 pr: Swift.String,
                 routes: [Swift.String]
             ) {
                 self.ark = ark
+                self.paymentOption = paymentOption
                 self.pr = pr
                 self.routes = routes
             }
             internal enum CodingKeys: String, CodingKey {
                 case ark
+                case paymentOption
                 case pr
                 case routes
             }
@@ -1044,21 +1502,39 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlpRequestQuery/ark`.
             internal var ark: Swift.String?
+            /// The `id` of the `paymentOptions` entry to pay through (lnurl/luds#303); `lightning` when
+            /// absent.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlpRequestQuery/paymentOption`.
+            internal var paymentOption: Swift.String?
+            /// `vtxo` with `paymentOption=second`: the wallet will report the VTXOs it paid, so payer data
+            /// and a comment can reach the recipient.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlpRequestQuery/reportMethod`.
+            internal var reportMethod: Swift.String?
             /// Creates a new `LnurlpRequestQuery`.
             ///
             /// - Parameters:
             ///   - amount: The amount of the payment in millisatoshis. Unsigned Rust u64; values are below 2^63 in practice for native Int64/Long clients.
             ///   - ark: The payer's Ark server pubkey, used to negotiate a compatible Ark address.
+            ///   - paymentOption: The `id` of the `paymentOptions` entry to pay through (lnurl/luds#303); `lightning` when
+            ///   - reportMethod: `vtxo` with `paymentOption=second`: the wallet will report the VTXOs it paid, so payer data
             internal init(
                 amount: Swift.Int64? = nil,
-                ark: Swift.String? = nil
+                ark: Swift.String? = nil,
+                paymentOption: Swift.String? = nil,
+                reportMethod: Swift.String? = nil
             ) {
                 self.amount = amount
                 self.ark = ark
+                self.paymentOption = paymentOption
+                self.reportMethod = reportMethod
             }
             internal enum CodingKeys: String, CodingKey {
                 case amount
                 case ark
+                case paymentOption
+                case reportMethod
             }
         }
         /// Schema for the query-dependent JSON returned by `lnurlp_request`.
@@ -1069,6 +1545,8 @@ extension Components {
             case LnurlpDefaultResponse(Components.Schemas.LnurlpDefaultResponse)
             /// - Remark: Generated from `#/components/schemas/LnurlpResponse/case2`.
             case LnurlpInvoiceResponse(Components.Schemas.LnurlpInvoiceResponse)
+            /// - Remark: Generated from `#/components/schemas/LnurlpResponse/case3`.
+            case LnurlpDestinationResponse(Components.Schemas.LnurlpDestinationResponse)
             internal init(from decoder: any Swift.Decoder) throws {
                 var errors: [any Swift.Error] = []
                 do {
@@ -1079,6 +1557,12 @@ extension Components {
                 }
                 do {
                     self = .LnurlpInvoiceResponse(try .init(from: decoder))
+                    return
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self = .LnurlpDestinationResponse(try .init(from: decoder))
                     return
                 } catch {
                     errors.append(error)
@@ -1094,6 +1578,8 @@ extension Components {
                 case let .LnurlpDefaultResponse(value):
                     try value.encode(to: encoder)
                 case let .LnurlpInvoiceResponse(value):
+                    try value.encode(to: encoder)
+                case let .LnurlpDestinationResponse(value):
                     try value.encode(to: encoder)
                 }
             }
@@ -1597,6 +2083,11 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/RegisterPushToken/apns_sandbox`.
             internal var apnsSandbox: Swift.Bool?
+            /// Base64 of a random 32-byte key the app keeps: an LNURL-pay payment's push carries the
+            /// payer data encrypted with it. Omitted by apps that can't read it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/RegisterPushToken/notification_key`.
+            internal var notificationKey: Swift.String?
             /// The service that delivers to a raw device token.
             ///
             /// - Remark: Generated from `#/components/schemas/RegisterPushToken/provider`.
@@ -1618,19 +2109,23 @@ extension Components {
             ///
             /// - Parameters:
             ///   - apnsSandbox: Whether an APNs token belongs to the sandbox environment. Defaults to false.
+            ///   - notificationKey: Base64 of a random 32-byte key the app keeps: an LNURL-pay payment's push carries the
             ///   - provider: The service that delivers to a raw device token.
             ///   - pushToken: A raw APNs or FCM device token when `provider` is set. Otherwise an Expo push
             internal init(
                 apnsSandbox: Swift.Bool? = nil,
+                notificationKey: Swift.String? = nil,
                 provider: Components.Schemas.RegisterPushToken.ProviderPayload? = nil,
                 pushToken: Swift.String
             ) {
                 self.apnsSandbox = apnsSandbox
+                self.notificationKey = notificationKey
                 self.provider = provider
                 self.pushToken = pushToken
             }
             internal enum CodingKeys: String, CodingKey {
                 case apnsSandbox = "apns_sandbox"
+                case notificationKey = "notification_key"
                 case provider
                 case pushToken = "push_token"
             }

@@ -2,6 +2,8 @@ package com.noahwallet.send
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -30,9 +32,9 @@ class SendLnurlTest {
         for (value in listOf(invoice("20u"), invoice(network = "lnbc"), invoice(timestamp = 1), invoice(amount = "")))
             assertTrue(runCatching { SendRecipientService.validateInvoice(value, 1000, "regtest") }.isFailure)
     }
-    @Test fun resolvesInAppWithBoundsCommentAndMetadataWarning() = runBlocking {
-        var requests = 0; val warnings = mutableListOf<String>(); val callbackInvoice = invoice()
-        val service = SendRecipientService("regtest", warnings::add, fetch = { url ->
+    @Test fun resolvesInAppWithBoundsAndComment() = runBlocking {
+        var requests = 0; val callbackInvoice = invoice()
+        val service = SendRecipientService("regtest", fetch = { url ->
             requests++
             if (url.encodedPath == "/callback") {
                 assertEquals("1000000", url.queryParameter("amount"))
@@ -45,7 +47,7 @@ class SendLnurlTest {
             }
         })
         assertEquals(callbackInvoice, service.invoice(SendPayment("alice@example.com", "lnurl", 1000, comment = "note")))
-        assertEquals(2, requests); assertEquals(1, warnings.size); assertFalse(warnings.single().contains(callbackInvoice))
+        assertEquals(2, requests)
         requests = 0
         assertTrue(runCatching { service.invoice(SendPayment("alice@example.com", "lnurl", 3000)) }.isFailure); assertEquals(1, requests)
         requests = 0
@@ -79,5 +81,54 @@ class SendLnurlTest {
             put("ark", "foreign")
         } })
         assertNull(service.resolve("alice@example.com").arkAddress)
+    }
+    /** A `bark` payment option's callback is asked for the address, without the note or payer data, and the answer is checked. */
+    @Test fun paymentOptionAddressComesFromTheCallbackAndIsChecked() = runBlocking {
+        for (answer in listOf("tark-ours", "foreign")) {
+            val requests = mutableListOf<HttpUrl>()
+            val service = SendRecipientService("regtest", fetch = { url ->
+                requests += url
+                if (requests.size == 1) buildJsonObject {
+                    put("tag", "payRequest"); put("callback", "https://example.com/callback?token=keep"); put("minSendable", 1000)
+                    put("maxSendable", 10_000_000)
+                    put("paymentOptions", buildJsonArray { add(buildJsonObject { put("id", "second"); put("type", "bark") }) })
+                } else buildJsonObject { put("paymentOption", "second"); put("paymentDestination", answer) }
+            }, validateArk = { it == "tark-ours" })
+            val route = service.resolve("alice@example.com")
+            assertEquals(SendArkOption("second", 1000, 10_000_000), route.arkOption)
+            val rail = route.arkRail(330) ?: error("no Ark rail")
+            val address = runCatching { service.arkDestination(rail, route, 330, "note", mapOf("name" to "Ada")).address }
+            if (answer == "tark-ours") assertEquals(answer, address.getOrNull()) else assertTrue(address.isFailure)
+            assertEquals("https://example.com/callback?token=keep&amount=330000&paymentOption=second", requests[1].toString())
+        }
+    }
+
+    /** A reply that doesn't name the option asked for (lnurl/luds#303) isn't paid, even with an address the wallet accepts. */
+    @Test fun aReplyForAnotherOptionIsRefused() = runBlocking {
+        val route = SendRecipientRoute("a@example.com", 1000, 10_000_000, 0, null, "https://example.com/callback".toHttpUrl(), null,
+            arkOption = SendArkOption("second", 1000, 10_000_000))
+        val replies = listOf(buildJsonObject { put("paymentDestination", "tark-ours") },
+            buildJsonObject { put("paymentOption", "lightning"); put("paymentDestination", "tark-ours") })
+        for (reply in replies) {
+            val service = SendRecipientService("regtest", fetch = { reply }, validateArk = { it == "tark-ours" })
+            assertTrue(runCatching { service.arkDestination(SendArkRail.Option("second"), route, 330) }.isFailure)
+        }
+    }
+
+    /** A payment option carries neither a note nor payer data unless it reports the payment; with either, Lightning pays.
+     *  Discovery's address still takes a payment without its payer data (a known limit), but never a note. */
+    @Test fun aPaymentOptionCarriesNeitherANoteNorPayerData() {
+        val route = SendRecipientRoute("a@example.com", 1000, 10_000_000, 140, "tark-address", "https://example.com/callback".toHttpUrl(), null,
+            arkOption = SendArkOption("second", 1000, 10_000_000))
+        val name = mapOf("name" to "Alice")
+        assertEquals(SendArkRail.Option("second"), route.arkRail(330, "", emptyMap()))
+        assertNull(route.arkRail(330, "Thanks", emptyMap()))
+        assertNull(route.arkRail(330, "", name))
+        // An option that reports the payment carries both.
+        val reporting = route.copy(arkOption = SendArkOption("second", 1000, 10_000_000, LnurlPayReport.METHOD))
+        assertEquals(SendArkRail.Option("second"), reporting.arkRail(330, "Thanks", name))
+        val address = route.copy(arkOption = null)
+        assertEquals(SendArkRail.Address("tark-address"), address.arkRail(330, "", name))
+        assertNull(address.arkRail(330, "Thanks", emptyMap()))
     }
 }

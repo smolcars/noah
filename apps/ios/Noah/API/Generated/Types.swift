@@ -10,7 +10,7 @@ internal protocol APIProtocol: Sendable {
     func root(_ input: Operations.Root.Input) async throws -> Operations.Root.Output
     /// Handles LNURL-pay requests.
     ///
-    /// Public endpoint; no bearer token required. Without amount, returns payment parameters; with amount, returns an invoice (pr is empty for negotiated direct Ark payment).
+    /// Public endpoint; no bearer token required. Without amount, returns payment parameters; with amount, returns an invoice (pr is empty for negotiated direct Ark payment), or the Ark address as paymentDestination for paymentOption=second.
     ///
     /// - Remark: HTTP `GET /.well-known/lnurlp/{username}`.
     /// - Remark: Generated from `#/paths//.well-known/lnurlp/{username}/get(lnurlp_request)`.
@@ -133,6 +133,29 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v0/ln_address_suggestions`.
     /// - Remark: Generated from `#/paths//v0/ln_address_suggestions/post(ln_address_suggestions)`.
     func lnAddressSuggestions(_ input: Operations.LnAddressSuggestions.Input) async throws -> Operations.LnAddressSuggestions.Output
+    /// Deletes LNURL-pay receive metadata the app has stored with its movements.
+    ///
+    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.
+    ///
+    /// - Remark: HTTP `POST /v0/lnurlp/receive_metadata/ack`.
+    /// - Remark: Generated from `#/paths//v0/lnurlp/receive_metadata/ack/post(acknowledge_lnurl_pay_receive_metadata)`.
+    func acknowledgeLnurlPayReceiveMetadata(_ input: Operations.AcknowledgeLnurlPayReceiveMetadata.Input) async throws -> Operations.AcknowledgeLnurlPayReceiveMetadata.Output
+    /// Lists the caller's settled LNURL-pay receives that carry payer data or a comment.
+    ///
+    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, oldest first; acknowledge them to see later ones.
+    ///
+    /// - Remark: HTTP `POST /v0/lnurlp/receive_metadata/list`.
+    /// - Remark: Generated from `#/paths//v0/lnurlp/receive_metadata/list/post(list_lnurl_pay_receive_metadata)`.
+    func listLnurlPayReceiveMetadata(_ input: Operations.ListLnurlPayReceiveMetadata.Input) async throws -> Operations.ListLnurlPayReceiveMetadata.Output
+    /// Takes the VTXOs an Ark payment created for its recipient, from the payer who called back with
+    /// `reportMethod=vtxo`. The URL is the capability, and outer middleware keeps its token out of
+    /// logs. The record becomes ready once the mailbox has delivered exactly these VTXOs.
+    ///
+    /// Public endpoint; no bearer token required. The token comes from the report URL an LNURL-pay callback with reportMethod=vtxo returned. Sending the same report again is accepted.
+    ///
+    /// - Remark: HTTP `POST /v0/lnurlp/report/{token}`.
+    /// - Remark: Generated from `#/paths//v0/lnurlp/report/{token}/post(lnurlp_report)`.
+    func lnurlpReport(_ input: Operations.LnurlpReport.Input) async throws -> Operations.LnurlpReport.Output
     /// Receives and processes a BOLT11 invoice from a user's device.
     ///
     /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.
@@ -229,7 +252,7 @@ extension APIProtocol {
     }
     /// Handles LNURL-pay requests.
     ///
-    /// Public endpoint; no bearer token required. Without amount, returns payment parameters; with amount, returns an invoice (pr is empty for negotiated direct Ark payment).
+    /// Public endpoint; no bearer token required. Without amount, returns payment parameters; with amount, returns an invoice (pr is empty for negotiated direct Ark payment), or the Ark address as paymentDestination for paymentOption=second.
     ///
     /// - Remark: HTTP `GET /.well-known/lnurlp/{username}`.
     /// - Remark: Generated from `#/paths//.well-known/lnurlp/{username}/get(lnurlp_request)`.
@@ -504,6 +527,49 @@ extension APIProtocol {
         body: Operations.LnAddressSuggestions.Input.Body
     ) async throws -> Operations.LnAddressSuggestions.Output {
         try await lnAddressSuggestions(Operations.LnAddressSuggestions.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Deletes LNURL-pay receive metadata the app has stored with its movements.
+    ///
+    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.
+    ///
+    /// - Remark: HTTP `POST /v0/lnurlp/receive_metadata/ack`.
+    /// - Remark: Generated from `#/paths//v0/lnurlp/receive_metadata/ack/post(acknowledge_lnurl_pay_receive_metadata)`.
+    internal func acknowledgeLnurlPayReceiveMetadata(
+        headers: Operations.AcknowledgeLnurlPayReceiveMetadata.Input.Headers = .init(),
+        body: Operations.AcknowledgeLnurlPayReceiveMetadata.Input.Body
+    ) async throws -> Operations.AcknowledgeLnurlPayReceiveMetadata.Output {
+        try await acknowledgeLnurlPayReceiveMetadata(Operations.AcknowledgeLnurlPayReceiveMetadata.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Lists the caller's settled LNURL-pay receives that carry payer data or a comment.
+    ///
+    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, oldest first; acknowledge them to see later ones.
+    ///
+    /// - Remark: HTTP `POST /v0/lnurlp/receive_metadata/list`.
+    /// - Remark: Generated from `#/paths//v0/lnurlp/receive_metadata/list/post(list_lnurl_pay_receive_metadata)`.
+    internal func listLnurlPayReceiveMetadata(headers: Operations.ListLnurlPayReceiveMetadata.Input.Headers = .init()) async throws -> Operations.ListLnurlPayReceiveMetadata.Output {
+        try await listLnurlPayReceiveMetadata(Operations.ListLnurlPayReceiveMetadata.Input(headers: headers))
+    }
+    /// Takes the VTXOs an Ark payment created for its recipient, from the payer who called back with
+    /// `reportMethod=vtxo`. The URL is the capability, and outer middleware keeps its token out of
+    /// logs. The record becomes ready once the mailbox has delivered exactly these VTXOs.
+    ///
+    /// Public endpoint; no bearer token required. The token comes from the report URL an LNURL-pay callback with reportMethod=vtxo returned. Sending the same report again is accepted.
+    ///
+    /// - Remark: HTTP `POST /v0/lnurlp/report/{token}`.
+    /// - Remark: Generated from `#/paths//v0/lnurlp/report/{token}/post(lnurlp_report)`.
+    internal func lnurlpReport(
+        path: Operations.LnurlpReport.Input.Path,
+        headers: Operations.LnurlpReport.Input.Headers = .init(),
+        body: Operations.LnurlpReport.Input.Body
+    ) async throws -> Operations.LnurlpReport.Output {
+        try await lnurlpReport(Operations.LnurlpReport.Input(
+            path: path,
             headers: headers,
             body: body
         ))

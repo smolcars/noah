@@ -9,6 +9,11 @@ struct SendPayment: Codable, Equatable, Sendable {
     var max = false
     var comment = ""
     var repeatMetadata: String?
+    /// LUD-18 payer data the payer agreed to send: what To showed, or the saved identity for a recurring payment.
+    var payerData: [String: String]? // swiftlint:disable:this discouraged_optional_collection - persisted send journal field; older records lack it
+    /// Where an Ark payment through a `bark` option reports the VTXOs it created (docs/lnurl_pay.md, "Report"). Journaled
+    /// before paying; a capability, never logged.
+    var arkReport: String?
 
     static func metadata(destination: String, comment: String, amount: String, fiatCurrency: String?) throws -> String {
         var details: [String: Any] = [
@@ -58,9 +63,12 @@ struct SendReceipt: Codable, Equatable, Sendable {
     var chainStatus: ChainTransactionStatus?
     // Lookup failures are display state, never durable payment evidence.
     var chainStatusError: String?
+    /// The VTXOs a paid Ark payment created for the recipient, read from its movement while the wallet that paid was open,
+    /// for its report (docs/lnurl_pay.md, "Report"). Nil without a report URL.
+    var reportVtxoIDs: [String]? // swiftlint:disable:this discouraged_optional_collection - persisted send journal field; older records lack it
     private enum CodingKeys: String, CodingKey {
         case amount, txid, paymentHash, movementID, amountIsEstimated, amountIsPending, status, fee, proof
-        case broadcastRetryPending, confirmedConflictTxid, chainStatus
+        case broadcastRetryPending, confirmedConflictTxid, chainStatus, reportVtxoIDs
     }
     // swiftlint:disable:next raw_value_for_camel_cased_codable_enum - case names are the wire strings; SwiftFormat strips equal raw values
     enum Proof: String, Codable, Sendable { case preparedTxid, submitReturnedTxid, actualMovement, submitReturnedArkSuccess }
@@ -119,9 +127,12 @@ enum SendFailure: LocalizedError, Equatable {
     /// An LNURL service's LUD-06 error: its own words, prefixed by its host (`SendRecipientService.refusal`), or nil when it
     /// gave none.
     case refused(String?)
+    case payerDataUnsupported, payerDataMissing
     var errorDescription: String? {
         switch self {
         case .refused(let message): message ?? "The recipient's service refused this payment."
+        case .payerDataUnsupported: "This recipient requires details Noah can't share."
+        case .payerDataMissing: "This recipient requires your name or Lightning address. Add it in Settings, then try again."
         case .recurringStopped: "Recurring payment stopped before submission. No payment was sent."
         case .lightningInProgress: "Another Lightning payment is still in progress. Try again once it completes."
         case .constructionFailed: "The transaction could not be built. No payment was submitted. Review the amount and fee."
@@ -201,6 +212,9 @@ struct SendLightningProgress: Codable, Equatable, Sendable {
         var withRecurringReservation: (@Sendable (@escaping @MainActor @Sendable () async -> Void) async throws -> Void)?
         var recurringEvidence: ((Attempt, Int, Int, State, String?) throws -> Void)?
         var guardedPay: (@Sendable (SendPayment, SendQuote, SendSnapshot, @escaping @Sendable () throws -> Void) async throws -> SendReceipt)?
+        /// A payment proven paid, by its submission or a later check: an Ark payment's report goes out from here. It's called
+        /// before Send shows the payment as sent and should save the report before returning, as Done discards the journal.
+        var paid: @Sendable (SendPayment, SendReceipt) -> Void = { _, _ in }
     }
     enum Resolution: Sendable, Equatable {
         case uncertain
@@ -303,6 +317,8 @@ struct SendLightningProgress: Codable, Equatable, Sendable {
                     recurringEvidenceDurable = true
                 }
                 state = outcome
+                // A paid Ark payment's report again, in case Noah stopped before saving it; a saved one isn't saved twice.
+                if case .succeeded(let receipt) = outcome { dependencies.paid(saved.payment, receipt) }
             }
         } catch {
             state = .storageBlocked
@@ -482,6 +498,7 @@ struct SendLightningProgress: Codable, Equatable, Sendable {
             receipt.chainStatusError = nil
             attempt.receipt = receipt
             outcome = receipt.isUnresolved ? .uncertain : .succeeded(receipt)
+            dependencies.paid(attempt.payment, receipt)
         case .alreadyPaid(let receipt):
             attempt.alreadyPaid = receipt
             outcome = .alreadyPaid(receipt)
@@ -607,6 +624,7 @@ extension SendPaymentController.Dependencies {
                     .record(attempt, generations: .init(generation: generation, walletGeneration: walletGeneration),
                             message: message, binding: RecurringStore.binding(location: location), now: RecurringPayment.now)
             },
-            guardedPay: { try await session.submitSend($0, quote: $1, snapshot: $2, wait: true, beforeSubmit: $3) })
+            guardedPay: { try await session.submitSend($0, quote: $1, snapshot: $2, wait: true, beforeSubmit: $3) },
+            paid: { LnurlPayReports.shared.report($0, receipt: $1) })
     }
 }

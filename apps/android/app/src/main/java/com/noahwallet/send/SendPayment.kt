@@ -7,7 +7,12 @@ import kotlinx.serialization.json.*
 
 @Serializable data class SendIdentity(val fingerprint: String, val network: String)
 @Serializable data class SendPayment(val destination: String, val method: String, val amount: Long,
-    val source: SendSource? = null, val max: Boolean = false, val comment: String = "", val repeatMetadata: String? = null) {
+    val source: SendSource? = null, val max: Boolean = false, val comment: String = "", val repeatMetadata: String? = null,
+    /** LUD-18 payer data the payer agreed to send: what To showed, or the saved identity for a recurring payment. */
+    val payerData: Map<String, String>? = null,
+    /** Where an Ark payment through a `bark` option reports the VTXOs it created (docs/lnurl_pay.md, "Report"). Journaled before
+     *  paying; a capability, never logged. */
+    val arkReport: String? = null) {
     companion object {
         fun metadata(destination: String, comment: String, amount: String, currency: String?): String = buildJsonObject {
             putJsonObject("noah") { putJsonObject("repeat_payment") {
@@ -36,6 +41,9 @@ import kotlinx.serialization.json.*
     val movementID: UInt? = null, val amountIsPending: Boolean = false, val status: Status = Status.submitted,
     val fee: Long? = null, val proof: Proof? = null, val broadcastRetryPending: Boolean = false,
     val confirmedConflictTxid: String? = null,
+    /** The VTXOs a paid Ark payment created for the recipient, read from its movement while the wallet that paid was open, for
+     *  its report (docs/lnurl_pay.md, "Report"). Null without a report URL. */
+    val reportVtxoIds: List<String>? = null,
     val chainStatus: com.noahwallet.services.wallet.ChainStatus? = null, @kotlinx.serialization.Transient val statusError: String? = null) {
     companion object {
         const val broadcastPendingMessage = "Submitted, awaiting broadcast. Noah will keep retrying the broadcast. Do not send this payment again."
@@ -96,7 +104,9 @@ class SendFailure(val reason: Reason, message: String = reason.message) : Except
         unresolved("This payment may have been sent. Check its status before making another payment."),
         fundsChanged("The available funds changed. Review the payment again."),
         constructionFailed("The transaction could not be built. No payment was submitted. Review the amount and fee."),
-        lightningInProgress("Another Lightning payment is still in progress. Try again once it completes.")
+        lightningInProgress("Another Lightning payment is still in progress. Try again once it completes."),
+        payerDataUnsupported("This recipient requires details Noah can't share."),
+        payerDataMissing("This recipient requires your name or Lightning address. Add it in Settings, then try again.")
     }
 }
 internal fun requireSend(value: Boolean, reason: SendFailure.Reason = SendFailure.Reason.invalid) { if (!value) throw SendFailure(reason) }

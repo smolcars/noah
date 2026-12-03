@@ -10,7 +10,7 @@ internal class SdkSendWallet(private val wallet: Wallet, private val onchain: On
     private val synchronization: com.noahwallet.services.wallet.WalletSync = com.noahwallet.services.wallet.WalletSync()) : SendWallet {
     private val preparations = SendPreparations(onchain::discardPrepared, warn)
     override suspend fun retryDiscards() = preparations.retryDiscards()
-    fun recipientService() = SendRecipientService(network, warn, arkServerKey = { wallet.arkInfo()?.serverPubkey },
+    fun recipientService() = SendRecipientService(network, arkServerKey = { wallet.arkInfo()?.serverPubkey },
         validateArk = { wallet.validateArkoorAddress(it) })
     suspend fun pendingHashes() = wallet.pendingLightningSends().map { it.paymentHash }.toSet()
     suspend fun offerAmount(offer: String) = offerAmount(offer) { wallet.parsePaymentRequest(it) }
@@ -138,8 +138,13 @@ internal class SdkSendWallet(private val wallet: Wallet, private val onchain: On
         var receipt = SendReceipt(quote.amount)
         val lightning: LightningSendStatus? = when (payment.method) {
             // Persist the SDK's success result and the payment's movement id, never infer them from history candidates.
-            "ark" -> { beforeSubmit?.invoke(); receipt = receipt.copy(movementID = wallet.sendArkoorPayment(payment.destination, payment.amount.toULong()),
-                proof = SendReceipt.Proof.submitReturnedArkSuccess); null }
+            "ark" -> {
+                beforeSubmit?.invoke()
+                receipt = receipt.copy(movementID = wallet.sendArkoorPayment(payment.destination, payment.amount.toULong()),
+                    proof = SendReceipt.Proof.submitReturnedArkSuccess)
+                receipt = LnurlPayReport.withReportVtxos(receipt, payment) { wallet.history() }
+                null
+            }
             "lightning", "lnurl" -> payInvoice(payment, quote, snapshot, beforeSubmit)
             "offer" -> SendLightningSubmission.offer(wallet.pendingLightningSends()) { beforeSubmit?.invoke(); wallet.payLightningOffer(payment.destination,
                 payment.amount.toULong(), options) }
@@ -227,7 +232,11 @@ internal class SdkSendWallet(private val wallet: Wallet, private val onchain: On
             attempt.payment.method in listOf("lightning", "lnurl") && attempt.paymentHash != null -> reconcileLightning(attempt, attempt.paymentHash)
             else -> {
                 synchronization.serialized { wallet.sync() }
-                SendReconciliation.ark(attempt, wallet.history())
+                val movements = wallet.history()
+                when (val resolution = SendReconciliation.ark(attempt, movements)) {
+                    is SendResolution.Paid -> SendResolution.Paid(LnurlPayReport.withReportVtxos(resolution.receipt, attempt.payment) { movements })
+                    else -> resolution
+                }
             }
         }
     }

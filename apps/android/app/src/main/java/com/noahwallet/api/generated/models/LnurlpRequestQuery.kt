@@ -20,4 +20,16 @@ public data class LnurlpRequestQuery(
    */
   @SerialName("ark")
   public val ark: String? = null,
+  /**
+   * The `id` of the `paymentOptions` entry to pay through (lnurl/luds#303); `lightning` when
+   * absent.
+   */
+  @SerialName("paymentOption")
+  public val paymentOption: String? = null,
+  /**
+   * `vtxo` with `paymentOption=second`: the wallet will report the VTXOs it paid, so payer data
+   * and a comment can reach the recipient.
+   */
+  @SerialName("reportMethod")
+  public val reportMethod: String? = null,
 )

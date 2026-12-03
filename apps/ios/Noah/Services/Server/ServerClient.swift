@@ -13,6 +13,7 @@ enum ServerClient {
     static let publicOperations: Set<String> = [
         Operations.Root.id, Operations.Health.id, Operations.LnurlpRequest.id, Operations.Nip05Request.id,
         Operations.GetK1.id, Operations.AuthLogin.id, Operations.CheckAppVersion.id,
+        Operations.LnurlpReport.id,
     ]
 
     static func make(variant: AppVariant, tokens: AuthTokenProvider) -> Client {

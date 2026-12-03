@@ -41,6 +41,7 @@ async fn mailbox_claim_push_reaches_expo_and_unified_push() {
         worker_id: "transport-test".to_string(),
         stream_idle_reconnect: Duration::from_secs(10),
         cancellation_token: CancellationToken::new(),
+        lnurl_report_wait: Duration::ZERO,
     };
     for token in ["ExpoPushToken[test-token]", "https://1.1.1.1/up/native"] {
         tokens.upsert(&pubkey, token).await.unwrap();
@@ -125,6 +126,7 @@ async fn mailbox_arkoor_payment_sends_one_push_for_all_its_vtxos() {
         worker_id: "transport-test".to_string(),
         stream_idle_reconnect: Duration::from_secs(10),
         cancellation_token: CancellationToken::new(),
+        lnurl_report_wait: Duration::ZERO,
     };
     repo.upsert(
         &pubkey,
@@ -204,6 +206,7 @@ fn mailbox_session() -> MailboxSessionContext {
         worker_id: "transport-test".to_string(),
         stream_idle_reconnect: Duration::from_secs(10),
         cancellation_token: CancellationToken::new(),
+        lnurl_report_wait: Duration::ZERO,
     }
 }
 
@@ -277,7 +280,7 @@ async fn mailbox_lightning_send_finished_wakes_the_sender_on_every_route() {
     let mut ids = HashSet::new();
     for (token, provider) in routes {
         tokens
-            .upsert_with_provider(&pubkey, token, provider, false)
+            .upsert_with_provider(&pubkey, token, provider, false, None)
             .await
             .unwrap();
         for succeeded in [true, false] {
@@ -1168,7 +1171,7 @@ lwIDAQAB
             .unwrap();
         tx.commit().await.unwrap();
         PushTokenRepository::new(&state.db_pool)
-            .upsert_with_provider(&pubkey, token, Some(provider), apns_sandbox)
+            .upsert_with_provider(&pubkey, token, Some(provider), apns_sandbox, None)
             .await
             .unwrap();
         pubkey

@@ -6,6 +6,7 @@ use axum::{
     Extension, Json,
     extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
 };
 use chrono::{TimeZone, Utc};
 use expo_push_notification_client::Priority;
@@ -17,13 +18,19 @@ use serde::{Deserialize, Serialize};
 use tokio::time::sleep;
 use validator::Validate;
 
+use super::lnurl_pay_privacy::{LnurlPayReportToken, LnurlPaySensitiveQuery};
 use crate::{
     AppState,
     auth::mint_access_token,
     cache::email_verification_store::EmailVerificationStore,
     db::{
-        device_repo::DeviceRepository, fiat_rate_repo::FiatRateRepository,
-        mailbox_authorization_repo::MailboxAuthorizationRepository, user_repo::UserRepository,
+        device_repo::DeviceRepository,
+        fiat_rate_repo::FiatRateRepository,
+        lnurl_pay_receive_metadata_repo::{
+            CORRELATION_TTL, LnurlPayReceiveMetadataRepository, ReportOutcome,
+        },
+        mailbox_authorization_repo::MailboxAuthorizationRepository,
+        user_repo::UserRepository,
     },
     errors::ApiError,
     fiat_rates::{CoinGeckoFiatRateProvider, is_supported_currency},
@@ -32,8 +39,9 @@ use crate::{
         AppVersionCheckPayload, AppVersionInfo, AuthEvent, AuthLoginPayload, AuthLoginResponse,
         AuthenticatedUser, EmailVerificationResponse, FiatPricesPayload, FiatPricesResponse,
         HistoricalFiatPricePayload, HistoricalFiatPriceResponse,
-        LightningInvoiceRequestNotification, NotificationData, RegisterPayload, RegisterResponse,
-        SendEmailVerificationPayload, UserStatus, VerifyEmailPayload, is_valid_ln_username,
+        LightningInvoiceRequestNotification, LnurlPayReceivePayerData, NotificationData,
+        RegisterPayload, RegisterResponse, SendEmailVerificationPayload, UserStatus,
+        VerifyEmailPayload, is_valid_ln_username,
     },
     utils::{make_k1, verify_auth},
     wide_event::WideEventHandle,
@@ -51,6 +59,11 @@ pub struct GetK1 {
 const LNURLP_MIN_SENDABLE: u64 = 1000;
 const LNURLP_MAX_SENDABLE: u64 = 1000000000;
 const COMMENT_ALLOWED_SIZE: u16 = 280;
+const MAX_PAYER_DATA_BYTES: usize = 2 * 1024;
+const MAX_PAYER_NAME_CHARS: usize = 80;
+const MAX_PAYER_IDENTIFIER_CHARS: usize = 320;
+/// A report names the VTXOs one Ark payment created for its recipient.
+const MAX_REPORTED_VTXOS: usize = 64;
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 const TIMEOUT: Duration = Duration::from_secs(45);
 
@@ -369,11 +382,59 @@ pub struct LnurlpDefaultResponse {
     pub metadata: String,
     /// The LNURL-pay tag, which is always "payRequest".
     pub tag: String,
-    /// The maximum length of a comment that can be included with the payment.
-    pub comment_allowed: u16,
+    /// The maximum length of a LUD-12 comment, in characters. Present only while the server can
+    /// pass a comment on to the recipient.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment_allowed: Option<u16>,
+    /// LUD-18 payer identity fields the callback accepts. Present only while the server can pass
+    /// them on to the recipient.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payer_data: Option<LnurlPayPayerDataSpec>,
     /// The user's Ark address when requested for a compatible Ark server.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ark: Option<String>,
+    /// The rails the callback can pay through (lnurl/luds#303): always `lightning`, and `second`
+    /// (type `bark`) while the user has an Ark address.
+    pub payment_options: Vec<LnurlPayOption>,
+}
+
+/// One rail in `paymentOptions` (lnurl/luds#303).
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LnurlPayOption {
+    /// The value a wallet sends to the callback as `paymentOption`.
+    pub id: String,
+    /// The payment method: `lightning` or `bark`.
+    #[serde(rename = "type")]
+    pub option_type: String,
+    /// For `bark`, the Ark server's public key (compressed, lowercase hex), so a wallet can tell
+    /// whether it can pay this option before calling back. Noah's extension, proposed on
+    /// lnurl/luds#303.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub operator: Option<String>,
+    /// For `bark`, `vtxo` while payer data and a comment can reach the recipient: a callback with
+    /// `reportMethod=vtxo` returns a `report` URL, where the wallet posts the VTXOs it paid.
+    /// Noah's extension, proposed on lnurl/luds#303.
+    #[serde(rename = "reportMethod", skip_serializing_if = "Option::is_none")]
+    pub report_method: Option<String>,
+}
+
+/// The `paymentOption` for a Lightning invoice, the default.
+pub const PAYMENT_OPTION_LIGHTNING: &str = "lightning";
+/// The `paymentOption` for an Ark payment to the user's address on Second's Ark server.
+pub const PAYMENT_OPTION_SECOND: &str = "second";
+/// The `reportMethod` for a bark payment: the payer reports the VTXOs it created.
+pub const REPORT_METHOD_VTXO: &str = "vtxo";
+
+/// The LUD-18 fields Noah accepts; neither is mandatory.
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LnurlPayPayerDataSpec {
+    pub name: LnurlPayPayerDataFieldSpec,
+    pub identifier: LnurlPayPayerDataFieldSpec,
+}
+
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LnurlPayPayerDataFieldSpec {
+    pub mandatory: bool,
 }
 
 /// Represents the second response in the LNURL-pay protocol.
@@ -387,6 +448,38 @@ pub struct LnurlpInvoiceResponse {
     pub routes: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ark: Option<String>,
+    /// `lightning` when the wallet chose it as its `paymentOption` (lnurl/luds#303).
+    #[serde(rename = "paymentOption", skip_serializing_if = "Option::is_none")]
+    pub payment_option: Option<String>,
+}
+
+/// The callback response for a `paymentOption` paid without an invoice (lnurl/luds#303).
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LnurlpDestinationResponse {
+    /// The `paymentOption` the wallet chose.
+    pub payment_option: String,
+    /// Where to pay: for `second`, the user's Ark address.
+    pub payment_destination: String,
+    /// With `reportMethod=vtxo`: where to post the VTXOs the payment created for the recipient,
+    /// after paying. A capability: keep it, and what is reported to it, out of logs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+}
+
+/// The VTXOs an Ark payment created for its recipient, which the payer reports.
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LnurlPayReportPayload {
+    /// Each VTXO the payment created for the recipient, as `<txid>:<vout>`.
+    pub vtxo_ids: Vec<String>,
+}
+
+/// The answer to a report.
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct LnurlPayReportResponse {
+    /// Always `OK`: the report is recorded, or it was already.
+    pub status: String,
 }
 
 /// Schema for the query-dependent JSON returned by `lnurlp_request`.
@@ -399,6 +492,7 @@ pub struct LnurlpInvoiceResponse {
 pub enum LnurlpResponse {
     Parameters(LnurlpDefaultResponse),
     Invoice(LnurlpInvoiceResponse),
+    Destination(LnurlpDestinationResponse),
 }
 
 /// Defines the query parameters for an LNURL-pay request.
@@ -409,6 +503,14 @@ pub struct LnurlpRequestQuery {
     amount: Option<u64>,
     /// The payer's Ark server pubkey, used to negotiate a compatible Ark address.
     ark: Option<String>,
+    /// The `id` of the `paymentOptions` entry to pay through (lnurl/luds#303); `lightning` when
+    /// absent.
+    #[serde(rename = "paymentOption")]
+    payment_option: Option<String>,
+    /// `vtxo` with `paymentOption=second`: the wallet will report the VTXOs it paid, so payer data
+    /// and a comment can reach the recipient.
+    #[serde(rename = "reportMethod")]
+    report_method: Option<String>,
 }
 
 async fn negotiated_ark_address(
@@ -430,15 +532,205 @@ async fn negotiated_ark_address(
     None
 }
 
+/// The rails discovery lists: Lightning always, and Ark while the user has an address, with the
+/// Ark server's key as its `operator` once the server knows it, and `reportMethod` while payer
+/// data and comments can reach the recipient.
+async fn payment_options(
+    state: &AppState,
+    has_ark_address: bool,
+    reports_accepted: bool,
+) -> Vec<LnurlPayOption> {
+    let mut options = vec![LnurlPayOption {
+        id: PAYMENT_OPTION_LIGHTNING.to_string(),
+        option_type: "lightning".to_string(),
+        operator: None,
+        report_method: None,
+    }];
+    if has_ark_address {
+        options.push(LnurlPayOption {
+            id: PAYMENT_OPTION_SECOND.to_string(),
+            option_type: "bark".to_string(),
+            operator: state
+                .ark_server_pubkey
+                .read()
+                .await
+                .as_deref()
+                .map(str::to_lowercase),
+            report_method: reports_accepted.then(|| REPORT_METHOD_VTXO.to_string()),
+        });
+    }
+    options
+}
+
+#[derive(Deserialize)]
+struct LnurlPayPayerDataInput {
+    name: Option<String>,
+    identifier: Option<String>,
+}
+
+/// Payer data and comment from the callback, validated and normalized. An empty comment counts
+/// as none: released Noah apps always send `comment=`.
+fn validate_sensitive_lnurl_pay_query(
+    sensitive: &LnurlPaySensitiveQuery,
+) -> Result<(Option<LnurlPayReceivePayerData>, Option<String>), ApiError> {
+    let payer_data = match sensitive.payer_data.as_deref() {
+        Some(raw) => {
+            if raw.len() > MAX_PAYER_DATA_BYTES {
+                return Err(ApiError::InvalidArgument(
+                    "LNURL-pay payerdata is too large".to_string(),
+                ));
+            }
+            let input: LnurlPayPayerDataInput = serde_json::from_str(raw).map_err(|_| {
+                ApiError::InvalidArgument("LNURL-pay payerdata must be valid JSON".to_string())
+            })?;
+            let name = input
+                .name
+                .map(|value| {
+                    validate_payer_text("name", value.trim().to_string(), MAX_PAYER_NAME_CHARS)
+                })
+                .transpose()?;
+            let identifier = input
+                .identifier
+                .map(|value| {
+                    let value = validate_payer_text(
+                        "identifier",
+                        value.trim().to_lowercase(),
+                        MAX_PAYER_IDENTIFIER_CHARS,
+                    )?;
+                    normalize_payer_identifier(value)
+                })
+                .transpose()?;
+            (name.is_some() || identifier.is_some())
+                .then_some(LnurlPayReceivePayerData { name, identifier })
+        }
+        None => None,
+    };
+
+    let comment = match sensitive.comment.as_deref() {
+        None | Some("") => None,
+        Some(value) => Some(validate_payer_text(
+            "comment",
+            value.to_string(),
+            COMMENT_ALLOWED_SIZE as usize,
+        )?),
+    };
+    Ok((payer_data, comment))
+}
+
+fn normalize_payer_identifier(value: String) -> Result<String, ApiError> {
+    let invalid_identifier = || {
+        ApiError::InvalidArgument(
+            "LNURL-pay payer identifier must be a valid Lightning Address".to_string(),
+        )
+    };
+    if !crate::types::is_valid_lightning_address(&value) {
+        return Err(invalid_identifier());
+    }
+
+    let (username, domain) = value.split_once('@').ok_or_else(invalid_identifier)?;
+    let url::Host::Domain(domain) = url::Host::parse(domain).map_err(|_| invalid_identifier())?
+    else {
+        return Err(invalid_identifier());
+    };
+    if !is_valid_dns_name(&domain) {
+        return Err(invalid_identifier());
+    }
+
+    let normalized = format!("{username}@{domain}");
+    if normalized.len() > MAX_PAYER_IDENTIFIER_CHARS {
+        return Err(invalid_identifier());
+    }
+    Ok(normalized)
+}
+
+fn is_valid_dns_name(domain: &str) -> bool {
+    domain.len() <= 253
+        && domain.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && label
+                    .bytes()
+                    .all(|character| character.is_ascii_alphanumeric() || character == b'-')
+                && label
+                    .as_bytes()
+                    .first()
+                    .is_some_and(u8::is_ascii_alphanumeric)
+                && label
+                    .as_bytes()
+                    .last()
+                    .is_some_and(u8::is_ascii_alphanumeric)
+        })
+}
+
+fn validate_payer_text(
+    field_name: &str,
+    value: String,
+    max_chars: usize,
+) -> Result<String, ApiError> {
+    let length = value.chars().count();
+    if length == 0 || length > max_chars {
+        return Err(ApiError::InvalidArgument(format!(
+            "LNURL-pay payer {field_name} has an invalid length"
+        )));
+    }
+    if value.chars().any(is_unsafe_payer_character) {
+        return Err(ApiError::InvalidArgument(format!(
+            "LNURL-pay payer {field_name} contains unsupported characters"
+        )));
+    }
+    Ok(value)
+}
+
+/// Control characters, and the bidirectional controls that can make a name or comment display
+/// as something it isn't.
+fn is_unsafe_payer_character(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character as u32,
+            0x061c | 0x200e | 0x200f | 0x2028..=0x202e | 0x2066..=0x2069
+        )
+}
+
+/// The repository to store this recipient's payer data in, when the server can match a payment to
+/// it: barkd forwards the payment to the recipient's Ark address, and their mailbox authorization
+/// covers the correlation window so the mailbox worker sees the delivery.
+async fn receive_metadata_repo<'a>(
+    state: &'a AppState,
+    pubkey: &str,
+    ark_address: Option<&str>,
+) -> Result<Option<&'a LnurlPayReceiveMetadataRepository>, ApiError> {
+    let Some(repo) = state.lnurl_pay_receive_metadata_repo.as_ref() else {
+        return Ok(None);
+    };
+    if !state.config.lnurl_pay_receive_metadata_enabled
+        || state.barkd_invoice_provider.is_none()
+        || ark_address.is_none()
+    {
+        return Ok(None);
+    }
+    let covered_until = Utc::now() + CORRELATION_TTL;
+    let mailbox_covered = MailboxAuthorizationRepository::new(&state.db_pool)
+        .has_active_authorization(pubkey, covered_until.timestamp())
+        .await?;
+    Ok(mailbox_covered.then_some(repo))
+}
+
+async fn discard_reservation(repo: &LnurlPayReceiveMetadataRepository, id: Uuid) {
+    if let Err(error) = repo.delete_reservation(id).await {
+        // Cleanup also removes expired reservations, so a failed delete is bounded.
+        tracing::warn!(reservation_id = %id, error = %error, "failed to discard an unused LNURL-pay receive reservation");
+    }
+}
+
 /// Handles LNURL-pay requests.
 ///
 /// This endpoint manages the two-step LNURL-pay flow. The first request (without an amount)
-/// returns payment parameters. The second request (with an amount) returns a direct Ark response
-/// when negotiated, otherwise it asks barkd for a forwarding invoice when configured and falls
-/// back to waking the user's device.
+/// returns payment parameters. The second request (with an amount) returns the user's Ark address
+/// for `paymentOption=second`, or a direct Ark response when negotiated with `ark=`. Otherwise it
+/// asks barkd for a forwarding invoice when configured and falls back to waking the user's device.
 #[utoipa::path(
     get, path = "/.well-known/lnurlp/{username}",
-    description = "Public endpoint; no bearer token required. Without amount, returns payment parameters; with amount, returns an invoice (pr is empty for negotiated direct Ark payment).",
+    description = "Public endpoint; no bearer token required. Without amount, returns payment parameters; with amount, returns an invoice (pr is empty for negotiated direct Ark payment), or the Ark address as paymentDestination for paymentOption=second.",
     params(("username" = String, Path, description = "Hosted Lightning username"), LnurlpRequestQuery),
     responses(
         (status = 200, description = "Success", body = LnurlpResponse),
@@ -451,6 +743,7 @@ pub async fn lnurlp_request(
     State(state): State<AppState>,
     Path(username): Path<String>,
     Query(query): Query<LnurlpRequestQuery>,
+    sensitive: Option<Extension<LnurlPaySensitiveQuery>>,
     event: Option<Extension<WideEventHandle>>,
 ) -> anyhow::Result<axum::response::Json<serde_json::Value>, ApiError> {
     let lnurl_domain = &state.lnurl_domain;
@@ -491,14 +784,30 @@ pub async fn lnurlp_request(
         ])
         .to_string();
 
+        // Advertise payer data and comments only while the callback could pass them on.
+        let receive_metadata_available = state.config.lnurl_pay_receive_metadata_advertised
+            && match receive_metadata_repo(&state, &pubkey, user.ark_address.as_deref()).await? {
+                Some(repo) => repo.has_capacity(&pubkey).await?,
+                None => false,
+            };
         let response = LnurlpDefaultResponse {
             callback: format!("https://{}/.well-known/lnurlp/{}", lnurl_domain, username),
             min_sendable: LNURLP_MIN_SENDABLE,
             max_sendable: LNURLP_MAX_SENDABLE,
             metadata,
             tag: "payRequest".to_string(),
-            comment_allowed: COMMENT_ALLOWED_SIZE,
+            comment_allowed: receive_metadata_available.then_some(COMMENT_ALLOWED_SIZE),
+            payer_data: receive_metadata_available.then_some(LnurlPayPayerDataSpec {
+                name: LnurlPayPayerDataFieldSpec { mandatory: false },
+                identifier: LnurlPayPayerDataFieldSpec { mandatory: false },
+            }),
             ark: negotiated_ark_address(&state, &query, user.ark_address.as_ref()).await,
+            payment_options: payment_options(
+                &state,
+                user.ark_address.is_some(),
+                receive_metadata_available,
+            )
+            .await,
         };
         return Ok(Json(
             serde_json::to_value(response).map_err(|e| ApiError::SerializeErr(e.to_string()))?,
@@ -521,17 +830,102 @@ pub async fn lnurlp_request(
         )));
     }
 
-    if let Some(ark_address) =
-        negotiated_ark_address(&state, &query, user.ark_address.as_ref()).await
-    {
+    // Payer data and a comment reach the recipient only through a barkd-forwarded payment the
+    // mailbox worker can match. Refuse them anywhere else rather than drop them unseen.
+    let sensitive = sensitive.map(|Extension(value)| value).unwrap_or_default();
+    let metadata_submitted = sensitive.payer_data.is_some()
+        || sensitive
+            .comment
+            .as_deref()
+            .is_some_and(|comment| !comment.is_empty());
+    let metadata_unavailable = || {
+        ApiError::InvalidArgument(
+            "Payer data and comments are not available for this recipient right now".to_string(),
+        )
+    };
+
+    let unsupported_option = || ApiError::InvalidArgument("Unsupported paymentOption".to_string());
+    match query.payment_option.as_deref() {
+        None | Some(PAYMENT_OPTION_LIGHTNING) => {}
+        Some(PAYMENT_OPTION_SECOND) => {
+            let Some(ark_address) = user.ark_address.clone() else {
+                return Err(unsupported_option());
+            };
+            if amount % 1000 != 0 {
+                return Err(ApiError::InvalidArgument(
+                    "Amount must be a whole number of satoshis".to_string(),
+                ));
+            }
+            let reports = match query.report_method.as_deref() {
+                None => false,
+                Some(REPORT_METHOD_VTXO) => true,
+                Some(_) => {
+                    return Err(ApiError::InvalidArgument(
+                        "Unsupported reportMethod".to_string(),
+                    ));
+                }
+            };
+            let (payer_data, comment) = validate_sensitive_lnurl_pay_query(&sensitive)?;
+            // Only the payer's report ties an Ark payment to this request, so without one payer
+            // data and a comment are refused rather than dropped unseen.
+            let metadata_repo = if reports {
+                receive_metadata_repo(&state, &pubkey, Some(&ark_address)).await?
+            } else {
+                None
+            };
+            let token = match metadata_repo {
+                Some(repo) => {
+                    repo.reserve_report(&pubkey, amount, payer_data, comment, &ark_address)
+                        .await?
+                }
+                None => None,
+            };
+            if token.is_none() && metadata_submitted {
+                return Err(metadata_unavailable());
+            }
+            let response = LnurlpDestinationResponse {
+                payment_option: PAYMENT_OPTION_SECOND.to_string(),
+                payment_destination: ark_address,
+                report: token
+                    .map(|token| format!("https://{lnurl_domain}/v0/lnurlp/report/{token}")),
+            };
+            return Ok(Json(
+                serde_json::to_value(response)
+                    .map_err(|e| ApiError::SerializeErr(e.to_string()))?,
+            ));
+        }
+        Some(_) => return Err(unsupported_option()),
+    }
+    // The wallet's `paymentOption` sets the rail; the older `ark=` negotiation applies only
+    // without one.
+    let payment_option = query.payment_option.clone();
+    let legacy_ark_address = match payment_option {
+        Some(_) => None,
+        None => negotiated_ark_address(&state, &query, user.ark_address.as_ref()).await,
+    };
+
+    if let Some(ark_address) = legacy_ark_address {
+        if metadata_submitted {
+            return Err(metadata_unavailable());
+        }
         let response = LnurlpInvoiceResponse {
             pr: "".to_string(),
             routes: vec![],
             ark: Some(ark_address),
+            payment_option: None,
         };
         return Ok(Json(
             serde_json::to_value(response).map_err(|e| ApiError::SerializeErr(e.to_string()))?,
         ));
+    }
+
+    let metadata_repo = receive_metadata_repo(&state, &pubkey, user.ark_address.as_deref()).await?;
+    let (payer_data, comment) = match metadata_repo {
+        Some(_) => validate_sensitive_lnurl_pay_query(&sensitive)?,
+        None => (None, None),
+    };
+    if metadata_repo.is_none() && metadata_submitted {
+        return Err(metadata_unavailable());
     }
 
     if let (Some(provider), Some(ark_address)) =
@@ -545,11 +939,59 @@ pub async fn lnurlp_request(
         let amount_sat = amount / 1000;
         let description = format!("Paying satoshis to {lightning_address}");
 
+        // Reserve the record before barkd issues the invoice, so a full quota never strands an
+        // invoice. Every matched payment gets a record, with or without payer data, so the app can
+        // show it as a Lightning address receive rather than a plain Ark one.
+        let reservation = match metadata_repo {
+            Some(repo) => match repo
+                .reserve(&pubkey, amount, payer_data, comment, ark_address)
+                .await?
+            {
+                Some(id) => Some((repo, id)),
+                None if metadata_submitted => return Err(metadata_unavailable()),
+                None => None,
+            },
+            None => None,
+        };
+
         match provider
             .create_invoice_for_address(ark_address, amount_sat, Some(&description))
             .await
         {
             Ok(invoice) => {
+                if let Some((repo, id)) = reservation {
+                    // barkd_client already checked that it parses.
+                    let finalized = match invoice.invoice.parse::<Bolt11Invoice>() {
+                        Ok(parsed) => {
+                            let expires_at = chrono::DateTime::<Utc>::from(
+                                SystemTime::UNIX_EPOCH
+                                    + parsed.duration_since_epoch()
+                                    + parsed.expiry_time(),
+                            );
+                            repo.finalize(
+                                id,
+                                &pubkey,
+                                &invoice.invoice,
+                                &parsed.payment_hash().to_string(),
+                                expires_at,
+                            )
+                            .await
+                        }
+                        Err(_) => Err(anyhow::anyhow!("barkd returned an invalid invoice")),
+                    };
+                    if let Err(error) = finalized {
+                        discard_reservation(repo, id).await;
+                        tracing::error!(error = %error, "Failed to store LNURL-pay receive metadata");
+                        // Never hand out an invoice whose payer data can't be kept: the payer
+                        // retries and barkd's unpaid invoice expires. Without payer data the
+                        // payment just goes unlabeled.
+                        if metadata_submitted {
+                            return Err(ApiError::ServerErr(
+                                "Failed to prepare payment request".to_string(),
+                            ));
+                        }
+                    }
+                }
                 tracing::info!(
                     pubkey = %pubkey,
                     amount_msats = amount,
@@ -562,6 +1004,7 @@ pub async fn lnurlp_request(
                     pr: invoice.invoice,
                     routes: vec![],
                     ark: user.ark_address,
+                    payment_option,
                 };
                 return Ok(Json(
                     serde_json::to_value(response)
@@ -569,6 +1012,11 @@ pub async fn lnurlp_request(
                 ));
             }
             Err(error) => {
+                // The device invoice carries no payer data: that path can't match it to a
+                // payment yet (docs/lnurl_pay.md).
+                if let Some((repo, id)) = reservation {
+                    discard_reservation(repo, id).await;
+                }
                 tracing::warn!(
                     pubkey = %pubkey,
                     amount_msats = amount,
@@ -697,10 +1145,85 @@ pub async fn lnurlp_request(
         pr: invoice,
         routes: vec![],
         ark: user.ark_address,
+        payment_option,
     };
     Ok(Json(
         serde_json::to_value(response).map_err(|e| ApiError::SerializeErr(e.to_string()))?,
     ))
+}
+
+/// Takes the VTXOs an Ark payment created for its recipient, from the payer who called back with
+/// `reportMethod=vtxo`. The URL is the capability, and outer middleware keeps its token out of
+/// logs. The record becomes ready once the mailbox has delivered exactly these VTXOs.
+#[utoipa::path(
+    post, path = "/v0/lnurlp/report/{token}",
+    description = "Public endpoint; no bearer token required. The token comes from the report URL an LNURL-pay callback with reportMethod=vtxo returned. Sending the same report again is accepted.",
+    params(("token" = String, Path, description = "The report URL's token")),
+    request_body = LnurlPayReportPayload,
+    responses(
+        (status = 200, description = "Recorded", body = LnurlPayReportResponse),
+        (status = 400, description = "Invalid VTXO IDs (ApiError), or malformed JSON (plain text)", content((crate::types::ApiErrorResponse = "application/json"), (String = "text/plain"))),
+        (status = 404, description = "Unknown or expired report URL; stop reporting", body = crate::types::ApiErrorResponse),
+        (status = 409, description = "A different report was already recorded; stop reporting", body = crate::types::ApiErrorResponse),
+        (status = 413, description = "Request body too large", body = String, content_type = "text/plain"),
+        (status = 415, description = "Expected application/json", body = String, content_type = "text/plain"),
+        (status = 422, description = "JSON does not match the request payload", body = String, content_type = "text/plain"),
+        (status = 429, description = "IP rate limit exceeded", body = String, content_type = "text/plain"),
+        (status = 500, description = "Not recorded this time; send the same report again", body = String, content_type = "text/plain"),
+    ),
+)]
+pub async fn lnurlp_report(
+    State(state): State<AppState>,
+    Extension(LnurlPayReportToken(token)): Extension<LnurlPayReportToken>,
+    Json(payload): Json<LnurlPayReportPayload>,
+) -> Result<Response, ApiError> {
+    let unknown = || ApiError::NotFound("Unknown or expired report".to_string());
+    let Some(repo) = state.lnurl_pay_receive_metadata_repo.as_ref() else {
+        return Err(unknown());
+    };
+    if payload.vtxo_ids.is_empty() || payload.vtxo_ids.len() > MAX_REPORTED_VTXOS {
+        return Err(ApiError::InvalidArgument(format!(
+            "A report names between 1 and {MAX_REPORTED_VTXOS} VTXOs"
+        )));
+    }
+    let mut vtxo_ids = payload
+        .vtxo_ids
+        .iter()
+        .map(|vtxo_id| {
+            vtxo_id
+                .parse::<ark::VtxoId>()
+                .map(|vtxo_id| vtxo_id.to_string())
+                .map_err(|_| ApiError::InvalidArgument("Invalid VTXO ID".to_string()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    vtxo_ids.sort_unstable();
+    if vtxo_ids.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err(ApiError::InvalidArgument("Duplicate VTXO ID".to_string()));
+    }
+
+    let outcome = match repo.record_report(&token, &vtxo_ids).await {
+        Ok(outcome) => outcome,
+        // Not an LNURL answer, so the payer sends the same report again and it binds then (LUD-01:
+        // only the body counts). An `ERROR` body would end the payer's reporting.
+        Err(error) => {
+            tracing::error!(error = %error, "Failed to record an LNURL-pay report");
+            return Ok((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Not recorded this time; send the same report again",
+            )
+                .into_response());
+        }
+    };
+    match outcome {
+        ReportOutcome::Accepted => Ok(Json(LnurlPayReportResponse {
+            status: "OK".to_string(),
+        })
+        .into_response()),
+        ReportOutcome::Unknown => Err(unknown()),
+        ReportOutcome::Conflict => Err(ApiError::Conflict(
+            "A different payment was already reported".to_string(),
+        )),
+    }
 }
 
 /// Handles user registration via LNURL-auth.
@@ -1044,6 +1567,108 @@ pub async fn verify_email(
             Err(ApiError::InvalidArgument(
                 "Invalid or expired verification code".to_string(),
             ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod lnurl_pay_tests {
+    use super::*;
+
+    fn sensitive(payer_data: Option<&str>, comment: Option<&str>) -> LnurlPaySensitiveQuery {
+        LnurlPaySensitiveQuery {
+            payer_data: payer_data.map(str::to_string),
+            comment: comment.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn accepts_direct_lud18_strings_and_normalizes_identity() {
+        let (payer_data, comment) = validate_sensitive_lnurl_pay_query(&sensitive(
+            Some(r#"{"name":" Alice ","identifier":" ALICE@Example.COM ","ignored":true}"#),
+            Some("Hello"),
+        ))
+        .unwrap();
+        let payer_data = payer_data.unwrap();
+        assert_eq!(payer_data.name.as_deref(), Some("Alice"));
+        assert_eq!(payer_data.identifier.as_deref(), Some("alice@example.com"));
+        assert_eq!(comment.as_deref(), Some("Hello"));
+    }
+
+    #[test]
+    fn an_empty_comment_counts_as_none() {
+        assert_eq!(
+            validate_sensitive_lnurl_pay_query(&sensitive(None, Some(""))).unwrap(),
+            (None, None)
+        );
+    }
+
+    #[test]
+    fn rejects_nested_or_unsafe_payer_data() {
+        assert!(
+            validate_sensitive_lnurl_pay_query(&sensitive(
+                Some(r#"{"name":{"value":"Alice"}}"#),
+                None
+            ))
+            .is_err()
+        );
+        assert!(
+            validate_sensitive_lnurl_pay_query(&sensitive(
+                Some("{\"name\":\"Alice\\u202e\"}"),
+                None
+            ))
+            .is_err()
+        );
+        for separator in ['\u{2028}', '\u{2029}'] {
+            let comment = format!("Hello{separator}world");
+            assert!(validate_sensitive_lnurl_pay_query(&sensitive(None, Some(&comment))).is_err());
+        }
+    }
+
+    #[test]
+    fn enforces_length_limits_in_characters() {
+        let name = format!(r#"{{"name":"{}"}}"#, "😀".repeat(MAX_PAYER_NAME_CHARS));
+        assert!(validate_sensitive_lnurl_pay_query(&sensitive(Some(&name), None)).is_ok());
+        let name = format!(r#"{{"name":"{}"}}"#, "a".repeat(MAX_PAYER_NAME_CHARS + 1));
+        assert!(validate_sensitive_lnurl_pay_query(&sensitive(Some(&name), None)).is_err());
+
+        let comment = "😀".repeat(COMMENT_ALLOWED_SIZE as usize);
+        assert!(validate_sensitive_lnurl_pay_query(&sensitive(None, Some(&comment))).is_ok());
+        let comment = "a".repeat(COMMENT_ALLOWED_SIZE as usize + 1);
+        assert!(validate_sensitive_lnurl_pay_query(&sensitive(None, Some(&comment))).is_err());
+    }
+
+    #[test]
+    fn accepts_and_normalizes_valid_payer_identifier_domains() {
+        for (identifier, expected) in [
+            ("alice@localhost", "alice@localhost"),
+            ("alice@Example.COM", "alice@example.com"),
+            ("alice@bücher.example", "alice@xn--bcher-kva.example"),
+        ] {
+            assert_eq!(
+                normalize_payer_identifier(identifier.to_lowercase()).unwrap(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_payer_identifier_domains() {
+        let oversized_label = "a".repeat(64);
+        for identifier in [
+            "alice@example .com".to_string(),
+            "alice@example.com:443".to_string(),
+            "alice@-example.com".to_string(),
+            "alice@example-.com".to_string(),
+            "alice@example..com".to_string(),
+            "alice@example_com".to_string(),
+            "alice@127.0.0.1".to_string(),
+            format!("alice@{oversized_label}.com"),
+        ] {
+            assert!(
+                normalize_payer_identifier(identifier.clone()).is_err(),
+                "{identifier} should be rejected"
+            );
         }
     }
 }

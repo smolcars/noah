@@ -187,11 +187,12 @@ extension WalletSession {
             // Persist the SDK's success result and the payment's movement id, never infer them from history candidates.
             receipt.movementID = try await handles.wallet.sendArkoorPayment(arkAddress: payment.destination, amountSats: payment.amount)
             receipt.proof = .submitReturnedArkSuccess
+            receipt = await LnurlPayReport.withReportVtxos(receipt, payment: payment) { try await handles.wallet.history() }
         case "lightning", "lnurl":
             var resolved = payment
             if payment.method == "lnurl" {
                 guard let invoice = snapshot.resolvedInvoice else { throw SendFailure.invalid }
-                try SendRecipientService.validateInvoice(invoice, amount: payment.amount, metadata: nil)
+                try SendRecipientService.validateInvoice(invoice, amount: payment.amount)
                 resolved.destination = invoice
                 resolved.method = "lightning"
             }
@@ -405,7 +406,11 @@ extension WalletSession {
     private static func reconcileArk(_ attempt: SendPaymentController.Attempt, handles: Handles,
                                      flight: WalletSync) async throws -> SendPaymentController.Resolution {
         try await flight.serialized { try await handles.wallet.sync() }
-        let resolution = SendReconciliation.ark(attempt, movements: try await handles.wallet.history())
+        let movements = try await handles.wallet.history()
+        var resolution = SendReconciliation.ark(attempt, movements: movements)
+        if case .paid(let receipt) = resolution {
+            resolution = .paid(await LnurlPayReport.withReportVtxos(receipt, payment: attempt.payment) { movements })
+        }
         await saveRepeatMetadata(resolution, attempt: attempt, handles: handles)
         return resolution
     }
