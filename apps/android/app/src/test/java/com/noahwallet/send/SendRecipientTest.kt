@@ -139,11 +139,20 @@ class SendRecipientTest {
                 SendArkDestination("tark-reported", "https://example.com/v0/lnurlp/report/token") })
         m.amount = "1000"; m.arkBalance = 10000
         m.setRecipient("alice@example.com"); m.comment = "Lunch"; m.acceptRecipient()
-        assertEquals(listOf(SendRail.ark, SendRail.lightning), m.rails)
+        assertEquals(listOf(SendRail.ark, SendRail.lightning), m.rails); assertFalse(m.noteSendsOverLightning)
         m.progress = m.progress.copy(selectedRail = SendRail.ark); m.review()
         assertEquals(listOf("Lunch" to mapOf("name" to "Ada")), asked)
         assertEquals("ark", reviewed?.method); assertEquals("tark-reported", reviewed?.destination); assertEquals("Lunch", reviewed?.comment)
         assertEquals("https://example.com/v0/lnurlp/report/token", reviewed?.arkReport); assertNull(reviewed?.payerData)
+    }
+    /** A note takes Ark away when nothing reports the payment, and Send says so; without a note there's nothing to say. */
+    @Test fun aNoteThatTakesArkAwayIsNoticed() = runBlocking {
+        val m = model(this)
+        m.amount = "1000"; m.arkBalance = 10000
+        m.setRecipient("alice@example.com"); m.acceptRecipient()
+        assertEquals(listOf(SendRail.ark, SendRail.lightning), m.rails); assertFalse(m.noteSendsOverLightning)
+        m.comment = "Lunch"
+        assertFalse(SendRail.ark in m.rails); assertTrue(m.noteSendsOverLightning)
     }
     @Test fun noteTakingAddressStopsOnToBeforeReview() = runBlocking {
         var reviewed: SendPayment? = null

@@ -31,8 +31,6 @@ data class SendRecipientRoute(val destination: String, val minMsat: Long, val ma
         val accepted = acceptedSats?.takeIf { it.first < it.last } ?: return null to null
         return accepted.first.takeIf { minMsat > 1000 } to accepted.last.takeIf { it < available }
     }
-    /** Whether Ark can pay this address at all, whatever the amount. */
-    val offersArk get() = arkOption != null || arkAddress != null
 
     /** How Ark pays [sats] here (0: any amount): through the payment option while the amount fits it, else to the address
      *  discovery returned. Null when neither can. */

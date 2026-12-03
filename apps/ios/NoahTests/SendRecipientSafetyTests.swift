@@ -189,12 +189,29 @@ import Testing
         model.destination = "alice@example.com"
         model.comment = "Lunch"
         await model.acceptRecipient()
-        #expect(model.rails == [.ark, .lightning])
+        #expect(model.rails == [.ark, .lightning] && !model.noteSendsOverLightning)
         model.progress.selectedRail = .ark
         await model.review()
         #expect(asked == ["Lunch"] && shared == ["name": "Ada"])
         #expect(reviewed?.method == "ark" && reviewed?.destination == "tark-reported" && reviewed?.comment == "Lunch")
         #expect(reviewed?.arkReport == "https://example.com/v0/lnurlp/report/token" && reviewed?.payerData == nil)
+    }
+
+    /// A note takes Ark away when nothing reports the payment, and Send says so; without a note there's nothing to say.
+    @Test func aNoteThatTakesArkAwayIsNoticed() async {
+        let model = SendModel(
+            controller: freshController(),
+            resolveRecipient: { recipient in
+                SendRecipientRoute(destination: recipient, minMsat: 1000, maxMsat: 1_000_000_000, commentAllowed: 100, arkAddress: "old-ark")
+            },
+            quotePayment: { payment in .init(amount: payment.amount, fee: 0, total: payment.amount) })
+        model.amount = "1000"
+        model.arkBalance = 10000
+        model.destination = "alice@example.com"
+        await model.acceptRecipient()
+        #expect(model.rails == [.ark, .lightning] && !model.noteSendsOverLightning)
+        model.comment = "Lunch"
+        #expect(!model.rails.contains(.ark) && model.noteSendsOverLightning)
     }
 
     @Test func noteTakingAddressStopsOnToBeforeReview() async {
