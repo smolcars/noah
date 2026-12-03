@@ -339,7 +339,6 @@ export default defineRailway((ctx) => {
       LNURL_DOMAIN: preserve(),
       LNURL_PAY_RECEIVE_METADATA_ADVERTISED: preserve(),
       LNURL_PAY_RECEIVE_METADATA_ENABLED: preserve(),
-      LNURL_PAY_RECEIVE_METADATA_ENCRYPTION_KEY: preserve(),
       MAILBOX_WORKER_CLAIM_RENEW_INTERVAL_SECS: preserve(),
       MAILBOX_WORKER_CLAIM_TTL_SECS: preserve(),
       MAILBOX_WORKER_CONCURRENCY_LIMIT: preserve(),
