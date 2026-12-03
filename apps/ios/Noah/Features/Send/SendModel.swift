@@ -143,6 +143,12 @@ import Observation
         }
         return SendFlow.rails(type: parsed.destinationType, request: parsed.bip321)
     }
+    /// The note takes Ark away: Ark pays without it, but only an option that reports the payment carries a note.
+    var noteSendsOverLightning: Bool {
+        guard !comment.isEmpty, parsed.destinationType == "lnurl", let route = matchingRoute else { return false }
+        return route.arkRail(sats: sats, comment: "", payerData: sharedPayerData) != nil
+            && route.arkRail(sats: sats, comment: comment, payerData: sharedPayerData) == nil
+    }
     var availability: [String: Bool] {
         let invoice = parsed.bip321?["lightningInvoice"] ?? destination
         let pending = PaymentEncoding.invoice(invoice)?.hash.map { pendingLightningHashes.contains($0) } ?? false

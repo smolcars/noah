@@ -25,9 +25,6 @@ struct SendRecipientRoute: Sendable {
         return (minMsat > 1000 ? accepted.lowerBound : nil, accepted.upperBound < available ? accepted.upperBound : nil)
     }
 
-    /// Whether Ark can pay this address at all, whatever the amount.
-    var offersArk: Bool { arkOption != nil || arkAddress != nil }
-
     /// How Ark pays `sats` here (0: any amount): through the payment option while the amount fits it, else to the address
     /// discovery returned. Nil when neither can.
     func arkRail(sats: UInt64) -> SendArkRail? {

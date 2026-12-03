@@ -85,6 +85,9 @@ class SendModel(val controller: SendController, private val network: String,
     private val sharedPayerData get() = payerData?.getOrNull().orEmpty()
     private val offersArkRail get() = parsed.destinationType == "lnurl" && matchingRoute?.arkRail(sats, comment, sharedPayerData) != null
     val rails get() = if (offersArkRail) listOf(SendRail.ark, SendRail.lightning) else SendFlow.rails(parsed.destinationType, parsed.bip321)
+    /** The note takes Ark away: Ark pays without it, but only an option that reports the payment carries a note. */
+    val noteSendsOverLightning get() = comment.isNotEmpty() && parsed.destinationType == "lnurl" &&
+        matchingRoute?.let { it.arkRail(sats, "", sharedPayerData) != null && it.arkRail(sats, comment, sharedPayerData) == null } == true
     val availability: Map<String, Boolean> get() {
         val invoice = parsed.bip321?.get("lightningInvoice") ?: destination
         val pending = PaymentEncoding.invoice(invoice)?.hash in pendingLightningHashes

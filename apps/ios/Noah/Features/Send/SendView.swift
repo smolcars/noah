@@ -430,7 +430,7 @@ extension SendView {
             }
             .padding(.horizontal, 18).padding(.vertical, 14)
             .glassCompat(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            if !model.comment.isEmpty && route.offersArk {
+            if model.noteSendsOverLightning {
                 Text("Adding a note will send this payment over Lightning.").noahText(HomeText.footnote)
                     .foregroundStyle(NoahTokens.Colors.muted).padding(.horizontal, 4)
             }
