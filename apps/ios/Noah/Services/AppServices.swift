@@ -42,8 +42,7 @@ final class AppServices: Sendable {
             list: { try await client.listLnurlPayReceiveMetadata().ok.body.json.items },
             movements: { try await session.movements() },
             write: { try await session.updateHistoryMetadata(movementId: $0, patchJSON: $1) },
-            backup: { await coordinator.schedule(.databaseChanged, immediate: true) },
-            acknowledge: { _ = try await client.acknowledgeLnurlPayReceiveMetadata(body: .json(.init(ids: $0))).ok }))
+            backup: { await coordinator.schedule(.databaseChanged, immediate: true) }))
         let location = WalletDataLocation(variant: variant)
         let lifecycle = WalletLifecycle(dependencies: .init(
             session: session, location: location, seed: seed,

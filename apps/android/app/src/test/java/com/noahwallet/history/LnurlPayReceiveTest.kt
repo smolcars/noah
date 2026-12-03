@@ -56,17 +56,16 @@ class LnurlPayReceiveTest {
         subsystem: String = "bark.arkoor") = Movement(id, status, subsystem, "receive", metadata, 9_880, 9_880, 0uL, emptyList(),
         emptyList(), emptyList(), outputs, emptyList(), "2026-11-27T09:12:00Z", "2026-11-27T09:12:00Z", null, null, null, null)
 
-    private fun record(id: String, outputs: List<String>, name: String? = "Alice", comment: String? = "Thanks") = LnurlPayReceiveMetadata(
-        amountSat = 9_880, comment = comment, id = id, payerData = LnurlPayReceiveMetadataPayerData(identifier = null, name = name),
+    private fun record(outputs: List<String>, name: String? = "Alice", comment: String? = "Thanks") = LnurlPayReceiveMetadata(
+        amountSat = 9_880, comment = comment, payerData = LnurlPayReceiveMetadataPayerData(identifier = null, name = name),
         target = buildJsonObject {
             put("type", "ark_output_vtxos")
             putJsonArray("vtxo_ids") { outputs.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
         })
 
-    /** A wallet whose movements take the patches written, and the acknowledgements and backups the pass made. */
+    /** A wallet whose movements take the patches written, and the backups the pass made. */
     private class Wallet(var movements: List<Movement>) {
         val writes = mutableListOf<Pair<UInt, String>>()
-        val acknowledged = mutableListOf<List<String>>()
         var backups = 0
         var lists = 0
         var readyAfter = 0
@@ -78,52 +77,52 @@ class LnurlPayReceiveTest {
                 movements = movements.map { if (it.id == id) it.copy(metadataJson = patch) else it }
             },
             backup = { backups++ },
-            acknowledge = { acknowledged += it },
         )
     }
 
-    @Test fun storesEachRecordOnTheReceiveWithExactlyItsOutputsThenAcknowledges() = runBlocking {
+    @Test fun storesEachRecordOnTheReceiveWithExactlyItsOutputsThenBacksUp() = runBlocking {
         val wallet = Wallet(listOf(movement(1u, listOf("aa:0")), movement(2u, outputs.reversed()), movement(3u, outputs, status = "pending")))
-        val stored = wallet.sync(listOf(record("r1", outputs))).run()
+        val stored = wallet.sync(listOf(record(outputs))).run()
 
-        assertEquals(listOf("r1"), stored)
+        assertEquals(listOf(2u), stored)
         assertEquals(listOf(2u), wallet.writes.map { it.first })
         assertEquals(LnurlPayReceive("Alice", null, "Thanks"), LnurlPayReceive.parse(wallet.movements[1].metadataJson))
         assertEquals(1, wallet.backups)
-        assertEquals(listOf(listOf("r1")), wallet.acknowledged)
     }
 
     @Test fun aRecordWhoseReceiveHasNotSyncedWaits() = runBlocking {
         val wallet = Wallet(listOf(movement(1u, listOf("aa:0"))))
         // A partial match is not the payment either.
-        assertTrue(wallet.sync(listOf(record("r1", outputs))).run().isEmpty())
-        assertTrue(wallet.writes.isEmpty() && wallet.acknowledged.isEmpty())
+        assertTrue(wallet.sync(listOf(record(outputs))).run().isEmpty())
+        assertTrue(wallet.writes.isEmpty())
+        assertEquals(0, wallet.backups)
 
-        val unknown = record("r2", outputs).copy(target = buildJsonObject { put("type", "lightning_payment_hash"); put("payment_hash", "00") })
+        val unknown = record(outputs).copy(target = buildJsonObject { put("type", "lightning_payment_hash"); put("payment_hash", "00") })
         assertNull(LnurlPayReceiveSync.arkOutputs(unknown))
     }
 
-    /** As after a pass that wrote it and stopped before its backup: the backup still comes before the server's copy goes. */
-    @Test fun anAlreadyStoredRecordIsBackedUpAndAcknowledgedWithoutAnotherWrite() = runBlocking {
+    /** The server lists a record until it expires: once stored, later passes leave it alone. */
+    @Test fun anAlreadyStoredRecordIsLeftAlone() = runBlocking {
         val metadata = LnurlPayReceive.of("Alice", null, "Thanks").patch()
         val wallet = Wallet(listOf(movement(2u, outputs, metadata)))
-        assertEquals(listOf("r1"), wallet.sync(listOf(record("r1", outputs))).run())
+        assertTrue(wallet.sync(listOf(record(outputs))).run().isEmpty())
         assertTrue(wallet.writes.isEmpty())
-        assertEquals(1, wallet.backups)
+        assertEquals(0, wallet.backups)
     }
 
-    @Test fun aWriteThatDidNotStickIsNotAcknowledged() = runBlocking {
+    @Test fun aWriteThatDidNotStickIsWrittenAgainByTheNextPass() = runBlocking {
         val wallet = Wallet(listOf(movement(2u, outputs)))
-        val sync = LnurlPayReceiveSync({ listOf(record("r1", outputs)) }, { wallet.movements }, { _, _ -> }, { wallet.backups++ },
-            { wallet.acknowledged += it })
-        assertTrue(sync.run().isEmpty())
-        assertTrue(wallet.acknowledged.isEmpty())
+        var writes = 0
+        val sync = LnurlPayReceiveSync({ listOf(record(outputs)) }, { wallet.movements }, { _, _ -> writes++ }, { wallet.backups++ })
+        assertEquals(listOf(2u), sync.run())
+        assertEquals(listOf(2u), sync.run())
+        assertEquals(2, writes)
     }
 
     @Test fun walletReceiveRetriesUntilServerRecordIsReadyWithoutAPush() = runBlocking {
         val movement = movement(2u, outputs)
         val wallet = Wallet(listOf(movement)).also { it.readyAfter = 1 }
-        val sync = wallet.sync(listOf(record("r1", outputs)))
+        val sync = wallet.sync(listOf(record(outputs)))
         val waits = mutableListOf<Long>()
         LnurlPayReceiveSync.retryReceive(sleep = { waits += it }) {
             sync.run()
@@ -141,12 +140,12 @@ class LnurlPayReceiveTest {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val sync = LnurlPayReceiveSync(
-            list = { entered.complete(Unit); release.await(); listOf(record("r1", outputs)) },
+            list = { entered.complete(Unit); release.await(); listOf(record(outputs)) },
             movements = { wallet.movements },
             write = { id, patch ->
                 wallet.writes += id to patch
                 wallet.movements = wallet.movements.map { if (it.id == id) it.copy(metadataJson = patch) else it }
-            }, backup = {}, acknowledge = {},
+            }, backup = {},
         )
         val running = async { sync.run() }
         entered.await()
