@@ -133,16 +133,9 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v0/ln_address_suggestions`.
     /// - Remark: Generated from `#/paths//v0/ln_address_suggestions/post(ln_address_suggestions)`.
     func lnAddressSuggestions(_ input: Operations.LnAddressSuggestions.Input) async throws -> Operations.LnAddressSuggestions.Output
-    /// Deletes LNURL-pay receive metadata the app has stored with its movements.
+    /// Lists the caller's settled LNURL-pay receives, with the payer data and comment sent with them.
     ///
-    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.
-    ///
-    /// - Remark: HTTP `POST /v0/lnurlp/receive_metadata/ack`.
-    /// - Remark: Generated from `#/paths//v0/lnurlp/receive_metadata/ack/post(acknowledge_lnurl_pay_receive_metadata)`.
-    func acknowledgeLnurlPayReceiveMetadata(_ input: Operations.AcknowledgeLnurlPayReceiveMetadata.Input) async throws -> Operations.AcknowledgeLnurlPayReceiveMetadata.Output
-    /// Lists the caller's settled LNURL-pay receives that carry payer data or a comment.
-    ///
-    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, oldest first; acknowledge them to see later ones.
+    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, newest first. Each is listed until it expires, seven days after the payer's callback.
     ///
     /// - Remark: HTTP `POST /v0/lnurlp/receive_metadata/list`.
     /// - Remark: Generated from `#/paths//v0/lnurlp/receive_metadata/list/post(list_lnurl_pay_receive_metadata)`.
@@ -531,24 +524,9 @@ extension APIProtocol {
             body: body
         ))
     }
-    /// Deletes LNURL-pay receive metadata the app has stored with its movements.
+    /// Lists the caller's settled LNURL-pay receives, with the payer data and comment sent with them.
     ///
-    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.
-    ///
-    /// - Remark: HTTP `POST /v0/lnurlp/receive_metadata/ack`.
-    /// - Remark: Generated from `#/paths//v0/lnurlp/receive_metadata/ack/post(acknowledge_lnurl_pay_receive_metadata)`.
-    internal func acknowledgeLnurlPayReceiveMetadata(
-        headers: Operations.AcknowledgeLnurlPayReceiveMetadata.Input.Headers = .init(),
-        body: Operations.AcknowledgeLnurlPayReceiveMetadata.Input.Body
-    ) async throws -> Operations.AcknowledgeLnurlPayReceiveMetadata.Output {
-        try await acknowledgeLnurlPayReceiveMetadata(Operations.AcknowledgeLnurlPayReceiveMetadata.Input(
-            headers: headers,
-            body: body
-        ))
-    }
-    /// Lists the caller's settled LNURL-pay receives that carry payer data or a comment.
-    ///
-    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, oldest first; acknowledge them to see later ones.
+    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, newest first. Each is listed until it expires, seven days after the payer's callback.
     ///
     /// - Remark: HTTP `POST /v0/lnurlp/receive_metadata/list`.
     /// - Remark: Generated from `#/paths//v0/lnurlp/receive_metadata/list/post(list_lnurl_pay_receive_metadata)`.

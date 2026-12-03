@@ -333,10 +333,6 @@ class AppServices private constructor(private val context: Context) {
         movements = session::movements,
         write = session::updateHistoryMetadata,
         backup = { backupCoordinator.schedule(com.noahwallet.services.backup.BackupCoordinator.Reason.databaseChanged, immediate = true) },
-        acknowledge = { ids ->
-            com.noahwallet.api.generated.client.V0LnurlpReceiveMetadataAckClient(client)
-                .acknowledgeLnurlPayReceiveMetadata(com.noahwallet.api.generated.models.LnurlPayReceiveMetadataAckPayload(ids)).value()
-        },
     )
 
     /**
@@ -379,8 +375,8 @@ class AppServices private constructor(private val context: Context) {
         failure?.let { throw it }
     }
 
-    /** After the pass's sync, so a just-delivered payment's movement exists; never fails the pass. The records stored. */
-    private suspend fun storeLnurlPayReceives(): List<String> {
+    /** After the pass's sync, so a just-delivered payment's movement exists; never fails the pass. The movements written. */
+    private suspend fun storeLnurlPayReceives(): List<UInt> {
         if (registration.state.isRegisteredWithServer != true) return emptyList()
         return try {
             lnurlPayReceives.run().also { stored ->

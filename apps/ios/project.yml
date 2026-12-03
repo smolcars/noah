@@ -199,7 +199,6 @@ targets:
         excludes:
           - Entitlements
       - path: Noah/Services/Push/LnurlPayPush.swift
-      - path: Noah/Services/Push/NotificationKey.swift
       - path: Noah/Features/History/LnurlPayReceive.swift
       - path: Noah/App/AppVariant.swift
       - path: Noah/App/String+JSON.swift

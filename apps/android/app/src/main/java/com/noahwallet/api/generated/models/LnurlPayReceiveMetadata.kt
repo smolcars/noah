@@ -17,15 +17,10 @@ public data class LnurlPayReceiveMetadata(
   @SerialName("amount_sat")
   public val amountSat: Long,
   /**
-   * The payer's LUD-12 comment.
+   * The payer's LUD-12 comment. Left out when the payer sent none.
    */
   @SerialName("comment")
   public val comment: String? = null,
-  /**
-   * Identifier to acknowledge once the metadata is stored with the movement.
-   */
-  @SerialName("id")
-  public val id: String,
   /**
    * LUD-18 identity a payer sent with an LNURL-pay callback. Payer-provided and unverified.
    */
