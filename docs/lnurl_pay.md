@@ -39,6 +39,10 @@ Rotating the key makes stored records unreadable; they expire within seven days.
 mailbox worker stored under the old key and replays is stored again under the new one. Removing
 the key still lets the hourly cleanup delete expired records.
 
+Both Railway configs, `.railway/railway.ts` (signet) and `.railway/mainnet/railway.ts`, declare the
+three with `preserve()`: they are set by hand in Railway, and an IaC apply keeps them rather than
+deleting them. Signet has all three set (2026-12-03). Mainnet has none yet; give it a key of its own.
+
 ## Discovery
 
 `GET /.well-known/lnurlp/{username}` includes
@@ -191,8 +195,10 @@ after the push may need to retry briefly.
 
 ### iOS notification service extension: one-time Apple setup
 
-Needed before a device or release build contains the extension; simulator builds and CI tests sign
-ad hoc and don't need it. Status: **not done yet**.
+Needed before a device or signed build contains the extension, including the signed builds
+`native-telegram-ios.yml` makes on every push to master; simulator builds and CI tests sign ad hoc
+and don't need it. Status: **done** (2026-12-03): the three App IDs are registered, and the runner
+signed Signet and Mainnet archives with the extension.
 
 1. For each variant, an App ID for the extension, `<app bundle ID>.NotificationService`:
    `com.noahwallet.mainnet.NotificationService`, `com.noahwallet.signet.NotificationService`,
