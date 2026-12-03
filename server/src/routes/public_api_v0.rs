@@ -22,15 +22,13 @@ use super::lnurl_pay_privacy::{LnurlPayReportToken, LnurlPaySensitiveQuery};
 use crate::{
     AppState,
     auth::mint_access_token,
-    cache::email_verification_store::EmailVerificationStore,
+    cache::{
+        email_verification_store::EmailVerificationStore,
+        lnurl_pay_receive_store::{CORRELATION_TTL, LnurlPayReceiveStore, ReportOutcome},
+    },
     db::{
-        device_repo::DeviceRepository,
-        fiat_rate_repo::FiatRateRepository,
-        lnurl_pay_receive_metadata_repo::{
-            CORRELATION_TTL, LnurlPayReceiveMetadataRepository, ReportOutcome,
-        },
-        mailbox_authorization_repo::MailboxAuthorizationRepository,
-        user_repo::UserRepository,
+        device_repo::DeviceRepository, fiat_rate_repo::FiatRateRepository,
+        mailbox_authorization_repo::MailboxAuthorizationRepository, user_repo::UserRepository,
     },
     errors::ApiError,
     fiat_rates::{CoinGeckoFiatRateProvider, is_supported_currency},
@@ -691,17 +689,14 @@ fn is_unsafe_payer_character(character: char) -> bool {
         )
 }
 
-/// The repository to store this recipient's payer data in, when the server can match a payment to
-/// it: barkd forwards the payment to the recipient's Ark address, and their mailbox authorization
-/// covers the correlation window so the mailbox worker sees the delivery.
-async fn receive_metadata_repo<'a>(
+/// The store for this recipient's payer data, when the server accepts it and can match a payment
+/// to it: barkd forwards the payment to the recipient's Ark address, and their mailbox
+/// authorization covers the correlation window so the mailbox worker sees the delivery.
+async fn receive_metadata_store<'a>(
     state: &'a AppState,
     pubkey: &str,
     ark_address: Option<&str>,
-) -> Result<Option<&'a LnurlPayReceiveMetadataRepository>, ApiError> {
-    let Some(repo) = state.lnurl_pay_receive_metadata_repo.as_ref() else {
-        return Ok(None);
-    };
+) -> Result<Option<&'a LnurlPayReceiveStore>, ApiError> {
     if !state.config.lnurl_pay_receive_metadata_enabled
         || state.barkd_invoice_provider.is_none()
         || ark_address.is_none()
@@ -712,12 +707,12 @@ async fn receive_metadata_repo<'a>(
     let mailbox_covered = MailboxAuthorizationRepository::new(&state.db_pool)
         .has_active_authorization(pubkey, covered_until.timestamp())
         .await?;
-    Ok(mailbox_covered.then_some(repo))
+    Ok(mailbox_covered.then_some(&state.lnurl_pay_receive_store))
 }
 
-async fn discard_reservation(repo: &LnurlPayReceiveMetadataRepository, id: Uuid) {
-    if let Err(error) = repo.delete_reservation(id).await {
-        // Cleanup also removes expired reservations, so a failed delete is bounded.
+async fn discard_reservation(store: &LnurlPayReceiveStore, id: Uuid, pubkey: &str) {
+    if let Err(error) = store.delete_reservation(id, pubkey).await {
+        // The reservation expires on its own within minutes, so a failed delete is bounded.
         tracing::warn!(reservation_id = %id, error = %error, "failed to discard an unused LNURL-pay receive reservation");
     }
 }
@@ -786,8 +781,8 @@ pub async fn lnurlp_request(
 
         // Advertise payer data and comments only while the callback could pass them on.
         let receive_metadata_available = state.config.lnurl_pay_receive_metadata_advertised
-            && match receive_metadata_repo(&state, &pubkey, user.ark_address.as_deref()).await? {
-                Some(repo) => repo.has_capacity(&pubkey).await?,
+            && match receive_metadata_store(&state, &pubkey, user.ark_address.as_deref()).await? {
+                Some(store) => store.has_capacity(&pubkey).await?,
                 None => false,
             };
         let response = LnurlpDefaultResponse {
@@ -868,14 +863,15 @@ pub async fn lnurlp_request(
             let (payer_data, comment) = validate_sensitive_lnurl_pay_query(&sensitive)?;
             // Only the payer's report ties an Ark payment to this request, so without one payer
             // data and a comment are refused rather than dropped unseen.
-            let metadata_repo = if reports {
-                receive_metadata_repo(&state, &pubkey, Some(&ark_address)).await?
+            let metadata_store = if reports {
+                receive_metadata_store(&state, &pubkey, Some(&ark_address)).await?
             } else {
                 None
             };
-            let token = match metadata_repo {
-                Some(repo) => {
-                    repo.reserve_report(&pubkey, amount, payer_data, comment, &ark_address)
+            let token = match metadata_store {
+                Some(store) => {
+                    store
+                        .reserve_report(&pubkey, amount, payer_data, comment, &ark_address)
                         .await?
                 }
                 None => None,
@@ -919,12 +915,13 @@ pub async fn lnurlp_request(
         ));
     }
 
-    let metadata_repo = receive_metadata_repo(&state, &pubkey, user.ark_address.as_deref()).await?;
-    let (payer_data, comment) = match metadata_repo {
+    let metadata_store =
+        receive_metadata_store(&state, &pubkey, user.ark_address.as_deref()).await?;
+    let (payer_data, comment) = match metadata_store {
         Some(_) => validate_sensitive_lnurl_pay_query(&sensitive)?,
         None => (None, None),
     };
-    if metadata_repo.is_none() && metadata_submitted {
+    if metadata_store.is_none() && metadata_submitted {
         return Err(metadata_unavailable());
     }
 
@@ -942,12 +939,12 @@ pub async fn lnurlp_request(
         // Reserve the record before barkd issues the invoice, so a full quota never strands an
         // invoice. Every matched payment gets a record, with or without payer data, so the app can
         // show it as a Lightning address receive rather than a plain Ark one.
-        let reservation = match metadata_repo {
-            Some(repo) => match repo
+        let reservation = match metadata_store {
+            Some(store) => match store
                 .reserve(&pubkey, amount, payer_data, comment, ark_address)
                 .await?
             {
-                Some(id) => Some((repo, id)),
+                Some(id) => Some((store, id)),
                 None if metadata_submitted => return Err(metadata_unavailable()),
                 None => None,
             },
@@ -959,7 +956,7 @@ pub async fn lnurlp_request(
             .await
         {
             Ok(invoice) => {
-                if let Some((repo, id)) = reservation {
+                if let Some((store, id)) = reservation {
                     // barkd_client already checked that it parses.
                     let finalized = match invoice.invoice.parse::<Bolt11Invoice>() {
                         Ok(parsed) => {
@@ -968,19 +965,20 @@ pub async fn lnurlp_request(
                                     + parsed.duration_since_epoch()
                                     + parsed.expiry_time(),
                             );
-                            repo.finalize(
-                                id,
-                                &pubkey,
-                                &invoice.invoice,
-                                &parsed.payment_hash().to_string(),
-                                expires_at,
-                            )
-                            .await
+                            store
+                                .finalize(
+                                    id,
+                                    &pubkey,
+                                    &invoice.invoice,
+                                    &parsed.payment_hash().to_string(),
+                                    expires_at,
+                                )
+                                .await
                         }
                         Err(_) => Err(anyhow::anyhow!("barkd returned an invalid invoice")),
                     };
                     if let Err(error) = finalized {
-                        discard_reservation(repo, id).await;
+                        discard_reservation(store, id, &pubkey).await;
                         tracing::error!(error = %error, "Failed to store LNURL-pay receive metadata");
                         // Never hand out an invoice whose payer data can't be kept: the payer
                         // retries and barkd's unpaid invoice expires. Without payer data the
@@ -1014,8 +1012,8 @@ pub async fn lnurlp_request(
             Err(error) => {
                 // The device invoice carries no payer data: that path can't match it to a
                 // payment yet (docs/lnurl_pay.md).
-                if let Some((repo, id)) = reservation {
-                    discard_reservation(repo, id).await;
+                if let Some((store, id)) = reservation {
+                    discard_reservation(store, id, &pubkey).await;
                 }
                 tracing::warn!(
                     pubkey = %pubkey,
@@ -1178,9 +1176,6 @@ pub async fn lnurlp_report(
     Json(payload): Json<LnurlPayReportPayload>,
 ) -> Result<Response, ApiError> {
     let unknown = || ApiError::NotFound("Unknown or expired report".to_string());
-    let Some(repo) = state.lnurl_pay_receive_metadata_repo.as_ref() else {
-        return Err(unknown());
-    };
     if payload.vtxo_ids.is_empty() || payload.vtxo_ids.len() > MAX_REPORTED_VTXOS {
         return Err(ApiError::InvalidArgument(format!(
             "A report names between 1 and {MAX_REPORTED_VTXOS} VTXOs"
@@ -1201,7 +1196,11 @@ pub async fn lnurlp_report(
         return Err(ApiError::InvalidArgument("Duplicate VTXO ID".to_string()));
     }
 
-    let outcome = match repo.record_report(&token, &vtxo_ids).await {
+    let outcome = match state
+        .lnurl_pay_receive_store
+        .record_report(&token, &vtxo_ids)
+        .await
+    {
         Ok(outcome) => outcome,
         // Not an LNURL answer, so the payer sends the same report again and it binds then (LUD-01:
         // only the body counts). An `ERROR` body would end the payer's reporting.
