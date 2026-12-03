@@ -1,7 +1,7 @@
 # Files MailboxLease.tla describes, with their git blob hashes (git hash-object).
 # Rewrite with: formal/mailbox-lease/check.sh --record
-# synced-at 42d0019a0dac18eddc3f1d7ad99201ad87f0b532
-c9eea42143257d836fbb2772ab1e69661d6bc805 server/src/mailbox_worker.rs
+# synced-at 52b203bf4c2959780b863d8a186e5876b4c3afd8
+c54e59224f1c1285e3750ec16e13d720f4a96816 server/src/mailbox_worker.rs
 6f50742922b462741a2813087614ba1d7aa454e2 server/src/db/mailbox_authorization_repo.rs
 45f644b4bdee6e3c1724349be571281c8fd7683a server/migrations/0010_add_mailbox_authorizations.sql
 cca2cb915d8c68d0db33f7551bba775f0a91112c server/migrations/0011_add_mailbox_worker_state.sql
