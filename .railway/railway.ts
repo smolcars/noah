@@ -76,7 +76,6 @@ export default defineRailway((ctx) => {
       FCM_SERVICE_ACCOUNT_JSON: preserve(),
       LNURL_PAY_RECEIVE_METADATA_ADVERTISED: preserve(),
       LNURL_PAY_RECEIVE_METADATA_ENABLED: preserve(),
-      LNURL_PAY_RECEIVE_METADATA_ENCRYPTION_KEY: preserve(),
       MAINTENANCE_INTERVAL_ROUNDS: preserve(),
       MINIMUM_APP_VERSION: preserve(),
       NOTIFICATION_SPACING_MINUTES: preserve(),

@@ -1,7 +1,7 @@
 use anyhow::Context;
 use deadpool_redis::{
     Connection, Pool, PoolConfig, Runtime,
-    redis::{AsyncCommands, FromRedisValue, ToSingleRedisArg, cmd, pipe},
+    redis::{AsyncCommands, FromRedisValue, Script, ToSingleRedisArg, cmd, pipe},
 };
 
 use super::keyspace::RedisKey;
@@ -110,6 +110,85 @@ impl RedisClient {
 
     pub async fn del(&self, key: &RedisKey) -> anyhow::Result<()> {
         Ok(self.connection().await?.del(key.as_str()).await?)
+    }
+
+    /// Runs a Lua script atomically. Dragonfly runs a script only on the keys it declares, so
+    /// every key the script touches must be in `keys`.
+    pub async fn run_script<V: FromRedisValue>(
+        &self,
+        script: &Script,
+        keys: &[&RedisKey],
+        args: &[String],
+    ) -> anyhow::Result<V> {
+        let mut invocation = script.prepare_invoke();
+        for key in keys {
+            invocation.key(key.as_str());
+        }
+        invocation.arg(args);
+        Ok(invocation
+            .invoke_async(&mut self.connection().await?)
+            .await?)
+    }
+
+    /// The same fields of every hash, in one pipeline. A missing field, or any field of a missing
+    /// hash, is `None`.
+    pub async fn hmget_each(
+        &self,
+        keys: &[RedisKey],
+        fields: &[&str],
+    ) -> anyhow::Result<Vec<Vec<Option<String>>>> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut pipeline = pipe();
+        for key in keys {
+            pipeline.cmd("HMGET").arg(key.as_str()).arg(fields);
+        }
+        Ok(pipeline.query_async(&mut self.connection().await?).await?)
+    }
+
+    /// Members scored from `min` (exclusive) to `max` (inclusive), highest first: at most `limit`,
+    /// or all of them.
+    pub async fn zrevrangebyscore(
+        &self,
+        key: &RedisKey,
+        max: i64,
+        min_exclusive: i64,
+        limit: Option<usize>,
+    ) -> anyhow::Result<Vec<String>> {
+        // A negative count is no limit.
+        let count = limit.map_or(Ok(-1), isize::try_from)?;
+        Ok(self
+            .connection()
+            .await?
+            .zrevrangebyscore_limit(key.as_str(), max, format!("({min_exclusive}"), 0, count)
+            .await?)
+    }
+
+    /// Members scored `min` or more, lowest first.
+    pub async fn zrangebyscore_from(
+        &self,
+        key: &RedisKey,
+        min: i64,
+    ) -> anyhow::Result<Vec<String>> {
+        Ok(self
+            .connection()
+            .await?
+            .zrangebyscore(key.as_str(), min, "+inf")
+            .await?)
+    }
+
+    /// How many members score above `min`.
+    pub async fn zcount_above(&self, key: &RedisKey, min_exclusive: i64) -> anyhow::Result<usize> {
+        Ok(self
+            .connection()
+            .await?
+            .zcount(key.as_str(), format!("({min_exclusive}"), "+inf")
+            .await?)
+    }
+
+    pub async fn smembers(&self, key: &RedisKey) -> anyhow::Result<Vec<String>> {
+        Ok(self.connection().await?.smembers(key.as_str()).await?)
     }
 
     #[cfg(test)]

@@ -84,8 +84,8 @@ object PushNotifications {
         if (push.title.isNullOrEmpty() && push.body.isNullOrEmpty()) return
         ensureChannels(context)
         if (!permissionGranted(context)) return
-        // An LNURL-pay payment names its payer from the data sealed for this app; otherwise the server's text.
-        val rich = LnurlPayPush.open(push.data, runCatching { NotificationKey.of(context).current() }.getOrNull())?.let {
+        // An LNURL-pay payment names its payer from the push's data; otherwise the server's text.
+        val rich = LnurlPayPush.open(push.data)?.let {
             val profile = com.noahwallet.services.storage.SettingsStorage(context).string("profile-storage")
             LnurlPayPush.copy(context, it, com.noahwallet.services.storage.SettingsPreferences.amountUnit(profile))
         }

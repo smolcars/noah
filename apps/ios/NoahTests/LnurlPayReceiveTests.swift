@@ -1,5 +1,4 @@
 import BarkBoltFFI
-import CryptoKit
 import Foundation
 @testable import Noah
 import Testing
@@ -10,12 +9,6 @@ import UserNotifications
 struct LnurlPayReceiveTests {
     private static func json(_ name: String) throws -> [String: Any] {
         try #require(JSONSerialization.jsonObject(with: Fixtures.data(name)) as? [String: Any])
-    }
-
-    /// The notification fixture's key.
-    private static func fixtureKey(_ fixture: [String: Any]) throws -> SymmetricKey {
-        let encoded = try #require(fixture["key"] as? String)
-        return try SymmetricKey(data: #require(Data(base64Encoded: encoded)))
     }
 
     private static func sameJSON(_ lhs: Any, _ rhs: Any) throws -> Bool {
@@ -47,14 +40,12 @@ struct LnurlPayReceiveTests {
         }
     }
 
-    @Test func notificationFixtureOpensOnlyForItsRecord() throws {
-        let fixture = try Self.json("lnurl-pay-receive-notification")
-        let key = try Self.fixtureKey(fixture)
-        let cases = try #require(fixture["cases"] as? [[String: Any]])
-        #expect(cases.count == 6)
+    @Test func notificationFixture() throws {
+        let cases = try #require(Self.json("lnurl-pay-receive-notification")["cases"] as? [[String: Any]])
+        #expect(cases.count == 13)
         for item in cases {
             let name = try #require(item["name"] as? String)
-            let opened = try LnurlPayPush.open(id: #require(item["id"] as? String), sealed: #require(item["sealed"] as? String), key: key)
+            let opened = try LnurlPayPush.open(field: #require(item["data"] as? [String: Any]))
             if let expected = item["expected"] as? [String: Any] {
                 let decoded = try LnurlPayPush.decoder.decode(LnurlPayPush.Content.self,
                                                               from: JSONSerialization.data(withJSONObject: expected))
@@ -66,10 +57,10 @@ struct LnurlPayReceiveTests {
     }
 
     @Test func theExtensionNamesThePayerAndPassesEverythingElseThrough() throws {
-        let fixture = try Self.json("lnurl-pay-receive-notification")
-        let key = try Self.fixtureKey(fixture)
-        let first = try #require((fixture["cases"] as? [[String: Any]])?.first)
-        let field: [String: Any] = try ["v": 1, "id": #require(first["id"]), "sealed": #require(first["sealed"])]
+        let field: [String: Any] = [
+            "v": 2, "amount_sat": 9880, "payer_data": ["name": "Alice Payer", "identifier": "alice@example.com"],
+            "comment": "Thanks for the coffee ☕",
+        ]
         let body = try String(json: JSONSerialization.data(withJSONObject: [
             "notification_type": "ark_payment_received", "lnurl_pay_receive": field,
         ]))
@@ -78,14 +69,14 @@ struct LnurlPayReceiveTests {
         original.body = "You received 9880 sats via Ark."
         original.userInfo = ["body": body]
 
-        let rewritten = try #require(LnurlPayPush.rewritten(original, key: key, group: nil, variant: .regtest))
+        let rewritten = try #require(LnurlPayPush.rewritten(original, group: nil, variant: .regtest))
         #expect(rewritten.title == "Alice Payer (⚡ alice@example.com)")
         #expect(rewritten.body.components(separatedBy: "\n").last == "Thanks for the coffee ☕")
-        // No key, another key, or a push without the field: shown as it came.
-        #expect(LnurlPayPush.rewritten(original, key: nil, group: nil, variant: .regtest) == nil)
-        #expect(LnurlPayPush.rewritten(original, key: SymmetricKey(size: .bits256), group: nil, variant: .regtest) == nil)
+        // The sealed version 1, or a push without the field: shown as it came.
+        original.userInfo = ["body": #"{"notification_type":"ark_payment_received","lnurl_pay_receive":{"v":1,"id":"r1","sealed":"AA=="}}"#]
+        #expect(LnurlPayPush.rewritten(original, group: nil, variant: .regtest) == nil)
         original.userInfo = ["body": #"{"notification_type":"ark_payment_received"}"#]
-        #expect(LnurlPayPush.rewritten(original, key: key, group: nil, variant: .regtest) == nil)
+        #expect(LnurlPayPush.rewritten(original, group: nil, variant: .regtest) == nil)
     }
 
     @Test func nobodyNamedKeepsTheUsualTitleWithTheComment() {
@@ -108,16 +99,15 @@ struct LnurlPayReceiveTests {
                  paymentHash: nil, lightningInvoice: nil, lightningOffer: nil)
     }
 
-    private static func record(_ id: String, outputs: [String]) -> LnurlPayReceiveSync.Record {
-        .init(amountSat: 9880, comment: "Thanks", id: id, payerData: .init(identifier: nil, name: "Alice"),
+    private static func record(outputs: [String]) -> LnurlPayReceiveSync.Record {
+        .init(amountSat: 9880, comment: "Thanks", payerData: .init(identifier: nil, name: "Alice"),
               target: .case2(.init(_type: .arkOutputVtxos, vtxoIds: outputs)))
     }
 
-    /// Movements that take the patches written, and the backups and acknowledgements the pass made.
+    /// Movements that take the patches written, and the backups the pass made.
     private actor Wallet {
         var movements: [Movement]
         var writes: [UInt32] = []
-        var acknowledged: [[String]] = []
         var backups = 0
         var lists = 0
         var waits: [Duration] = []
@@ -143,61 +133,59 @@ struct LnurlPayReceiveTests {
         }
 
         func backup() { backups += 1 }
-        func acknowledge(_ ids: [String]) { acknowledged.append(ids) }
 
         nonisolated func sync(_ records: [LnurlPayReceiveSync.Record], readyAfter: Int = 0) -> LnurlPayReceiveSync {
             LnurlPayReceiveSync(.init(
                 list: { await self.list(records, readyAfter: readyAfter) }, movements: { await self.movements },
-                write: { await self.write($0, $1) }, backup: { await self.backup() },
-                acknowledge: { await self.acknowledge($0) }))
+                write: { await self.write($0, $1) }, backup: { await self.backup() }))
         }
     }
 
-    @Test func storesEachRecordOnTheReceiveWithExactlyItsOutputsThenAcknowledges() async throws {
+    @Test func storesEachRecordOnTheReceiveWithExactlyItsOutputsThenBacksUp() async throws {
         let wallet = Wallet([Self.movement(1, outputs: ["aa:0"]), Self.movement(2, outputs: Self.outputs.reversed()),
                              Self.movement(3, outputs: Self.outputs, status: "pending")])
-        let sync = wallet.sync([Self.record("r1", outputs: Self.outputs)])
+        let sync = wallet.sync([Self.record(outputs: Self.outputs)])
         let stored = try await sync.run()
 
-        #expect(stored == ["r1"])
+        #expect(stored == [2])
         #expect(await wallet.writes == [2])
         #expect(await LnurlPayReceive.parse(wallet.movements[1].metadataJson) == .init(name: "Alice", comment: "Thanks"))
         #expect(await wallet.backups == 1)
-        #expect(await wallet.acknowledged == [["r1"]])
         #expect(try await sync.isStored(Self.movement(2, outputs: Self.outputs)))
     }
 
     @Test func aRecordWhoseReceiveHasNotSyncedWaits() async throws {
         let wallet = Wallet([Self.movement(1, outputs: ["aa:0"])])
-        let sync = wallet.sync([Self.record("r1", outputs: Self.outputs)])
+        let sync = wallet.sync([Self.record(outputs: Self.outputs)])
         #expect(try await sync.run().isEmpty)
         #expect(await wallet.writes.isEmpty)
-        #expect(await wallet.acknowledged.isEmpty)
+        #expect(await wallet.backups == 0)
         #expect(try await !sync.isStored(Self.movement(2, outputs: Self.outputs)))
-        let hash = LnurlPayReceiveSync.Record(amountSat: 1, id: "r2",
-                                              target: .case1(.init(paymentHash: "00", _type: .lightningPaymentHash)))
+        let hash = LnurlPayReceiveSync.Record(amountSat: 1, target: .case1(.init(paymentHash: "00", _type: .lightningPaymentHash)))
         #expect(LnurlPayReceiveSync.arkOutputs(hash).isEmpty)
     }
 
-    /// As after a pass that wrote it and stopped before its backup: the backup still comes before the server's copy goes.
-    @Test func anAlreadyStoredRecordIsBackedUpAndAcknowledgedWithoutAnotherWrite() async throws {
-        let stored = try LnurlPayReceive.checked(name: "Alice", identifier: nil, comment: "Thanks").patch()
+    /// The server lists a record until it expires: once stored, later passes leave it alone, even where it differs.
+    @Test(arguments: ["Alice", "Bob"]) func anAlreadyStoredRecordIsLeftAlone(name: String) async throws {
+        let stored = try LnurlPayReceive.checked(name: name, identifier: nil, comment: "Thanks").patch()
         let wallet = Wallet([Self.movement(2, outputs: Self.outputs, metadata: stored)])
-        #expect(try await wallet.sync([Self.record("r1", outputs: Self.outputs)]).run() == ["r1"])
+        #expect(try await wallet.sync([Self.record(outputs: Self.outputs)]).run().isEmpty)
         #expect(await wallet.writes.isEmpty)
-        #expect(await wallet.backups == 1)
+        #expect(await wallet.backups == 0)
     }
 
-    @Test func aWriteThatDidNotStickIsNotAcknowledged() async throws {
+    @Test func aWriteThatDidNotStickIsWrittenAgainByTheNextPass() async throws {
         let wallet = Wallet([Self.movement(2, outputs: Self.outputs)], keepsWrites: false)
-        #expect(try await wallet.sync([Self.record("r1", outputs: Self.outputs)]).run().isEmpty)
-        #expect(await wallet.acknowledged.isEmpty)
+        let sync = wallet.sync([Self.record(outputs: Self.outputs)])
+        #expect(try await sync.run() == [2])
+        #expect(try await sync.run() == [2])
+        #expect(await wallet.writes == [2, 2])
     }
 
     @Test func walletReceiveRetriesUntilServerRecordIsReadyWithoutAPush() async throws {
         let movement = Self.movement(2, outputs: Self.outputs)
         let wallet = Wallet([movement])
-        let sync = wallet.sync([Self.record("r1", outputs: Self.outputs)], readyAfter: 1)
+        let sync = wallet.sync([Self.record(outputs: Self.outputs)], readyAfter: 1)
         await LnurlPayReceiveSync.retryReceive(sleep: { await wallet.sleep($0) }) {
             _ = try? await sync.run()
             return (try? await sync.isStored(movement)) == true
@@ -214,9 +202,9 @@ struct LnurlPayReceiveTests {
         let wallet = Wallet([movement])
         let gate = RecurringReservationTests.Gate()
         let sync = LnurlPayReceiveSync(.init(
-            list: { if !(await gate.entered) { await gate.wait() }; return [Self.record("r1", outputs: Self.outputs)] },
+            list: { if !(await gate.entered) { await gate.wait() }; return [Self.record(outputs: Self.outputs)] },
             movements: { await wallet.movements }, write: { await wallet.write($0, $1) },
-            backup: { await wallet.backup() }, acknowledge: { await wallet.acknowledge($0) }))
+            backup: { await wallet.backup() }))
         let running = Task { try await sync.run() }
         while !(await gate.entered) { await Task.yield() }
         await LnurlPayReceiveSync.retryReceive(sleep: { delay in

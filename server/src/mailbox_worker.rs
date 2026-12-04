@@ -41,15 +41,14 @@ use uuid::Uuid;
 use crate::{
     AppState,
     barkd_client::{ForwardedReceiveHistory, ForwardedReceiveStatus},
+    cache::lnurl_pay_receive_store::{
+        ArkoorObservation, CorrelationCandidate, LiveCorrelation, LnurlPayReceiveStore,
+        ReadyPayerData, ReportCandidate,
+    },
     config::ARK_USER_AGENT,
     db::{
         fiat_rate_repo::{FiatRate, FiatRateRepository},
-        lnurl_pay_receive_metadata_repo::{
-            ArkoorObservation, CorrelationCandidate, LiveCorrelation,
-            LnurlPayReceiveMetadataRepository, ReportCandidate,
-        },
         mailbox_authorization_repo::{ActiveMailboxAuthorization, MailboxAuthorizationRepository},
-        push_token_repo::PushTokenRepository,
     },
     errors::ApiError,
     lnurl_pay_notification::{self, LnurlPayReceiveNotification},
@@ -1060,17 +1059,23 @@ pub(crate) async fn process_mailbox_message(
         ))
     })?;
 
-    // Match a barkd-forwarded payment to its LNURL-pay record, also while catch-up notifications
-    // are suppressed. A failed or pending barkd lookup is an error, so the message replays.
-    let mut correlation = None;
+    // Match a barkd-forwarded or payer-reported payment to its LNURL-pay record, also while
+    // catch-up notifications are suppressed. A failed or pending barkd lookup is an error, so the
+    // message replays. Only while intake is on: otherwise Redis stays off the mailbox path.
+    let store = &app_state.lnurl_pay_receive_store;
+    let mut lnurl_pay = None;
     if let Some(Message::Arkoor(arkoor)) = &message.message
         && !arkoor.vtxos.is_empty()
-        && let Some(metadata_repo) = &app_state.lnurl_pay_receive_metadata_repo
+        && app_state.config.lnurl_pay_receive_metadata_enabled
+        && store
+            .may_correlate(&mailbox.pubkey, &mailbox.mailbox_id, checkpoint)
+            .await
+            .map_err(ApiError::from)?
     {
         let observation = decode_arkoor_observation(&arkoor.vtxos)?;
-        match correlate_arkoor_observation(
+        lnurl_pay = match correlate_arkoor_observation(
             app_state,
-            metadata_repo,
+            store,
             mailbox,
             session,
             checkpoint,
@@ -1082,12 +1087,55 @@ pub(crate) async fn process_mailbox_message(
             // One page done without a decision: end the session unadvanced, so the replay
             // continues with the records this scan hasn't checked.
             ArkoorCorrelation::Continue => return Ok(false),
+            // Ready before the push, so an app the push wakes finds the record, and before the
+            // checkpoint, so a replay after a crash in between finds its delivery bound.
             ArkoorCorrelation::Matched {
                 metadata_id,
-                observation_id,
-            } => correlation = Some((metadata_repo, metadata_id, observation_id, observation)),
-            ArkoorCorrelation::Unmatched => {}
-        }
+                observation,
+            } => match store
+                .mark_ready(metadata_id, &observation)
+                .await
+                .map_err(ApiError::from)?
+            {
+                Some(ready) => {
+                    tracing::info!(
+                        service = "mailbox_worker",
+                        pubkey = %mailbox.pubkey,
+                        checkpoint = message.checkpoint,
+                        metadata_id = %metadata_id,
+                        "mailbox delivery matched its LNURL-pay record"
+                    );
+                    Some(lnurl_pay_push_field(&observation, ready))
+                }
+                None => {
+                    // Its correlation window closed after the match: the payment goes without
+                    // metadata.
+                    store
+                        .delete_arkoor_observation(&observation)
+                        .await
+                        .map_err(ApiError::from)?;
+                    None
+                }
+            },
+            // A replay of a delivery already made ready: after a crash before the checkpoint, or
+            // once a late report bound it. The push names the payer while the record is there.
+            ArkoorCorrelation::Bound {
+                metadata_id,
+                observation,
+            } => match store.ready_payer_data(metadata_id).await {
+                Ok(ready) => ready.map(|ready| lnurl_pay_push_field(&observation, ready)),
+                Err(error) => {
+                    tracing::warn!(
+                        service = "mailbox_worker",
+                        metadata_id = %metadata_id,
+                        error = %error,
+                        "LNURL-pay record could not be read for its push"
+                    );
+                    None
+                }
+            },
+            ArkoorCorrelation::Unmatched => None,
+        };
     }
 
     match &message.message {
@@ -1148,19 +1196,6 @@ pub(crate) async fn process_mailbox_message(
             // checkpoint, so one arkoor message is one payment and gets one push.
             let (amount, vtxo_ids) = incoming_ark_payment(&arkoor.vtxos)?;
             let usd_rate = load_notification_usd_rate(app_state).await;
-            let lnurl_pay = match &correlation {
-                Some((metadata_repo, metadata_id, _, observation)) => {
-                    lnurl_pay_push_field(
-                        app_state,
-                        metadata_repo,
-                        &mailbox.pubkey,
-                        *metadata_id,
-                        observation.delivered_amount_sat,
-                    )
-                    .await
-                }
-                None => None,
-            };
             if let Some(notification) =
                 build_receive_notification(amount, &vtxo_ids, usd_rate.as_ref(), lnurl_pay)
             {
@@ -1185,38 +1220,6 @@ pub(crate) async fn process_mailbox_message(
             }
         }
         _ => {}
-    }
-
-    // The ready record and the checkpoint commit together, after the push as for any message:
-    // if the app could acknowledge the record first, a replay would lose its observation.
-    if let Some((metadata_repo, metadata_id, observation_id, observation)) = correlation {
-        let ready = metadata_repo
-            .mark_ready_and_update_checkpoint(
-                metadata_id,
-                observation_id,
-                &observation.output_vtxo_ids,
-                observation.delivered_amount_sat,
-                checkpoint,
-                mailbox.auth_version,
-                &session.worker_id,
-            )
-            .await
-            .map_err(ApiError::from)?;
-        if ready.is_some() {
-            tracing::info!(
-                service = "mailbox_worker",
-                pubkey = %mailbox.pubkey,
-                checkpoint = message.checkpoint,
-                metadata_id = %metadata_id,
-                "mailbox delivery matched its LNURL-pay record"
-            );
-            return Ok(true);
-        }
-        // Its correlation window closed after the match: the payment goes without metadata.
-        metadata_repo
-            .delete_arkoor_observation(observation_id)
-            .await
-            .map_err(ApiError::from)?;
     }
 
     repo.update_checkpoint(
@@ -1336,8 +1339,8 @@ fn incoming_ark_payment(raw_vtxos: &[Vec<u8>]) -> Result<(Amount, Vec<String>), 
 /// APNs/FCM size limit. Apps that don't know the type ignore it.
 ///
 /// A payment matched to an LNURL-pay record also carries `lnurl_pay_receive`
-/// (`lnurl_pay_notification::push_field`): the record's ID and, sealed for the app, the payer
-/// data it shows instead of this text. Apps that don't know it show the text.
+/// (`lnurl_pay_notification::push_field`): the amount and the payer data the app shows instead of
+/// this text. Apps that don't know it show the text.
 fn build_receive_notification(
     amount: Amount,
     vtxo_ids: &[String],
@@ -1370,44 +1373,17 @@ fn build_receive_notification(
     })
 }
 
-/// The `lnurl_pay_receive` push field for a matched record. `None` (the push goes out as a plain
-/// receive) when the record can't be read; a missing key leaves the field unsealed.
-async fn lnurl_pay_push_field(
-    app_state: &AppState,
-    metadata_repo: &LnurlPayReceiveMetadataRepository,
-    pubkey: &str,
-    metadata_id: Uuid,
-    delivered_amount_sat: u64,
-) -> Option<serde_json::Value> {
-    let (payer_data, comment) = match metadata_repo.payer_data_and_comment(metadata_id).await {
-        Ok(stored) => stored,
-        Err(error) => {
-            tracing::warn!(
-                service = "mailbox_worker",
-                metadata_id = %metadata_id,
-                error = %error,
-                "LNURL-pay record could not be read for its push"
-            );
-            return None;
-        }
-    };
-    let key = PushTokenRepository::new(&app_state.db_pool)
-        .find_notification_key(pubkey)
-        .await
-        .unwrap_or_else(|error| {
-            tracing::warn!(service = "mailbox_worker", error = %error, "failed to load the notification key");
-            None
-        });
-    let content = LnurlPayReceiveNotification {
-        amount_sat: delivered_amount_sat,
-        payer_data,
-        comment,
-    };
-    Some(lnurl_pay_notification::push_field(
-        &metadata_id.to_string(),
-        key.as_ref(),
-        &content,
-    ))
+/// The `lnurl_pay_receive` push field for a delivery made ready with a record: what it delivered,
+/// and the payer data and comment sent with the callback.
+fn lnurl_pay_push_field(
+    observation: &ArkoorObservation,
+    ready: ReadyPayerData,
+) -> serde_json::Value {
+    lnurl_pay_notification::push_field(&LnurlPayReceiveNotification {
+        amount_sat: observation.delivered_amount_sat,
+        payer_data: ready.payer_data,
+        comment: ready.comment,
+    })
 }
 
 fn decode_mailbox_vtxo(raw_vtxo: &[u8]) -> Result<Vtxo<Full>, ApiError> {
@@ -1468,12 +1444,17 @@ fn decode_arkoor_observation(raw_vtxos: &[Vec<u8>]) -> Result<DecodedArkoorObser
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum ArkoorCorrelation {
     Unmatched,
     Matched {
         metadata_id: Uuid,
-        observation_id: Uuid,
+        observation: ArkoorObservation,
+    },
+    /// The stored delivery already made this record ready: the message is a replay.
+    Bound {
+        metadata_id: Uuid,
+        observation: ArkoorObservation,
     },
     /// This page decided nothing and more pending records remain.
     Continue,
@@ -1504,13 +1485,13 @@ const REPORT_POLL_INTERVAL: Duration = Duration::from_millis(250);
 /// `UNDECIDED_CORRELATION_HOLD`.
 async fn correlate_arkoor_observation(
     app_state: &AppState,
-    repo: &LnurlPayReceiveMetadataRepository,
+    store: &LnurlPayReceiveStore,
     mailbox: &ActiveMailboxAuthorization,
     session: &MailboxSessionContext,
     mailbox_checkpoint: i64,
     observation: &DecodedArkoorObservation,
 ) -> Result<ArkoorCorrelation> {
-    let stored = repo
+    let stored = store
         .store_arkoor_observation(
             &mailbox.pubkey,
             &mailbox.mailbox_id,
@@ -1521,24 +1502,27 @@ async fn correlate_arkoor_observation(
         )
         .await
         .context("failed to store the mailbox Ark observation")?;
-    // A replay of a delivery that a late report already made ready: the record is the app's to
-    // list, and the message only has to move on.
-    if stored.metadata_id.is_some() {
-        return Ok(ArkoorCorrelation::Unmatched);
+    // A replay of a delivery that already made a record ready: the record is the app's to list,
+    // and the message only has to move on.
+    if let Some(metadata_id) = stored.metadata_id {
+        return Ok(ArkoorCorrelation::Bound {
+            metadata_id,
+            observation: stored,
+        });
     }
     let matched = |metadata_id| ArkoorCorrelation::Matched {
         metadata_id,
-        observation_id: stored.id,
+        observation: stored.clone(),
     };
     let cancel = &session.cancellation_token;
 
     // A payment its payer already reported needs no barkd lookup.
     if let ReportCorrelation::Matched(metadata_id) =
-        correlate_reported_delivery(app_state, repo, &stored, observation, None, cancel).await?
+        correlate_reported_delivery(app_state, store, &stored, observation, None, cancel).await?
     {
         return Ok(matched(metadata_id));
     }
-    match correlate_forwarded_delivery(app_state, repo, &stored, observation).await? {
+    match correlate_forwarded_delivery(app_state, store, &stored, observation).await? {
         ArkoorCorrelation::Unmatched => {}
         decided => return Ok(decided),
     }
@@ -1546,17 +1530,18 @@ async fn correlate_arkoor_observation(
     let wait_until = chrono::Duration::from_std(session.lnurl_report_wait)
         .map(|wait| stored.first_seen_at + wait)
         .ok();
-    match correlate_reported_delivery(app_state, repo, &stored, observation, wait_until, cancel)
+    match correlate_reported_delivery(app_state, store, &stored, observation, wait_until, cancel)
         .await?
     {
         ReportCorrelation::Matched(metadata_id) => return Ok(matched(metadata_id)),
         ReportCorrelation::Unreported { ark_address } => {
-            repo.keep_arkoor_observation_for_report(stored.id, &ark_address)
+            store
+                .keep_arkoor_observation_for_report(&stored, &ark_address)
                 .await
                 .context("failed to keep a mailbox Ark observation for its report")?;
             // A report that came while this was being kept found nothing to bind; look again.
             if let ReportCorrelation::Matched(metadata_id) =
-                correlate_reported_delivery(app_state, repo, &stored, observation, None, cancel)
+                correlate_reported_delivery(app_state, store, &stored, observation, None, cancel)
                     .await?
             {
                 return Ok(matched(metadata_id));
@@ -1566,7 +1551,8 @@ async fn correlate_arkoor_observation(
         ReportCorrelation::None => {}
     }
 
-    repo.delete_arkoor_observation(stored.id)
+    store
+        .delete_arkoor_observation(&stored)
         .await
         .context("failed to discard an unmatched mailbox Ark observation")?;
     Ok(ArkoorCorrelation::Unmatched)
@@ -1587,15 +1573,15 @@ enum ReportCorrelation {
 /// delivery that fits an unreported record checks again until then.
 async fn correlate_reported_delivery(
     app_state: &AppState,
-    repo: &LnurlPayReceiveMetadataRepository,
+    store: &LnurlPayReceiveStore,
     stored: &ArkoorObservation,
     observation: &DecodedArkoorObservation,
     wait_until: Option<chrono::DateTime<Utc>>,
     cancel: &CancellationToken,
 ) -> Result<ReportCorrelation> {
     loop {
-        let candidates = repo
-            .list_report_candidates(stored.id)
+        let candidates = store
+            .list_report_candidates(stored)
             .await
             .context("failed to list LNURL-pay receives waiting for a report")?;
         let expected_server_pubkey = app_state.ark_server_pubkey.read().await.clone();
@@ -1667,12 +1653,12 @@ fn classify_reported_delivery(
 /// `UNDECIDED_CORRELATION_HOLD`.
 async fn correlate_forwarded_delivery(
     app_state: &AppState,
-    repo: &LnurlPayReceiveMetadataRepository,
+    store: &LnurlPayReceiveStore,
     stored: &ArkoorObservation,
     observation: &DecodedArkoorObservation,
 ) -> Result<ArkoorCorrelation> {
-    let candidates = repo
-        .list_unchecked_correlations(stored.id, CORRELATION_PAGE_SIZE)
+    let candidates = store
+        .list_unchecked_correlations(stored, CORRELATION_PAGE_SIZE)
         .await
         .context("failed to list pending LNURL-pay receives")?;
 
@@ -1686,12 +1672,8 @@ async fn correlate_forwarded_delivery(
     let correlations: Vec<LiveCorrelation> = candidates
         .into_iter()
         .filter_map(|candidate| match candidate {
-            CorrelationCandidate::Decoded(correlation) => Some(correlation),
-            CorrelationCandidate::Unreadable { .. } => {
-                // A newer server may read it; keep it and the checkpoint.
-                requires_retry = true;
-                None
-            }
+            CorrelationCandidate::Live(correlation) => Some(correlation),
+            CorrelationCandidate::Gone { .. } => None,
         })
         .collect();
 
@@ -1756,9 +1738,9 @@ async fn correlate_forwarded_delivery(
         }
     }
 
-    let page = repo
+    let page = store
         .finish_correlation_page(
-            stored.id,
+            stored,
             &checked_metadata_ids,
             matched_metadata_id,
             requires_retry,
@@ -1772,7 +1754,8 @@ async fn correlate_forwarded_delivery(
         let held = chrono::TimeDelta::from_std(UNDECIDED_CORRELATION_HOLD)
             .is_ok_and(|hold| Utc::now() - stored.first_seen_at >= hold);
         if !held {
-            repo.reset_correlation_scan(stored.id)
+            store
+                .reset_correlation_scan(stored)
                 .await
                 .context("failed to reset an undecided correlation scan")?;
             // barkd can post to the mailbox before it marks its movement successful.
@@ -1781,7 +1764,7 @@ async fn correlate_forwarded_delivery(
         if page.matched_metadata_id.is_none() {
             tracing::warn!(
                 service = "mailbox_worker",
-                observation_id = %stored.id,
+                checkpoint = stored.checkpoint(),
                 "barkd stayed undecided about a delivery; moving on without its forwarded record"
             );
         }
@@ -1789,7 +1772,7 @@ async fn correlate_forwarded_delivery(
     if let Some(metadata_id) = page.matched_metadata_id {
         return Ok(ArkoorCorrelation::Matched {
             metadata_id,
-            observation_id: stored.id,
+            observation: stored.clone(),
         });
     }
     Ok(ArkoorCorrelation::Unmatched)
@@ -2262,11 +2245,7 @@ mod tests {
             }),
             comment: Some("😀".repeat(280)),
         };
-        let field = lnurl_pay_notification::push_field(
-            &Uuid::new_v4().to_string(),
-            Some(&[1; 32]),
-            &content,
-        );
+        let field = lnurl_pay_notification::push_field(&content);
         let vtxo_id = VTXO_VECTORS.arkoor2_vtxo.id().to_string();
         let notification = build_receive_notification(
             Amount::from_sat(2_100_000_000_000_000),

@@ -1,16 +1,18 @@
 //! Every Redis key the server uses. Only the cache module can build a `RedisKey`, and each one
 //! starts with a prefix from `NAMESPACES`, so text from a caller is only ever the part after it.
 
-const NAMESPACES: [&str; 4] = [
+const NAMESPACES: [&str; 5] = [
     "k1:",
     "lnurl_invoice:",
     "email_verification:",
     "maintenance:",
+    "lnurl_pay_receive:",
 ];
 const K1: &str = NAMESPACES[0];
 const LNURL_INVOICE: &str = NAMESPACES[1];
 const EMAIL_VERIFICATION: &str = NAMESPACES[2];
 const MAINTENANCE: &str = NAMESPACES[3];
+const LNURL_PAY_RECEIVE: &str = NAMESPACES[4];
 
 /// Prefixes an older server version may still write while it runs beside this one in a deploy.
 #[cfg(test)]
@@ -61,6 +63,42 @@ impl RedisKey {
         Self(format!("{MAINTENANCE}round_counter"))
     }
 
+    /// One LNURL-pay receive record (a hash), named by the ID the server gave it.
+    pub(super) fn lnurl_pay_receive_record(id: &uuid::Uuid) -> Self {
+        Self(format!("{LNURL_PAY_RECEIVE}record:{id}"))
+    }
+
+    /// The record a report URL names, under the SHA-256 of the URL's token.
+    pub(super) fn lnurl_pay_receive_report_token(token_hash: &str) -> Self {
+        Self(format!("{LNURL_PAY_RECEIVE}report:{token_hash}"))
+    }
+
+    /// One of a recipient's indexes: `active` (the quota), `awaiting_payment`,
+    /// `awaiting_report`, `ready` or `kept` (deliveries kept for a late report).
+    pub(super) fn lnurl_pay_receive_index(recipient: &str, index: &str) -> Self {
+        Self(format!("{LNURL_PAY_RECEIVE}recipient:{recipient}:{index}"))
+    }
+
+    /// The record whose report named this VTXO first.
+    pub(super) fn lnurl_pay_receive_reported_vtxo(recipient: &str, vtxo_id: &str) -> Self {
+        Self(format!(
+            "{LNURL_PAY_RECEIVE}recipient:{recipient}:reported_vtxo:{vtxo_id}"
+        ))
+    }
+
+    /// One mailbox Arkoor delivery the worker stored, or (`part` = `checked`) the records its
+    /// current scan has looked up.
+    pub(super) fn lnurl_pay_receive_observation(
+        recipient: &str,
+        part: &str,
+        mailbox_id: &str,
+        checkpoint: i64,
+    ) -> Self {
+        Self(format!(
+            "{LNURL_PAY_RECEIVE}recipient:{recipient}:{part}:{mailbox_id}:{checkpoint}"
+        ))
+    }
+
     pub(super) fn as_str(&self) -> &str {
         &self.0
     }
@@ -99,6 +137,9 @@ mod tests {
             RedisKey::email_verification_email("02pk"),
             RedisKey::last_round_timestamp(),
             RedisKey::round_counter(),
+            RedisKey::lnurl_pay_receive_record(&uuid::Uuid::nil()),
+            RedisKey::lnurl_pay_receive_index("02pk", "ready"),
+            RedisKey::lnurl_pay_receive_observation("02pk", "observation", "ab", 7),
         ]
         .map(|key| key.0);
         assert_eq!(
@@ -110,6 +151,9 @@ mod tests {
                 "email_verification:02pk:email",
                 "maintenance:last_round_timestamp",
                 "maintenance:round_counter",
+                "lnurl_pay_receive:record:00000000-0000-0000-0000-000000000000",
+                "lnurl_pay_receive:recipient:02pk:ready",
+                "lnurl_pay_receive:recipient:02pk:observation:ab:7",
             ]
         );
     }

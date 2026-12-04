@@ -18,8 +18,8 @@ public class V0LnurlpReceiveMetadataListClient(
   private val httpClient: HttpClient,
 ) {
   /**
-   * Lists the caller's settled LNURL-pay receives that carry payer data or a comment.
-   * Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, oldest first; acknowledge them to see later ones.
+   * Lists the caller's settled LNURL-pay receives, with the payer data and comment sent with them.
+   * Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, newest first. Each is listed until it expires, seven days after the payer's callback.
    *
    *
    * Returns:

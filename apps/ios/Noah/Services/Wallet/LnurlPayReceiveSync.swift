@@ -2,10 +2,11 @@ import BarkBoltFFI
 import Foundation
 
 /// Moves the payer data the server matched to Ark receives into Bark's movements (docs/lnurl_pay.md): lists ready
-/// records, finds the successful Arkoor receive with exactly each record's output VTXOs, writes `noah.lnurl_pay`, reads
-/// it back, makes sure a backup follows, and only then acknowledges, which deletes the server's copy. A record whose
-/// movement hasn't synced yet, or whose target this version doesn't handle, waits for a later pass. Never matched by
-/// amount or time. One pass at a time; a pass already running makes another return.
+/// records, finds the successful Arkoor receive with exactly each record's output VTXOs, writes `noah.lnurl_pay` where
+/// it's missing, and makes sure a backup follows. The server keeps each record for seven days and lists it until then,
+/// so a record whose movement hasn't synced yet, whose write didn't stick, or whose target this version doesn't handle
+/// is simply tried again by a later pass. Never matched by amount or time. One pass at a time; a pass already running
+/// makes another return.
 actor LnurlPayReceiveSync {
     typealias Record = Components.Schemas.LnurlPayReceiveMetadata
 
@@ -14,7 +15,6 @@ actor LnurlPayReceiveSync {
         var movements: @Sendable () async throws -> [Movement]
         var write: @Sendable (_ movementId: UInt32, _ patchJSON: String) async throws -> Void
         var backup: @Sendable () async -> Void
-        var acknowledge: @Sendable (_ ids: [String]) async throws -> Void
     }
 
     private let dependencies: Dependencies
@@ -50,36 +50,26 @@ actor LnurlPayReceiveSync {
         }
     }
 
-    /// The records this pass acknowledged.
+    /// The movements this pass wrote payer data to.
     @discardableResult
-    func run() async throws -> [String] {
+    func run() async throws -> [UInt32] {
         guard !running else { return [] }
         running = true
         defer { running = false }
         let records = try await dependencies.list()
         guard !records.isEmpty else { return [] }
-        var history = try await dependencies.movements()
-        var wanted: [String: (movementId: UInt32, metadata: LnurlPayReceive)] = [:]
-        var wrote = false
+        let history = try await dependencies.movements()
+        var written: [UInt32] = []
         for record in records {
-            guard let movement = Self.receive(record, in: history) else { continue }
+            guard let movement = Self.receive(record, in: history), !written.contains(movement.id),
+                  LnurlPayReceive.parse(movement.metadataJson) == nil else { continue }
             let metadata = LnurlPayReceive.checked(name: record.payerData?.name, identifier: record.payerData?.identifier,
                                                    comment: record.comment)
-            if LnurlPayReceive.parse(movement.metadataJson) != metadata {
-                try await dependencies.write(movement.id, metadata.patch())
-                wrote = true
-            }
-            wanted[record.id] = (movement.id, metadata)
+            try await dependencies.write(movement.id, metadata.patch())
+            written.append(movement.id)
         }
-        if wrote { history = try await dependencies.movements() }
-        let stored = wanted.filter { _, value in
-            LnurlPayReceive.parse(history.first { $0.id == value.movementId }?.metadataJson) == value.metadata
-        }.keys.sorted()
-        guard !stored.isEmpty else { return [] }
-        // Also when an earlier pass wrote them and stopped before its backup: the server's copy goes with the acknowledgement.
-        await dependencies.backup()
-        try await dependencies.acknowledge(stored)
-        return stored
+        if !written.isEmpty { await dependencies.backup() }
+        return written
     }
 
     /// The record's `ark_output_vtxos` target; empty for one this version doesn't handle.
