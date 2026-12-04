@@ -26,7 +26,10 @@ use crate::{
         ForwardedArkDestination, ForwardedReceiveHistory, ForwardedReceiveStatus,
         ForwardingInvoice, ForwardingInvoiceProvider,
     },
-    cache::lnurl_pay_receive_store::{LnurlPayReceiveStore, MAX_ACTIVE_CORRELATIONS_PER_RECIPIENT},
+    cache::lnurl_pay_receive_store::{
+        ArkoorObservation, CorrelationCandidate, LnurlPayReceiveStore,
+        MAX_ACTIVE_CORRELATIONS_PER_RECIPIENT,
+    },
     db::{
         mailbox_authorization_repo::MailboxAuthorizationRepository,
         push_token_repo::PushTokenRepository,
@@ -317,6 +320,43 @@ impl Recipient {
 
     async fn records(&self) -> Vec<(Uuid, String)> {
         self.store().states_for_test(&self.pubkey).await.unwrap()
+    }
+
+    /// A record waiting for its forwarded payment, made in the store as a callback would.
+    async fn pending(&self) -> Uuid {
+        let address = recipient_address(delivered_vtxo()).to_string();
+        let id = self
+            .store()
+            .reserve(&self.pubkey, AMOUNT_MSAT, None, None, &address)
+            .await
+            .unwrap()
+            .unwrap();
+        self.store()
+            .finalize(
+                id,
+                &self.pubkey,
+                &barkd_invoice(),
+                &"00".repeat(32),
+                Utc::now(),
+            )
+            .await
+            .unwrap();
+        id
+    }
+
+    /// The delivery the worker stores for `checkpoint`.
+    async fn observation(&self, checkpoint: i64) -> ArkoorObservation {
+        self.store()
+            .store_arkoor_observation(
+                &self.pubkey,
+                MAILBOX_ID,
+                checkpoint,
+                &delivered_ids(),
+                &[],
+                delivered_vtxo().amount().to_sat(),
+            )
+            .await
+            .unwrap()
     }
 
     /// The states of the recipient's records, sorted.
@@ -1137,4 +1177,95 @@ async fn the_ark_option_refuses_payer_data_it_cannot_tie_to_a_payment() {
     assert_eq!(status, StatusCode::OK, "{response}");
     assert_eq!(response.get("report"), None);
     assert!(recipient.records().await.is_empty());
+}
+
+/// A reservation that waited too long for barkd's invoice can't take back the place in the quota
+/// a later callback already reclaimed, so the quota never goes over.
+#[tokio::test]
+async fn a_late_invoice_does_not_take_back_a_reclaimed_place() {
+    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+    let store = recipient.store();
+    let address = recipient_address(delivered_vtxo()).to_string();
+    let late = store
+        .reserve(&recipient.pubkey, AMOUNT_MSAT, None, None, &address)
+        .await
+        .unwrap()
+        .unwrap();
+    store
+        .expire_quota_place_for_test(&recipient.pubkey, late)
+        .await
+        .unwrap();
+    store
+        .reserve(&recipient.pubkey, AMOUNT_MSAT, None, None, &address)
+        .await
+        .unwrap()
+        .unwrap();
+
+    let error = store
+        .finalize(
+            late,
+            &recipient.pubkey,
+            &barkd_invoice(),
+            &"00".repeat(32),
+            Utc::now(),
+        )
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("no longer active"), "{error}");
+    assert_eq!(recipient.states().await, ["awaiting_invoice"]);
+}
+
+/// Two records matching one delivery on different scan pages stay ambiguous when the mailbox
+/// replays it, instead of the replay settling on the first page's record.
+#[tokio::test]
+async fn an_ambiguous_match_stays_ambiguous_on_replay() {
+    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+    let first = recipient.pending().await;
+    let second = recipient.pending().await;
+    let observation = recipient.observation(1).await;
+    let store = recipient.store();
+    store
+        .finish_correlation_page(&observation, &[first], Some(first), false)
+        .await
+        .unwrap();
+
+    for _ in 0..2 {
+        let unchecked: Vec<Uuid> = store
+            .list_unchecked_correlations(&observation, 10)
+            .await
+            .unwrap()
+            .iter()
+            .map(CorrelationCandidate::metadata_id)
+            .collect();
+        assert_eq!(unchecked, [second]);
+        let error = store
+            .finish_correlation_page(&observation, &[second], Some(second), false)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("several"), "{error}");
+    }
+}
+
+/// A candidate another delivery made ready while its page was checked doesn't make the match
+/// ambiguous.
+#[tokio::test]
+async fn a_candidate_another_delivery_took_leaves_the_match() {
+    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+    let first = recipient.pending().await;
+    let second = recipient.pending().await;
+    let observation = recipient.observation(1).await;
+    let store = recipient.store();
+    store
+        .finish_correlation_page(&observation, &[first], Some(first), false)
+        .await
+        .unwrap();
+    let other = recipient.observation(2).await;
+    assert!(store.mark_ready(second, &other).await.unwrap().is_some());
+
+    let page = store
+        .finish_correlation_page(&observation, &[second], Some(second), false)
+        .await
+        .unwrap();
+    assert_eq!(page.matched_metadata_id, Some(first));
+    assert!(!page.has_more);
 }

@@ -94,6 +94,10 @@ local now = tonumber(ARGV[3])
 if now >= created + tonumber(ARGV[4]) then
   return 'inactive'
 end
+-- A later reservation may already have pruned its place and taken the freed slot.
+if not redis.call('ZSCORE', KEYS[2], ARGV[1]) then
+  return 'inactive'
+end
 if tonumber(ARGV[7]) > created + tonumber(ARGV[6]) then
   return 'outlives'
 end
@@ -254,7 +258,8 @@ return redis.call('HMGET', KEYS[1], 'payer_data', 'comment')
 
 /// Records one page of a delivery's scan and says whether records remain unchecked. Pending,
 /// failed-lookup and expired records rotate with the page while the retry flag keeps the mailbox
-/// checkpoint from advancing after the pass.
+/// checkpoint from advancing after the pass. A page that makes the match ambiguous records
+/// nothing, so a replay checks it again and finds the ambiguity again.
 /// KEYS: observation, checked, awaiting_payment index.
 /// ARGV: now, correlation TTL, matched record ID or '', '1' to retry, then the checked IDs.
 static FINISH_PAGE: LazyLock<Script> = LazyLock::new(|| {
@@ -272,24 +277,21 @@ local function active(id)
   local created = redis.call('ZSCORE', KEYS[3], id)
   return created and tonumber(created) > window_start and tonumber(created) <= first_seen
 end
-if #ARGV > 4 then
-  redis.call('SADD', KEYS[2], unpack(ARGV, 5))
-  redis.call('PEXPIRE', KEYS[2], math.max(1, first_seen + tonumber(ARGV[2]) - tonumber(ARGV[1])))
-end
 local existing = o[3]
 if existing == '' or (existing and not active(existing)) then
   existing = false
 end
 local matched = ARGV[3]
-if matched == '' then
+if matched == '' or not active(matched) then
   matched = false
 end
 if existing and matched and existing ~= matched then
   return {'several', 0, '', 0}
 end
 matched = existing or matched
-if matched and not active(matched) then
-  matched = false
+if #ARGV > 4 then
+  redis.call('SADD', KEYS[2], unpack(ARGV, 5))
+  redis.call('PEXPIRE', KEYS[2], math.max(1, first_seen + tonumber(ARGV[2]) - tonumber(ARGV[1])))
 end
 local retry = o[4] == '1' or ARGV[4] == '1'
 redis.call('HSET', KEYS[1], 'matched_metadata_id', matched or '', 'requires_retry',
@@ -1425,6 +1427,21 @@ impl LnurlPayReceiveStore {
             .query_async(&mut self.raw().await?)
             .await?;
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        Ok(())
+    }
+
+    /// Lets a reservation's place in the quota expire now; the next reservation prunes it.
+    pub async fn expire_quota_place_for_test(
+        &self,
+        recipient: &str,
+        id: Uuid,
+    ) -> anyhow::Result<()> {
+        use deadpool_redis::redis::AsyncCommands;
+        let _: i64 = self
+            .raw()
+            .await?
+            .zadd(index(recipient, Index::Active).as_str(), id.to_string(), 0)
+            .await?;
         Ok(())
     }
 
