@@ -35,12 +35,10 @@ class LnurlPayReceiveSync(
             val history = movements()
             val written = mutableListOf<UInt>()
             for (record in records) {
-                val movement = receive(record, history)?.takeUnless { it.id in written } ?: continue
-                val metadata = LnurlPayReceive.of(record.payerData?.name, record.payerData?.identifier, record.comment)
-                if (LnurlPayReceive.parse(movement.metadataJson) != metadata) {
-                    write(movement.id, metadata.patch())
-                    written += movement.id
-                }
+                val movement = receive(record, history)
+                    ?.takeIf { it.id !in written && LnurlPayReceive.parse(it.metadataJson) == null } ?: continue
+                write(movement.id, LnurlPayReceive.of(record.payerData?.name, record.payerData?.identifier, record.comment).patch())
+                written += movement.id
             }
             if (written.isNotEmpty()) backup()
             return written
