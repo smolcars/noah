@@ -34,7 +34,7 @@ Not covered yet:
 
 | Variable | Meaning |
 | --- | --- |
-| `LNURL_PAY_RECEIVE_METADATA_ENABLED` | Accept and store payer data and comments. |
+| `LNURL_PAY_RECEIVE_METADATA_ENABLED` | Accept and store payer data and comments, and match mailbox deliveries to them. Off, the mailbox worker doesn't touch Redis. |
 | `LNURL_PAY_RECEIVE_METADATA_ADVERTISED` | Advertise `payerData` and `commentAllowed`. Needs `ENABLED`. |
 
 The two flags let a rolling deploy finish before wallets start sending data: turn on `ENABLED` once

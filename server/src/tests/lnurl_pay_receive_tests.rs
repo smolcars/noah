@@ -30,6 +30,7 @@ use crate::{
         ArkoorObservation, CorrelationCandidate, LnurlPayReceiveStore,
         MAX_ACTIVE_CORRELATIONS_PER_RECIPIENT,
     },
+    config::Config,
     db::{
         mailbox_authorization_repo::MailboxAuthorizationRepository,
         push_token_repo::PushTokenRepository,
@@ -775,6 +776,32 @@ async fn a_waiting_record_expires_with_its_window() {
     assert_eq!(recipient.checkpoint().await, 2);
     assert_eq!(recipient.next_push_data().get("lnurl_pay_receive"), None);
     assert_eq!(recipient.list().await, json!({"items": []}));
+}
+
+/// With intake off, the mailbox worker doesn't look for records, so Redis stays off its path: the
+/// delivery gets the plain notification and the checkpoint moves on.
+#[tokio::test]
+async fn intake_off_keeps_the_worker_away_from_records() {
+    let invoice = barkd_invoice();
+    let barkd = ForwardingBarkd::new(Some(invoice.clone()));
+    let mut recipient = Recipient::new(barkd.clone()).await;
+    assert_eq!(
+        recipient.callback(Some(PAYER_DATA), Some(COMMENT)).await.0,
+        StatusCode::OK
+    );
+    barkd.report(forwarded(&invoice, ForwardedReceiveStatus::Successful));
+    let mut state = (*recipient.state).clone();
+    state.config = Arc::new(Config {
+        lnurl_pay_receive_metadata_enabled: false,
+        lnurl_pay_receive_metadata_advertised: false,
+        ..(*state.config).clone()
+    });
+    recipient.state = Arc::new(state);
+
+    assert!(recipient.deliver(2).await.unwrap());
+    assert_eq!(recipient.checkpoint().await, 2);
+    assert_eq!(recipient.next_push_data().get("lnurl_pay_receive"), None);
+    assert_eq!(recipient.states().await, ["awaiting_payment"]);
 }
 
 /// A ready record stays listed for seven days from its callback, then expires.

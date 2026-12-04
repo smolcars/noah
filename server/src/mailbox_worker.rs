@@ -1061,11 +1061,12 @@ pub(crate) async fn process_mailbox_message(
 
     // Match a barkd-forwarded or payer-reported payment to its LNURL-pay record, also while
     // catch-up notifications are suppressed. A failed or pending barkd lookup is an error, so the
-    // message replays.
+    // message replays. Only while intake is on: otherwise Redis stays off the mailbox path.
     let store = &app_state.lnurl_pay_receive_store;
     let mut lnurl_pay = None;
     if let Some(Message::Arkoor(arkoor)) = &message.message
         && !arkoor.vtxos.is_empty()
+        && app_state.config.lnurl_pay_receive_metadata_enabled
         && store
             .may_correlate(&mailbox.pubkey, &mailbox.mailbox_id, checkpoint)
             .await
