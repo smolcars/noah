@@ -61,10 +61,10 @@ actor LnurlPayReceiveSync {
         let history = try await dependencies.movements()
         var written: [UInt32] = []
         for record in records {
-            guard let movement = Self.receive(record, in: history), !written.contains(movement.id) else { continue }
+            guard let movement = Self.receive(record, in: history), !written.contains(movement.id),
+                  LnurlPayReceive.parse(movement.metadataJson) == nil else { continue }
             let metadata = LnurlPayReceive.checked(name: record.payerData?.name, identifier: record.payerData?.identifier,
                                                    comment: record.comment)
-            guard LnurlPayReceive.parse(movement.metadataJson) != metadata else { continue }
             try await dependencies.write(movement.id, metadata.patch())
             written.append(movement.id)
         }

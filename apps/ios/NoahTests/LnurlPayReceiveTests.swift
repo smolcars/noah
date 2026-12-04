@@ -165,9 +165,9 @@ struct LnurlPayReceiveTests {
         #expect(LnurlPayReceiveSync.arkOutputs(hash).isEmpty)
     }
 
-    /// The server lists a record until it expires: once stored, later passes leave it alone.
-    @Test func anAlreadyStoredRecordIsLeftAlone() async throws {
-        let stored = try LnurlPayReceive.checked(name: "Alice", identifier: nil, comment: "Thanks").patch()
+    /// The server lists a record until it expires: once stored, later passes leave it alone, even where it differs.
+    @Test(arguments: ["Alice", "Bob"]) func anAlreadyStoredRecordIsLeftAlone(name: String) async throws {
+        let stored = try LnurlPayReceive.checked(name: name, identifier: nil, comment: "Thanks").patch()
         let wallet = Wallet([Self.movement(2, outputs: Self.outputs, metadata: stored)])
         #expect(try await wallet.sync([Self.record(outputs: Self.outputs)]).run().isEmpty)
         #expect(await wallet.writes.isEmpty)

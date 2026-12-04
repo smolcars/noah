@@ -101,13 +101,15 @@ class LnurlPayReceiveTest {
         assertNull(LnurlPayReceiveSync.arkOutputs(unknown))
     }
 
-    /** The server lists a record until it expires: once stored, later passes leave it alone. */
+    /** The server lists a record until it expires: once stored, later passes leave it alone, even where it differs. */
     @Test fun anAlreadyStoredRecordIsLeftAlone() = runBlocking {
-        val metadata = LnurlPayReceive.of("Alice", null, "Thanks").patch()
-        val wallet = Wallet(listOf(movement(2u, outputs, metadata)))
-        assertTrue(wallet.sync(listOf(record(outputs))).run().isEmpty())
-        assertTrue(wallet.writes.isEmpty())
-        assertEquals(0, wallet.backups)
+        for (name in listOf("Alice", "Bob")) {
+            val metadata = LnurlPayReceive.of(name, null, "Thanks").patch()
+            val wallet = Wallet(listOf(movement(2u, outputs, metadata)))
+            assertTrue(wallet.sync(listOf(record(outputs))).run().isEmpty())
+            assertTrue(wallet.writes.isEmpty())
+            assertEquals(0, wallet.backups)
+        }
     }
 
     @Test fun aWriteThatDidNotStickIsWrittenAgainByTheNextPass() = runBlocking {
