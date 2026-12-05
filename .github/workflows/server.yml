@@ -106,14 +106,14 @@ jobs:
           key: noah-server-target-v1
           path: ${{ github.workspace }}/target
           commit: ${{ github.ref == 'refs/heads/master' && 'on-change' || 'false' }}
-      # Keep the target sticky disk bounded without breaking Cargo fingerprints or prost build outputs:
-      # prune stale incremental sessions (>14 days), and run cargo clean only if target/ exceeds 6 GB.
+      # Keep the target sticky disk bounded without breaking Cargo fingerprints, prost outputs, or the mountpoint:
+      # prune stale incremental sessions (>14 days), and clear target/debug only if it exceeds 6 GB.
       - name: 🧹 Prune stale target artifacts
         if: github.ref == 'refs/heads/master'
         run: |
           find target/debug/incremental -maxdepth 1 -mindepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null || true
-          if [[ -d target ]] && (( $(du -sm target | awk '{print $1}') > 6144 )); then
-            cargo clean
+          if [[ -d target/debug ]] && (( $(du -sm target/debug | awk '{print $1}') > 6144 )); then
+            rm -rf target/debug
           fi
       - name: ✨ Check formatting
         if: github.event_name == 'pull_request'
