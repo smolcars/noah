@@ -182,11 +182,14 @@ jobs:
           path: ${{ github.workspace }}/target
           commit: on-change
 
-      # Prune stale artifacts BEFORE Cargo runs so anything still needed by HEAD is rebuilt before commit.
+      # Keep the target sticky disk bounded without breaking Cargo fingerprints or prost build outputs:
+      # prune stale incremental sessions (>14 days), and run cargo clean only if target/ exceeds 6 GB.
       - name: Prune stale target artifacts
         run: |
-          find target/debug/deps target/debug/build target/debug/incremental -type f -mtime +14 -delete 2>/dev/null || true
-          find target/debug/build target/debug/incremental -type d -empty -delete 2>/dev/null || true
+          find target/debug/incremental -maxdepth 1 -mindepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null || true
+          if [[ -d target ]] && (( $(du -sm target | awk '{print $1}') > 6144 )); then
+            cargo clean
+          fi
 
       - name: Warm server compile targets
         env:

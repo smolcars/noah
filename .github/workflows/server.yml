@@ -106,12 +106,15 @@ jobs:
           key: noah-server-target-v1
           path: ${{ github.workspace }}/target
           commit: ${{ github.ref == 'refs/heads/master' && 'on-change' || 'false' }}
-      # Prune BEFORE compiling on master so any 14-day-old artifact still needed by HEAD is rebuilt before commit.
+      # Keep the target sticky disk bounded without breaking Cargo fingerprints or prost build outputs:
+      # prune stale incremental sessions (>14 days), and run cargo clean only if target/ exceeds 6 GB.
       - name: 🧹 Prune stale target artifacts
         if: github.ref == 'refs/heads/master'
         run: |
-          find target/debug/deps target/debug/build target/debug/incremental -type f -mtime +14 -delete 2>/dev/null || true
-          find target/debug/build target/debug/incremental -type d -empty -delete 2>/dev/null || true
+          find target/debug/incremental -maxdepth 1 -mindepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null || true
+          if [[ -d target ]] && (( $(du -sm target | awk '{print $1}') > 6144 )); then
+            cargo clean
+          fi
       - name: ✨ Check formatting
         if: github.event_name == 'pull_request'
         run: cargo fmt --check
