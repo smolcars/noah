@@ -40,10 +40,14 @@ class SendRefreshPacingTest {
         // If another refresh completes while whenDue is waiting, whenDue bails without double-running.
         now = 1_000L
         var observed = 0
+        var competed = false
         var latePacing: SendRefresh? = null
         latePacing = SendRefresh(every = 30_000, clock = { now }, sleep = { ms ->
             now += ms
-            latePacing!!.ifDue { observed++ }
+            if (!competed) {
+                competed = true
+                latePacing!!.ifDue { observed++ }
+            }
         })
         latePacing.ifDue { observed++ }
         now += 10_000

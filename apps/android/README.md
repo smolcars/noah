@@ -202,7 +202,6 @@ RN backup-password compatibility; differing source strings fail closed even if
 they normalize to equivalent BIP39 words. A failed copy retains the readable legacy seed for
 retry; legacy records are never removed by migration. The blocking recovery screen
 has a secret-free support message and offers no wallet replacement action.
-See [the full RN store inventory](UpgradeTests/STORES.md) for MMKV contracts.
 
 The native store uses alias `noah.native.seed.<variant>`, AES-256-GCM, no user
 authentication, and a fresh provider-generated 12-byte nonce. Its version-1 file
@@ -548,7 +547,6 @@ nix develop --command sh -c 'cd apps/android && ./gradlew -PnoahRegtestServerURL
 adb -s YOUR_SERIAL install -r apps/android/app/build/outputs/apk/regtest/debug/app-regtest-debug.apk
 adb -s YOUR_SERIAL install -r apps/android/app/build/outputs/apk/androidTest/regtest/debug/app-regtest-debug-androidTest.apk
 adb -s YOUR_SERIAL shell pm grant com.noahwallet.regtest android.permission.POST_NOTIFICATIONS
-adb -s YOUR_SERIAL shell am instrument -w -e noahPushIT 1 -e class 'com.noahwallet.services.PushIntegrationTest#liveTokenRegistration' com.noahwallet.regtest.test/androidx.test.runner.AndroidJUnitRunner
 adb -s YOUR_SERIAL shell am instrument -w -e class com.noahwallet.services.PushCompatibilityTest com.noahwallet.regtest.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
@@ -571,7 +569,7 @@ Activity follows [its redesign](../../docs/native-rewrite/design/activity.md): H
 `HistoryMapping` (failed and refunded sends, fee-paying renewals, the recurring join, invoice and offer
 descriptions), a Pending group and day groups, search, the filter in ⋯, a row → detail shared-element push with
 a predictive back preview, the export sheet, and book/tabletop splits at the fold.
-`ActivityTransitionTest` (phones) and `ActivityFoldTest` (synthetic folds) run unconditionally. For the debug preview on a real clock:
+For the debug preview on a real clock:
 `adb shell am start -n com.noahwallet.regtest/com.noahwallet.ui.ParityPreviewActivity --es screen activity --es state busy`.
 
 On regtest, bark finishes an Ark-funded on-chain send once it's in the mempool (`offboard_required_confirmations`

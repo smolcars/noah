@@ -182,10 +182,8 @@ never touch the RN pair.
 
 Damaged native settings use defaults and the settings notice without reimporting
 RN. Notices persist through background import and are consumed once on visible
-Home. See both UpgradeTests READMEs for native file paths, atomic-write ordering,
-empty recurring server sync, deletion and cleanup behavior. Earlier fixture
-notes about blocking malformed RN stores apply only to direct codec operations,
-not to the best-effort importer.
+Home. Earlier fixture notes about blocking malformed RN stores apply only to
+direct codec operations, not to the best-effort importer.
 
 `backup-crypto.json` and `backup-crypto-unicode.json` contain Node-generated
 AES-GCM envelope vectors (including empty/binary plaintext and original UTF-8
