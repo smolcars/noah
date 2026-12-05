@@ -106,6 +106,10 @@ create_wallet() {
 create_bark_wallet() {
     echo "Creating a new bark wallet with dev settings..."
 
+    # Ensure the one-shot bark container started by `docker compose up -d`
+    # has stopped before wiping and recreating the shared /root/.bark volume.
+    dcr stop "$BARK_SERVICE" >/dev/null 2>&1 || true
+
     # Remove existing bark directory to allow fresh creation with new flags
     echo "🧹 Cleaning existing bark data if present..."
     dcr run --rm --no-deps --entrypoint sh "$BARK_SERVICE" -c 'rm -rf /root/.bark'
