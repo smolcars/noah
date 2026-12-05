@@ -106,6 +106,10 @@ create_wallet() {
 create_bark_wallet() {
     echo "Creating a new bark wallet with dev settings..."
 
+    # Ensure the one-shot bark container started by `docker compose up -d`
+    # has stopped before wiping and recreating the shared /root/.bark volume.
+    dcr stop "$BARK_SERVICE" >/dev/null 2>&1 || true
+
     # Remove existing bark directory to allow fresh creation with new flags
     echo "🧹 Cleaning existing bark data if present..."
     dcr run --rm --no-deps --entrypoint sh "$BARK_SERVICE" -c 'rm -rf /root/.bark'
@@ -313,7 +317,16 @@ setup_everything() {
 
     echo ""
     echo "⏳ Waiting for services to be ready..."
-    sleep 15
+    local ready_attempt=0
+    until dcr exec "$BITCOIND_SERVICE" bitcoin-cli -regtest -rpcuser=second -rpcpassword=ark getblockchaininfo >/dev/null 2>&1 \
+        && dcr exec "$ASPD_SERVICE" "$ASPD_SERVICE" rpc wallet >/dev/null 2>&1; do
+        ready_attempt=$((ready_attempt + 1))
+        if ((ready_attempt >= 30)); then
+            echo "Error: bitcoind/captaind did not become ready within 30s." >&2
+            exit 1
+        fi
+        sleep 1
+    done
 
     echo ""
     create_wallet

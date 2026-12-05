@@ -4,9 +4,13 @@ on:
   pull_request:
   workflow_call:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   changes:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     outputs:
       server_changed: ${{ steps.set_changed.outputs.server_changed }}
     steps:
@@ -45,6 +49,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.server_changed == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16-alpine
@@ -55,14 +60,21 @@ jobs:
         ports:
           - 5432:5432
         options: >-
+          --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=512m
           --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 5
+          --health-interval 1s
+          --health-timeout 2s
+          --health-retries 15
       dragonfly:
         image: docker.dragonflydb.io/dragonflydb/dragonfly:v2.0.2
         ports:
           - 6379:6379
+        # Override the image's default 30 s healthcheck interval so startup takes ~1 s.
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 1s
+          --health-timeout 2s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v6
       - name: 📦 Install dependencies
@@ -72,36 +84,66 @@ jobs:
         with:
           components: rustfmt, clippy
           cache: false
-      # Merges save the cache and PRs restore it, so a PR doesn't evict master's entry.
-      # Merges only compile, to keep that cache warm; formatting and tests run on PRs.
-      # The key follows rustc, rust-toolchain.toml and every Cargo.toml/Cargo.lock.
-      - name: 📦 Cache Rust build
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Fixed-key sticky disks mount in ~1-2 s with warm Cargo deps and incremental state.
+      # Workspace crates still recompile after a fresh checkout's timestamps, while external crates stay cached.
+      # Mount outside ~/.cargo so /home/runner/.cargo/bin (rustup/cargo shims) stays intact.
+      # Master writes on merge (via server-push.yml); PRs mount read-only.
+      - name: 📦 Mount Cargo cache sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          shared-key: server
-          save-if: ${{ github.event_name != 'pull_request' }}
+          key: noah-server-cargo-v1
+          path: /home/runner/.noah-cargo-cache
+          commit: ${{ github.ref == 'refs/heads/master' && 'on-change' || 'false' }}
+      - name: 🔗 Link Cargo registry and git caches
+        run: |
+          mkdir -p /home/runner/.noah-cargo-cache/registry /home/runner/.noah-cargo-cache/git /home/runner/.cargo
+          rm -rf /home/runner/.cargo/registry /home/runner/.cargo/git
+          ln -s /home/runner/.noah-cargo-cache/registry /home/runner/.cargo/registry
+          ln -s /home/runner/.noah-cargo-cache/git /home/runner/.cargo/git
+      - name: 📦 Mount Cargo target sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-server-target-v1
+          path: ${{ github.workspace }}/target
+          commit: ${{ github.ref == 'refs/heads/master' && 'on-change' || 'false' }}
+      # Keep the target sticky disk bounded without breaking Cargo fingerprints, prost outputs, or the mountpoint:
+      # prune stale incremental sessions (>14 days), and clear target/debug only if it exceeds 6 GB.
+      - name: 🧹 Prune stale target artifacts
+        if: github.ref == 'refs/heads/master'
+        run: |
+          find target/debug/incremental -maxdepth 1 -mindepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null || true
+          if [[ -d target/debug ]] && (( $(du -sm target/debug | awk '{print $1}') > 6144 )); then
+            rm -rf target/debug
+          fi
       - name: ✨ Check formatting
         if: github.event_name == 'pull_request'
         run: cargo fmt --check
       # Only the outbound-deadline rules in server/clippy.toml fail the build for now.
       - name: ⏱️ Check outbound calls have deadlines
         if: github.event_name == 'pull_request'
+        env:
+          CARGO_INCREMENTAL: "1"
         run: cargo clippy --all-targets --all-features -- -A clippy::all -D clippy::disallowed_methods
       - name: 🧪 Run tests
         if: github.event_name == 'pull_request'
         env:
+          CARGO_INCREMENTAL: "1"
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/noah_test
           TEST_REDIS_URL: redis://127.0.0.1:6379
         run: cargo test
       - name: 🔨 Compile tests
         if: github.event_name != 'pull_request'
+        env:
+          CARGO_INCREMENTAL: "1"
         run: cargo test --no-run
       # Debug only; the Dockerfile builds the release binaries on master and tags (server-push.yml).
       - name: 🔨 Build noah-cli
+        env:
+          CARGO_INCREMENTAL: "1"
         run: cargo build --bin noah-cli
 
   server_gate:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     needs: [changes, server_build_and_test]
     if: always()
     steps:

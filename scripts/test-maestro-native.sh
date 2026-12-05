@@ -38,21 +38,20 @@ run_flows() {
     --test-output-dir "$output/$name" "$@"
 }
 
-if [[ "$suite" == smoke || "$suite" == all ]]; then
-  run_flows smoke --include-tags smoke apps/maestro
-fi
-if [[ "$suite" == funded || "$suite" == all ]]; then
-  grpc_port="${MAESTRO_EMULATOR_GRPC_PORT:?Launch this emulator with -grpc <port> -grpc-use-token and pass MAESTRO_EMULATOR_GRPC_PORT}"
-  discovery="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/avd/running"
+run_funded() {
+  local skip_create="${1:-false}"
+  local grpc_port="${MAESTRO_EMULATOR_GRPC_PORT:?Launch this emulator with -grpc <port> -grpc-use-token and pass MAESTRO_EMULATOR_GRPC_PORT}"
+  local discovery="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/avd/running"
   if [[ "$(uname)" == Darwin ]]; then discovery="$HOME/Library/Caches/TemporaryItems/avd/running"; fi
-  token=""
+  local token=""
   for info in "$discovery"/pid_*.ini; do
     if [[ -f "$info" ]] && grep -q "^grpc.port=$grpc_port$" "$info"; then
       token="$(sed -n 's/^grpc.token=//p' "$info")"; break
     fi
   done
   : "${token:?No emulator gRPC token found}"
-  run_flows funded-setup apps/maestro/subflows/fund-wallet.yml
+  run_flows funded-setup -e "SKIP_CREATE_WALLET=$skip_create" apps/maestro/subflows/fund-wallet.yml
+  local request invoice ark
   request="$(grpcurl -max-time 30 -plaintext -H "authorization: Bearer $token" \
     -import-path "${ANDROID_HOME:?Set ANDROID_HOME}/emulator/lib" -proto emulator_controller.proto \
     "localhost:$grpc_port" android.emulation.control.EmulatorController/getClipboard | jq -r '.text')"
@@ -60,8 +59,29 @@ if [[ "$suite" == funded || "$suite" == all ]]; then
   ark="$(sed -n 's/.*[?&]ark=\([^&]*\).*/\1/p' <<<"$request")"
   [[ "$invoice" == lnbcrt* && "$ark" == tark1* ]] || { echo 'Expected a regtest payment request in the clipboard.' >&2; exit 1; }
   # The caller owns the stack lifecycle. This only pays the job's own invoice from LND; no blocks are mined.
+  local -a lncli
   read -ra lncli <<<"${MAESTRO_LNCLI:-just lncli}"
   "${lncli[@]}" payinvoice --force --timeout 60s "$invoice" >/dev/null
   # The funded folder on its own: config.yaml's ordered smoke chain can't match the funded tag.
   run_flows funded --include-tags funded -e "ARK=$ark" apps/maestro/funded
+}
+
+if [[ "$suite" == smoke ]]; then
+  run_flows smoke --include-tags smoke apps/maestro
+elif [[ "$suite" == funded ]]; then
+  run_funded false
+else
+  # Single-wallet full run: onboard once, run pre-delete smoke flows, fund & send on that same wallet,
+  # then run delete-wallet and restore-validation. Avoids onboarding a second wallet (~35 s saved).
+  smoke_pre=(apps/maestro/smoke/onboard-and-receive.yml apps/maestro/smoke/amountless-request.yml)
+  smoke_post=(apps/maestro/smoke/delete-wallet.yml apps/maestro/smoke/restore-validation.yml)
+  for flow in apps/maestro/smoke/*.yml; do
+    case " ${smoke_pre[*]} ${smoke_post[*]} " in
+      *" $flow "*) ;;
+      *) echo "Smoke flow missing from all-mode list: $flow" >&2; exit 2 ;;
+    esac
+  done
+  run_flows smoke-pre "${smoke_pre[@]}"
+  run_funded true
+  run_flows smoke-post "${smoke_post[@]}"
 fi

@@ -1,6 +1,5 @@
-# CI runs two jobs in parallel, picked by tag: `smoke` (no money moves) and `funded`.
-# Each job creates one wallet and reuses it, so the smoke chain runs in this order. Ordered flows
-# must all match the tag filter, so the funded job runs its own folder (see the runner).
+# CI runs `scripts/test-maestro-native.sh ... all` on one onboarded wallet (update its `all` branch
+# if you add or reorder flows under `smoke/`). Standalone `smoke` and `funded` runs use tags here.
 flows:
   - "smoke/*"
   - "funded/*"

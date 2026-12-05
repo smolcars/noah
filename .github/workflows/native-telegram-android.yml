@@ -46,27 +46,14 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/bin/sentry-cli" --version
 
-      # Master writes the Gradle cache that Native Android CI restores on PRs.
+      # Keep the release-signing job isolated from shared Blacksmith sticky disks and cached SDK binaries:
+      # retain only the pre-existing setup-gradle cache and install SDK 37 directly (~1 s via sdkmanager).
       - name: Cache Gradle
         uses: gradle/actions/setup-gradle@4c125117fe7c5aed11272ec4213f602f012f89f2 # v5
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/master' }}
 
-      - name: Locate Android SDK
-        id: sdk
-        run: echo "root=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Android build SDK
-        id: sdk-cache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          key: native-android-sdk-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
-          path: |
-            ${{ steps.sdk.outputs.root }}/platforms/android-37.0
-            ${{ steps.sdk.outputs.root }}/build-tools/37.0.0
-
-      - name: Install Android build SDK
-        if: steps.sdk-cache.outputs.cache-hit != 'true'
+      - name: Install Android build SDK 37
         timeout-minutes: 3
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
 
@@ -103,17 +90,14 @@ jobs:
           PY
 
       # Same keystore as the RN signet and mainnet releases. Only phones install these, so arm64 only.
-      # On master it also downloads the test libraries (without compiling) so the Gradle cache it saves covers PRs.
       - name: Build signed signet and mainnet release APKs
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: dunder-rn
           SENTRY_PROJECT: react-native
           CI_DEBUG_SIGNING: "false"
-          TEST_LIBRARIES: ${{ github.ref == 'refs/heads/master' && '--init-script scripts/resolve-test-dependencies.init.gradle :app:resolveTestDependencies' || '' }}
         working-directory: apps/android
-        # TEST_LIBRARIES is unquoted on purpose: it's empty, or an init script and a task.
-        run: ./gradlew --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a :app:assembleSignetRelease :app:assembleMainnetRelease $TEST_LIBRARIES
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a :app:assembleSignetRelease :app:assembleMainnetRelease
 
       - name: Name APKs with commit
         env:

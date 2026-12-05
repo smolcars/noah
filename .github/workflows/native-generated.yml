@@ -6,7 +6,9 @@ on:
       - "apps/ios/Noah/**"
       - "apps/ios/NoahWidget/**"
       - "apps/ios/Tools/OpenAPIGenerator/**"
-      - "apps/android/app/src/main/**"
+      - "apps/android/app/src/**"
+      - "!apps/android/app/src/test*/**"
+      - "!apps/android/app/src/androidTest*/**"
       - "apps/android/tools/**"
       - "apps/fixtures/**"
       - "apps/i18n/**"
@@ -32,9 +34,80 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # No Nix: the copy checks need only Bun, and the client generators need Swift, Java 17, Python and just.
+# Per-area path filtering avoids compiling the Rust server or booting a macOS runner on UI-only PRs.
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # dorny/paths-filter lists the PR's changed files
+    outputs:
+      server_contract: ${{ steps.set.outputs.server_contract }}
+      native_clients: ${{ steps.set.outputs.native_clients }}
+      native_copy: ${{ steps.set.outputs.native_copy }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Detect drift areas
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        with:
+          filters: |
+            server_contract:
+              - 'server/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - 'api/openapi.json'
+              - 'apps/fixtures/server-notification-data.json'
+              - '.github/workflows/native-generated.yml'
+            native_clients:
+              - 'api/**'
+              - 'apps/ios/Noah/API/**'
+              - 'apps/ios/Tools/OpenAPIGenerator/**'
+              - 'apps/android/app/src/main/java/com/noahwallet/api/generated/**'
+              - 'apps/android/tools/**'
+              - 'justfile'
+              - '.github/workflows/native-generated.yml'
+            native_copy:
+              - 'apps/ios/Noah/**'
+              - 'apps/ios/NoahWidget/**'
+              - 'apps/android/app/src/**'
+              - 'apps/fixtures/translations-coverage.json'
+              - 'apps/i18n/**'
+              - 'apps/tools/**'
+              - 'package.json'
+              - 'bun.lock'
+              - '.github/workflows/native-generated.yml'
+
+      - name: Set drift area outputs
+        id: set
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SERVER_CONTRACT: ${{ steps.filter.outputs.server_contract }}
+          NATIVE_CLIENTS: ${{ steps.filter.outputs.native_clients }}
+          NATIVE_COPY: ${{ steps.filter.outputs.native_copy }}
+        run: |
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            {
+              echo "server_contract=${SERVER_CONTRACT}"
+              echo "native_clients=${NATIVE_CLIENTS}"
+              echo "native_copy=${NATIVE_COPY}"
+            } >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "server_contract=true"
+              echo "native_clients=true"
+              echo "native_copy=true"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
   server-contract:
+    needs: changes
+    if: needs.changes.outputs.server_contract == 'true'
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 15
     steps:
@@ -44,12 +117,37 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev protobuf-compiler
 
       - name: Setup Rust
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
         with:
           components: rustfmt
+          cache: false
+
+      # Read-only consumer of the Server CI sticky disks; avoids commit contention when both run in parallel.
+      - name: Mount Cargo cache sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-server-cargo-v1
+          path: /home/runner/.noah-cargo-cache
+          commit: false
+
+      - name: Link Cargo registry and git caches
+        run: |
+          mkdir -p /home/runner/.noah-cargo-cache/registry /home/runner/.noah-cargo-cache/git /home/runner/.cargo
+          rm -rf /home/runner/.cargo/registry /home/runner/.cargo/git
+          ln -s /home/runner/.noah-cargo-cache/registry /home/runner/.cargo/registry
+          ln -s /home/runner/.noah-cargo-cache/git /home/runner/.cargo/git
+
+      - name: Mount Cargo target sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-server-target-v1
+          path: ${{ github.workspace }}/target
+          commit: false
 
       # These exports are offline tests; no Postgres, Redis or wallet stack is needed.
       - name: Regenerate server contract and notification fixtures
+        env:
+          CARGO_INCREMENTAL: "1"
         run: UPDATE_OPENAPI=1 cargo test -p server --bin server openapi::export
 
       - name: Check server contract drift
@@ -59,6 +157,8 @@ jobs:
 
   # Plain JavaScript, so a free runner with the latest Bun.
   native-copy:
+    needs: changes
+    if: needs.changes.outputs.native_copy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -84,6 +184,8 @@ jobs:
   # Independent of server-contract: this checks the clients against the committed api/openapi.json.
   # macOS for the Swift generator; the Kotlin one is a Java jar run by Python.
   native-clients:
+    needs: changes
+    if: needs.changes.outputs.native_clients == 'true'
     runs-on: blacksmith-6vcpu-macos-latest
     timeout-minutes: 15
     steps:

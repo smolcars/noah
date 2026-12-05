@@ -1,0 +1,199 @@
+name: CI sticky disk warmer
+
+# Keeps master-only Blacksmith sticky disks warm for non-secret PR workflows
+# (native-android.yml, native-lint.yml, server.yml, native-generated.yml).
+# PR jobs mount these disks read-only; release signing workflows never mount them.
+# A 5-day schedule keeps disks ahead of Blacksmith's 7-day inactivity eviction.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "flake.nix"
+      - "flake.lock"
+      - "apps/android/gradle/**"
+      - "apps/android/app/build.gradle.kts"
+      - "apps/android/build.gradle.kts"
+      - "apps/android/settings.gradle.kts"
+      - "apps/android/scripts/resolve-test-dependencies.init.gradle"
+      - ".github/workflows/native-android.yml"
+      - ".github/workflows/ci-cache-warm.yml"
+  schedule:
+    - cron: "0 4 */5 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  warm-nix-lint:
+    if: github.ref == 'refs/heads/master'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Mount Nix store sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-nix-lint-v1
+          path: /nix
+          commit: on-change
+
+      - name: Ensure /nix is writable
+        run: sudo chown "$(id -u):$(id -g)" /nix
+
+      - name: Install Nix
+        uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+        with:
+          nix_conf: |
+            max-jobs = auto
+            experimental-features = nix-command flakes
+
+      # Realize the devShell closure, pin it as a GC root, and prune superseded generations from that profile.
+      - name: Populate and garbage-collect native-lint Nix store
+        run: |
+          profile="/nix/var/nix/profiles/per-user/$USER/native-lint"
+          mkdir -p "$(dirname "$profile")"
+          nix develop .#native-lint --profile "$profile" --command true
+          nix-env --profile "$profile" --delete-generations +1
+          nix-collect-garbage
+
+  warm-android-gradle:
+    if: github.ref == 'refs/heads/master'
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up JDK 17 and 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            17
+
+      - name: Mount Gradle sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-android-gradle-v1
+          path: /home/runner/.gradle
+          commit: on-change
+
+      - name: Mount Android SDK 37 sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-android-sdk37-v1
+          path: /home/runner/.noah-android-sdk37
+          commit: on-change
+
+      - name: Ensure Android build SDK 37
+        timeout-minutes: 3
+        run: |
+          cache_dir="/home/runner/.noah-android-sdk37"
+          if [[ ! -d "$cache_dir/platforms/android-37.0" || ! -d "$cache_dir/build-tools/37.0.0" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
+            mkdir -p "$cache_dir/platforms" "$cache_dir/build-tools"
+            cp -a "$ANDROID_HOME/platforms/android-37.0" "$cache_dir/platforms/"
+            cp -a "$ANDROID_HOME/build-tools/37.0.0" "$cache_dir/build-tools/"
+          else
+            mkdir -p "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+            rm -rf "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/build-tools/37.0.0"
+            ln -s "$cache_dir/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37.0"
+            ln -s "$cache_dir/build-tools/37.0.0" "$ANDROID_HOME/build-tools/37.0.0"
+          fi
+
+      # Prune stale build-cache entries BEFORE Gradle runs so any reused entry gets refreshed in this commit.
+      - name: Prune stale Gradle build-cache entries
+        run: find /home/runner/.gradle/caches/build-cache-1 -type f -mtime +7 -delete 2>/dev/null || true
+
+      # Warm Gradle wrapper, app/test dependencies, and local build-cache task outputs for PRs.
+      - name: Warm Gradle cache for regtest PR builds
+        env:
+          CI_DEBUG_SIGNING: "true"
+        working-directory: apps/android
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=x86_64 --init-script scripts/resolve-test-dependencies.init.gradle :app:resolveTestDependencies :app:assembleRegtestRelease -x lintVitalRegtestRelease
+
+      - name: Stop Gradle daemon
+        if: always()
+        working-directory: apps/android
+        run: ./gradlew --stop || true
+
+  warm-android-sysimg:
+    if: github.ref == 'refs/heads/master'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - name: Mount Android emulator system image sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-android-sysimg-36-v1
+          path: /usr/local/lib/android/sdk/system-images/android-36
+          commit: on-change
+
+      - name: Ensure API 36 emulator system image is installed
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" /usr/local/lib/android/sdk/system-images/android-36
+          if [[ ! -f /usr/local/lib/android/sdk/system-images/android-36/google_apis/x86_64/package.xml ]]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'system-images;android-36;google_apis;x86_64' --channel=0
+          fi
+
+  # Keeps the server Rust sticky disks from hitting Blacksmith's 7-day inactivity eviction
+  # during quiet weeks (normal server merges already refresh them via server-push.yml).
+  warm-server-rust:
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev protobuf-compiler
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
+        with:
+          components: rustfmt, clippy
+          cache: false
+
+      - name: Mount Cargo cache sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-server-cargo-v1
+          path: /home/runner/.noah-cargo-cache
+          commit: on-change
+
+      - name: Link Cargo registry and git caches
+        run: |
+          mkdir -p /home/runner/.noah-cargo-cache/registry /home/runner/.noah-cargo-cache/git /home/runner/.cargo
+          rm -rf /home/runner/.cargo/registry /home/runner/.cargo/git
+          ln -s /home/runner/.noah-cargo-cache/registry /home/runner/.cargo/registry
+          ln -s /home/runner/.noah-cargo-cache/git /home/runner/.cargo/git
+
+      - name: Mount Cargo target sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-server-target-v1
+          path: ${{ github.workspace }}/target
+          commit: on-change
+
+      # Keep the target sticky disk bounded without breaking Cargo fingerprints, prost outputs, or the mountpoint:
+      # prune stale incremental sessions (>14 days), and clear target/debug only if it exceeds 6 GB.
+      - name: Prune stale target artifacts
+        run: |
+          find target/debug/incremental -maxdepth 1 -mindepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null || true
+          if [[ -d target/debug ]] && (( $(du -sm target/debug | awk '{print $1}') > 6144 )); then
+            rm -rf target/debug
+          fi
+
+      - name: Warm server compile targets
+        env:
+          CARGO_INCREMENTAL: "1"
+        run: |
+          cargo test --no-run
+          cargo build --bin noah-cli
