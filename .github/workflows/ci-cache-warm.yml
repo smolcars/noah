@@ -107,6 +107,10 @@ jobs:
             ln -s "$cache_dir/build-tools/37.0.0" "$ANDROID_HOME/build-tools/37.0.0"
           fi
 
+      # Prune stale build-cache entries BEFORE Gradle runs so any reused entry gets refreshed in this commit.
+      - name: Prune stale Gradle build-cache entries
+        run: find /home/runner/.gradle/caches/build-cache-1 -type f -mtime +7 -delete 2>/dev/null || true
+
       # Warm Gradle wrapper, app/test dependencies, and local build-cache task outputs for PRs.
       - name: Warm Gradle cache for regtest PR builds
         env:
@@ -114,12 +118,10 @@ jobs:
         working-directory: apps/android
         run: ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=x86_64 --init-script scripts/resolve-test-dependencies.init.gradle :app:resolveTestDependencies :app:assembleRegtestRelease -x lintVitalRegtestRelease
 
-      - name: Stop Gradle daemon and prune stale cache entries
+      - name: Stop Gradle daemon
         if: always()
         working-directory: apps/android
-        run: |
-          ./gradlew --stop || true
-          find /home/runner/.gradle/caches/build-cache-1 -type f -mtime +7 -delete 2>/dev/null || true
+        run: ./gradlew --stop || true
 
   warm-android-sysimg:
     if: github.ref == 'refs/heads/master'
@@ -180,15 +182,15 @@ jobs:
           path: ${{ github.workspace }}/target
           commit: on-change
 
+      # Prune stale artifacts BEFORE Cargo runs so anything still needed by HEAD is rebuilt before commit.
+      - name: Prune stale target artifacts
+        run: |
+          find target/debug/deps target/debug/build target/debug/incremental -type f -mtime +14 -delete 2>/dev/null || true
+          find target/debug/build target/debug/incremental -type d -empty -delete 2>/dev/null || true
+
       - name: Warm server compile targets
         env:
           CARGO_INCREMENTAL: "1"
         run: |
           cargo test --no-run
           cargo build --bin noah-cli
-
-      - name: Prune stale target artifacts
-        if: always()
-        run: |
-          find target/debug/deps target/debug/build target/debug/incremental -type f -mtime +14 -delete 2>/dev/null || true
-          find target/debug/build target/debug/incremental -type d -empty -delete 2>/dev/null || true

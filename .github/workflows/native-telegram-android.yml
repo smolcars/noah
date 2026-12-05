@@ -46,35 +46,16 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/bin/sentry-cli" --version
 
-      # Keep the release-signing job on GitHub branch-scoped caches (never shared Blacksmith sticky disks)
-      # so no PR workflow edit can ever influence inputs to signed mainnet/signet APKs.
+      # Keep the release-signing job isolated from shared Blacksmith sticky disks and cached SDK binaries:
+      # retain only the pre-existing setup-gradle cache and install SDK 37 directly (~1 s via sdkmanager).
       - name: Cache Gradle
         uses: gradle/actions/setup-gradle@4c125117fe7c5aed11272ec4213f602f012f89f2 # v5
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/master' }}
 
-      - name: Cache Android build SDK 37
-        id: sdk-cache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          key: native-android-sdk37-v2-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
-          path: /home/runner/.noah-android-sdk37
-
-      - name: Ensure Android build SDK 37
+      - name: Install Android build SDK 37
         timeout-minutes: 3
-        run: |
-          cache_dir="/home/runner/.noah-android-sdk37"
-          if [[ ! -d "$cache_dir/platforms/android-37.0" || ! -d "$cache_dir/build-tools/37.0.0" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
-            mkdir -p "$cache_dir/platforms" "$cache_dir/build-tools"
-            cp -a "$ANDROID_HOME/platforms/android-37.0" "$cache_dir/platforms/"
-            cp -a "$ANDROID_HOME/build-tools/37.0.0" "$cache_dir/build-tools/"
-          else
-            mkdir -p "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
-            rm -rf "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/build-tools/37.0.0"
-            ln -s "$cache_dir/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37.0"
-            ln -s "$cache_dir/build-tools/37.0.0" "$ANDROID_HOME/build-tools/37.0.0"
-          fi
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
 
       # Same keystore, alias and passwords as the RN signet distribution.
       - name: Prepare release signing

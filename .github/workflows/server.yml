@@ -106,6 +106,12 @@ jobs:
           key: noah-server-target-v1
           path: ${{ github.workspace }}/target
           commit: ${{ github.ref == 'refs/heads/master' && 'on-change' || 'false' }}
+      # Prune BEFORE compiling on master so any 14-day-old artifact still needed by HEAD is rebuilt before commit.
+      - name: 🧹 Prune stale target artifacts
+        if: github.ref == 'refs/heads/master'
+        run: |
+          find target/debug/deps target/debug/build target/debug/incremental -type f -mtime +14 -delete 2>/dev/null || true
+          find target/debug/build target/debug/incremental -type d -empty -delete 2>/dev/null || true
       - name: ✨ Check formatting
         if: github.event_name == 'pull_request'
         run: cargo fmt --check
@@ -132,11 +138,6 @@ jobs:
         env:
           CARGO_INCREMENTAL: "1"
         run: cargo build --bin noah-cli
-      - name: 🧹 Prune stale target artifacts
-        if: always() && github.ref == 'refs/heads/master'
-        run: |
-          find target/debug/deps target/debug/build target/debug/incremental -type f -mtime +14 -delete 2>/dev/null || true
-          find target/debug/build target/debug/incremental -type d -empty -delete 2>/dev/null || true
 
   server_gate:
     runs-on: ubuntu-latest
