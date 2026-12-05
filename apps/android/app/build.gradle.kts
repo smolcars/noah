@@ -79,8 +79,10 @@ android {
     // Map limit tests build caches near the 32 MiB cap; Gradle's default 512 MiB worker can run out.
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        // Three forks halve the JVM suite (93 s to about 45 s) with no flakes in three runs (2026-10-24).
-        unitTests.all { it.maxHeapSize = "2g"; it.maxParallelForks = 3 }
+        // Three forks halve the JVM suite locally (93 s to about 45 s); 8-vCPU CI passes -PnoahTestForks=4.
+        val testForks = providers.gradleProperty("noahTestForks").map(String::toInt).orElse(3).get()
+        require(testForks in 1..8) { "noahTestForks must be in 1..8" }
+        unitTests.all { it.maxHeapSize = "2g"; it.maxParallelForks = testForks }
         // Robolectric runs Android 16 (API 36, which AppFunctions need) only on Java 21, with jdk.internal.access open. The
         // build stays on JDK 17; gradle.properties says where Java 21 is (the Nix shell's JAVA21_HOME, setup-java's).
         unitTests.all {
@@ -199,6 +201,17 @@ android {
         checkAllWarnings = true
         warningsAsErrors = true
         abortOnError = true
+        // Experimental off-by-default whole-program effect-lattice solvers enabled by checkAllWarnings;
+        // the app has no @WorkerThread/@MainThread/@Blocking annotations, and they add ~2.5 min to lint.
+        // Disabled in DSL (not only lint.xml) so lintAnalyze skips them too. Standard WrongThread stays on.
+        // Also disable the three version-check issues from lint.xml here so lintAnalyze skips Google Maven HTTP lookups.
+        disable += setOf(
+            "ThreadConstraint",
+            "WrongThreadInterprocedural",
+            "NewerVersionAvailable",
+            "GradleDependency",
+            "AndroidGradlePluginVersion",
+        )
     }
     // Share the exact iOS snapshots; do not copy 7 MB into another source tree.
     sourceSets.getByName("main").assets.directories += listOf("../../assets/btcmap", "../../assets/geonames")
@@ -282,12 +295,21 @@ androidComponents.onVariants(androidComponents.selector().withBuildType("release
         outputDirectory.set(layout.buildDirectory.dir("generated/sentry/${variant.name}/assets"))
     }
     variant.sources.assets?.addGeneratedSourceDirectory(metadata, SentryMappingMetadata::outputDirectory)
+    val isCi = providers.environmentVariable("CI").map { it in listOf("true", "1") }.orElse(false)
+    val uploadScript = rootProject.file("scripts/upload-sentry-mapping.sh")
+    val mappingFileProvider = metadata.flatMap { it.mappingFile }
+    val metaFileProvider = metadata.flatMap { it.outputDirectory.file("sentry-debug-meta.properties") }
     val upload = tasks.register<Exec>("upload${capitalized}SentryMapping") {
         dependsOn(metadata)
-        onlyIf { providers.environmentVariable("CI").orNull in listOf("true", "1") }
-        commandLine("sh", rootProject.file("scripts/upload-sentry-mapping.sh"),
-            metadata.get().mappingFile.get().asFile,
-            metadata.get().outputDirectory.file("sentry-debug-meta.properties").get().asFile)
+        onlyIf { isCi.get() }
+        executable("sh")
+        argumentProviders.add {
+            listOf(
+                uploadScript.absolutePath,
+                mappingFileProvider.get().asFile.absolutePath,
+                metaFileProvider.get().asFile.absolutePath,
+            )
+        }
     }
     tasks.matching { it.name in listOf("assemble$capitalized", "bundle$capitalized") }.configureEach {
         dependsOn(upload)

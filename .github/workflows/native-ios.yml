@@ -79,8 +79,8 @@ jobs:
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ env.NATIVE_IOS_TEMP }}/CompilationCache.noindex
-          key: native-ios-cas-v1-${{ steps.toolchain.outputs.xcode }}-${{ github.sha }}
-          restore-keys: native-ios-cas-v1-${{ steps.toolchain.outputs.xcode }}-
+          key: native-ios-cas-v2-${{ steps.toolchain.outputs.xcode }}-${{ github.sha }}
+          restore-keys: native-ios-cas-v2-${{ steps.toolchain.outputs.xcode }}-
 
       - name: Generate Xcode project
         working-directory: apps/ios
@@ -106,15 +106,20 @@ jobs:
         working-directory: apps/ios
         env:
           XCODE_ACTION: ${{ github.event_name == 'push' && 'build-for-testing' || 'test' }}
+          # Simulator unit tests use fsync() instead of F_FULLFSYNC (DEBUG-only opt-in), avoiding
+          # thousands of host SSD write-barrier flushes while keeping descriptor/error checks intact.
+          TEST_RUNNER_NOAH_TEST_FSYNC: "1"
         run: |
           simulator_id=$(cat "$NATIVE_IOS_TEMP/simulator-id")
           # Ad hoc simulator signing gives keychain tests their entitlements without secrets.
+          # DEBUG_INFORMATION_FORMAT=dwarf and ENABLE_DEBUG_DYLIB=NO skip dSYM and preview dylib work on simulator CI.
           xcodebuild -project Noah.xcodeproj -scheme Noah-Regtest \
             -destination "platform=iOS Simulator,id=$simulator_id" \
             -clonedSourcePackagesDirPath "$GITHUB_WORKSPACE/apps/ios/build/SourcePackages" \
             -derivedDataPath "$NATIVE_IOS_TEMP/DerivedData" \
             -parallel-testing-enabled NO -only-testing:NoahTests \
             -resultBundlePath "$NATIVE_IOS_TEMP/NoahTests.xcresult" \
+            DEBUG_INFORMATION_FORMAT=dwarf ENABLE_DEBUG_DYLIB=NO \
             COMPILATION_CACHE_ENABLE_CACHING=YES "COMPILATION_CACHE_CAS_PATH=$NATIVE_IOS_TEMP/CompilationCache.noindex" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=YES "$XCODE_ACTION"
 
@@ -123,7 +128,7 @@ jobs:
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ env.NATIVE_IOS_TEMP }}/CompilationCache.noindex
-          key: native-ios-cas-v1-${{ steps.toolchain.outputs.xcode }}-${{ github.sha }}
+          key: native-ios-cas-v2-${{ steps.toolchain.outputs.xcode }}-${{ github.sha }}
 
       - name: Summarize test results
         if: always() && github.event_name != 'push'

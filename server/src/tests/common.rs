@@ -1,4 +1,10 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::{
+    net::SocketAddr,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use axum::{Extension, Router, extract::ConnectInfo};
 use bitcoin::key::Keypair;
@@ -18,6 +24,7 @@ use crate::types::AuthLoginPayload;
 use crate::{AppState, AppStruct};
 
 static TEST_DB_SEMAPHORE: Lazy<Arc<Semaphore>> = Lazy::new(|| Arc::new(Semaphore::new(1)));
+static TEST_DB_MIGRATED: AtomicBool = AtomicBool::new(false);
 
 pub struct TestDbGuard {
     _permit: OwnedSemaphorePermit,
@@ -244,9 +251,12 @@ async fn setup_test_database() -> PgPool {
         .await
         .expect("Failed to connect to TEST_DATABASE_URL");
 
-    crate::db::migrations::run_migrations(&pool)
-        .await
-        .expect("Failed to run migrations");
+    if !TEST_DB_MIGRATED.load(Ordering::Acquire) {
+        crate::db::migrations::run_migrations(&pool)
+            .await
+            .expect("Failed to run migrations");
+        TEST_DB_MIGRATED.store(true, Ordering::Release);
+    }
     reset_database(&pool)
         .await
         .expect("Failed to reset database");

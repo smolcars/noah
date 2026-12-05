@@ -296,12 +296,24 @@ struct RestoreTransaction: Sendable {
         try fullSync(root)
     }
 
+    #if DEBUG
+        // Simulator test suites invoke fullSync thousands of times; when opted in by CI, use fsync()
+        // instead of F_FULLFSYNC so tests keep descriptor/error checks without host NVMe barrier stalls.
+        private static let testFastSync = ProcessInfo.processInfo.environment["NOAH_TEST_FSYNC"] == "1"
+    #endif
+
     /// `F_FULLFSYNC` (survives power loss); plain `fsync` only where the file
     /// system doesn't support it. Real I/O errors are reported.
     static func fullSync(_ url: URL) throws {
         let descriptor = Darwin.open(url.path, O_RDONLY)
         guard descriptor >= 0 else { throw Failure.syncFailed(errno) }
         defer { Darwin.close(descriptor) }
+        #if DEBUG
+            if testFastSync {
+                guard fsync(descriptor) == 0 else { throw Failure.syncFailed(errno) }
+                return
+            }
+        #endif
         if fcntl(descriptor, F_FULLFSYNC) == 0 { return }
         let fullSyncError = errno
         guard [ENOTSUP, EINVAL, ENOTTY].contains(fullSyncError) else { throw Failure.syncFailed(fullSyncError) }

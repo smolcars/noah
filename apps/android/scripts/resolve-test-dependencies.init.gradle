@@ -1,31 +1,30 @@
-// CI only: native-telegram-android.yml runs this on master so the Gradle cache it saves also holds the
-// libraries the unit and device tests need. Native Android CI restores that cache on PRs. It downloads
-// them without compiling anything.
+// CI only: native-telegram-android.yml runs this on master so the shared Gradle sticky disk also holds
+// the libraries the unit and device tests need. It downloads them without compiling anything.
 allprojects {
     if (path == ':app') {
-        def all = configurations
         tasks.register('resolveTestDependencies') {
-            doLast {
-                def count = 0
+            def resolvedFiles = files(
                 [
                     'regtestDebugUnitTestCompileClasspath',
                     'regtestDebugUnitTestRuntimeClasspath',
                     'regtestDebugAndroidTestCompileClasspath',
                     'regtestDebugAndroidTestRuntimeClasspath',
-                ].each { name ->
-                    // A renamed or missing classpath is skipped: this must never fail the release build.
-                    def classpath = all.findByName(name)
+                ].findResults { name ->
+                    def classpath = configurations.findByName(name)
                     if (classpath == null) {
                         logger.warn("resolveTestDependencies: no $name configuration")
-                        return
+                        return null
                     }
                     // Only downloaded libraries: the app's own variants need AGP's attributes to resolve.
                     classpath.incoming.artifactView {
                         lenient(true)
                         componentFilter { it instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier }
-                    }.files.files.size().with { count += it }
+                    }.files
                 }
-                logger.lifecycle("Resolved $count test library files")
+            )
+            inputs.files(resolvedFiles)
+            doLast {
+                logger.lifecycle("Resolved ${resolvedFiles.files.size()} test library files")
             }
         }
     }

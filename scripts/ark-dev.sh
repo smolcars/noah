@@ -313,7 +313,16 @@ setup_everything() {
 
     echo ""
     echo "⏳ Waiting for services to be ready..."
-    sleep 15
+    local ready_attempt=0
+    until dcr exec "$BITCOIND_SERVICE" bitcoin-cli -regtest -rpcuser=second -rpcpassword=ark getblockchaininfo >/dev/null 2>&1 \
+        && dcr exec "$ASPD_SERVICE" "$ASPD_SERVICE" rpc wallet >/dev/null 2>&1; do
+        ready_attempt=$((ready_attempt + 1))
+        if ((ready_attempt >= 30)); then
+            echo "Error: bitcoind/captaind did not become ready within 30s." >&2
+            exit 1
+        fi
+        sleep 1
+    done
 
     echo ""
     create_wallet

@@ -46,29 +46,36 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/bin/sentry-cli" --version
 
-      # Master writes the Gradle cache that Native Android CI restores on PRs.
-      - name: Cache Gradle
-        uses: gradle/actions/setup-gradle@4c125117fe7c5aed11272ec4213f602f012f89f2 # v5
+      # Master updates the shared Gradle sticky disk that Native Android CI mounts on PRs.
+      - name: Mount Gradle sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          cache-read-only: ${{ github.ref != 'refs/heads/master' }}
+          key: noah-android-gradle-v1
+          path: /home/runner/.gradle
+          commit: ${{ github.ref == 'refs/heads/master' && 'on-change' || 'false' }}
 
-      - name: Locate Android SDK
-        id: sdk
-        run: echo "root=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Android build SDK
-        id: sdk-cache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      - name: Mount Android SDK 37 sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          key: native-android-sdk-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
-          path: |
-            ${{ steps.sdk.outputs.root }}/platforms/android-37.0
-            ${{ steps.sdk.outputs.root }}/build-tools/37.0.0
+          key: noah-android-sdk37-v1
+          path: /home/runner/.noah-android-sdk37
+          commit: if-missing
 
-      - name: Install Android build SDK
-        if: steps.sdk-cache.outputs.cache-hit != 'true'
+      - name: Ensure Android build SDK 37
         timeout-minutes: 3
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
+        run: |
+          cache_dir="/home/runner/.noah-android-sdk37"
+          if [[ ! -d "$cache_dir/platforms/android-37.0" || ! -d "$cache_dir/build-tools/37.0.0" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
+            mkdir -p "$cache_dir/platforms" "$cache_dir/build-tools"
+            cp -a "$ANDROID_HOME/platforms/android-37.0" "$cache_dir/platforms/"
+            cp -a "$ANDROID_HOME/build-tools/37.0.0" "$cache_dir/build-tools/"
+          else
+            mkdir -p "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
+            rm -rf "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/build-tools/37.0.0"
+            ln -s "$cache_dir/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37.0"
+            ln -s "$cache_dir/build-tools/37.0.0" "$ANDROID_HOME/build-tools/37.0.0"
+          fi
 
       # Same keystore, alias and passwords as the RN signet distribution.
       - name: Prepare release signing
@@ -112,8 +119,19 @@ jobs:
           CI_DEBUG_SIGNING: "false"
           TEST_LIBRARIES: ${{ github.ref == 'refs/heads/master' && '--init-script scripts/resolve-test-dependencies.init.gradle :app:resolveTestDependencies' || '' }}
         working-directory: apps/android
-        # TEST_LIBRARIES is unquoted on purpose: it's empty, or an init script and a task.
-        run: ./gradlew --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a :app:assembleSignetRelease :app:assembleMainnetRelease $TEST_LIBRARIES
+        run: |
+          extra_args=()
+          if [[ -n "$TEST_LIBRARIES" ]]; then
+            read -ra extra_args <<< "$TEST_LIBRARIES"
+          fi
+          ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a :app:assembleSignetRelease :app:assembleMainnetRelease "${extra_args[@]}"
+
+      - name: Stop Gradle daemon and prune stale cache entries
+        if: always()
+        working-directory: apps/android
+        run: |
+          ./gradlew --stop || true
+          find /home/runner/.gradle/caches/build-cache-1 -type f -mtime +7 -delete 2>/dev/null || true
 
       - name: Name APKs with commit
         env:

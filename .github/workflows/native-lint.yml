@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read # dorny/paths-filter lists the PR's changed files
 
 # A new push to the same PR cancels the old run.
 concurrency:
@@ -26,15 +27,69 @@ jobs:
   lint:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [ios, android]
     steps:
       - uses: actions/checkout@v6
 
-      - name: Install Nix
-        uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+      - name: Detect changed native platforms
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        with:
+          filters: |
+            ios:
+              - 'apps/ios/**'
+              - 'flake.nix'
+              - 'flake.lock'
+              - 'justfile'
+              - '.github/workflows/native-lint.yml'
+            android:
+              - 'apps/android/**'
+              - 'flake.nix'
+              - 'flake.lock'
+              - 'justfile'
+              - '.github/workflows/native-lint.yml'
 
-      - name: Lint
-        run: nix develop .#native-lint --command just ${{ matrix.platform }}-native-lint
+      # Persists the Nix store for .#native-lint on NVMe so runs skip downloading clang & linters.
+      - name: Mount Nix store sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-nix-lint-v1
+          path: /nix
+          commit: ${{ (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && 'on-change' || 'false' }}
+
+      - name: Ensure /nix is writable
+        run: sudo chown "$(id -u):$(id -g)" /nix
+
+      - name: Install Nix
+        uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+        with:
+          nix_conf: |
+            max-jobs = auto
+            experimental-features = nix-command flakes
+
+      - name: Lint changed platforms
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_IOS: ${{ steps.filter.outputs.ios }}
+          RUN_ANDROID: ${{ steps.filter.outputs.android }}
+        run: |
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            RUN_IOS=true
+            RUN_ANDROID=true
+          fi
+          # Warm the devShell once before running any changed platforms in parallel.
+          nix develop .#native-lint --command true
+          pids=()
+          if [[ "$RUN_IOS" == "true" ]]; then
+            nix develop .#native-lint --command just ios-native-lint &
+            pids+=($!)
+          fi
+          if [[ "$RUN_ANDROID" == "true" ]]; then
+            nix develop .#native-lint --command just android-native-lint &
+            pids+=($!)
+          fi
+          status=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || status=1
+          done
+          exit "$status"

@@ -8,9 +8,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   changes:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read # dorny/paths-filter lists the PR's changed files
@@ -49,7 +53,8 @@ jobs:
   model_check:
     needs: changes
     if: needs.changes.outputs.lease_changed == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    # TLC explores 89M states with -workers auto and scales cleanly with cores (~50 s on 8 vCPU vs ~100 s on 4 vCPU, same vCPU-min cost).
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: ☕ Setup Java
@@ -57,13 +62,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: 📦 Cache tla2tools jar
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: formal/.tools
+          key: tla2tools-${{ hashFiles('formal/mailbox-lease/check.sh') }}
       # Prints each known finding's counterexample; the step stays green while
       # every configuration ends the way check.sh expects.
       - name: 🧮 Model-check the mailbox lease
         run: formal/mailbox-lease/check.sh
 
   model_gate:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     needs: [changes, model_check]
     if: always()
     steps:
