@@ -1,8 +1,7 @@
 # Native iOS recurring payments
 
 Tests for recurring payments: schedule math, RN storage compatibility, the
-durable occurrence journal, the executor and its triggers, plus two opt-in live
-regtest payments. Android's equivalent is
+durable occurrence journal, and the executor and its triggers. Android's equivalent is
 [apps/android/RecurringTests/README.md](../../android/RecurringTests/README.md).
 
 ## What the suites cover
@@ -29,8 +28,6 @@ All suites live in `NoahTests`:
   `RecurringAutomationAuthorityTests`, `RecurringRound3RegressionTests`,
   `RecurringOnboardingTests`.
 - **Localization of stable reason codes:** `RecurringLocalizationTests`.
-- **Opt-in live payments:** `RecurringLiveTests` and `RecurringFeeLiveTests`
-  (both in `RecurringLiveTests.swift`).
 
 Crash boundaries and races are covered by deterministic persistence, controller
 and session tests. Real power loss, external LNURL/BOLT12 providers, physical
@@ -55,53 +52,7 @@ xcodebuild -project Noah.xcodeproj -scheme Noah-Regtest \
 ```
 
 Repeat `-only-testing:NoahTests/<Suite>` for each suite you want, or use
-`-only-testing:NoahTests` for everything. Without their environment variables
-the live suites report as skipped.
-
-## Live regtest payments (opt-in)
-
-Both live suites need the regtest stack (`just setup-everything`) and a Noah
-server, and run only on a **new, dedicated simulator**. Each one creates its own
-throwaway wallet, uses production services and refuses to run over an existing
-wallet. Run one suite per invocation, passing variables with the
-`TEST_RUNNER_` prefix:
-
-- `TEST_RUNNER_NOAH_REGTEST_SERVER_URL`: the Noah server, e.g.
-  `http://127.0.0.1:3000`.
-
-**Never retry a failed live payment** until you have inspected the recurring and
-Send journals and the wallet history.
-
-### `RecurringLiveTests`: Ark push and foreground
-
-Variables: `TEST_RUNNER_NOAH_RECURRING_LIVE=1` and
-`TEST_RUNNER_NOAH_RECURRING_RECIPIENT=<fresh external regtest Ark address>`.
-
-1. The test writes its receive address to the app's
-   `Documents/recurring-live-funding-address.txt`. Within 180 seconds, fund it
-   **once** with 10,000 Ark sats (for example with `just bark send`).
-2. It creates a daily 1,000-sat Ark schedule. A real `recurring_payment_due`
-   push payload and a foreground check then run together, followed by a manual
-   trigger, a pause and a cancel. Exactly one payment must result.
-3. It then opens the production recurring list with a future schedule for
-   inspection. Create `Documents/recurring-live-finish` to finish early;
-   otherwise it continues after 180 seconds and cancels that schedule.
-
-On success it writes non-secret results to `Documents/recurring-live-evidence.json`.
-
-### `RecurringFeeLiveTests`: automatic Lightning within the fee cap
-
-Variables: `TEST_RUNNER_NOAH_RECURRING_FEE_LIVE=1` and
-`TEST_RUNNER_NOAH_RECURRING_FEE_OFFER=<fresh reusable regtest CLN BOLT12 offer>`.
-
-Within 180 seconds, either fund `Documents/recurring-fee-funding-address.txt`
-**once** with 30,000 Ark sats, or pay `Documents/recurring-fee-funding-invoice.txt`
-once (31,000 Lightning sats). The test expects exactly one unattended 20,000-sat
-BOLT12 payment across repeated triggers and a consumed occurrence. It then
-cancels the schedule and deletes its wallet. On success it writes the quote,
-worst-case fee and cap to `Documents/recurring-fee-evidence.json`. It never
-changes the server's fee policy, so above-cap behaviour is covered only by the
-deterministic tests.
+`-only-testing:NoahTests` for everything.
 
 ## Contract and safety
 

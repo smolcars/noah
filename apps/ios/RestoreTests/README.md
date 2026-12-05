@@ -1,8 +1,6 @@
 # Native restore checks
 
-Use a disposable simulator and an already-running regtest server with S3 configured (the examples use port 3100). Do not restart shared containers. These checks fund a throwaway wallet; never run the opt-in checkpoints against a wallet you need.
-
-Start with a fresh simulator or reset its Keychain before creating the reference wallet. Reusing a simulator after manually deleting only its seed can leave a server token for a previous test wallet. Do not reset the Keychain between the reference backup and the stored-seed restore.
+Use a disposable simulator (and an already-running regtest server with S3 configured if running `TEST_RUNNER_NOAH_BACKUP_IT=1`). Do not restart shared containers.
 
 ## Unit and integration suites
 

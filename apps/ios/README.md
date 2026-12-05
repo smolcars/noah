@@ -87,7 +87,6 @@ Settings follows [`docs/native-rewrite/design/settings.md`](../../docs/native-re
   - `DeleteWalletSheet`: `WalletDeletion` keeps a running delete locked across pose changes.
 
   VTXOs and On-chain live in `Features/Onchain`, and Recurring in `Features/Recurring`. The emergency exit has its own section below.
-- **Fixtures:** `NoahTests/SettingsShotTests` (opt-in, `TEST_RUNNER_NOAH_SET_SHOTS=1`). Write a state to the app's `Documents/set-shot`: `root`, `profile`, `lightning-address`, `email`, `backup`, `recovery-gated`, `recovery-shown`, `vtxos`, `vtxo`, `onchain`, `recurring`, `schedule`, `editor`, `notifications`, `advanced`, `ark-server`, `esplora`, `logs`, `debug`, `feedback`, `about`, `delete`, `unit`, `currency` or `language`. The phrase is the prototype's sample phrase. Light and dark follow the simulator's appearance; the Duo open shows the panes.
 - **Tests:** `SettingsNavigationTests`, `SettingsDebugSuspendTests`, `SettingsSafetyTests`, `RecoveryPhraseGateTests`, `BackupStatusTests` and `VtxoListTests`.
 - **Live on `noah-bark08`** (blocks 890–894 mined for these checks):
   - Move to Ark: 150,000 sats from On-chain (Ark fee 330, network fee 155). Send's block row showed "Waiting for block 891", and the VTXO became spendable after its third confirmation.
@@ -123,15 +122,6 @@ The emergency exit follows [`docs/native-rewrite/design/exit.md`](../../docs/nat
   - Claim disables "To" while a review runs, waits for a running review before asking again, and offers Review again once a review for the current inputs ends without a quote. Start offers Review again the same way.
   - Start and Claim leave the page only once something was submitted (`confirm()` returns it). An estimate that fails at submit keeps the page, with "Continue without estimate".
 - **"Fees more than it's worth":** each VTXO is priced on its own (`shortcut:` until bark-bolt-ffi exposes per-transaction estimate data). Each keeps its own result, failures included. All leaves the uneconomic ones out and waits until every VTXO is classified; Try again re-prices the failed ones.
-- **Fixtures:** `NoahTests/ExitShotTests` (opt-in, `TEST_RUNNER_NOAH_EXIT_SHOTS=1`). Write a state to the app's `Documents/exit-shot`, as with Settings. The states are:
-  - `warn`, `warn-live`;
-  - `choose`, `choose-all`, `choose-unfunded`;
-  - `review`, `review-unfunded`, `review-unknown`, `review-again`;
-  - `progress-<lift|publish|sending|mempool|confirm|onchain|wait|claimable|claiming|claimed|nofunds|feesrose|stuck|shared|stale|canceled|spent>`;
-  - `claim-other`, `claim-phone`, `claim-invalid`, `claim-again`;
-  - `list`, `list-plain`.
-
-  Light, dark and Reduce Motion follow the simulator; the Duo open shows the panes.
 - **Tests:**
   - `ExitProgressTests`: states to phases and pictures, needs-funds, its episodes and exit runs, sightings, fee rises, stale, every node of a longer path after Start, the fee rule and its All, the Settings row, sharing and its picture's spacing, claim addresses and the batched claim split;
   - `ExitHoldTests` and `ExitRestartTests`: one submission per hold; and, through the real start and claim paths with the durable journal, one wallet mutation across a scene re-activation and a restart, and no success when the estimate at submit fails;

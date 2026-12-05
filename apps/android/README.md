@@ -540,7 +540,7 @@ changed. Client/server hooks were skipped for these native-only commits.
   generated. Production upgraded RN wallets already have that address. Onboarding
   must generate its address before the existing `ServerRegistration.peekAddress(0)`.
 
-To run the gated test on a disposable emulator **you created**:
+To run `PushCompatibilityTest` on a disposable emulator **you created**:
 
 ```sh
 nix develop --command sh -c 'cd apps/android && ./gradlew -PnoahRegtestServerURL=http://10.0.2.2:3100 :app:assembleRegtestDebug :app:assembleRegtestDebugAndroidTest'
@@ -550,12 +550,7 @@ adb -s YOUR_SERIAL shell pm grant com.noahwallet.regtest android.permission.POST
 adb -s YOUR_SERIAL shell am instrument -w -e class com.noahwallet.services.PushCompatibilityTest com.noahwallet.regtest.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-The live test creates/resumes a throwaway wallet and exports only its public auth
-identity to `no_backup/push-test-public-key` for targeting the test push row. It keeps
-the app data for background delivery checks; remove the disposable AVD afterward.
-`simulateRnMessageThroughFirebaseService` additionally accepts `-e noahPushK1 <k1>`
-for a pending maintenance row owned by that test identity. Do not run UI automation
-instrumentation concurrently with these tests.
+Do not run UI automation instrumentation concurrently with `PushCompatibilityTest`.
 
 Still unverified: an actual RN → native upgrade retaining a registered Expo token,
 push before opening that update, physical devices/Doze/token rotation, API 24–30's
@@ -611,11 +606,9 @@ less those coins while they're unspent, and passes them to `prepareBoard` as exc
 so it prepares once, by amount, and their value stays on-chain. A review whose inputs still include one is never
 offered. Manual Move to Ark excludes nothing. A submitted claim shows as claiming until bark's next progress marks it. Each broadcast claim's actual fee, exits and destination are kept apart from the
 journal (`ExitClaimRecords`), so a finished exit still shows what it received after its attempt is acknowledged.
-`ExitDeviceTest` (hold submits once, Claim off until a valid reviewed address, Cancel only while allowed, synthetic
-book and tabletop folds, recreation) and `ExitSubmitDeviceTest` (start and claim reach a fake bark once through the
-real pages, session and on-disk journal, across a posture change and process death) run unconditionally. Opt-in fixture gallery (no wallet):
-`-e class com.noahwallet.onchain.ExitGalleryTest -e noahExitShots <label>` (optionally `-e noahExitScenes warn,list`),
-then pull `files/exit-shots/<label>` with `run-as`. `ExitLiveTest` adds owned-wallet stages for the live check:
+`ExitSubmitDeviceTest` (start and claim reach a fake bark once through the
+real pages, session and on-disk journal, across a posture change and process death) runs unconditionally.
+`ExitLiveTest` adds owned-wallet stages for the live check:
 `board-all` (no confirmed on-chain funds left), `inspect` (each exit's packages, fee children and waiting package fee)
 and `ledger` (auto-board's handled ledger and what it would offer).
 

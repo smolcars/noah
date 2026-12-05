@@ -40,12 +40,11 @@ adb -s YOUR_SERIAL shell am instrument -w \
 unconditionally and checks that the platform recovery word field keeps words
 visible while disabling keyboard learning, suggestions, saved state and autofill.
 
-Opt-in shield classes, run the same way with `-e class com.noahwallet.ui.<Class>`:
+Other shield classes, run the same way with `-e class com.noahwallet.ui.<Class>`:
 
-- `RestoreShieldDeviceTest` (`-e noahRestoreShield disposable-emulator`): samples
-  `FLAG_SECURE` through Restoring, a recreation and the failure return, on both the
-  stored-phrase and typed-phrase paths. Pass means zero unshielded samples. Its
-  hosted cases run without the flag.
+- `RestoreShieldDeviceTest`: runs unconditionally in a hosted activity and verifies
+  `FLAG_SECURE` stays active across `model.step` transitions until Home replaces
+  onboarding.
 - `RecoveryPhraseShieldDeviceTest` (`-e noahPhraseShield disposable-emulator`):
   creates a throwaway wallet, reveals Settings' recovery phrase and rotates the
   real `MainActivity` with App lock off, sampling `FLAG_SECURE` throughout.

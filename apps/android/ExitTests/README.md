@@ -13,9 +13,9 @@ is skipped unless its argument is passed. iOS's counterpart is
   [apps/fixtures](../../fixtures/README.md). `OnchainJournalTest`,
   `OnchainOperationsTest` and `OnchainModelTest` cover durable attempts, reviews,
   overrides and recovery. `BoardPreparationsTest` covers boarding, `ExitStagesTest` the
-  exit pages' phases, and `VtxoRulesTest` and `VtxoSelectionSemanticsTest` VTXOs.
+  exit pages' phases, and `VtxoRulesTest` covers VTXOs.
 - Instrumented, always on: `ExitSubmitDeviceTest` (start and claim reach a fake bark
-  once, across a posture change and process death) and `RenewReviewTest`.
+  once, across a posture change and process death).
 
 The fixtures come from RN's sources. They are frozen from the React Native app and edited by hand; keep both platforms' tests passing.
 

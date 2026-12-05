@@ -39,8 +39,8 @@ xcodebuild -project Noah.xcodeproj -scheme Noah-Regtest \
 Keep simulator signing on: `CODE_SIGNING_ALLOWED=NO` removes the Keychain
 entitlements, and the Keychain tests then fail. Select a suite with
 `-only-testing:NoahTests/<Suite>`. Read results as for Send (see
-[Running](../SendTests/README.md#running)). In a normal run, `ExitLiveTests` and
-`ExitShotTests` show as skipped.
+[Running](../SendTests/README.md#running)). In a normal run, `ExitLiveTests`
+shows as skipped.
 
 ## Live regtest stages
 
@@ -84,19 +84,3 @@ simulator, and never repeat a stage without reading its evidence first.
 Each stage writes `m6-live-<stage>.json` (plus `m6-live-board.json`,
 `m6-live-claim-receipt.json`, `m6-live-max.json`, `m6-live-canceled-id.txt` and so on)
 to Documents. Pass means the single selected test passed.
-
-## Screenshot fixtures
-
-`ExitShotTests` (`NOAH_EXIT_SHOTS=1`) shows the real exit pages in Settings' stack with
-fake wallet data. Write a state name (listed in the test's header comment) to
-`Documents/exit-shot`, wait for `exit-shot-ready`, and take the screenshot. `stop` ends
-the session. Light and dark follow the simulator. A wide window shows the panes.
-
-The states include the v2 pictures' harder cases: `progress-deep` (nine transactions),
-`progress-shared3` (three exits sharing a path), `progress-claimed-other` (claimed to
-another wallet), `warn-many` (the exits card, pending and past), `warn-past` (past exits
-only) and `warn-late` (the exits arrive 1.5 s after the page opens, so the card's arrival
-can be recorded). After a progress state, `step progress-<state>` keeps the page on screen
-and moves it to that state, as a new read would, so the motion can be recorded (for
-example `progress-mempool`, then `step progress-confirm`). `open list` pushes the Exits
-list over the page and `back` pops it, as Settings' stack does.

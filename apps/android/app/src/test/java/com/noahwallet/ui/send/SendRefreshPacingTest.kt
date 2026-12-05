@@ -37,21 +37,28 @@ class SendRefreshPacingTest {
         assertEquals("deferred check slept the remainder of the window", listOf(25_000L), slept)
         assertEquals("deferred check ran once due", 2, runs)
 
-        // If another refresh completes while whenDue is waiting, whenDue bails without double-running.
+        // If another refresh completes while whenDue is waiting, whenDue bails without sleeping again or running its callback.
         now = 1_000L
-        var observed = 0
+        var initialRuns = 0
+        var competitorRuns = 0
+        var waiterRuns = 0
+        val bailoutSleeps = mutableListOf<Long>()
         var competed = false
         var latePacing: SendRefresh? = null
         latePacing = SendRefresh(every = 30_000, clock = { now }, sleep = { ms ->
+            bailoutSleeps += ms
             now += ms
             if (!competed) {
                 competed = true
-                latePacing!!.ifDue { observed++ }
+                latePacing!!.ifDue { competitorRuns++ }
             }
         })
-        latePacing.ifDue { observed++ }
+        latePacing.ifDue { initialRuns++ }
         now += 10_000
-        latePacing.whenDue { observed++ }
-        assertEquals("bails out when another refresh already updated refreshedAt", 2, observed)
+        latePacing.whenDue { waiterRuns++ }
+        assertEquals(1, initialRuns)
+        assertEquals("competing refresh ran during the wait", 1, competitorRuns)
+        assertEquals("waiter bailed out without running its callback", 0, waiterRuns)
+        assertEquals("waiter returned without sleeping another interval", listOf(20_000L), bailoutSleeps)
     }
 }

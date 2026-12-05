@@ -27,7 +27,10 @@ class SettingsDeviceTest {
     private var hosts by mutableIntStateOf(0)
 
     @Before fun model() {
-        compose.runOnUiThread { model = AppModel(InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application) }
+        compose.runOnUiThread {
+            model = AppModel(InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as Application)
+            model.walletLock.reset()
+        }
     }
 
     private fun host(page: NavKey) {
