@@ -24,4 +24,30 @@ class SendRefreshPacingTest {
         now += 31_000
         assertEquals(0L, pacing.wait())
     }
+
+    @Test fun aSkippedCheckRunsOnceItIsDueUnlessAnotherRefreshLandedFirst() = runBlocking {
+        var now = 1_000L
+        var runs = 0
+        val slept = mutableListOf<Long>()
+        val pacing = SendRefresh(every = 30_000, clock = { now }, sleep = { ms -> slept += ms; now += ms })
+
+        pacing.ifDue { runs++ }
+        now += 5_000
+        pacing.whenDue { runs++ }
+        assertEquals("deferred check slept the remainder of the window", listOf(25_000L), slept)
+        assertEquals("deferred check ran once due", 2, runs)
+
+        // If another refresh completes while whenDue is waiting, whenDue bails without double-running.
+        now = 1_000L
+        var observed = 0
+        var latePacing: SendRefresh? = null
+        latePacing = SendRefresh(every = 30_000, clock = { now }, sleep = { ms ->
+            now += ms
+            latePacing!!.ifDue { observed++ }
+        })
+        latePacing.ifDue { observed++ }
+        now += 10_000
+        latePacing.whenDue { observed++ }
+        assertEquals("bails out when another refresh already updated refreshedAt", 2, observed)
+    }
 }

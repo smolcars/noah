@@ -61,32 +61,20 @@ Other opt-in classes, run the same way with `-e class com.noahwallet.ui.<Class>`
   `FLAG_SECURE` through Restoring, a recreation and the failure return, on both the
   stored-phrase and typed-phrase paths. Pass means zero unshielded samples. Its
   hosted cases run without the flag.
-- `RecoveryPhraseShieldDeviceTest` (`-e noahPhraseShield disposable-emulator`):
-  creates a throwaway wallet, reveals Settings' recovery phrase and rotates; the
-  words must stay hidden.
-- `StoredSeedShotsTest` (`-e noahStoredSeedShots <label>`): captures the suspended,
-  idle, restoring and error states of "Recovery phrase found". Build with
-  `-PnoahRegtestServerURL=http://10.0.2.2:3199`, a host port that accepts
-  connections and never answers, so Restore holds and then fails. Copy a capture
-  with `adb exec-out run-as com.noahwallet.regtest cat files/stored-seed-shots/<label>/idle.png > idle.png`.
 
 No recovery phrase appears in shell arguments, runner output, screenshots or saved
 accessibility trees: the tests inject words directly into the private fields.
-`platformWordFieldsAreVisibleAndKeepTheKeyboardPrivate` and
-`interruptedJournalAndWaitingSecretNeverOfferCreation` are known to fail for
-reasons unrelated to restore (a single-line field transformation, and changed lock
-copy).
 
 ## Process-death recovery checks
 
-`apps/android/UpgradeTests/settings-restore-faults.sh` stages each restore-settings
+`apps/android/RestoreTests/settings-restore-faults.sh` stages each restore-settings
 boundary of `SettingsFailureTest#interruptedRestoreSettlesWhileSettingsFailAtEveryBoundary`,
 force-stops the app there, and checks recovery in a fresh process. Install both
 APKs first. The script requires `ANDROID_SERIAL=emulator-5610` and the name of the
 AVD you created on that port:
 
 ```sh
-ANDROID_SERIAL=emulator-5610 apps/android/UpgradeTests/settings-restore-faults.sh <your-avd-name>
+ANDROID_SERIAL=emulator-5610 apps/android/RestoreTests/settings-restore-faults.sh <your-avd-name>
 ```
 
 It prints `<step>: process killed, fresh-process recovery passed` for each

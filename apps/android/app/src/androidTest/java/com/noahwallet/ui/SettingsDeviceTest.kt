@@ -1,6 +1,7 @@
 package com.noahwallet.ui
 
 import android.app.Application
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -101,10 +102,22 @@ class SettingsDeviceTest {
             revealed.show(sample, model.walletLock.generation)
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("recovery-word-1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        // A fold or rotation recreates the activity: the page and the words stay, without asking again.
+        // With App lock off, FLAG_SECURE is still set while the recovery phrase is shown.
+        assertFalse(model.walletLock.enabled)
+        assertTrue(model.walletLock.secure)
+        compose.activityRule.scenario.onActivity {
+            assertTrue((it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
+        }
+        // A fold or rotation recreates the activity: the handoff keeps walletLock.secure on without dropping a frame,
+        // and the recreated window re-applies FLAG_SECURE with the words still visible.
         compose.activityRule.scenario.recreate()
+        assertTrue("handoff keeps screenshot shield active across recreation", model.walletLock.secure)
         hosts--; host(SettingsDestination.Seed)
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("recovery-word-1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(model.walletLock.secure)
+        compose.activityRule.scenario.onActivity {
+            assertTrue((it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0)
+        }
         // After leaving Noah, a recreation shows the gate, not the words.
         compose.runOnUiThread { model.walletLock.background() }
         compose.activityRule.scenario.recreate()

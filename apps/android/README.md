@@ -285,51 +285,6 @@ run. [Android algorithm availability](https://developer.android.com/reference/ja
 Instrumented tests exercise real Android Keystore GCM and CBC, atomic file
 recovery, the EncryptedSharedPreferences fallback, Expo migration and Android's
 backup crypto provider. They use only unique test aliases and preference keys.
-`UpgradeCompatibilityTest` is skipped unless `noahUpgradeCheck=1`.
-
-For the required end-to-end upgrade, create your own **fresh Google APIs emulator
-with Play Services**, on an explicit port **>=5590**. Both `5554` and `5556` are
-reserved. Use a root-capable image, not a locked Play Store image. Boot with
-`-port 5594 -grpc 8594 -grpc-use-token` (pick unused ports). For the funded flow,
-set `EMULATOR_PROTO_DIR` to the host SDK's `emulator/lib` if the Nix SDK differs.
-`clipboard.py` discovers only that serial's authenticated gRPC endpoint.
-
-```sh
-# The RN regtest release APK is built from tag v1.0.2 (see UpgradeTests/README.md).
-nix develop --command apps/android/UpgradeTests/run.sh emulator-5594 /absolute/path/to/RN.apk
-FUNDED=1 nix develop --command apps/android/UpgradeTests/run.sh emulator-5594 /absolute/path/to/RN.apk
-```
-
-The script refuses an existing Noah installation, builds with two Gradle workers,
-checks matching certificates, and creates RN's wallet through Maestro. FUNDED
-receives 100,000 Ark sats, sends 5,000 back, creates/pauses a 1,234-sat monthly rule,
-sets sats/EUR/hidden balance/name/email-prompt preferences, receives 30,000 confirmed
-onchain sats and declines RN's auto-board prompt using **No, turn off**. It places
-RN's widget and pins a controlled shortcut to the existing MainActivity.
-
-RN's `Device.isDevice` gate skips emulator push registration. The separate test-only
-runner (`-PnoahRNUpgradeBaseline=true`) uses the unchanged RN APK's Expo
-InstallationId and FCM runtime, exchanges a real Expo token in RN's foreground,
-and registers it with Noah using the existing RN auth token. It never reads the
-seed or exports credentials; results contain only hashes. The normal test APK is
-rebuilt separately. A missing real token/UUID baseline fails the upgrade gate.
-
-RN is force-stopped before the full datadir/WAL and MMKV hash are captured. Native
-replaces it with `adb install -r`, with no uninstall or clear-data after wallet
-creation. Instrumentation rejects invalid/foreign seeds without changing DB files,
-then verifies the fingerprint, movement IDs and amounts, Ark/onchain balances,
-settings, every recurring-rule field, Expo UUID/token, shortcut component and widget
-provider metadata. It launches native UI and waits for recurring initialization,
-then confirms the paused rule and balances remain unchanged. Widget bound IDs,
-provider and launcher host are also compared across APK replacement.
-
-The fresh-install prepare flow clears only the new empty test installation.
-Maestro artifacts are private and removed on exit because an onboarding failure
-can capture a recovery phrase. Never restart/reset the shared Docker stack for
-this test. Existing `just bark` now uses `--no-deps`; the harness also uses it
-explicitly. Fund Bark via Bitcoin Core and board if needed, using quiet CLI logs.
-See [how to run it](UpgradeTests/README.md#full-rn--native-replacement)
-and the launcher parser self-check: `python3 apps/android/UpgradeTests/test-launcher.py`.
 
 ### Wallet parity verification on 2026-10-19
 
@@ -616,14 +571,8 @@ Activity follows [its redesign](../../docs/native-rewrite/design/activity.md): H
 `HistoryMapping` (failed and refunded sends, fee-paying renewals, the recurring join, invoice and offer
 descriptions), a Pending group and day groups, search, the filter in ⋯, a row → detail shared-element push with
 a predictive back preview, the export sheet, and book/tabletop splits at the fold.
-`ActivityTransitionTest` (phones) and `ActivityFoldTest` (synthetic folds) run unconditionally. Opt-in:
-- fixture gallery: `-e class com.noahwallet.ui.ActivityGalleryTest -e noahActivityShots <label>` (optionally
-  `-e noahActivityOnly list-busy,detail-failed`), then pull `files/activity-shots/<label>` with `run-as`;
-- the debug preview on a real clock: `adb shell am start -n com.noahwallet.regtest/com.noahwallet.ui.ParityPreviewActivity
-  --es screen activity --es state busy`;
-- live stages on a disposable wallet against a second Bark 0.8 stack (build with the regtest overrides below):
-  `-e class com.noahwallet.ui.ActivityLiveTest -e noahActivityLive <create|fund|pay|fail|nothing-left|onchain|address|chain-send|ack>
-  -e owner activity-disposable` with `-e invoice`, `-e recipient` or `-e amount` as each stage documents.
+`ActivityTransitionTest` (phones) and `ActivityFoldTest` (synthetic folds) run unconditionally. For the debug preview on a real clock:
+`adb shell am start -n com.noahwallet.regtest/com.noahwallet.ui.ParityPreviewActivity --es screen activity --es state busy`.
 
 On regtest, bark finishes an Ark-funded on-chain send once it's in the mempool (`offboard_required_confirmations`
 is 0 off mainnet), so "Confirmed in block N · 1 of 2" only shows on mainnet; on-chain wallet payments show the
@@ -638,10 +587,7 @@ backup and suspended nudges, Activity's VTXO, schedule and exit links, recurring
 and at a book fold (tabletop: list above, page below). The recovery phrase is shown only after authentication (or the
 "No screen lock" sheet), lives in memory (`RevealedPhrase`) and clears when Noah leaves the screen. The emergency
 exit has its own redesign (see Emergency exit below).
-`SettingsDeviceTest` (gates, Back and predictive back on every page, synthetic folds, recreation) runs unconditionally.
-Opt-in gallery on an owned, disposable regtest AVD with its throwaway wallet open:
-`-e class com.noahwallet.ui.SettingsGalleryTest -e noahSettingsShots <label>` (optionally `-e noahSettingsOnly root,delete`),
-then pull `files/settings-shots/<label>` with `run-as`. Its recovery phrase is the public sample, never the wallet's.
+`SettingsDeviceTest` runs unconditionally (recovery phrase gates, `FLAG_SECURE` handoff across recreation, clipboard deadline).
 
 ## Emergency exit
 

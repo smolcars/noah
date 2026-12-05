@@ -45,7 +45,7 @@ Each reinstall needs the server override on launch; `ServerEndpoint` does not pe
 
 ## Process-death recovery checks
 
-`apps/ios/UpgradeTests/settings-restore-faults.sh` stages each restore-settings boundary, terminates the test host there, and checks recovery in a fresh process while preference writes are still denied. It drives `RestoreSettingsRecoveryTests/processDeathRestoreWithFailedSettings()`, which runs only while the script's control file exists.
+`apps/ios/RestoreTests/settings-restore-faults.sh` stages each restore-settings boundary, terminates the test host there, and checks recovery in a fresh process while preference writes are still denied. It drives `RestoreSettingsRecoveryTests/processDeathRestoreWithFailedSettings()`, which runs only while the script's control file exists.
 
 Run `build-for-testing` first, because the script uses the generated `.xctestrun`:
 
@@ -53,7 +53,7 @@ Run `build-for-testing` first, because the script uses the generated `.xctestrun
 xcodebuild -project apps/ios/Noah.xcodeproj -scheme Noah-Regtest \
   -destination "platform=iOS Simulator,id=$NOAH_TEST_UDID" \
   -derivedDataPath <your-derived-data> -parallel-testing-enabled NO build-for-testing
-apps/ios/UpgradeTests/settings-restore-faults.sh "$NOAH_TEST_UDID" <your-derived-data>
+apps/ios/RestoreTests/settings-restore-faults.sh "$NOAH_TEST_UDID" <your-derived-data>
 ```
 
 It prints `<step>: process terminated, fresh-process recovery passed` for each checkpoint and stops at the first failure. These use isolated seed and database fixtures, not a funded restore. When filtering individual tests, keep the trailing `()` (or the Swift Testing parameter signature).

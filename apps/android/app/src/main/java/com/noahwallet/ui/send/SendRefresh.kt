@@ -8,7 +8,11 @@ import kotlinx.coroutines.delay
  * Entering Send and the visible-screen loop share it, and it lives with the screen's presentation, so leaving the
  * tab or recreating the activity can't refresh sooner. An explicit Check status doesn't go through it.
  */
-internal class SendRefresh(private val every: Long = 30_000, private val clock: () -> Long = SystemClock::elapsedRealtime) {
+internal class SendRefresh(
+    private val every: Long = 30_000,
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
+    private val sleep: suspend (Long) -> Unit = ::delay,
+) {
     private var refreshedAt: Long? = null
 
     /** How long until the next automatic refresh is due. */
@@ -18,7 +22,7 @@ internal class SendRefresh(private val every: Long = 30_000, private val clock: 
     suspend fun whenDue(refresh: suspend () -> Unit) {
         val last = refreshedAt
         while (wait() > 0) {
-            delay(wait())
+            sleep(wait())
             if (refreshedAt != last) return
         }
         ifDue(refresh)

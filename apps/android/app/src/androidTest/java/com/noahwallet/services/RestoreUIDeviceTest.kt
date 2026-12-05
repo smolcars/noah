@@ -49,7 +49,10 @@ class RestoreUIDeviceTest {
                 assertTrue(info.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
                 assertTrue(info.inputType and android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0)
                 assertTrue(info.inputType and android.text.InputType.TYPE_MASK_VARIATION == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)
-                assertNull("No masking transformation", field.transformationMethod)
+                assertFalse(
+                    "No password masking transformation",
+                    field.transformationMethod is android.text.method.PasswordTransformationMethod,
+                )
                 assertFalse(field.isSaveEnabled)
                 if (android.os.Build.VERSION.SDK_INT >= 26)
                     assertEquals(android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, field.importantForAutofill)

@@ -28,6 +28,7 @@ class SendHoldTest {
 
     private val wallet = SendFixtures.Wallet(SendFixtures.Outcome.arkSent)
     private val presentation = SendFixtures.presentation(wallet)
+    private var fold by mutableStateOf<WindowRegion?>(null)
 
     private fun review() {
         // Advance the clock by hand: the hold is clock-driven, and an in-flight Lightning bolt never idles.
@@ -36,7 +37,9 @@ class SendHoldTest {
             presentation.model.amount = "500"; presentation.model.continueStage()
             presentation.model.setRecipient(SendFixtures.ark); presentation.model.continueStage()
         }
-        compose.setContent { NoahTheme { SendPreviewHost(presentation, SendFixtures.env()) } }
+        compose.setContent { NoahTheme { CompositionLocalProvider(LocalFoldingFeatures provides listOfNotNull(fold)) {
+            SendPreviewHost(presentation, SendFixtures.env())
+        } } }
         compose.onNodeWithTag("send-hold").assertIsDisplayed()
     }
     private fun hold(millis: Long) {
@@ -128,5 +131,31 @@ class SendHoldTest {
         compose.runOnIdle { assertTrue(presentation.model.controller.locked) }
         // Dismissing instead never sends.
         assertTrue(compose.onAllNodesWithTag("send-hold-confirm").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun poseChangesNeverRepeatASubmission() {
+        review()
+        val view = compose.activity.window.decorView
+        val book = WindowRegion(view.width / 2 - 12, 0, view.width / 2 + 12, view.height)
+        val tabletop = WindowRegion(0, view.height / 2 - 12, view.width, view.height / 2 + 12)
+        // A pose change mid-hold cancels it: nothing is sent.
+        compose.onNodeWithTag("send-hold").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(400)
+        compose.runOnUiThread { fold = book }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onRoot().performTouchInput { up() }
+        compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(0, wallet.calls); assertFalse(presentation.model.controller.locked) }
+        // A full hold in the book pose sends once; folding, bending and unfolding afterwards never sends again.
+        hold(1_000)
+        compose.waitUntil(5_000) { wallet.calls == 1 }
+        for (pose in listOf(tabletop, null, book, null)) {
+            compose.runOnUiThread { fold = pose }
+            compose.mainClock.advanceTimeBy(500)
+            compose.waitForIdle()
+            assertTrue(compose.onAllNodesWithTag("send-hold").fetchSemanticsNodes().isEmpty())
+        }
+        compose.runOnIdle { assertEquals(1, wallet.calls); assertTrue(presentation.model.controller.locked) }
     }
 }

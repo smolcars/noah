@@ -48,18 +48,6 @@ Run a Noah server with S3 configured (the dev `.env`) on another port, e.g. `POR
 
 Don't install native builds onto a simulator that holds an RN Noah install you care about: the bundle IDs are the same, so the native build replaces it (that is the upgrade path, use it deliberately).
 
-## Upgrade test (React Native → native)
-
-Needs the regtest stack (`just setup-everything`), Maestro, and a Release simulator build of the RN app (scheme `Noah-Regtest`), built from a checkout of tag `v1.0.2`, the last tag that contains `client/` ([UpgradeTests/README.md](UpgradeTests/README.md)):
-
-```sh
-apps/ios/UpgradeTests/run.sh <dedicated-simulator-udid> /path/to/Noah-Regtest.app
-```
-
-`FUNDED=1` also receives 100k sats from the regtest bark CLI and sends 5k through the RN Send flow, then requires the native side to report the RN database's fingerprint, movement count and spendable balance.
-
-It wipes that simulator's Noah regtest app, creates a wallet in the RN app with the RN Maestro onboarding flows, installs the native build over it, and runs `UpgradeCompatibilityTests` inside the upgraded app's sandbox (seed, MMKV, wallet DB, opening the DB with bark-bolt-ffi).
-
 ## Activity (2026-10-23)
 
 The Activity tab follows [`docs/native-rewrite/design/activity.md`](../../docs/native-rewrite/design/activity.md).
@@ -72,7 +60,6 @@ The Activity tab follows [`docs/native-rewrite/design/activity.md`](../../docs/n
 - **Shared with Home:** `HistoryMapping`'s Data changes and `HomeActivityRow`. Home's "new" set (`HomeActivityTracker`) now lives in `WalletTabs`, so both tabs read the same one.
 - **Wide windows** (the iPhone Duo open, iPad, landscape) draw each pane's own bar. The system bar would move its buttons to the Duo's side column, across the fold. So search there is a field in the leading pane. Phones use the same field over the system bar: inside a tab on iOS 27, `.searchable`'s minimized toolbar field reopened as soon as it was closed.
 - **Lazy list caveat:** don't put `onScrollVisibilityChange` on rows inside the list's `LazyVStack`. It left rows that moved from Pending to a day drawn with their old record. The new dot's 1.4 s runs as a row `.task` instead.
-- **Fixtures:** `NoahTests/ActivityShotTests` (opt-in, `TEST_RUNNER_NOAH_ACT_SHOTS=1`). Write a state to the app's `Documents/act-shot`, as with the Send/Receive shots. States: `everyday`, `busy`, `empty`, `loading`, `error`, `suspended`, `filter`, `filter-empty`, `search`, `csv`, `confirm`, `detail-<id>[-details]`.
 - **Tests:**
   - `ActivityMappingTests`: Data;
   - `ActivityListTests`: grouping, search, filter, CSV, hidden amounts, the shared dot;

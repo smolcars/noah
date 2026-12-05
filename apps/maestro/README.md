@@ -1,9 +1,8 @@
 # Native Maestro tests (Android)
 
-These flows target **only** `com.noahwallet.regtest`, installed from `apps/android`, on one phone profile. They clear the app's data. Use a dedicated, disposable emulator, never a personal wallet or a physical device. iOS has no Maestro flows here; its onboarding checks live in `apps/ios/OnboardingTests`.
+These flows target **only** `com.noahwallet.regtest`, installed from `apps/android`, on one phone profile. They clear the app's data. Use a dedicated, disposable emulator, never a personal wallet or a physical device.
 
-`rn/` holds the React Native app's flows that the upgrade and backup interop harnesses (`apps/*/UpgradeTests`, `apps/BackupTests`) run against a prebuilt RN app.
-`config.yaml` selects only `smoke/` and `funded/`, so the native suite never runs them.
+`config.yaml` selects `smoke/` and `funded/`.
 
 ## Flows
 
@@ -89,4 +88,4 @@ Android API 35 Google APIs arm64 emulator (`pixel_7`, port 5592), regtest debug 
 | `funded/ark-send` | 18 s | 14 s | 13 s | 14 s |
 | **funded job (wall)** | **84 s** | **82 s** | **80 s** | **82 s** |
 
-The review reached by a deep link sometimes already had its quote (Hold to send) and sometimes showed Next first; `ark-send` handles both, and both happened in these runs. `subflows/send-ark-from-clipboard.yml`, used by the RN↔native BackupTests, passed once on Android; the BackupTests themselves weren't run.
+The review reached by a deep link sometimes already had its quote (Hold to send) and sometimes showed Next first; `ark-send` handles both, and both happened in these runs.
