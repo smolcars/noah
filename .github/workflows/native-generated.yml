@@ -6,7 +6,9 @@ on:
       - "apps/ios/Noah/**"
       - "apps/ios/NoahWidget/**"
       - "apps/ios/Tools/OpenAPIGenerator/**"
-      - "apps/android/app/src/main/**"
+      - "apps/android/app/src/**"
+      - "!apps/android/app/src/test*/**"
+      - "!apps/android/app/src/androidTest*/**"
       - "apps/android/tools/**"
       - "apps/fixtures/**"
       - "apps/i18n/**"
@@ -73,7 +75,7 @@ jobs:
             native_copy:
               - 'apps/ios/Noah/**'
               - 'apps/ios/NoahWidget/**'
-              - 'apps/android/app/src/main/**'
+              - 'apps/android/app/src/**'
               - 'apps/fixtures/translations-coverage.json'
               - 'apps/i18n/**'
               - 'apps/tools/**'

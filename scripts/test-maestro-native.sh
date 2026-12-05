@@ -73,7 +73,15 @@ elif [[ "$suite" == funded ]]; then
 else
   # Single-wallet full run: onboard once, run pre-delete smoke flows, fund & send on that same wallet,
   # then run delete-wallet and restore-validation. Avoids onboarding a second wallet (~35 s saved).
-  run_flows smoke-pre apps/maestro/smoke/onboard-and-receive.yml apps/maestro/smoke/amountless-request.yml
+  smoke_pre=(apps/maestro/smoke/onboard-and-receive.yml apps/maestro/smoke/amountless-request.yml)
+  smoke_post=(apps/maestro/smoke/delete-wallet.yml apps/maestro/smoke/restore-validation.yml)
+  for flow in apps/maestro/smoke/*.yml; do
+    case " ${smoke_pre[*]} ${smoke_post[*]} " in
+      *" $flow "*) ;;
+      *) echo "Smoke flow missing from all-mode list: $flow" >&2; exit 2 ;;
+    esac
+  done
+  run_flows smoke-pre "${smoke_pre[@]}"
   run_funded true
-  run_flows smoke-post apps/maestro/smoke/delete-wallet.yml apps/maestro/smoke/restore-validation.yml
+  run_flows smoke-post "${smoke_post[@]}"
 fi
