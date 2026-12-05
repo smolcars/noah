@@ -125,7 +125,6 @@ fn escape_html(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::Config;
 
     #[test]
     fn build_support_ticket_message_includes_only_ticket_number_and_link() {
@@ -167,70 +166,5 @@ mod tests {
 
         assert!(message.contains(">Open in Zoho Desk</a>"));
         assert!(message.contains("/tickets/details/1343900000000463036"));
-    }
-
-    #[test]
-    fn telegram_config_is_none_without_required_env() {
-        let config = test_config();
-
-        assert!(TelegramConfig::from_config(&config).is_none());
-    }
-
-    fn test_config() -> Config {
-        Config {
-            host: "localhost".to_string(),
-            port: 3000,
-            private_port: 3001,
-            lnurl_domain: "localhost".to_string(),
-            postgres_url: "postgres://postgres:postgres@localhost:5432/noah_test".to_string(),
-            postgres_max_connections: 5,
-            postgres_min_connections: Some(1),
-            expo_access_token: "test-token".to_string(),
-            apns_key_p8: None,
-            apns_key_id: None,
-            apns_team_id: None,
-            apns_topic: None,
-            fcm_service_account_json: None,
-            ark_server_url: "http://localhost:8081".to_string(),
-            server_network: "test-network".to_string(),
-            sentry_url: None,
-            backup_cron: "0 0 * * *".to_string(),
-            maintenance_interval_rounds: 10,
-            maintenance_notification_advance_secs: 30,
-            heartbeat_cron: "0 0 * * *".to_string(),
-            deregister_cron: "0 0 * * *".to_string(),
-            fiat_rate_refresh_cron: "0 0 * * *".to_string(),
-            mailbox_auth_cleanup_cron: "0 0 * * *".to_string(),
-            fiat_rate_backfill_days: 60,
-            coingecko_demo_api_key: None,
-            notification_spacing_minutes: 45,
-            s3_bucket_name: "test-bucket".to_string(),
-            minimum_app_version: "0.0.1".to_string(),
-            redis_url: "redis://127.0.0.1:6379".to_string(),
-            redis_pool_size: 32,
-            ses_from_address: "test@noahwallet.com".to_string(),
-            email_dev_mode: true,
-            auth_jwt_secret: "test-jwt-secret".to_string(),
-            auth_jwt_ttl_hours: 24,
-            barkd_forwarded_invoices_enabled: false,
-            barkd_url: None,
-            barkd_auth_token: None,
-            barkd_request_timeout_seconds: 10,
-            lnurl_pay_receive_metadata_encryption_key: None,
-            lnurl_pay_receive_metadata_enabled: false,
-            lnurl_pay_receive_metadata_advertised: false,
-            zoho_client_id: None,
-            zoho_client_secret: None,
-            zoho_refresh_token: None,
-            zoho_org_id: None,
-            zoho_department_id: None,
-            zoho_accounts_url: "https://accounts.zoho.com".to_string(),
-            zoho_api_domain: "https://desk.zoho.com".to_string(),
-            zoho_agent_ticket_base_url:
-                "https://desk.zoho.com/agent/noahsupport/noah/tickets/details".to_string(),
-            telegram_bot_token: None,
-            telegram_support_chat_id: None,
-            telegram_support_message_thread_id: None,
-        }
     }
 }

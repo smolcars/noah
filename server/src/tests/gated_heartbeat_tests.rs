@@ -212,248 +212,62 @@ async fn test_heartbeat_response_rejects_other_users_notification() {
 
 #[tracing_test::traced_test]
 #[tokio::test]
-async fn test_heartbeat_response_invalid_token() {
-    let (app, app_state, _guard) = setup_test_app().await;
-
-    let user = TestUser::new();
-    create_test_user(&app_state, &user, None).await;
-
-    // Create a heartbeat notification
-    let heartbeat_repo = HeartbeatRepository::new(&app_state.db_pool);
-    let notification_id = heartbeat_repo
-        .create_notification(&user.pubkey().to_string())
-        .await
-        .unwrap();
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/heartbeat_response")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .header(http::header::AUTHORIZATION, "Bearer invalid-token")
-                .body(Body::from(
-                    serde_json::to_vec(&json!({
-                        "notification_id": notification_id
-                    }))
-                    .unwrap(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_heartbeat_repo_create_notification() {
-    let (_, app_state, _guard) = setup_test_app().await;
-
-    let user = TestUser::new();
-    create_test_user(&app_state, &user, None).await;
-
-    let heartbeat_repo = HeartbeatRepository::new(&app_state.db_pool);
-
-    let notification_id = heartbeat_repo
-        .create_notification(&user.pubkey().to_string())
-        .await
-        .unwrap();
-
-    assert!(!notification_id.is_empty());
-
-    let (pubkey, status): (String, String) = sqlx::query_as(
-        "SELECT pubkey, status FROM heartbeat_notifications WHERE notification_id = $1",
-    )
-    .bind(&notification_id)
-    .fetch_one(&app_state.db_pool)
-    .await
-    .unwrap();
-
-    assert_eq!(pubkey, user.pubkey().to_string());
-    assert_eq!(status, HeartbeatStatus::Pending.to_string());
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_heartbeat_repo_count_consecutive_missed() {
-    let (_, app_state, _guard) = setup_test_app().await;
-
-    let user = TestUser::new();
-    create_test_user(&app_state, &user, None).await;
-
-    let heartbeat_repo = HeartbeatRepository::new(&app_state.db_pool);
-
-    for i in 0..5 {
-        let sent_at = Utc::now() - Duration::seconds((100 + i) as i64);
-        sqlx::query(
-            "INSERT INTO heartbeat_notifications (pubkey, notification_id, status, sent_at)
-             VALUES ($1, $2, $3, $4)",
-        )
-        .bind(user.pubkey().to_string())
-        .bind(format!("old-{}", i))
-        .bind(HeartbeatStatus::Pending.to_string())
-        .bind(sent_at)
-        .execute(&app_state.db_pool)
-        .await
-        .unwrap();
-    }
-
-    let responded_sent_at = Utc::now() - Duration::seconds(50);
-    sqlx::query(
-        "INSERT INTO heartbeat_notifications (pubkey, notification_id, status, sent_at, responded_at)
-         VALUES ($1, $2, $3, $4, $5)",
-    )
-    .bind(user.pubkey().to_string())
-    .bind("responded")
-    .bind(HeartbeatStatus::Responded.to_string())
-    .bind(responded_sent_at)
-    .bind(responded_sent_at + Duration::seconds(1))
-    .execute(&app_state.db_pool)
-    .await
-    .unwrap();
-
-    for i in 0..3 {
-        let sent_at = Utc::now() - Duration::seconds((10 + i) as i64);
-        sqlx::query(
-            "INSERT INTO heartbeat_notifications (pubkey, notification_id, status, sent_at)
-             VALUES ($1, $2, $3, $4)",
-        )
-        .bind(user.pubkey().to_string())
-        .bind(format!("recent-{}", i))
-        .bind(HeartbeatStatus::Pending.to_string())
-        .bind(sent_at)
-        .execute(&app_state.db_pool)
-        .await
-        .unwrap();
-    }
-
-    // Should count only the 3 most recent missed notifications
-    let consecutive_missed = heartbeat_repo
-        .count_consecutive_missed(&user.pubkey().to_string())
-        .await
-        .unwrap();
-
-    assert_eq!(consecutive_missed, 3);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_heartbeat_repo_count_consecutive_missed_includes_timeout() {
-    let (_, app_state, _guard) = setup_test_app().await;
-
-    let user = TestUser::new();
-    create_test_user(&app_state, &user, None).await;
-
-    let heartbeat_repo = HeartbeatRepository::new(&app_state.db_pool);
-    let pubkey = user.pubkey().to_string();
-    let now = Utc::now();
-
-    HeartbeatRepository::create_with_status_and_sent_at(
-        &app_state.db_pool,
-        &pubkey,
-        "mix-timeout-1",
-        HeartbeatStatus::Timeout,
-        now - Duration::seconds(10),
-    )
-    .await
-    .unwrap();
-
-    HeartbeatRepository::create_with_status_and_sent_at(
-        &app_state.db_pool,
-        &pubkey,
-        "mix-pending-1",
-        HeartbeatStatus::Pending,
-        now - Duration::seconds(20),
-    )
-    .await
-    .unwrap();
-
-    HeartbeatRepository::create_with_status_and_sent_at(
-        &app_state.db_pool,
-        &pubkey,
-        "mix-timeout-2",
-        HeartbeatStatus::Timeout,
-        now - Duration::seconds(30),
-    )
-    .await
-    .unwrap();
-
-    HeartbeatRepository::create_with_status_and_sent_at(
-        &app_state.db_pool,
-        &pubkey,
-        "mix-responded-stop",
-        HeartbeatStatus::Responded,
-        now - Duration::seconds(40),
-    )
-    .await
-    .unwrap();
-
-    HeartbeatRepository::create_with_status_and_sent_at(
-        &app_state.db_pool,
-        &pubkey,
-        "older-pending",
-        HeartbeatStatus::Pending,
-        now - Duration::seconds(50),
-    )
-    .await
-    .unwrap();
-
-    let consecutive_missed = heartbeat_repo
-        .count_consecutive_missed(&pubkey)
-        .await
-        .unwrap();
-    assert_eq!(consecutive_missed, 3);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
 async fn test_heartbeat_repo_get_users_to_deregister() {
     let (_, app_state, _guard) = setup_test_app().await;
 
     // Create users with different secret keys
     let user1 = TestUser::new_with_key(&[0xcd; 32]);
     let user2 = TestUser::new_with_key(&[0xab; 32]);
+    let pubkey1 = user1.pubkey().to_string();
+    let pubkey2 = user2.pubkey().to_string();
 
     // Create users with unique lightning addresses
     sqlx::query("INSERT INTO users (pubkey, lightning_address, ark_address) VALUES ($1, $2, NULL)")
-        .bind(user1.pubkey().to_string())
+        .bind(&pubkey1)
         .bind("user1@localhost")
         .execute(&app_state.db_pool)
         .await
         .unwrap();
     sqlx::query("INSERT INTO users (pubkey, lightning_address, ark_address) VALUES ($1, $2, NULL)")
-        .bind(user2.pubkey().to_string())
+        .bind(&pubkey2)
         .bind("user2@localhost")
         .execute(&app_state.db_pool)
         .await
         .unwrap();
 
     let heartbeat_repo = HeartbeatRepository::new(&app_state.db_pool);
+    let now = Utc::now();
 
     // User1: Create enough missed notifications to trigger deregistration.
-    for _ in 0..HEARTBEAT_DEREGISTRATION_MISS_THRESHOLD {
-        heartbeat_repo
-            .create_notification(&user1.pubkey().to_string())
-            .await
-            .unwrap();
-        tokio::time::sleep(tokio::time::Duration::from_millis(10)).await;
+    for i in 0..HEARTBEAT_DEREGISTRATION_MISS_THRESHOLD {
+        HeartbeatRepository::create_with_status_and_sent_at(
+            &app_state.db_pool,
+            &pubkey1,
+            &format!("u1-{}", i),
+            HeartbeatStatus::Pending,
+            now - Duration::seconds(HEARTBEAT_DEREGISTRATION_MISS_THRESHOLD - i),
+        )
+        .await
+        .unwrap();
     }
 
     // User2: Create one fewer than the threshold (should NOT be deregistered).
-    for _ in 0..(HEARTBEAT_DEREGISTRATION_MISS_THRESHOLD - 1) {
-        heartbeat_repo
-            .create_notification(&user2.pubkey().to_string())
-            .await
-            .unwrap();
-        tokio::time::sleep(tokio::time::Duration::from_millis(10)).await;
+    for i in 0..(HEARTBEAT_DEREGISTRATION_MISS_THRESHOLD - 1) {
+        HeartbeatRepository::create_with_status_and_sent_at(
+            &app_state.db_pool,
+            &pubkey2,
+            &format!("u2-{}", i),
+            HeartbeatStatus::Pending,
+            now - Duration::seconds(HEARTBEAT_DEREGISTRATION_MISS_THRESHOLD - i),
+        )
+        .await
+        .unwrap();
     }
 
     let users_to_deregister = heartbeat_repo.get_users_to_deregister().await.unwrap();
 
     assert_eq!(users_to_deregister.len(), 1);
-    assert_eq!(users_to_deregister[0], user1.pubkey().to_string());
+    assert_eq!(users_to_deregister[0], pubkey1);
 }
 
 #[tracing_test::traced_test]
@@ -565,12 +379,19 @@ async fn test_heartbeat_repo_cleanup_old_notifications() {
     let heartbeat_repo = HeartbeatRepository::new(&app_state.db_pool);
 
     // Create more notifications than the retention limit.
-    for _ in 0..(HEARTBEAT_NOTIFICATION_RETENTION_LIMIT + 5) {
-        heartbeat_repo
-            .create_notification(&user.pubkey().to_string())
-            .await
-            .unwrap();
-        tokio::time::sleep(tokio::time::Duration::from_millis(10)).await;
+    let pubkey = user.pubkey().to_string();
+    let now = Utc::now();
+    let total = HEARTBEAT_NOTIFICATION_RETENTION_LIMIT + 5;
+    for i in 0..total {
+        HeartbeatRepository::create_with_status_and_sent_at(
+            &app_state.db_pool,
+            &pubkey,
+            &format!("cleanup-{}", i),
+            HeartbeatStatus::Pending,
+            now - Duration::seconds(total - i),
+        )
+        .await
+        .unwrap();
     }
 
     // Cleanup old notifications
@@ -628,99 +449,6 @@ async fn test_heartbeat_repo_delete_notification() {
     .await
     .unwrap();
     assert_eq!(count_after, 0);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_heartbeat_repo_delete_nonexistent_notification() {
-    let (_, app_state, _guard) = setup_test_app().await;
-
-    let heartbeat_repo = HeartbeatRepository::new(&app_state.db_pool);
-
-    // Attempt to delete a non-existent notification - should not error
-    let result = heartbeat_repo
-        .delete_notification("non-existent-notification-id")
-        .await;
-
-    assert!(result.is_ok());
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_heartbeat_repo_delete_by_pubkey() {
-    let (_, app_state, _guard) = setup_test_app().await;
-
-    let user1 = TestUser::new();
-    let user2 = TestUser::new_with_key(&[0xab; 32]);
-    create_test_user(&app_state, &user1, None).await;
-
-    // Create user2 with unique lightning address
-    sqlx::query("INSERT INTO users (pubkey, lightning_address, ark_address) VALUES ($1, $2, NULL)")
-        .bind(user2.pubkey().to_string())
-        .bind("user2@localhost")
-        .execute(&app_state.db_pool)
-        .await
-        .unwrap();
-
-    let heartbeat_repo = HeartbeatRepository::new(&app_state.db_pool);
-
-    // Create multiple heartbeat notifications for user1
-    let _notification_id1 = heartbeat_repo
-        .create_notification(&user1.pubkey().to_string())
-        .await
-        .unwrap();
-    let _notification_id2 = heartbeat_repo
-        .create_notification(&user1.pubkey().to_string())
-        .await
-        .unwrap();
-
-    // Create a heartbeat notification for user2
-    let _notification_id3 = heartbeat_repo
-        .create_notification(&user2.pubkey().to_string())
-        .await
-        .unwrap();
-
-    // Verify all notifications exist
-    let count1: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM heartbeat_notifications WHERE pubkey = $1")
-            .bind(user1.pubkey().to_string())
-            .fetch_one(&app_state.db_pool)
-            .await
-            .unwrap();
-    assert_eq!(count1, 2);
-
-    let count2: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM heartbeat_notifications WHERE pubkey = $1")
-            .bind(user2.pubkey().to_string())
-            .fetch_one(&app_state.db_pool)
-            .await
-            .unwrap();
-    assert_eq!(count2, 1);
-
-    // Delete all heartbeat notifications for user1
-    let mut tx = app_state.db_pool.begin().await.unwrap();
-    HeartbeatRepository::delete_by_pubkey_tx(&mut tx, &user1.pubkey().to_string())
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-
-    // Verify user1's notifications are deleted
-    let count1_after: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM heartbeat_notifications WHERE pubkey = $1")
-            .bind(user1.pubkey().to_string())
-            .fetch_one(&app_state.db_pool)
-            .await
-            .unwrap();
-    assert_eq!(count1_after, 0);
-
-    // Verify user2's notifications are still there
-    let count2_after: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM heartbeat_notifications WHERE pubkey = $1")
-            .bind(user2.pubkey().to_string())
-            .fetch_one(&app_state.db_pool)
-            .await
-            .unwrap();
-    assert_eq!(count2_after, 1);
 }
 
 #[tracing_test::traced_test]

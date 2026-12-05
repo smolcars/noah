@@ -1,7 +1,0 @@
-# Fresh emulator only. Never clear state during an upgrade test.
-appId: com.noahwallet.regtest
----
-- launchApp
-- runFlow: ../../maestro/rn/start-wallet-onboarding.yml
-- runFlow: ../../maestro/rn/complete-wallet-onboarding-without-email.yml
-- stopApp

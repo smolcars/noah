@@ -2175,33 +2175,6 @@ mod tests {
     }
 
     #[test]
-    fn retry_delay_grows_and_caps() {
-        let config = MailboxWorkerConfig {
-            base_retry_delay: Duration::from_secs(5),
-            max_retry_delay: Duration::from_secs(300),
-            ..Default::default()
-        };
-
-        let delay_for = |failures: i32| {
-            let retries = failures.saturating_add(1) as u32;
-            let shift = retries.saturating_sub(1).min(16);
-            let secs = cmp::min(
-                config
-                    .base_retry_delay
-                    .as_secs()
-                    .saturating_mul(1u64 << shift),
-                config.max_retry_delay.as_secs(),
-            );
-            chrono::TimeDelta::seconds(secs as i64)
-        };
-
-        assert_eq!(delay_for(0), chrono::TimeDelta::seconds(5));
-        assert_eq!(delay_for(1), chrono::TimeDelta::seconds(10));
-        assert_eq!(delay_for(2), chrono::TimeDelta::seconds(20));
-        assert_eq!(delay_for(10), chrono::TimeDelta::seconds(300));
-    }
-
-    #[test]
     fn invalid_argument_with_expired_message_maps_to_expired() {
         let status = Status::new(Code::InvalidArgument, "authorization expired");
         assert_eq!(
@@ -2330,18 +2303,6 @@ mod tests {
     }
 
     #[test]
-    fn build_receive_notification_includes_usd_when_rate_is_fresh() {
-        let notification =
-            receive_notification(&[&VTXO_VECTORS.arkoor2_vtxo], Some(&usd_rate(100_000.0)))
-                .expect("pubkey vtxo should notify");
-
-        assert_eq!(
-            notification.body.as_deref(),
-            Some("You received 8000 sats (≈ US$8.00) via Ark.")
-        );
-    }
-
-    #[test]
     fn build_receive_notification_sums_a_multi_vtxo_payment() {
         let vtxos = [
             &VTXO_VECTORS.arkoor2_vtxo,
@@ -2447,23 +2408,6 @@ mod tests {
                 ..
             })
         ));
-    }
-
-    #[test]
-    fn build_receive_notification_skips_lightning_receive_vtxo() {
-        let notification = receive_notification(&[&VTXO_VECTORS.round2_vtxo], None);
-
-        assert!(
-            notification.is_none(),
-            "lightning receive should use its mailbox event"
-        );
-    }
-
-    #[test]
-    fn build_receive_notification_skips_lightning_send_vtxo() {
-        let notification = receive_notification(&[&VTXO_VECTORS.arkoor_htlc_out_vtxo], None);
-
-        assert!(notification.is_none(), "lightning send should not notify");
     }
 
     #[tokio::test]

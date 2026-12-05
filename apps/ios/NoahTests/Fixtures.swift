@@ -1,8 +1,36 @@
 import Foundation
+@testable import Noah
 
 /// Loads shared fixtures from `apps/fixtures/<name>.json`, the same files the
 /// Android tests read, so both apps are held to identical behaviour.
 enum Fixtures {
+    static let sampleInvoice = "lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzj"
+        + "csp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2"
+        + "zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+    static let sampleBitcoin = "bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202"
+    static let sampleArk = "tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd"
+
+    @MainActor static func sampleSummary(ark: UInt64, onchain: UInt64 = 0, pending: UInt64 = 0) -> WalletSession.Summary {
+        .init(network: .regtest, fingerprint: "fixture",
+              balance: HomeRulesTests.balance(ark: ark, onchain: onchain, onchainPending: pending), movementCount: 0)
+    }
+
+    static func sampleDate(daysAgo days: Int, hour: Int, minute: Int) -> String {
+        let calendar = Calendar.current
+        let date = calendar.date(byAdding: .day, value: -days, to: calendar.startOfDay(for: Date()))
+            .flatMap { calendar.date(bySettingHour: hour, minute: minute, second: 0, of: $0)
+            }! // swiftlint:disable:this force_unwrapping - near-today Gregorian arithmetic stays in range
+        return HistoryRules.isoDate(date)
+    }
+
+    static func sampleRow(_ id: String, _ type: String, _ amount: Int64, _ direction: String, _ date: String,
+                          to destination: String? = nil, status: String? = "successful", kind: String? = nil,
+                          effective: Int64? = nil) -> HistoryTransaction {
+        HistoryTransaction(id: id, type: type, amount: amount, date: date, direction: direction, source: "ark",
+                           destination: destination, movementStatus: status, movementKind: kind,
+                           effectiveBalanceSat: effective ?? (direction == "incoming" ? amount : -amount))
+    }
+
     struct Case<Input: Decodable, Expected: Decodable>: Decodable {
         let name: String
         let input: Input

@@ -13,10 +13,9 @@ is skipped unless its argument is passed. iOS's counterpart is
   [apps/fixtures](../../fixtures/README.md). `OnchainJournalTest`,
   `OnchainOperationsTest` and `OnchainModelTest` cover durable attempts, reviews,
   overrides and recovery. `BoardPreparationsTest` covers boarding, `ExitStagesTest` the
-  exit pages' phases, and `VtxoRulesTest` and `VtxoSelectionSemanticsTest` VTXOs.
-- Instrumented, always on: `ExitDeviceTest` (hold submits once, claim and cancel
-  rules, folds, recreation), `ExitSubmitDeviceTest` (start and claim reach a fake bark
-  once, across a posture change and process death) and `RenewReviewTest`.
+  exit pages' phases, and `VtxoRulesTest` covers VTXOs.
+- Instrumented, always on: `ExitSubmitDeviceTest` (start and claim reach a fake bark
+  once, across a posture change and process death).
 
 The fixtures come from RN's sources. They are frozen from the React Native app and edited by hand; keep both platforms' tests passing.
 
@@ -28,21 +27,8 @@ nix develop --command sh -c 'cd apps/android && ./gradlew :app:testRegtestDebugU
 
 Add `--tests 'com.noahwallet.onchain.*'` to run only these. For instrumented tests,
 build `:app:assembleRegtestDebugAndroidTest` and install both APKs on your own
-emulator with `adb -s`, as in [SendTests](../SendTests/README.md#live-instrumentation-tests).
+emulator with `adb -s`.
 Never use `./gradlew install*` or `connected*`: they target every connected device.
-
-## Opt-in fixture gallery
-
-`ExitGalleryTest` uses no wallet. It renders every exit page, phase, failure state and
-both claim destinations in the device's current posture, theme and animation setting:
-
-```sh
-adb -s "$SERIAL" shell am instrument -w -e class com.noahwallet.onchain.ExitGalleryTest \
-  -e noahExitShots <label> com.noahwallet.regtest.test/androidx.test.runner.AndroidJUnitRunner
-```
-
-`-e noahExitScenes warn,list` limits the scenes. Pull `files/exit-shots/<label>` with
-`run-as com.noahwallet.regtest`.
 
 ## Live regtest stages
 

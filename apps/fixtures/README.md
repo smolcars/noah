@@ -182,10 +182,8 @@ never touch the RN pair.
 
 Damaged native settings use defaults and the settings notice without reimporting
 RN. Notices persist through background import and are consumed once on visible
-Home. See both UpgradeTests READMEs for native file paths, atomic-write ordering,
-empty recurring server sync, deletion and cleanup behavior. Earlier fixture
-notes about blocking malformed RN stores apply only to direct codec operations,
-not to the best-effort importer.
+Home. Earlier fixture notes about blocking malformed RN stores apply only to
+direct codec operations, not to the best-effort importer.
 
 `backup-crypto.json` and `backup-crypto-unicode.json` contain Node-generated
 AES-GCM envelope vectors (including empty/binary plaintext and original UTF-8
@@ -220,11 +218,6 @@ The decrypt tool fixture/security checks run from the repo root with either
 `bun test scripts/decrypt_backup.test.js` or
 `node --test scripts/decrypt_backup.test.js` (Node 22.2+). They check both native
 exports as well as the independent crypto/archive vectors.
-
-`app-intents-contract.txt` holds the lines of the React Native app's
-`client/ios/SharedAppIntents/NoahAppIntents.swift` that iOS `AppIntentTests` compares
-the native intents against: type and parameter names, authentication policies and Siri
-phrases, which users' saved Shortcuts depend on. It is frozen from tag `v1.0.2`.
 
 `payment-links.json` (38 cases) pins OS deep-link extraction for `bitcoin:`, `lightning:`,
 `lnurlp:` and `noahwallet:` across both apps (`PaymentLinkRoute.destination(for:)` on iOS,

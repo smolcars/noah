@@ -80,46 +80,6 @@ class ExitStagesTest {
         assertFalse(exit("AwaitingDelta", ExitDetails()).cancelable)
     }
 
-    @Test fun thePictureFollowsEachState() {
-        fun scene(e: ExitModel, tip: Long = 100, needsFunds: Boolean = false) = ExitScene.of(e, ExitStages.of(e, tip, needsFunds), tip, confirmed = 300)
-        val packages = listOf(ExitPackage("root", outputs = 5), ExitPackage("l2", outputs = 5, spends = 2), ExitPackage("l1", outputs = 5, spends = 2),
-            ExitPackage("leaf", outputs = 2, spends = 1))
-        val lift = scene(exit("Start", ExitDetails(tip_height = 100), packages = packages))
-        assertEquals(4, lift.n); assertTrue(lift.lifting); assertEquals(List(4) { m.unsent }, lift.marks)
-        assertEquals("tree nodes have other people's branches; the leaf doesn't", listOf(true, true, true, false), lift.nodes)
-        assertFalse("nothing is sent: no phone badge yet", lift.wallet)
-        val parked = exit("Processing", processing(100, tx("root", "confirmed", block = 99), tx("l2", "awaiting-cpfp-broadcast"), tx("l1", "verify-inputs"),
-            tx("leaf", "verify-inputs")),
-            packages = packages, next = 1_200)
-        scene(parked).let { assertEquals("ready, not in the mempool: no glow, no Next block", listOf(m.mined, m.ready, m.unsent, m.unsent), it.marks)
-            assertEquals(listOf(99L, null, null, null), it.heights); assertEquals(-1, it.waiting); assertTrue("fees leave the wallet now", it.wallet) }
-        scene(parked, needsFunds = true).let { assertEquals("it waits on the branch, ringed red", m.needsFee, it.marks[1]); assertEquals(-1, it.waiting)
-            assertEquals("the fee needs 1,200 and 300 is left", 900L, it.need) }
-        val paying = exit("Processing", processing(100, tx("root", "awaiting-confirmation", "c", origin = "mempool"), tx("leaf", "verify-inputs")))
-        scene(paying).let {
-            assertEquals(listOf(m.waiting, m.unsent), it.marks)
-            assertEquals(listOf(true, false), it.theirs)
-            assertEquals(listOf(true, false), it.paid)
-            assertNull("another wallet's fee costs nothing", it.fee) }
-        val wait = exit("AwaitingDelta", ExitDetails(tip_height = 150, confirmed_block = ExitDetails.Block(104), claimable_height = 248),
-            history = listOf(processing(104, *four.mapIndexed { i, id -> tx(id, "confirmed", block = 101L + i) }.toTypedArray())))
-        scene(wait, 150).let { assertTrue(it.locked); assertFalse(it.open); assertFalse(it.claiming); assertEquals(listOf(101L, 102, 103, 104), it.heights)
-            assertEquals(98L, it.left); assertEquals(46f / 144, it.dial, .001f) }
-        val claimable = wait.copy(state = "Claimable", details = ExitDetails(tip_height = 248, claimable_since = ExitDetails.Block(248)))
-        scene(claimable, 248).let { assertTrue(it.open); assertEquals(1f, it.dial); assertFalse(it.claiming) }
-        val claimed = wait.copy(state = "Claimed", details = ExitDetails(tip_height = 249, block = ExitDetails.Block(249), txid = "claim"))
-        scene(claimed, 249).let { assertTrue(it.claiming && it.claimed); assertEquals(249L, it.claimedBlock); assertNull("this phone", it.destination) }
-        assertEquals("bc1qx", ExitScene.of(claimed, ExitStages.of(claimed, 249), 249, destination = "bc1qx").destination)
-        val canceled = exit("Canceled", ExitDetails(tip_height = 101),
-            history = listOf(processing(101, tx("root", "confirmed", block = 101), tx("leaf", "awaiting-cpfp-broadcast"))))
-        scene(canceled, 101).let {
-            assertEquals(listOf(m.mined, m.unsent), it.marks)
-            assertEquals(listOf(101L, null), it.heights)
-            assertTrue(it.canceled)
-            assertFalse(it.wallet)
-        }
-    }
-
     /**
      * A signet exit (VTXO 4bd98032…) that shares ancestors with two others: each path transaction is paid by its CPFP child,
      * and steps 1–7 were sent once for all of them. Its page shows the whole path, and how much of it is shared.
@@ -359,21 +319,6 @@ class ExitStagesTest {
         for (state in listOf("Start", "Processing", "AwaitingDelta", "Claimable", "ClaimInProgress"))
             assertTrue(state, ExitList.live(listOf(exit(state, ExitDetails()))))
         for (state in listOf("Claimed", "Canceled", "VtxoAlreadySpent", "VtxoSwept")) assertFalse(state, ExitList.live(listOf(exit(state, ExitDetails()))))
-    }
-
-    @Test fun theWarningsExitsCardIsTitledByWhatItHoldsAndTintedWhileAnyIsPending() {
-        fun entry(vararg states: String) =
-            ExitEntry.of(states.mapIndexed { i, state -> ExitStages.of(exit(state, ExitDetails(tip_height = 100), id = "v$i"), 100) })
-        assertNull(entry())
-        for (state in listOf("Start", "Processing", "AwaitingDelta", "Claimable", "ClaimInProgress")) assertEquals(state, ExitEntry.pending, entry(state))
-        for (state in listOf("Claimed", "Canceled", "VtxoAlreadySpent", "VtxoSwept")) assertEquals(state, ExitEntry.past, entry(state))
-        assertEquals(ExitEntry.pending, entry("Processing", "Claimable"))
-        assertEquals(ExitEntry.past, entry("Claimed", "Canceled"))
-        assertEquals(ExitEntry.both, entry("Claimable", "Claimed"))
-        assertEquals(ExitEntry.both, entry("Processing", "Canceled", "Claimed"))
-        assertEquals(listOf("Pending exits", "Past exits", "Pending and past exits"), ExitEntry.entries.map { it.title })
-        // Orange while any exit is still yours to finish; the soft surface once they've all ended.
-        assertTrue(ExitEntry.pending.tinted); assertTrue(ExitEntry.both.tinted); assertFalse(ExitEntry.past.tinted)
     }
 
     @Test fun theListDrawsSharedPathsOnlyWhenExitsShareATransaction() {

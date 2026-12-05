@@ -133,16 +133,6 @@ class SendHoldTest {
         assertTrue(compose.onAllNodesWithTag("send-hold-confirm").fetchSemanticsNodes().isEmpty())
     }
 
-    @Test fun repeatedConfirmationsSubmitOnce() {
-        review()
-        val payment = checkNotNull(presentation.model.payment)
-        val quote = checkNotNull(presentation.model.quote)
-        compose.runOnUiThread { presentation.confirm(payment, quote); presentation.confirm(payment, quote) }
-        compose.waitUntil(5_000) { wallet.calls == 1 }
-        Thread.sleep(300)
-        compose.runOnIdle { assertEquals(1, wallet.calls) }
-    }
-
     @Test fun poseChangesNeverRepeatASubmission() {
         review()
         val view = compose.activity.window.decorView

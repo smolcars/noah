@@ -15,48 +15,6 @@ struct CrossPlatformBackupTests {
     struct Input: Decodable { let producer: String; let mnemonic: String; let fileBase64: String }
     struct Expected: Decodable { let fingerprint: String; let movements: Int; let balance: [WalletBalance.Detail] }
 
-    private func session(_ location: WalletDataLocation) -> WalletSession {
-        WalletSession(variant: .regtest, location: location) { mnemonic, datadir, _, create in
-            let config = WalletConfiguration.base(for: .regtest).sdkConfig(userAgent: "cross-backup-fixture")
-            let onchain = create
-                ? try await OnchainWallet.default(network: .regtest, mnemonic: mnemonic, config: config, datadir: datadir)
-                : try await OnchainWallet.openExisting(network: .regtest, mnemonic: mnemonic, config: config, datadir: datadir)
-            let wallet = try await Wallet.openWithOnchain(network: .regtest, mnemonicOrSeed: mnemonic, config: config,
-                                                          args: WalletOpenArgs(runDaemon: false, datadir: datadir, createIfNotExists: create,
-                                                                               createWithoutServer: true, skipRecovery: true), onchain: onchain)
-            return .init(wallet: wallet, onchain: onchain)
-        }
-    }
-
-    /// Run explicitly, then copy tmp/native-backup-ios.json out of this disposable simulator.
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["NOAH_GENERATE_CROSS_BACKUP"] == "1"))
-    func generateIOSServiceExport() async throws {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        let location = WalletDataLocation(variant: .regtest, documentsDirectory: root)
-        let wallet = session(location)
-        do {
-            try await wallet.createNew(mnemonic: Self.phrase, appVersion: "cross-backup-fixture")
-            let summary = try #require(try await wallet.summary())
-            #expect(summary.movementCount == 0)
-            #expect(summary.balance.details.allSatisfy { $0.sats == 0 })
-            let serverURL = try #require(URL(string: "http://unused"))
-            let service = BackupService(session: wallet, client: Client(serverURL: serverURL,
-                                                                        transport: WalletRestorerTests.FakeServer(backupId: "unused", encrypted: root)),
-                                        readMnemonic: { Self.phrase }, scratch: ScratchSpace(root: root.appending(path: "scratch")))
-            let export = try await service.exportEncryptedBackup(to: root.appending(path: "ios.noahbackup"))
-            let fixture: [String: Any] = ["name": "iOS BackupService export", "input": [
-                "producer": "ios", "mnemonic": Self.phrase,
-                "fileBase64": try Data(contentsOf: export.url).base64EncodedString(),
-            ],
-            "expected": ["fingerprint": summary.fingerprint, "movements": summary.movementCount,
-                         "balance": try JSONSerialization.jsonObject(with: JSONEncoder().encode(summary.balance.details))]]
-            try JSONSerialization.data(withJSONObject: fixture, options: [.prettyPrinted, .sortedKeys])
-                .write(to: FileManager.default.temporaryDirectory.appending(path: "native-backup-ios.json"))
-            try await wallet.close()
-        } catch { try? await wallet.close(); try? FileManager.default.removeItem(at: root); throw error }
-        try FileManager.default.removeItem(at: root)
-    }
-
     @Test(.regtestStack) func restoresAndroidServiceExport() async throws {
         let fixtures = try Fixtures.load("native-backups", input: Input.self, expected: Expected.self)
         let fixture = try #require(fixtures.first { $0.input.producer == "android" })

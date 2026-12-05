@@ -2,7 +2,6 @@ package com.noahwallet.ui.send
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Send's automatic refresh: entering Send and the visible-screen loop share one pace of at most every 30 s. */
@@ -26,22 +25,40 @@ class SendRefreshPacingTest {
         assertEquals(0L, pacing.wait())
     }
 
-    @Test fun aSkippedCheckRunsOnceItIsDue() = runBlocking {
-        // Returning to Send just after a refresh, with an uncertain or storage-blocked payment: the check waits, then runs.
+    @Test fun aSkippedCheckRunsOnceItIsDueUnlessAnotherRefreshLandedFirst() = runBlocking {
+        var now = 1_000L
         var runs = 0
-        val pacing = SendRefresh(every = 200, clock = System::currentTimeMillis)
+        val slept = mutableListOf<Long>()
+        val pacing = SendRefresh(every = 30_000, clock = { now }, sleep = { ms -> slept += ms; now += ms })
+
         pacing.ifDue { runs++ }
-        pacing.ifDue { runs++ }
-        assertEquals("returning at once doesn't refresh", 1, runs)
-        val returned = System.currentTimeMillis()
+        now += 5_000
         pacing.whenDue { runs++ }
-        assertEquals("but the check isn't lost", 2, runs)
-        assertTrue("it waited out the pacing window", System.currentTimeMillis() - returned >= 150)
-        // Once due, it runs straight away.
-        Thread.sleep(220)
-        val due = System.currentTimeMillis()
-        pacing.whenDue { runs++ }
-        assertEquals(3, runs)
-        assertTrue(System.currentTimeMillis() - due < 150)
+        assertEquals("deferred check slept the remainder of the window", listOf(25_000L), slept)
+        assertEquals("deferred check ran once due", 2, runs)
+
+        // If another refresh completes while whenDue is waiting, whenDue bails without sleeping again or running its callback.
+        now = 1_000L
+        var initialRuns = 0
+        var competitorRuns = 0
+        var waiterRuns = 0
+        val bailoutSleeps = mutableListOf<Long>()
+        var competed = false
+        var latePacing: SendRefresh? = null
+        latePacing = SendRefresh(every = 30_000, clock = { now }, sleep = { ms ->
+            bailoutSleeps += ms
+            now += ms
+            if (!competed) {
+                competed = true
+                latePacing!!.ifDue { competitorRuns++ }
+            }
+        })
+        latePacing.ifDue { initialRuns++ }
+        now += 10_000
+        latePacing.whenDue { waiterRuns++ }
+        assertEquals(1, initialRuns)
+        assertEquals("competing refresh ran during the wait", 1, competitorRuns)
+        assertEquals("waiter bailed out without running its callback", 0, waiterRuns)
+        assertEquals("waiter returned without sleeping another interval", listOf(20_000L), bailoutSleeps)
     }
 }

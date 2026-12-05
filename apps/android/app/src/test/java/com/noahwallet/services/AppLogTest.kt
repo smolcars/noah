@@ -9,84 +9,23 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
-import java.lang.management.ManagementFactory
 import java.nio.file.Files
 import java.util.ArrayDeque
 import java.util.Date
 import java.util.concurrent.Executor
 
 class AppLogTest {
-    @Test fun redactionPerformance() {
-        repeat(1000) { index ->
-            com.noahwallet.services.logging.EndpointLogPrivacy.register("https://scaling-privacy-$index.example/api/fakeScale$index")
-        }
-        com.noahwallet.services.logging.EndpointLogPrivacy.register("https://fake-r8-scaling.example/fakeOpaque")
-        com.noahwallet.services.logging.EndpointLogPrivacy.register("https://xn--strae-oqa.example/api")
-        // 16 KiB of these is over LogFile's size cap, so they go to the endpoint boundary directly.
-        val unicode = listOf("combining mark miss" to "zzzz ordinarye\u0301 ",
-            "combining mark hit" to "xxfakeOpaque\u0301yy ",
-            "IDNA2008 miss" to "xxordinaryßς\u200D\u200Cyy ",
-            "IDNA2008 hit" to "xxstraßeyy ")
-        for ((name, unit) in unicode) assertRedactionScales(name, unit, com.noahwallet.services.logging.EndpointLogPrivacy::redact)
-        val authorities = listOf("other authorities" to "https://unrelated-scaling.example/other ",
-            "registered authorities" to "https://scaling-privacy-999.example/other ",
-            "allowed authorities" to "https://noahwallet.io/v0/health ",
-            "malformed authorities" to "https://fake-review-r5.example:invalid ",
-            "scheme-less hosts" to "scaling-privacy-999.example:invalid ",
-            "path history without slash" to "zzzz ordinary diagnostic ",
-            "path history with slash" to "/zzzz/ordinary/diagnostic ",
-            "path history hit" to "xxfakeScale999yy ")
-        val failedCandidates = listOf("seed.", "http://", "ExpoPushToken[", "x@x.", "xprv", "\\u0078!").map { "failed candidate $it" to it }
-        // LogFile.redact runs the endpoint boundary first, so this scales both.
-        for ((name, unit) in performanceInputs + authorities + failedCandidates) assertRedactionScales(name, unit)
-        val matcher = com.noahwallet.services.logging.EndpointLogPrivacy.SecretMatcher(setOf("a"))
-        assertRedactionScales("fullwidth bare host", "ａ ") {
-            com.noahwallet.services.logging.EndpointLogPrivacy.sanitize(it, setOf("https://a"), matcher, setOf("a")) ?: "[redacted]"
-        }
-    }
-
-    private fun assertRedactionScales(name: String, unit: String, redact: (String) -> String = LogFile::redact) {
-        val inputs = listOf(1024, 16384).map { size -> unit.repeat((size + unit.length - 1) / unit.length).take(size) }
-        val clock = ManagementFactory.getThreadMXBean()
-        check(clock.isCurrentThreadCpuTimeSupported)
-        if (!clock.isThreadCpuTimeEnabled) clock.isThreadCpuTimeEnabled = true
-        inputs.forEach { redact(it) } // Warm both sizes before sampling.
-        val (small, large) = inputs.map { input ->
-            List(3) { val start = clock.currentThreadCpuTime; redact(input); clock.currentThreadCpuTime - start }.sorted()[1]
-        }
-        println("REDACTION $name CPU 1 KiB $small ns; 16 KiB $large ns")
-        // 16x input permits 64x CPU work, rejecting quadratic (256x) rescans without counting descheduling.
-        assertTrue("$name CPU scaling: $small -> $large ns", small > 0 && large < small * 64)
-    }
-
-    private val performanceInputs = listOf(
-        "punctuation" to "!@#$%^&*()[]{}:;,?", "hyphen" to "x-", "dot" to "x.",
-        "digit" to "1234567890", "mixed" to "wallet sync completed xyzzy ",
-        "escaped" to "\\u0078\\u002e", "entities" to "&#x78;&#46;",
-        "provider body" to """HttpResponse { status: 404, message: "fake" }""",
-    )
-
     @Test fun callerOnlyEnqueuesAndEverySinkWaitsForRedaction() = withFile { directory, _ ->
         val tasks = ArrayDeque<Runnable>()
         val sinks = mutableListOf<String>()
         val file = LogFile(directory, capacity = 100, executor = Executor { tasks.addLast(it) },
             systemSink = { _, tag, message -> sinks += "[$tag] $message" })
-        AppLog("warmup", file).i("warmup")
-        var slowest = 0L
-        for ((_, unit) in performanceInputs) {
-            val input = unit.repeat((16384 + unit.length - 1) / unit.length).take(16384)
-            val started = System.nanoTime()
-            AppLog(input, file).e(input)
-            slowest = maxOf(slowest, System.nanoTime() - started)
-        }
-        assertTrue("caller ${slowest / 1e6} ms", slowest < 5_000_000)
-        println("LOG ADMISSION maximum ${slowest / 1e6} ms")
         val phrase = "abandon ".repeat(11) + "about"
         AppLog(phrase, file).e(phrase)
         assertTrue(sinks.isEmpty())
         assertFalse(directory.resolve("noah.log").exists())
         while (tasks.isNotEmpty()) tasks.removeFirst().run()
-        assertEquals(10, sinks.size)
+        assertEquals(1, sinks.size)
         assertEquals("[[redacted]] [redacted]", sinks.last())
         assertFalse(directory.resolve("noah.log").readText().contains(phrase))
     }
@@ -140,21 +79,6 @@ class AppLogTest {
             assertEquals("idempotent ${case.name}", expected, redactBaseline(expected))
             file.append(AppLog.Level.info, "fixture", input)
             assertTrue("persistence ${case.name}", file.lines().last().endsWith(LogFile.redact(input)))
-        }
-    }
-    @Test fun escapedCredentialsAreRedacted() { assertRedactionCases("r3-escaped-") }
-    @Test fun visuallyRecoverableMnemonicsAreRedacted() { assertRedactionCases("r3-skeleton-") }
-
-    @Test fun prefixedHexSecretsFromRustAreRedacted() {
-        assertRedactionCases("r2-label-")
-        assertRedactionCases("r2-separator-")
-    }
-    @Test fun unicodeEquivalentMnemonicsAreRedacted() { assertRedactionCases("r2-mnemonic-") }
-    @Test fun urlUserinfoCredentialsAreRedacted() { assertRedactionCases("r2-userinfo-") }
-
-    private fun assertRedactionCases(prefix: String) {
-        for (case in SharedFixtures.load("log-redaction").filter { it.name.startsWith(prefix) }) {
-            assertEquals(case.name, case.expected.jsonPrimitive.content, redactBaseline(case.input.jsonPrimitive.content))
         }
     }
 

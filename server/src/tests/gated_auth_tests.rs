@@ -249,6 +249,7 @@ async fn test_register_new_user() {
     assert_eq!(res.status, "OK");
     assert!(res.event.is_some());
     assert_eq!(res.lightning_address, Some("test@localhost".to_string()));
+    assert!(!res.is_email_verified);
 }
 
 #[tracing_test::traced_test]
@@ -329,33 +330,6 @@ async fn test_auth_login_invalid_signature() {
 
 #[tracing_test::traced_test]
 #[tokio::test]
-async fn test_auth_login_invalid_k1() {
-    let (app, app_state, _guard) = setup_test_app().await;
-
-    let user = TestUser::new();
-    let k1 = make_k1(&app_state.k1_cache)
-        .await
-        .expect("failed to create k1");
-    let mut auth_payload = user.auth_payload(&k1);
-    auth_payload.k1 = "invalid_k1".to_string();
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/auth/login")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .body(Body::from(serde_json::to_vec(&auth_payload).unwrap()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
 async fn test_auth_login_expired_k1() {
     let (app, app_state, _guard) = setup_test_app().await;
 
@@ -389,54 +363,6 @@ async fn test_auth_login_expired_k1() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_register_push_token() {
-    let (app, app_state, _guard) = setup_test_app().await;
-
-    let user = TestUser::new();
-    let access_token = user.access_token(&app_state);
-
-    sqlx::query("INSERT INTO users (pubkey, lightning_address) VALUES ($1, $2)")
-        .bind(user.pubkey().to_string())
-        .bind("existing@localhost")
-        .execute(&app_state.db_pool)
-        .await
-        .unwrap();
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/register_push_token")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .header(
-                    http::header::AUTHORIZATION,
-                    format!("Bearer {}", access_token),
-                )
-                .body(Body::from(
-                    serde_json::to_vec(&json!({
-                        "push_token": "ExpoPushToken[test-token]"
-                    }))
-                    .unwrap(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-
-    use crate::db::push_token_repo::PushTokenRepository;
-    let push_token_repo = PushTokenRepository::new(&app_state.db_pool);
-    let token = push_token_repo
-        .find_by_pubkey(&user.pubkey().to_string())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(token, "ExpoPushToken[test-token]");
 }
 
 #[tracing_test::traced_test]

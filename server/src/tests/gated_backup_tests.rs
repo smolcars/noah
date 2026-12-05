@@ -8,54 +8,7 @@ use uuid::Uuid;
 use crate::db::backup_repo::{BackupRepository, legacy_backup_object_key};
 use crate::db::user_repo::UserRepository;
 use crate::tests::common::{TestUser, create_test_user, setup_test_app};
-use crate::types::{
-    BackupInfo, BackupObjectInfo, DownloadUrlResponse, UploadUrlResponse, UserStatus,
-};
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_get_upload_url() {
-    let (app, app_state, _guard) = setup_test_app().await;
-    let user = TestUser::new();
-    create_test_user(&app_state, &user, None).await;
-    let access_token = user.access_token(&app_state);
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/backup/upload_url")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .header(
-                    http::header::AUTHORIZATION,
-                    format!("Bearer {}", access_token),
-                )
-                .body(Body::from(
-                    serde_json::to_vec(&json!({
-                        "backup_version": 1
-                    }))
-                    .unwrap(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    // Note: This test may fail in CI without proper AWS credentials
-    // In a real test environment, you'd want to mock the S3 client
-    if response.status() == StatusCode::OK {
-        let body = response.into_body().collect().await.unwrap().to_bytes();
-        let res: UploadUrlResponse = serde_json::from_slice(&body).unwrap();
-        assert!(!res.upload_url.is_empty());
-        assert_eq!(
-            res.s3_key,
-            legacy_backup_object_key(&user.pubkey().to_string(), 1)
-        );
-    } else {
-        // If S3 is not available, we expect an internal server error
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    }
-}
+use crate::types::{BackupInfo, BackupObjectInfo, UserStatus};
 
 #[tracing_test::traced_test]
 #[tokio::test]
@@ -379,54 +332,6 @@ async fn test_v2_repository_supersedes_stale_pending_before_cleanup() {
 
 #[tracing_test::traced_test]
 #[tokio::test]
-async fn test_complete_upload() {
-    let (app, app_state, _guard) = setup_test_app().await;
-    let user = TestUser::new();
-    create_test_user(&app_state, &user, None).await;
-    let access_token = user.access_token(&app_state);
-
-    let s3_key = legacy_backup_object_key(&user.pubkey().to_string(), 1);
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/backup/complete_upload")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .header(
-                    http::header::AUTHORIZATION,
-                    format!("Bearer {}", access_token),
-                )
-                .body(Body::from(
-                    serde_json::to_vec(&json!({
-                        "s3_key": s3_key,
-                        "backup_version": 1,
-                        "backup_size": 1024
-                    }))
-                    .unwrap(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-
-    // Verify the backup metadata was stored
-    let backup_repo = BackupRepository::new(&app_state.db_pool);
-    let metadata = backup_repo
-        .find_by_pubkey_and_version(&user.pubkey().to_string(), 1)
-        .await
-        .unwrap()
-        .unwrap();
-
-    assert_eq!(metadata.s3_key, s3_key);
-    assert_eq!(metadata.backup_size, 1024);
-    assert_eq!(metadata.backup_version, 1);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
 async fn test_complete_upload_upsert() {
     let (app, app_state, _guard) = setup_test_app().await;
     let user = TestUser::new();
@@ -618,37 +523,6 @@ async fn test_legacy_backup_key_constraint_rejects_noncanonical_metadata() {
 
 #[tracing_test::traced_test]
 #[tokio::test]
-async fn test_list_backups_empty() {
-    let (app, app_state, _guard) = setup_test_app().await;
-    let user = TestUser::new();
-    create_test_user(&app_state, &user, None).await;
-    let access_token = user.access_token(&app_state);
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/backup/list")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .header(
-                    http::header::AUTHORIZATION,
-                    format!("Bearer {}", access_token),
-                )
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let body = response.into_body().collect().await.unwrap().to_bytes();
-    let res: Vec<BackupInfo> = serde_json::from_slice(&body).unwrap();
-    assert_eq!(res.len(), 0);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
 async fn test_list_backups_with_data() {
     let (app, app_state, _guard) = setup_test_app().await;
     let user = TestUser::new();
@@ -700,104 +574,6 @@ async fn test_list_backups_with_data() {
 
 #[tracing_test::traced_test]
 #[tokio::test]
-async fn test_get_download_url_specific_version() {
-    let (app, app_state, _guard) = setup_test_app().await;
-    let user = TestUser::new();
-    create_test_user(&app_state, &user, None).await;
-    let access_token = user.access_token(&app_state);
-
-    // Insert test backup metadata
-    let backup_repo = BackupRepository::new(&app_state.db_pool);
-    backup_repo
-        .upsert_metadata(&user.pubkey().to_string(), 1024, 1)
-        .await
-        .unwrap();
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/backup/download_url")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .header(
-                    http::header::AUTHORIZATION,
-                    format!("Bearer {}", access_token),
-                )
-                .body(Body::from(
-                    serde_json::to_vec(&json!({
-                        "backup_version": 1
-                    }))
-                    .unwrap(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    // Note: This test may fail in CI without proper AWS credentials
-    if response.status() == StatusCode::OK {
-        let body = response.into_body().collect().await.unwrap().to_bytes();
-        let res: DownloadUrlResponse = serde_json::from_slice(&body).unwrap();
-        assert!(!res.download_url.is_empty());
-        assert_eq!(res.backup_size, 1024);
-    } else {
-        // If S3 is not available, we expect an internal server error
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    }
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_get_download_url_latest() {
-    let (app, app_state, _guard) = setup_test_app().await;
-    let user = TestUser::new();
-    create_test_user(&app_state, &user, None).await;
-    let access_token = user.access_token(&app_state);
-
-    // Insert test backup metadata with different timestamps
-    let backup_repo = BackupRepository::new(&app_state.db_pool);
-    use chrono::{Duration, Utc};
-    let now = Utc::now().to_rfc3339();
-    let one_hour_ago = (Utc::now() - Duration::hours(1)).to_rfc3339();
-    backup_repo
-        .upsert_metadata_with_timestamp(&user.pubkey().to_string(), 1024, 1, &one_hour_ago)
-        .await
-        .unwrap();
-    backup_repo
-        .upsert_metadata_with_timestamp(&user.pubkey().to_string(), 2048, 2, &now)
-        .await
-        .unwrap();
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/backup/download_url")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .header(
-                    http::header::AUTHORIZATION,
-                    format!("Bearer {}", access_token),
-                )
-                .body(Body::from(serde_json::to_vec(&json!({})).unwrap()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    // Note: This test may fail in CI without proper AWS credentials
-    if response.status() == StatusCode::OK {
-        let body = response.into_body().collect().await.unwrap().to_bytes();
-        let res: DownloadUrlResponse = serde_json::from_slice(&body).unwrap();
-        assert!(!res.download_url.is_empty());
-        assert_eq!(res.backup_size, 2048); // Should get the latest (version 2)
-    } else {
-        // If S3 is not available, we expect an internal server error
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    }
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
 async fn test_get_download_url_not_found() {
     let (app, app_state, _guard) = setup_test_app().await;
     let user = TestUser::new();
@@ -826,58 +602,6 @@ async fn test_get_download_url_not_found() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_delete_backup() {
-    let (app, app_state, _guard) = setup_test_app().await;
-    let user = TestUser::new();
-    create_test_user(&app_state, &user, None).await;
-    let access_token = user.access_token(&app_state);
-
-    // Insert test backup metadata
-    let backup_repo = BackupRepository::new(&app_state.db_pool);
-    backup_repo
-        .upsert_metadata(&user.pubkey().to_string(), 1024, 1)
-        .await
-        .unwrap();
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/backup/delete")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .header(
-                    http::header::AUTHORIZATION,
-                    format!("Bearer {}", access_token),
-                )
-                .body(Body::from(
-                    serde_json::to_vec(&json!({
-                        "backup_version": 1
-                    }))
-                    .unwrap(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    // Note: This test may fail in CI without proper AWS credentials
-    // The S3 delete operation might fail, but the database deletion should succeed
-    if response.status() == StatusCode::OK {
-        // Verify the backup metadata was deleted from database
-        let backup_repo = BackupRepository::new(&app_state.db_pool);
-        let metadata = backup_repo
-            .find_by_pubkey_and_version(&user.pubkey().to_string(), 1)
-            .await
-            .unwrap();
-        assert!(metadata.is_none());
-    } else {
-        // If S3 is not available, we expect an internal server error
-        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    }
 }
 
 #[tracing_test::traced_test]

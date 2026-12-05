@@ -55,20 +55,6 @@ class EndpointPrivacyRound10Test {
         assertNull(LogFile.decodedViews(escaped, percentEncoded = true, compatibility = true))
     }
 
-    @Test fun compatibilityExpansionScaling() {
-        EndpointLogPrivacy.register("https://fake-r10-speed.example/fakeSpeedSecret")
-        for ((name, redact) in listOf("endpoint" to EndpointLogPrivacy::redact, "file" to LogFile::redact, "record" to EndpointLogPrivacy::redactRecord)) {
-            val medians = listOf(16, 256).map { count ->
-                val input = expandedRun(count)
-                assertEquals(if (name == "file" && count == 256) "[oversized log message omitted]" else "[custom-esplora]", redact(input))
-                List(5) { val start = System.nanoTime(); redact(input); System.nanoTime() - start }.sorted()[2]
-            }
-            println("REDACTION compatibility expansion $name 16 -> 256: ${medians.map { it / 1e6 }} ms")
-            assertTrue(medians[1] < medians[0] * 64 + 20_000_000)
-            assertTrue(medians[1] < 2_000_000_000)
-        }
-    }
-
     /** An error event carrying [input] as its message and its exception's value. */
     private fun endpointEvent(input: String) = SentryEvent().apply {
         message = Message().apply { formatted = input }

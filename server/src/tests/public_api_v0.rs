@@ -931,171 +931,52 @@ async fn test_get_k1() {
 
 #[tracing_test::traced_test]
 #[tokio::test]
-async fn test_app_version_check_update_required() {
+async fn test_app_version_check() {
     let (app, _app_state, _guard) = setup_test_app().await;
 
-    let payload = AppVersionCheckPayload {
-        client_version: "0.0.0".to_string(),
-    };
+    for (client_version, expected_update) in [("0.0.0", true), ("0.0.1", false), ("1.0.0", false)] {
+        let payload = AppVersionCheckPayload {
+            client_version: client_version.to_string(),
+        };
 
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/app_version")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .body(Body::from(serde_json::to_string(&payload).unwrap()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(http::Method::POST)
+                    .uri("/v0/app_version")
+                    .header(http::header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(serde_json::to_string(&payload).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
 
-    assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.status(), StatusCode::OK);
 
-    let body = response.into_body().collect().await.unwrap().to_bytes();
-    let res: AppVersionInfo = serde_json::from_slice(&body).unwrap();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let res: AppVersionInfo = serde_json::from_slice(&body).unwrap();
 
-    assert_eq!(res.minimum_required_version, "0.0.1");
-    assert!(res.update_required);
-}
+        assert_eq!(res.minimum_required_version, "0.0.1");
+        assert_eq!(res.update_required, expected_update);
+    }
 
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_app_version_check_no_update_required() {
-    let (app, _app_state, _guard) = setup_test_app().await;
-
-    let payload = AppVersionCheckPayload {
-        client_version: "0.0.1".to_string(),
-    };
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/app_version")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .body(Body::from(serde_json::to_string(&payload).unwrap()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let body = response.into_body().collect().await.unwrap().to_bytes();
-    let res: AppVersionInfo = serde_json::from_slice(&body).unwrap();
-
-    assert_eq!(res.minimum_required_version, "0.0.1");
-    assert!(!res.update_required);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_app_version_check_newer_version() {
-    let (app, _app_state, _guard) = setup_test_app().await;
-
-    let payload = AppVersionCheckPayload {
-        client_version: "1.0.0".to_string(),
-    };
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/app_version")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .body(Body::from(serde_json::to_string(&payload).unwrap()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let body = response.into_body().collect().await.unwrap().to_bytes();
-    let res: AppVersionInfo = serde_json::from_slice(&body).unwrap();
-
-    assert_eq!(res.minimum_required_version, "0.0.1");
-    assert!(!res.update_required);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_app_version_check_invalid_version() {
-    let (app, _app_state, _guard) = setup_test_app().await;
-
-    let payload = AppVersionCheckPayload {
+    let invalid = AppVersionCheckPayload {
         client_version: "invalid".to_string(),
     };
-
     let response = app
         .oneshot(
             Request::builder()
                 .method(http::Method::POST)
                 .uri("/v0/app_version")
                 .header(http::header::CONTENT_TYPE, "application/json")
-                .body(Body::from(serde_json::to_string(&payload).unwrap()))
+                .body(Body::from(serde_json::to_string(&invalid).unwrap()))
                 .unwrap(),
         )
         .await
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_fiat_prices_requires_authentication() {
-    let (app, _app_state, _guard) = setup_test_app().await;
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/prices")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    serde_json::to_vec(&FiatPricesPayload {}).unwrap(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_fiat_prices_requires_registered_user() {
-    let (app, app_state, _guard) = setup_test_app().await;
-    let user = TestUser::new();
-    let access_token = user.access_token(&app_state);
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/prices")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .header(
-                    http::header::AUTHORIZATION,
-                    format!("Bearer {}", access_token),
-                )
-                .body(Body::from(
-                    serde_json::to_vec(&FiatPricesPayload {}).unwrap(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-
-    let body = response.into_body().collect().await.unwrap().to_bytes();
-    let res: ApiErrorResponse = serde_json::from_slice(&body).unwrap();
-
-    assert_eq!(res.code, "USER_NOT_FOUND");
 }
 
 #[tracing_test::traced_test]

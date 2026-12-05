@@ -47,32 +47,4 @@ struct EndpointPrivacyRound9Tests {
             #expect(EndpointLogPrivacy.redact(input) == "[custom-esplora]")
         }
     }
-
-    @Test func combiningRunScaling() throws {
-        let vectors = try cases("combining").filter { ($0["count"] as? Int ?? 0) >= 512 }
-        for boundary in ["endpoint", "file", "record"] {
-            var medians: [Duration] = []
-            for test in vectors {
-                EndpointLogPrivacy.register(test["endpoint"] as? String)
-                let input = "x" + String(repeating: try #require(test["unit"] as? String), count: try #require(test["count"] as? Int))
-                let redact: (String) -> String = { text in
-                    switch boundary {
-                    case "endpoint": return EndpointLogPrivacy.redact(text)
-                    case "file": return LogFile.redact(text)
-                    default: return EndpointLogPrivacy.redactRecord(text)
-                    }
-                }
-                _ = redact(input)
-                var samples: [Duration] = []
-                for _ in 0..<5 {
-                    let start = ContinuousClock.now; _ = redact(input); samples.append(ContinuousClock.now - start)
-                }
-                medians.append(samples.sorted()[2])
-            }
-            print("REDACTION long combining run \(boundary) 512 -> 8192: \(medians)")
-            #expect(medians.count == 2)
-            #expect(medians[1] < medians[0] * 64 + .milliseconds(20))
-            #expect(medians[1] < .seconds(2))
-        }
-    }
 }

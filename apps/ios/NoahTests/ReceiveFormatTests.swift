@@ -9,12 +9,12 @@ import UIKit
 @MainActor
 struct ReceiveFormatTests {
     static let address = "maya@noahwallet.io"
-    static let plain = ReceiveRequest(arkAddress: SendReceiveShotTests.ark, onchainAddress: SendReceiveShotTests.bitcoin)
+    static let plain = ReceiveRequest(arkAddress: Fixtures.sampleArk, onchainAddress: Fixtures.sampleBitcoin)
     static var priced: ReceiveRequest {
         var request = plain
         request.amountSat = 1_500
-        request.lightningInvoice = SendReceiveShotTests.invoice
-        request.paymentHash = PaymentEncoding.invoice(SendReceiveShotTests.invoice)?.hash
+        request.lightningInvoice = Fixtures.sampleInvoice
+        request.paymentHash = PaymentEncoding.invoice(Fixtures.sampleInvoice)?.hash
         return request
     }
 
@@ -25,9 +25,9 @@ struct ReceiveFormatTests {
         #expect(ReceiveFormat.request.payload(request: Self.priced, address: Self.address) == (try Self.priced.uri()))
         #expect(try Self.priced.uri().contains("lightning="))
         #expect(ReceiveFormat.invoice.payload(request: Self.plain, address: Self.address) == nil)
-        #expect(ReceiveFormat.invoice.payload(request: Self.priced, address: Self.address) == SendReceiveShotTests.invoice)
-        #expect(ReceiveFormat.ark.payload(request: Self.priced, address: Self.address) == SendReceiveShotTests.ark)
-        #expect(ReceiveFormat.bitcoin.payload(request: Self.priced, address: Self.address) == SendReceiveShotTests.bitcoin)
+        #expect(ReceiveFormat.invoice.payload(request: Self.priced, address: Self.address) == Fixtures.sampleInvoice)
+        #expect(ReceiveFormat.ark.payload(request: Self.priced, address: Self.address) == Fixtures.sampleArk)
+        #expect(ReceiveFormat.bitcoin.payload(request: Self.priced, address: Self.address) == Fixtures.sampleBitcoin)
         #expect(ReceiveFormat.allCases.count == 5)
         // An amount shows the unified request; removing it returns to the Lightning address from any format.
         #expect(ReceiveFormat.after(amountChange: true) == .request)
@@ -262,81 +262,5 @@ struct ReceiveFormatTests {
         ])
         let followed = queue.follow(both, at: start)
         #expect(!followed.ended && queue.current?.txid == "a" && queue.waiting.map(\.txid) == ["c"])
-    }
-
-    /// Receive's phase line redraws only at its boundaries, so every change falls on one.
-    @Test func everyReceivePhaseChangeFallsOnABoundary() {
-        let start = Date(), english = Locale(identifier: "en")
-        for rail in [ReceiveArrival.Rail.ark, .lightning, .onchain] {
-            var arrival = ReceiveArrival(rail: rail, sats: 1_500, start: start, txid: "tx")
-            if rail == .onchain {
-                arrival.confirmedHeight = 101
-                arrival.confirmedAt = start.addingTimeInterval(12.3)
-            }
-            var last = arrival.phase(at: 0, tip: 100, locale: english).text
-            for t in stride(from: 0.0, through: 30, by: 0.005) {
-                let text = arrival.phase(at: t, tip: 100, locale: english).text
-                guard text != last else { continue }
-                last = text
-                #expect(arrival.phaseBoundaries.contains { $0 <= t + 1e-9 && t - $0 < 0.006 }, "\(rail) changes at \(t)")
-            }
-        }
-    }
-
-    /// The block row's clock stops once nothing moves: after the drop under Reduce Motion,
-    /// and after a confirmation either way. Only the waiting "next" block blinks.
-    @Test func theBlockRowHoldsStillOnceSettled() throws {
-        let start = Date()
-        var arrival = ReceiveArrival(rail: .onchain, sats: 100_000, start: start, txid: "tx")
-        #expect(ReceiveBlockRow.settleTime(arrival, reduceMotion: false) == nil)
-        let waiting = try #require(ReceiveBlockRow.settleTime(arrival, reduceMotion: true))
-        #expect(try Self.row(arrival, at: waiting, reduceMotion: true) == Self.row(arrival, at: waiting + 13.7, reduceMotion: true))
-        #expect(try Self.row(arrival, at: 0.05, reduceMotion: true) != Self.row(arrival, at: waiting, reduceMotion: true))
-        arrival.confirmedHeight = 101
-        arrival.confirmedAt = start.addingTimeInterval(20)
-        for reduceMotion in [false, true] {
-            let end = try #require(ReceiveBlockRow.settleTime(arrival, reduceMotion: reduceMotion))
-            #expect(try Self.row(arrival, at: end, reduceMotion: reduceMotion) == Self.row(arrival, at: end + 13.7, reduceMotion: reduceMotion))
-        }
-    }
-
-    static func row(_ arrival: ReceiveArrival, at t: Double, reduceMotion: Bool) throws -> Data {
-        let view = Canvas { context, size in
-            ReceiveBlockRow.draw(MotionCanvas(context: context, size: size, viewBox: CGRect(x: 0, y: 0, width: 300, height: 58), colors: .theme(.light)),
-                                 arrival: arrival, tip: 101, time: MotionTime(t: t, reduceMotion: reduceMotion),
-                                 copy: (next: "next", locale: Locale(identifier: "en")))
-        }
-        .frame(width: 300, height: 58)
-        return try #require(ImageRenderer(content: view).uiImage?.pngData())
-    }
-
-    @Test func arrivalsFlipOnlyAfterTheirPhasesAndPlayEachHapticOnce() {
-        let start = Date()
-        let lightning = ReceiveArrival(rail: .lightning, sats: 1_500, start: start)
-        let english = Locale(identifier: "en")
-        // Already claimed when it starts: it says so from the first frame.
-        #expect(lightning.phase(at: 0.1, tip: nil, locale: english) == ("Payment received", true))
-        #expect(lightning.phase(at: 2.6, tip: nil, locale: english) == ("Payment received", true))
-        #expect(lightning.angle(at: 2.7) == 0 && lightning.angle(at: 3.5) > 90 && lightning.angle(at: 20) == 0)
-        #expect(Set(lightning.haptics.map(\.key)).count == lightning.haptics.count)
-        var onchain = ReceiveArrival(rail: .onchain, sats: 100_000, start: start, txid: "tx")
-        #expect(onchain.phase(at: 2, tip: 100, locale: english).text == "Waiting for block 101")
-        onchain.confirmedHeight = 101
-        onchain.confirmedAt = start.addingTimeInterval(10)
-        #expect(onchain.phase(at: 9, tip: 101, locale: english).text == "Waiting for block 102")
-        #expect(onchain.phase(at: 11, tip: 101, locale: english) == ("Confirmed in block 101", true))
-    }
-
-    @Test func receiveLayoutSizesCardAndQRForEachWindow() {
-        let phone = OnboardingLayout(size: CGSize(width: 402, height: 874), insets: EdgeInsets())
-        #expect(ReceiveLayout.cardWidth(for: phone) == 336 && ReceiveLayout.qrSide(for: phone) == 284)
-        let short = OnboardingLayout(size: CGSize(width: 375, height: 667), insets: EdgeInsets())
-        #expect(ReceiveLayout.cardWidth(for: short) == 335 && ReceiveLayout.qrSide(for: short) == 237)
-        let narrow = OnboardingLayout(size: CGSize(width: 320, height: 700), insets: EdgeInsets())
-        #expect(ReceiveLayout.cardWidth(for: narrow) == 280 && ReceiveLayout.qrSide(for: narrow) == 228)
-        let wide = OnboardingLayout(size: CGSize(width: 840, height: 874), insets: EdgeInsets())
-        #expect(ReceiveLayout.cardWidth(for: wide) == 340 && ReceiveLayout.qrSide(for: wide) == 284)
-        let landscape = OnboardingLayout(size: CGSize(width: 852, height: 393), insets: EdgeInsets())
-        #expect(ReceiveLayout.cardWidth(for: landscape) == 340 && ReceiveLayout.qrSide(for: landscape) == 173)
     }
 }

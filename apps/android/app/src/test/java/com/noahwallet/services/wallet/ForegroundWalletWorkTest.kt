@@ -59,17 +59,6 @@ internal class ForegroundWalletWorkTest : WalletSessionFixture() {
         assertEquals(listOf("sync", "maintenance", "exits", "onchain", "sync", "exits", "onchain"), calls)
     }
 
-    /**
-     * The on-chain sync holds the on-chain wallet for its whole Esplora round trip, and Home's balance and history wait
-     * for it: it runs last in every pass, so bark's sync, maintenance, Lightning claims and exit progress don't wait.
-     */
-    @Test fun theOnchainSyncRunsLastInEveryPass() = runBlocking {
-        val calls = mutableListOf<String>()
-        val work = work(calls)
-        work.run(open = 1); work.run(1)
-        assertEquals(listOf("sync", "maintenance", "exits", "onchain", "sync", "exits", "onchain"), calls)
-    }
-
     @Test fun aFailedStageLetsTheRestRunAndIsRethrown() = runBlocking {
         for (failing in listOf("sync", "maintenance", "onchain")) {
             val calls = mutableListOf<String>()
@@ -81,16 +70,6 @@ internal class ForegroundWalletWorkTest : WalletSessionFixture() {
             assertEquals("only a maintenance that failed runs again ($failing)",
                 if (failing == "maintenance") listOf("sync", "maintenance", "exits", "onchain") else listOf("sync", "exits", "onchain"), calls)
         }
-    }
-
-    @Test fun anEntrysPassLogsEachStagesTiming() = runBlocking {
-        val lines = mutableListOf<String>()
-        val work = ForegroundWalletWork(sync = {}, maintenance = {}, refreshes = { 0 }, progressExits = {}, syncOnchain = {}, log = lines::add)
-        work.run(open = 1)
-        assertEquals(listOf("wallet sync", "delegated maintenance", "exit progress", "on-chain sync").flatMap { listOf("$it started", "$it done") },
-            lines.map { it.removePrefix("Foreground pass: ").substringBefore(" at +") })
-        lines.clear(); work.run(1)
-        assertEquals("a tick logs nothing", emptyList<String>(), lines)
     }
 
     /**

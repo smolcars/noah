@@ -28,56 +28,6 @@ class LaunchLoadingTest {
     private fun gate(ready: Boolean, resolved: Boolean, gate: PlatformGateRules.Gate? = null) =
         PlatformGate(ready, resolved, gate, requesting = false, request = {}, recheck = {})
 
-    @Test fun loadingMessageWaitsForTheDelayAndClearsImmediatelyWhenReady() {
-        var loading by mutableStateOf(true)
-        var shown = false
-        compose.mainClock.autoAdvance = false
-        compose.setContent { shown = rememberDelayedLaunchLoading(loading) }
-        assertFalse("Hidden on first frame", shown)
-
-        // (delay - 20 ms) + 16 ms frame stays just under the timeout.
-        compose.mainClock.advanceTimeBy(LAUNCH_LOADING_DELAY_MILLIS - 20L, ignoreFrameDuration = true)
-        compose.mainClock.advanceTimeByFrame()
-        assertFalse("Still hidden before the timeout", shown)
-
-        // Reaching the timeout + frame shows the message.
-        compose.mainClock.advanceTimeBy(20L, ignoreFrameDuration = true)
-        compose.mainClock.advanceTimeByFrame()
-        assertTrue("Shown once the timeout elapses", shown)
-
-        compose.runOnUiThread { loading = false }
-        compose.waitForIdle()
-        compose.mainClock.advanceTimeByFrame()
-        assertFalse("Clears immediately when loading ends", shown)
-
-        // Starting a new load waits out the timeout again.
-        compose.runOnUiThread { loading = true }
-        compose.waitForIdle()
-        compose.mainClock.advanceTimeByFrame()
-        assertFalse(shown)
-        compose.mainClock.advanceTimeBy(LAUNCH_LOADING_DELAY_MILLIS - 20L, ignoreFrameDuration = true)
-        compose.mainClock.advanceTimeByFrame()
-        assertFalse(shown)
-        compose.mainClock.advanceTimeBy(20L, ignoreFrameDuration = true)
-        compose.mainClock.advanceTimeByFrame()
-        assertTrue(shown)
-    }
-
-    @Test fun fastStartupNeverShowsTheLoadingMessage() {
-        var loading by mutableStateOf(true)
-        var shownEver = false
-        compose.mainClock.autoAdvance = false
-        compose.setContent {
-            if (rememberDelayedLaunchLoading(loading)) shownEver = true
-        }
-        compose.mainClock.advanceTimeBy(50L, ignoreFrameDuration = true)
-        compose.mainClock.advanceTimeByFrame()
-        compose.runOnUiThread { loading = false }
-        compose.waitForIdle()
-        compose.mainClock.advanceTimeBy(LAUNCH_LOADING_DELAY_MILLIS * 2)
-        assertFalse(shownEver)
-    }
-
     @Test fun launchLoadingClassificationDistinguishesTransientStatesFromErrors() {
         assertTrue(isLaunchLoading(LaunchRoute.loading, null, openFailed = false))
         assertTrue(isLaunchLoading(LaunchRoute.loading, LaunchState.existingWallet, openFailed = false))

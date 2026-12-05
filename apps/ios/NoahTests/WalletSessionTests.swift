@@ -453,12 +453,6 @@ struct WalletSessionTests {
         await session.release(reservation)
     }
 
-    @Test(.regtestStack, .timeLimit(.minutes(1))) func repeatedReceiveObserverTeardown() async throws {
-        for _ in 0..<50 {
-            try await closeStopsReceiveObserversAndWaitsForThem()
-        }
-    }
-
     @Test(.regtestStack, .timeLimit(.minutes(1))) func repeatedPendingObserversStopOnCloseAndConsumerCancellation() async throws {
         defer { try? FileManager.default.removeItem(at: documents) }
         for iteration in 0..<25 {

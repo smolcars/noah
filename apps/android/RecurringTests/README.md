@@ -28,14 +28,13 @@ JVM tests in `app/src/test/java/com/noahwallet/recurring/`:
   `RecurringUnbudgetedJoinTest`, `RecurringRaceTest`, `RecurringAdmissionRaceTest`,
   `RecurringReadAdmissionTest`, `RecurringProtectedReadRaceTest`,
   `RecurringLiveAdmissionTest`, `RecurringAutomationAuthorityTest`,
-  `RecurringRound3RegressionTest`, `RecurringOnboardingTest`,
+  `RecurringRound3RegressionTest`,
   `RecurringReminderProtectionTest`.
 - **UI and localization:** `RecurringEditorTest`, `RecurringFocusTest`,
   `RecurringHistoryLinkTest`, `RecurringLocalizationTest`.
 
 Instrumentation tests in `app/src/androidTest/java/com/noahwallet/recurring/`:
-`RecurringStorageDeviceTest` (real MMKV envelope and wallet-instance binding) and
-`RecurringLiveTest` (funded payments). Both are opt-in.
+`RecurringStorageDeviceTest` (real MMKV envelope and wallet-instance binding, opt-in).
 
 Filesystem failures, deadline and clock jumps, policy rollback and lifecycle
 races are covered by deterministic tests. Physical FCM/UnifiedPush delivery,
@@ -79,42 +78,6 @@ adb -s YOUR_SERIAL shell am instrument -w -e noahRecurringStorage disposable-emu
   -e class com.noahwallet.recurring.RecurringStorageDeviceTest \
   com.noahwallet.regtest.test/androidx.test.runner.AndroidJUnitRunner
 ```
-
-### Funded live payments
-
-Needs the regtest stack (`just setup-everything`), a Noah server reachable from
-the emulator at the build's regtest server URL (default `http://10.0.2.2:3000`;
-override with `-PnoahRegtestServerURL`), and a fresh reusable BOLT12 offer from
-the stack's CLN (`just cln …`). The app must hold no wallet.
-
-```sh
-adb -s YOUR_SERIAL shell am instrument -w -e noahRecurringLive disposable-emulator \
-  -e offerRecipient <fresh regtest BOLT12 offer> \
-  -e class 'com.noahwallet.recurring.RecurringLiveTest#pushForegroundArkAndAutomaticLightningPayExactlyOnce' \
-  com.noahwallet.regtest.test/androidx.test.runner.AndroidJUnitRunner
-```
-
-1. The test writes an onchain address to the app's
-   `files/recurring-live-funding-address.txt`. Within 180 seconds, send it
-   **100,000 sats once** and confirm it (`just bcli …`).
-2. It boards 30,000 sats and writes `files/recurring-live-board-ready.txt` with
-   the number of confirmations the server requires. Mine exactly that many blocks.
-3. It pays a 1,000-sat Ark schedule to a second wallet it creates itself, then a
-   1,000-sat BOLT12 schedule that must auto-pay within the fee cap. Push and
-   foreground triggers run together, followed by repeat, pause and cancel.
-   Exactly two new payments must result, with both occurrences consumed.
-
-Non-secret results go to `files/recurring-live-evidence.json`. The test leaves a
-future schedule for inspecting the list and editor. Afterwards, run the same
-command with `-e noahRecurringCleanup disposable-emulator` and
-`#cleanupOwnedLiveWallet` instead. It cancels the future schedules and deletes
-the wallet and its saved seed.
-
-**Never rerun a failed or ambiguous payment** until you have inspected the
-recurring and Send journals and the wallet history. Use
-`-e resumeSetupOnly owned-wallet-with-no-send-journals` only to resume after a
-failure *before* any schedule existed. It refuses any recurring policy, Send
-journal or outgoing payment.
 
 ## Contract and safety
 

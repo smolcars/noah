@@ -6,12 +6,10 @@ import com.noahwallet.services.backup.*
 import com.noahwallet.services.server.ServerClient
 import com.noahwallet.services.storage.*
 import com.noahwallet.services.wallet.*
-import io.github.niteshbalusu11.bark.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -27,44 +25,6 @@ class CrossPlatformBackupTest {
         override suspend fun save(value: String) { this.value = value }
     }
     private val phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-
-    @Test fun generateAndroidServiceExport() = runBlocking<Unit> {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("noahGenerateCrossBackup") == "1")
-        val root = File(context.cacheDir, "cross-backup-${UUID.randomUUID()}").apply { mkdirs() }
-        val location = WalletDataLocation(root, "regtest")
-        val session = WalletSession("regtest", location)
-        try {
-            // Offline factory initializes only a synthetic SDK database; BackupService takes its own snapshot.
-            location.directory.mkdirs()
-            val config = WalletConfiguration.base("regtest").sdkConfig("cross-backup-fixture")
-            OnchainWallet.default(Network.REGTEST, phrase, config, location.directory.path).use { chain ->
-                Wallet.openWithOnchain(Network.REGTEST, phrase, config,
-                    WalletOpenArgs(runDaemon = false, datadir = location.directory.path,
-                        createWithoutServer = true, skipRecovery = true), chain).use { it.stopDaemonWait() }
-            }
-            session.ensureOpen(phrase, "cross-backup-fixture")
-            val summary = session.summary()!!
-            assertEquals(0, summary.movementCount); assertTrue(summary.balance.details.all { it.sats == 0uL })
-            ServerClient.make("http://unused").use { client ->
-                val service = BackupService(session, client, { phrase }, ScratchSpace(File(root, "scratch")))
-                val export = service.exportEncryptedBackup("android.noahbackup")
-                try {
-                    val fixture = buildJsonObject {
-                        put("name", "Android BackupService export")
-                        putJsonObject("input") {
-                            put("producer", "android"); put("mnemonic", phrase)
-                            put("fileBase64", java.util.Base64.getEncoder().encodeToString(export.archive.file.readBytes()))
-                        }
-                        putJsonObject("expected") {
-                            put("fingerprint", summary.fingerprint); put("movements", summary.movementCount)
-                            put("balance", Json.encodeToJsonElement(ListSerializer(WalletBalance.Detail.serializer()), summary.balance.details))
-                        }
-                    }
-                    File(context.cacheDir, "native-backup-android.json").writeText(fixture.toString())
-                } finally { export.discard() }
-            }
-        } finally { session.close(); root.deleteRecursively() }
-    }
 
     @Test fun restoresIOSServiceExport() = runBlocking<Unit> {
         val cases = Json.parseToJsonElement(instrumentation.context.assets.open("native-backups.json")

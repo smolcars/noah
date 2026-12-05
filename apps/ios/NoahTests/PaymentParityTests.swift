@@ -69,7 +69,7 @@ import Testing
     @Test func aSkippedEntryCheckRunsOnceTheWindowPasses() async {
         let checks = RecurringExecutorTests.Locked(0)
         let storage = SendPaymentTests.Storage()
-        storage.attempt = .init(payment: SendPayment(destination: SendReceiveShotTests.invoice, method: "lightning", amount: 1_500),
+        storage.attempt = .init(payment: SendPayment(destination: Fixtures.sampleInvoice, method: "lightning", amount: 1_500),
                                 snapshot: .init(movementIDs: []))
         let controller = SendPaymentController(dependencies: .init(
             prepare: { _, _ in SendSnapshot(movementIDs: []) }, pay: { _, _, _ in SendReceipt(amount: 1_500) },
