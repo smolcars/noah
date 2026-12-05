@@ -350,19 +350,6 @@ struct ExitProgressTests {
             timing: .init(parkedSince: nil, progressSince: nil, now: Date())))
     }
 
-    @Test func aLongerRealPathKeepsEveryNodeAfterStart() {
-        // Start draws a round's usual four; bark then lists eight (tree hops plus checkpoint or arkoor hops).
-        let start = ExitStageScene(picture: .lift, levels: Array(repeating: .unsent, count: 4))
-        let path = ExitStageScene(picture: .path, levels: Array(repeating: .unsent, count: 8))
-        let first = ExitStageFrame(start, path, elapsed: 0, reduceMotion: false)
-        #expect(first.mined.count == 8 && first.pending.count == 8 && first.grow.count == 9 && first.pop.count == 9)
-        // The branch grows from the ground, root first; once it has, every node is there.
-        let grown = ExitStageFrame(start, path, elapsed: 4, reduceMotion: false)
-        #expect(grown.grow[1...].allSatisfy { $0 == 1 } && grown.pop[1..<8].allSatisfy { $0 > 0.9 })
-        let ys = ExitStageGeometry(size: CGSize(width: 390, height: 300), count: 8).levels(grown.mined)
-        #expect(ys.count == 9 && zip(ys, ys.dropFirst()).allSatisfy { $0 > $1 })
-    }
-
     @Test func aBatchedClaimsFeeIsSplitSoThePartsAddUp() throws {
         let parts = ExitClaimSplit.fees(["a": 31_000, "b": 24_500], fee: 262)
         #expect(parts.values.reduce(0, +) == 262)

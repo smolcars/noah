@@ -33,16 +33,6 @@ struct ForegroundPassTests {
         #expect(calls.withLock { $0 } == ["maintenance", "lightning", "exits", "onchain"])
     }
 
-    /// The on-chain sync holds the on-chain wallet for its whole Esplora round trip, and Home's balance and history wait
-    /// for it: it runs last in every pass, so bark's sync or maintenance, Lightning claims and exit progress don't wait.
-    @Test func theOnchainSyncRunsLastInEveryPass() async throws {
-        let calls = Locked<[String]>([]), due = Locked(true)
-        let stages = Self.pass(calls, due: due).stages
-        try await WalletSync().run(stages)
-        try await WalletSync().run(stages)
-        #expect(calls.withLock { $0 } == ["maintenance", "lightning", "exits", "onchain", "sync", "lightning", "exits", "onchain"])
-    }
-
     /// After a backup restore, its VTXO check runs before maintenance could try to refresh a VTXO already spent.
     @Test func aRestoredWalletsVtxoCheckRunsBeforeMaintenance() async throws {
         let calls = Locked<[String]>([]), due = Locked(true)

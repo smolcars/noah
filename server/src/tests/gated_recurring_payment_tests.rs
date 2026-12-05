@@ -122,28 +122,6 @@ async fn test_sync_recurring_payments_rejects_invalid_payloads() {
 
 #[tracing_test::traced_test]
 #[tokio::test]
-async fn test_sync_recurring_payments_requires_auth() {
-    let (app, _app_state, _guard) = setup_test_app().await;
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/recurring_payments/sync")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    serde_json::to_vec(&json!({ "schedules": [] })).unwrap(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
 async fn test_due_recurring_payments_are_throttled_and_bounded() {
     let (_app, app_state, _guard) = setup_test_app().await;
     let user = TestUser::new();

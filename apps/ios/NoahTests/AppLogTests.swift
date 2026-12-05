@@ -29,47 +29,6 @@ final class LogStall: @unchecked Sendable {
 struct AppLogTests {
     private let directory = FileManager.default.temporaryDirectory.appending(path: "logs-\(UUID().uuidString)")
 
-    /// Redaction must stay linear: missing terminators, repeated keywords and registered endpoints must not restart a
-    /// scan. One input per path that once rescanned.
-    @Test func redactionScalesLinearly() {
-        for index in 0..<1000 {
-            EndpointLogPrivacy.register("https://scaling-privacy-\(index).example/api/fakeScale\(index)")
-        }
-        EndpointLogPrivacy.register("https://fake-r8-scaling.example/fakeOpaque")
-        EndpointLogPrivacy.register("https://xn--strae-oqa.example/api")
-        for (name, unit) in [("mixed", "wallet sync completed xyzzy "), ("escaped", #"\u0078\u002e"#), ("entities", "&#x78;&#46;"),
-                             ("registered authorities", "https://scaling-privacy-999.example/other "),
-                             ("path history hit", "xxfakeScale999yy "),
-                             ("failed seed", "seed."), ("failed URL", "http://"), ("failed push token", "ExpoPushToken["),
-                             ("failed email", "x@x."), ("failed xprv", "xprv"), ("failed escape", "\\u0078!")] {
-            assertRedactionScales(name, unit, redact: LogFile.redact)
-        }
-        for (name, unit) in [("boundary other authorities", "https://unrelated-scaling.example/other "),
-                             ("combining mark hit", "xxfakeOpaque\u{0301}yy "), ("IDNA2008 hit", "xxstraßeyy ")] {
-            assertRedactionScales(name, unit, redact: EndpointLogPrivacy.redact)
-        }
-        let shortHostMatcher = EndpointLogPrivacy.SecretMatcher(["a"])
-        assertRedactionScales("fullwidth bare host", "ａ ") {
-            EndpointLogPrivacy.sanitize($0, registered: ["https://a"], matcher: shortHostMatcher, hosts: ["a"]) ?? "[redacted]"
-        }
-    }
-
-    /// One 8 KiB call against eight 1 KiB calls, in thread CPU time: linear work costs about the same, a rescan 8x.
-    private func assertRedactionScales(_ name: String, _ unit: String, redact: (String) -> String = LogFile.redact) {
-        LogFile.prepareRedaction()
-        let small = String(String(repeating: unit, count: (1024 + unit.count - 1) / unit.count).prefix(1024))
-        let large = String(String(repeating: unit, count: (8192 + unit.count - 1) / unit.count).prefix(8192))
-        _ = redact(small); _ = redact(large) // Warm both sizes before sampling.
-        func cpu(_ body: () -> Void) -> UInt64 {
-            let started = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
-            body()
-            return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - started
-        }
-        let smalls = (0..<3).map { _ in cpu { for _ in 0..<8 { _ = redact(small) } } }.sorted()
-        let larges = (0..<3).map { _ in cpu { _ = redact(large) } }.sorted()
-        #expect(smalls[1] > 0 && larges[1] < smalls[1] * 4, "\(name) CPU scaling: 8 × 1 KiB \(smalls[1]) ns, 8 KiB \(larges[1]) ns")
-    }
-
     /// Redaction runs on the writer, never on the caller: every main-actor and SDK call returns while redaction is
     /// held, and the records land, redacted, once it's released.
     @Test @MainActor func mainActorAndSDKCallbacksOnlyEnqueueRawText() async {

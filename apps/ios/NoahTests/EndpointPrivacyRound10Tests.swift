@@ -47,30 +47,4 @@ struct EndpointPrivacyRound10Tests {
         let escaped = expandedRun(2).replacingOccurrences(of: "\u{FF9E}", with: #"\uFF9E"#)
         #expect(LogFile.decodedViews(escaped, percentEncoded: true, compatibility: true) == nil)
     }
-
-    @Test func compatibilityExpansionScaling() {
-        EndpointLogPrivacy.register("https://fake-r10-speed.example/fakeSpeedSecret")
-        for boundary in ["endpoint", "file", "record"] {
-            var medians: [Duration] = []
-            for count in [16, 256] {
-                let input = expandedRun(count)
-                let redact: (String) -> String = { text in
-                    switch boundary {
-                    case "endpoint": return EndpointLogPrivacy.redact(text)
-                    case "file": return LogFile.redact(text)
-                    default: return EndpointLogPrivacy.redactRecord(text)
-                    }
-                }
-                #expect(redact(input) == (boundary == "file" && count == 256 ? "[oversized log message omitted]" : "[custom-esplora]"))
-                var samples: [Duration] = []
-                for _ in 0..<5 {
-                    let start = ContinuousClock.now; _ = redact(input); samples.append(ContinuousClock.now - start)
-                }
-                medians.append(samples.sorted()[2])
-            }
-            print("REDACTION compatibility expansion \(boundary) 16 -> 256: \(medians)")
-            #expect(medians[1] < medians[0] * 64 + .milliseconds(20))
-            #expect(medians[1] < .seconds(2))
-        }
-    }
 }

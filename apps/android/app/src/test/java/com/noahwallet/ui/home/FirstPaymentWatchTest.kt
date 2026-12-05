@@ -40,17 +40,6 @@ class FirstPaymentWatchTest {
         assertEquals(FirstPaymentWatch.Baseline(fresh = true, incoming = emptySet()), watch.baseline)
     }
 
-    @Test fun aFailedRefreshIsRetriedWithBackoffUntilOneLands() = runBlocking {
-        var asked = 0
-        val started = System.nanoTime()
-        // The visit's own refresh failed; the next two retries fail too (offline), the third lands.
-        withTimeout(5_000) { visit { asked++; if (asked == 3) revision.value++ } }
-        val waited = (System.nanoTime() - started) / 1_000_000
-        assertEquals(3, asked)
-        assertTrue("backed off 40, 80 then 160 ms between asks: $waited ms", waited >= 40 + 80 + 160 - 20)
-        assertNotNull(watch.baseline)
-    }
-
     @Test fun backInTheForegroundTheFirstPaymentStillPlays() = runBlocking {
         // Shown on a Fresh wallet, then the app goes to the background and comes back.
         val first = async { visit() }

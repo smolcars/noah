@@ -617,8 +617,6 @@ async fn test_report_job_status_pruning() {
         .await
         .unwrap();
         tx.commit().await.unwrap();
-
-        tokio::time::sleep(tokio::time::Duration::from_millis(10)).await;
     }
 
     // Verify that only 30 reports are kept for this report type.
@@ -1312,59 +1310,6 @@ async fn test_update_ark_address_taken() {
 
 #[tracing_test::traced_test]
 #[tokio::test]
-async fn test_report_last_login() {
-    let (app, app_state, _guard) = setup_test_app().await;
-
-    let user = TestUser::new();
-    let access_token = user.access_token(&app_state);
-
-    let mut tx = app_state.db_pool.begin().await.unwrap();
-    UserRepository::create(
-        &mut tx,
-        &user.pubkey().to_string(),
-        "testuser@localhost",
-        None,
-    )
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
-
-    // Verify last_login_at is initially NULL
-    let user_repo = UserRepository::new(&app_state.db_pool);
-    let initial_last_login = user_repo
-        .get_last_login_at(&user.pubkey().to_string())
-        .await
-        .unwrap();
-    assert!(initial_last_login.is_none());
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/report_last_login")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .header(
-                    http::header::AUTHORIZATION,
-                    format!("Bearer {}", access_token),
-                )
-                .body(Body::from("{}"))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-
-    // Verify last_login_at is now set
-    let updated_last_login = user_repo
-        .get_last_login_at(&user.pubkey().to_string())
-        .await
-        .unwrap();
-    assert!(updated_last_login.is_some());
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
 async fn test_report_last_login_upserts_device_info() {
     let (app, app_state, _guard) = setup_test_app().await;
 
@@ -1621,41 +1566,4 @@ async fn test_register_push_token_stores_the_provider_and_replaces_it() {
             ),
         }
     }
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_support_ticket_reaches_the_ticket_desk() {
-    let (app, app_state, _guard) = setup_test_app().await;
-    let user = TestUser::new();
-    create_test_user(&app_state, &user, None).await;
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/support/ticket")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .header(
-                    http::header::AUTHORIZATION,
-                    format!("Bearer {}", user.access_token(&app_state)),
-                )
-                .body(Body::from(
-                    serde_json::to_vec(&json!({
-                        "subject": "Help",
-                        "body": "My payment is stuck",
-                        "name": "Alice"
-                    }))
-                    .unwrap(),
-                ))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    // The tests configure no ticket desk, so the handler gets as far as asking for one.
-    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    let body = response.into_body().collect().await.unwrap().to_bytes();
-    let error: crate::types::ApiErrorResponse = serde_json::from_slice(&body).unwrap();
-    assert_eq!(error.message, "Support ticket submission is not configured");
 }

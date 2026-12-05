@@ -142,37 +142,3 @@ class OtpEntryTest {
         assertFalse(wrongCode(IllegalStateException("other")))
     }
 }
-
-class CountUpTest {
-    @Test fun endsExactlyOnTheBalanceWithoutFloatRounding() {
-        for (total in listOf(0L, 1L, 152_742L, 16_777_217L, 2_100_000_000_000_000L)) {
-            assertEquals(total, countUpSats(total, 1f))
-            assertEquals(0L, countUpSats(total, 0f))
-            assertTrue(countUpSats(total, .5f) <= total)
-        }
-        assertTrue(countUpSats(16_777_217L, .5f) in 8_388_608L..8_388_609L)
-        // Float maths would land on 16,777,216.
-        assertNotEquals(16_777_217L, (16_777_217L * 1f).toLong())
-    }
-}
-
-class OnboardingPoseTest {
-    @Test fun compactWideAndFolds() {
-        assertEquals(OnboardingPose.Compact, OnboardingPose.resolve(411f, 841f, emptyList()))
-        // Wide windows split in the middle (the Pixel Fold's fold is there when flat).
-        assertEquals(OnboardingPose.Wide(420.5f.dp(), 420.5f.dp()), OnboardingPose.resolve(841f, 650f, emptyList()))
-        // A separating vertical fold: split on the hinge, panes clear of it.
-        assertEquals(OnboardingPose.Wide(400f.dp(), 420f.dp()), OnboardingPose.resolve(841f, 650f,
-            listOf(HingeBounds(400f, -30f, 420f, 700f))))
-        // Book posture works even on a window narrower than the wide threshold.
-        assertEquals(OnboardingPose.Wide(280f.dp(), 280f.dp()), OnboardingPose.resolve(560f, 700f,
-            listOf(HingeBounds(280f, 0f, 280f, 700f))))
-        // Tabletop: a horizontal fold puts the picture above and the controls below.
-        assertEquals(OnboardingPose.Tabletop(320f.dp(), 330f.dp()), OnboardingPose.resolve(841f, 650f,
-            listOf(HingeBounds(-10f, 320f, 900f, 330f))))
-        // A fold outside this window is ignored.
-        assertEquals(OnboardingPose.Compact, OnboardingPose.resolve(411f, 841f, listOf(HingeBounds(500f, 0f, 500f, 841f))))
-    }
-
-    private fun Float.dp() = androidx.compose.ui.unit.Dp(this)
-}

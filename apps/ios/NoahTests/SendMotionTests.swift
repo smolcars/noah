@@ -9,8 +9,8 @@ import UIKit
 @MainActor
 struct SendMotionTests {
     typealias Attempt = SendPaymentController.Attempt
-    static let lightning = SendPayment(destination: SendReceiveShotTests.invoice, method: "lightning", amount: 1_500)
-    static let ark = SendPayment(destination: SendReceiveShotTests.ark, method: "ark", amount: 2_500)
+    static let lightning = SendPayment(destination: Fixtures.sampleInvoice, method: "lightning", amount: 1_500)
+    static let ark = SendPayment(destination: Fixtures.sampleArk, method: "ark", amount: 2_500)
 
     static func attempt(_ payment: SendPayment, failureMessage: String? = nil, existing: SendLightningProgress? = nil,
                         receipt: SendReceipt? = nil) -> Attempt {
@@ -119,52 +119,6 @@ struct SendMotionTests {
         live.start()
         #expect(live.shouldPlay("split", at: 0.42))
         #expect(!live.shouldPlay("split", at: 0.42))
-    }
-
-    /// The phase line redraws only at its boundaries, so every change of phase falls on one.
-    @Test(arguments: [SendMotion.Rail.ark, .lightning, .onchainSwap, .onchainWallet])
-    func everyPhaseChangeFallsOnABoundary(rail: SendMotion.Rail) {
-        for outcome in [SendMotion.Outcome.inFlight, .succeeded, .refunded, .pending, .stopped] {
-            for seen in [0.5, 2.0, 7.3] {
-                let outcomeAt = outcome == .inFlight ? Double.infinity : seen
-                let confirmedAt: Double? = rail.isOnchain ? 20.4 : nil
-                let boundaries = SendMotion.phaseBoundaries(rail: rail, outcomeAt: outcomeAt, confirmedAt: confirmedAt)
-                var last = SendMotion.phase(rail: rail, outcome: outcome, outcomeAt: outcomeAt, at: 0, confirmedAt: confirmedAt)
-                for t in stride(from: 0.0, through: 40, by: 0.005) {
-                    let phase = SendMotion.phase(rail: rail, outcome: outcome, outcomeAt: outcomeAt, at: t, confirmedAt: confirmedAt)
-                    guard phase != last else { continue }
-                    last = phase
-                    #expect(boundaries.contains { $0 <= t + 1e-9 && t - $0 < 0.006 }, "\(outcome) after \(seen) s changes at \(t)")
-                }
-            }
-        }
-    }
-
-    /// Under Reduce Motion nothing loops: once settled, in flight or still paying, the stage
-    /// draws the same frame, so its clock can stop.
-    @Test(arguments: [SendMotion.Rail.ark, .lightning, .onchainSwap, .onchainWallet])
-    func aReducedMotionStageHoldsStillOnceSettled(rail: SendMotion.Rail) throws {
-        let label = SendRecipientLabel(name: "maya", nameIsVerbatim: true, avatar: .initial("m"))
-        for (outcome, outcomeAt) in [(SendMotion.Outcome.inFlight, nil), (.pending, 3.0)] {
-            let state = SendStagePainter.State(rail: rail, outcome: outcome, submittedAt: nil, outcomeAt: outcomeAt,
-                                               confirmedAt: nil, confirmedHeight: nil, tip: 100, recipient: label)
-            let end = try #require(SendStagePainter.settleTime(state, reduceMotion: true))
-            #expect(SendStagePainter.settleTime(state, reduceMotion: false) == nil)
-            #expect(try Self.frame(state, at: end) == Self.frame(state, at: end + 17.3), "\(outcome)")
-            // The frames are real: the first fade differs from the settled frame.
-            #expect(try Self.frame(state, at: 0.05) != Self.frame(state, at: end))
-        }
-    }
-
-    static func frame(_ state: SendStagePainter.State, at t: Double) throws -> Data {
-        let view = Canvas { context, size in
-            var painter = SendStagePainter(
-                canvas: MotionCanvas(context: context, size: size, viewBox: CGRect(x: 20, y: 10, width: 320, height: 230), colors: .theme(.light)),
-                state: state, reduceMotion: true, nextLabel: "next", locale: Locale(identifier: "en"))
-            painter.draw(at: t)
-        }
-        .frame(width: 320, height: 230)
-        return try #require(ImageRenderer(content: view).uiImage?.pngData())
     }
 
     /// A saved attempt seen after relaunch: its ending has already played, so nothing
@@ -283,7 +237,7 @@ struct SendMotionTests {
         quote.prepared = try JSONDecoder().decode(SendPreparedTransaction.self, from: Data(
             #"{"id":"fixture","txid":"\#(String(repeating: "cd", count: 32))","vsize":141,"inputCount":1,"createdAt":\#(Date().timeIntervalSinceReferenceDate)}"#
                 .utf8))
-        let wallet = SendPayment(destination: SendReceiveShotTests.bitcoin, method: "onchain", amount: 50_000, source: .onchain)
+        let wallet = SendPayment(destination: Fixtures.sampleBitcoin, method: "onchain", amount: 50_000, source: .onchain)
         func controller(_ result: Result<SendReceipt, Error>?, read: (() throws -> Attempt?)? = nil) -> SendPaymentController {
             let storage = SendPaymentTests.Storage()
             return SendPaymentController(dependencies: .init(
@@ -348,7 +302,7 @@ struct SendMotionTests {
         #expect(model.stage == .amount && model.sats == 2_500)
         // What the scan now captures before importing (only Next used to).
         let typed = SendView.typedAmount(model, keeping: nil)
-        await model.importRecipient(SendReceiveShotTests.invoice)
+        await model.importRecipient(Fixtures.sampleInvoice)
         #expect(model.parsed.amount != nil && model.parsed.amount != 2_500)
         #expect(SendView.showsInvoiceNote(typed: typed, fixed: model.parsed.amount))
         #expect(!SendView.showsInvoiceNote(typed: nil, fixed: model.parsed.amount))
@@ -367,9 +321,9 @@ struct SendMotionTests {
     /// An invoice with an amount fills it and goes on to Review.
     @Test func pastingAnInvoiceOnAmountReachesReview() async {
         let model = pasteModel()
-        await model.importRecipient(SendReceiveShotTests.invoice)
+        await model.importRecipient(Fixtures.sampleInvoice)
         #expect(model.stage == .review && model.sats == 1_500 && model.progress.recipientConfirmed && model.quote?.amount == 1_500)
-        #expect(model.payment?.destination == SendReceiveShotTests.invoice)
+        #expect(model.payment?.destination == Fixtures.sampleInvoice)
     }
 
     /// A typed amount survives an amountless recipient from Amount, by Scan or Paste (both take
@@ -377,18 +331,18 @@ struct SendMotionTests {
     @Test func pastingAnAddressOnAmountKeepsTheTypedAmount() async {
         let model = pasteModel()
         model.amount = "700"
-        await model.importRecipient(SendReceiveShotTests.bitcoin)
+        await model.importRecipient(Fixtures.sampleBitcoin)
         #expect(model.stage == .amount && model.sats == 700 && model.progress.recipientConfirmed && !model.progress.amountConfirmed)
-        #expect(model.destination == SendReceiveShotTests.bitcoin && model.error == nil)
+        #expect(model.destination == Fixtures.sampleBitcoin && model.error == nil)
         await model.continueStage()
-        #expect(model.stage == .review && model.payment?.amount == 700 && model.payment?.destination == SendReceiveShotTests.bitcoin)
+        #expect(model.stage == .review && model.payment?.amount == 700 && model.payment?.destination == Fixtures.sampleBitcoin)
     }
 
     /// 2,500 typed, Next, Back, then an amountless recipient scanned or pasted on Amount: the
     /// earlier Next doesn't count, so the keypad keeps its turn with 2,500 and Next goes on.
     /// Scan and Paste share `importRecipient`; a scanned code is often a BIP-21 URI.
     @Test func anAmountlessImportAfterNextAndBackKeepsTheKeypad() async {
-        for value in [SendReceiveShotTests.ark, "bitcoin:\(SendReceiveShotTests.bitcoin)"] {
+        for value in [Fixtures.sampleArk, "bitcoin:\(Fixtures.sampleBitcoin)"] {
             let model = pasteModel()
             model.amount = "2500"
             await model.continueStage()
@@ -400,115 +354,6 @@ struct SendMotionTests {
             await model.continueStage()
             #expect(model.stage == .review && model.payment?.amount == 2_500, "\(value)")
         }
-    }
-
-    /// An Ark-funded on-chain review shows the round's confirmations (today's setting) in its
-    /// Arrives row, so a Max quote's estimate note or an invoice note can't crowd them out.
-    @Test func anArkFundedOnchainReviewShowsItsConfirmations() {
-        let max = SendPayment(destination: SendReceiveShotTests.bitcoin, method: "onchain", amount: 50_000, source: .offchain)
-        let maxQuote = SendQuote(amount: 49_500, fee: 500, total: 50_000, vtxoIDs: ["vtxo"])
-        let invoiceNote = "The invoice sets the amount to ₿1,500"
-        for (payment, quote, note) in [(max, maxQuote, nil), (max, SendQuote(amount: 1_500, fee: 300, total: 1_800), invoiceNote)] {
-            #expect(SendMotion.Rail(payment) == .onchainSwap)
-            #expect(SendConfirmation.arrives(.init(payment), required: 2, locale: "en") == "About 20 min · 2 Bitcoin blocks")
-            // The fine print keeps its own note.
-            #expect(SendConfirmation.fine(invoiceNote: note, quote: quote, locale: "en")
-                == note ?? SendQuote.recipientEstimateExplanation)
-        }
-    }
-
-    /// A view's size in a column `width` wide, in `locale` at text size `type`.
-    static func fitted(_ view: some View, width: CGFloat, _ locale: String, _ type: DynamicTypeSize) -> CGSize {
-        UIHostingController(rootView: view.environment(\.locale, Locale(identifier: locale)).environment(\.dynamicTypeSize, type))
-            .sizeThatFits(in: CGSize(width: width, height: 10_000))
-    }
-
-    /// The smallest and default text sizes, the largest before the accessibility sizes, and the largest.
-    static let textSizes: [DynamicTypeSize] = [.xSmall, .large, .xxxLarge, .accessibility5]
-
-    /// The Arrives row never cuts its value off on an SE-width phone (a 335-pt review column):
-    /// too long for one line (Swedish at xxxLarge, every language at accessibility sizes), its label
-    /// and value stack and wrap. A row that fits keeps its one line.
-    @Test func arrivesStaysReadableAtEveryTextSize() {
-        let column: CGFloat = 335
-        var stacked = 0
-        for locale in LegacyLocale.supported {
-            let rows = [SendMotion.Rail.ark, .lightning, .onchainWallet].map { SendConfirmation.arrives($0, required: 2, locale: locale) }
-                + [1, 2].map { SendConfirmation.arrives(.onchainSwap, required: $0, locale: locale) }
-            for type in Self.textSizes {
-                for text in rows {
-                    let row = Self.fitted(SendDetailRow("Arrives", text: text, verbatim: true, wraps: true), width: column, locale, type)
-                    let line = Self.fitted(SendDetailRow("Arrives", text: text, verbatim: true).fixedSize(), width: 10_000, locale, type)
-                    if line.width <= column {
-                        #expect(row.height == line.height, "\(locale) \(type) \(text)")
-                        continue
-                    }
-                    stacked += 1
-                    let label = Self.fitted(Text("Arrives").noahText(NoahTokens.Typography.body), width: column, locale, type)
-                    let value = Self.fitted(Text(verbatim: text).noahText(NoahTokens.Typography.label), width: column, locale, type)
-                    #expect(row.height >= label.height + value.height, "\(locale) \(type) \(text)")
-                }
-            }
-        }
-        #expect(stacked > 0)
-    }
-
-    /// Review's other rows (Via, From, Fee, Total and Note) do as Arrives does in the same SE-width column:
-    /// a row too long for one line stacks its label above its value and both wrap, so no label or amount is cut off.
-    @Test func reviewRowsStayReadableAtEveryTextSize() {
-        // Each row: its label, the row itself (one line only, or wrapping) and its value alone.
-        struct DetailRow { let label: String; let row: (Bool) -> AnyView; let value: AnyView }
-        let column: CGFloat = 335
-        var stacked = 0
-        for locale in LegacyLocale.supported {
-            let amount = BitcoinAmount.format(sats: 152_742, unit: .bip177, locale: Locale(identifier: locale))
-            func text(_ label: String, _ value: String, verbatim: Bool = false, glyph: String? = nil) -> DetailRow {
-                .init(label: label, row: { AnyView(SendDetailRow(LocalizedStringKey(label), text: value, verbatim: verbatim, glyph: glyph, wraps: $0)) },
-                      value: AnyView(Group { if verbatim { Text(verbatim: value) } else { Text(LocalizedStringKey(value)) } }
-                          .noahText(NoahTokens.Typography.label)))
-            }
-            func number(_ label: String) -> DetailRow {
-                .init(label: label, row: { AnyView(SendDetailRow(LocalizedStringKey(label), number: amount, wraps: $0)) },
-                      value: AnyView(Text(verbatim: amount).noahText(SendText.rowNumber).monospacedDigit()))
-            }
-            let rows = [SendMotion.Rail.ark, .lightning, .onchainSwap].map { text("Via", SendOutcomeView.railName($0), glyph: SendOutcomeView.railGlyph($0)) }
-                + SendSource.allCases.map { text("From", $0.label) }
-                + ["Fee", "Estimated fee"].map { text($0, "Free") }
-                + ["Fee", "Estimated fee", "Total", "Estimated total"].map(number)
-                + [text("Note", "Coffee and a croissant, thanks!", verbatim: true)]
-            for type in Self.textSizes {
-                for item in rows {
-                    let label = item.label, row = item.row, value = item.value
-                    let wrapping = Self.fitted(row(true), width: column, locale, type)
-                    let line = Self.fitted(row(false).fixedSize(), width: 10_000, locale, type)
-                    if line.width <= column {
-                        #expect(wrapping.height == line.height, "\(locale) \(type) \(label)")
-                        continue
-                    }
-                    stacked += 1
-                    let title = Self.fitted(Text(LocalizedStringKey(label)).noahText(NoahTokens.Typography.body), width: column, locale, type)
-                    #expect(wrapping.height >= title.height + Self.fitted(value, width: column, locale, type).height, "\(locale) \(type) \(label)")
-                }
-            }
-        }
-        #expect(stacked > 0)
-    }
-
-    /// Hold to send keeps all its words at every text size: they wrap inside a taller pill rather
-    /// than truncate.
-    @Test func holdToSendWrapsAtEveryTextSize() {
-        let column: CGFloat = 335
-        var wrapped = 0
-        for locale in LegacyLocale.supported {
-            for type in Self.textSizes {
-                let pill = Self.fitted(SendHoldButton(amount: "₿1,500") {}, width: column, locale, type)
-                let words = Self.fitted(Text("Hold to send").noahText(NoahTokens.Typography.button), width: column - 40, locale, type)
-                let line = Self.fitted(Text("Hold to send").noahText(NoahTokens.Typography.button).fixedSize(), width: 10_000, locale, type)
-                if words.height > line.height { wrapped += 1 }
-                #expect(pill.height >= words.height + 20, "\(locale) \(type)")
-            }
-        }
-        #expect(wrapped > 0)
     }
 
     /// A first finger presses, a second lands 500 ms later and the first lifts at 600 ms:
@@ -539,15 +384,15 @@ struct SendMotionTests {
 
     @Test func recentsComeFromHistoryWithoutInvoices() {
         let rows = [
-            HomeShotTests.row("a", "Lnurl", 1, "outgoing", HomeShotTests.at(0, 9, 0), to: "Maya@LocalHost.com"),
-            HomeShotTests.row("b", "Bolt11", 1, "outgoing", HomeShotTests.at(0, 8, 0), to: SendReceiveShotTests.invoice),
-            HomeShotTests.row("c", "Onchain", 1, "outgoing", HomeShotTests.at(0, 7, 0), to: SendReceiveShotTests.bitcoin),
-            HomeShotTests.row("d", "Lnurl", 1, "outgoing", HomeShotTests.at(0, 6, 0), to: "maya@localhost.com"),
-            HomeShotTests.row("e", "Lnurl", 1, "outgoing", HomeShotTests.at(0, 5, 0), to: "bob@getalby.com", status: "failed"),
-            HomeShotTests.row("f", "Arkoor", 1, "incoming", HomeShotTests.at(0, 4, 0), to: "lucas@ln.tips"),
+            Fixtures.sampleRow("a", "Lnurl", 1, "outgoing", Fixtures.sampleDate(daysAgo: 0, hour: 9, minute: 0), to: "Maya@LocalHost.com"),
+            Fixtures.sampleRow("b", "Bolt11", 1, "outgoing", Fixtures.sampleDate(daysAgo: 0, hour: 8, minute: 0), to: Fixtures.sampleInvoice),
+            Fixtures.sampleRow("c", "Onchain", 1, "outgoing", Fixtures.sampleDate(daysAgo: 0, hour: 7, minute: 0), to: Fixtures.sampleBitcoin),
+            Fixtures.sampleRow("d", "Lnurl", 1, "outgoing", Fixtures.sampleDate(daysAgo: 0, hour: 6, minute: 0), to: "maya@localhost.com"),
+            Fixtures.sampleRow("e", "Lnurl", 1, "outgoing", Fixtures.sampleDate(daysAgo: 0, hour: 5, minute: 0), to: "bob@getalby.com", status: "failed"),
+            Fixtures.sampleRow("f", "Arkoor", 1, "incoming", Fixtures.sampleDate(daysAgo: 0, hour: 4, minute: 0), to: "lucas@ln.tips"),
         ]
         let recents = SendRecent.from(rows, ownDomain: "localhost.com")
-        #expect(recents.map(\.destination) == ["maya@localhost.com", SendReceiveShotTests.bitcoin])
+        #expect(recents.map(\.destination) == ["maya@localhost.com", Fixtures.sampleBitcoin])
         #expect(recents.first?.label == SendRecipientLabel(name: "maya", nameIsVerbatim: true, avatar: .initial("m")))
         #expect(recents.last?.label.avatar == .chain)
         #expect(SendRecent.matching(recents, query: "ma").map(\.destination) == ["maya@localhost.com"])

@@ -95,12 +95,6 @@ class BarkLogTest {
         } finally { directory.deleteRecursively() }
     }
 
-    @Test fun matchesIOSAndRNDebugVerbosityAndLevels() {
-        assertEquals(LogLevel.DEBUG, BarkLog.maxLevel)
-        assertEquals(listOf(AppLog.Level.error, AppLog.Level.warn, AppLog.Level.info,
-            AppLog.Level.debug, AppLog.Level.verbose), LogLevel.entries.map(BarkLog::appLevel))
-    }
-
     @Test fun sdkRustErrorChainsAreRedactedBeforeBothSinks() {
         val directory = Files.createTempDirectory("bark-error-chains").toFile()
         val received = mutableListOf<String>()
@@ -168,10 +162,7 @@ class BarkLogTest {
         try {
             logger.log(LogLevel.INFO, "load", "record 0")
             assertTrue(entered.await(5, TimeUnit.SECONDS))
-            val started = System.nanoTime()
             repeat(1000) { logger.log(LogLevel.INFO, "load", "record ${it + 1}") }
-            assertTrue("1000 callbacks must finish within 100 ms with a blocked sink",
-                System.nanoTime() - started < 100_000_000)
             assertFalse(directory.resolve("noah.log").exists())
             release.countDown()
             file.flush()

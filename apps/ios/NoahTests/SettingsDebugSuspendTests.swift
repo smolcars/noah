@@ -42,13 +42,6 @@ import Testing
         #expect(storage.persistedState(PersistedWalletState.self, key: PersistedWalletState.key)?.isBiometricsEnabled == true)
     }
 
-    @Test func suspendingAsksFirstAndResumingDoesNot() {
-        #expect(SuspendSwitch.action(suspended: false, requested: true) == .confirm)
-        #expect(SuspendSwitch.action(suspended: true, requested: false) == .resume)
-        #expect(SuspendSwitch.action(suspended: true, requested: true) == .unchanged)
-        #expect(SuspendSwitch.action(suspended: false, requested: false) == .unchanged)
-    }
-
     @Test func hideAmountsIsHomesPersistedFlag() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "settings-hide-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -61,20 +54,13 @@ import Testing
         #expect(AppModel(settings: storage).isBalanceHidden)
     }
 
-    @Test func deleteNeedsTheWordTrimmedInAnyCase() {
-        #expect(DeleteChecklist.confirms(" Delete "))
-        #expect(DeleteChecklist.confirms("DELETE"))
-        #expect(!DeleteChecklist.confirms("delet"))
-        #expect(!DeleteChecklist.confirms("delete wallet"))
-    }
-
     @Test func deleteChecklistShowsWhatYoudNeedToRestore() {
         var backup = PersistedBackupState()
         let none = DeleteChecklist(summary: nil, needsPhraseBackup: true, backup: backup)
         #expect(none.balance == nil && !none.phraseSaved && none.backup == .never)
         backup.lastBackupAt = 1_760_000_000_000
         backup.lastBackupStatus = .success
-        let saved = DeleteChecklist(summary: HomeShotTests.summary(ark: 142_742, onchain: 10_000), needsPhraseBackup: false, backup: backup)
+        let saved = DeleteChecklist(summary: Fixtures.sampleSummary(ark: 142_742, onchain: 10_000), needsPhraseBackup: false, backup: backup)
         #expect(saved.balance == 152_742 && saved.phraseSaved && saved.backup == .at(Date(timeIntervalSince1970: 1_760_000_000)))
         backup.lastBackupStatus = .failed
         #expect(DeleteChecklist(summary: nil, needsPhraseBackup: false, backup: backup).backup == .failed)

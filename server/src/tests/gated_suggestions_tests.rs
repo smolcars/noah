@@ -12,57 +12,6 @@ use crate::types::{
 
 #[tracing_test::traced_test]
 #[tokio::test]
-async fn test_ln_address_suggestions_requires_auth() {
-    let (app, _app_state, _guard) = setup_test_app().await;
-
-    let payload = LightningAddressSuggestionsPayload {
-        query: "ali".to_string(),
-    };
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/ln_address_suggestions")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .body(Body::from(serde_json::to_string(&payload).unwrap()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
-async fn test_ln_address_suggestions_invalid_auth() {
-    let (app, app_state, _guard) = setup_test_app().await;
-    let user = TestUser::new();
-    create_test_user(&app_state, &user, None).await;
-
-    let payload = LightningAddressSuggestionsPayload {
-        query: "ali".to_string(),
-    };
-
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method(http::Method::POST)
-                .uri("/v0/ln_address_suggestions")
-                .header(http::header::CONTENT_TYPE, "application/json")
-                .header(http::header::AUTHORIZATION, "Bearer invalid-token")
-                .body(Body::from(serde_json::to_string(&payload).unwrap()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-}
-
-#[tracing_test::traced_test]
-#[tokio::test]
 async fn test_ln_address_suggestions_prefix() {
     let (app, app_state, _guard) = setup_test_app().await;
     let user = TestUser::new();

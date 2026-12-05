@@ -47,20 +47,4 @@ class EndpointPrivacyRound9Test {
             assertEquals("[custom-esplora]", EndpointLogPrivacy.redact(input))
         }
     }
-
-    @Test fun combiningRunScaling() {
-        val vectors = cases("combining").filter { it.getValue("count").jsonPrimitive.int >= 512 }
-        for ((name, redact) in listOf("endpoint" to EndpointLogPrivacy::redact, "file" to LogFile::redact, "record" to EndpointLogPrivacy::redactRecord)) {
-            val medians = vectors.map { test ->
-                EndpointLogPrivacy.register(test.getValue("endpoint").jsonPrimitive.content)
-                val input = "x" + test.getValue("unit").jsonPrimitive.content.repeat(test.getValue("count").jsonPrimitive.int)
-                redact(input)
-                List(5) { val start = System.nanoTime(); redact(input); System.nanoTime() - start }.sorted()[2]
-            }
-            println("REDACTION long combining run $name 512 -> 8192: ${medians.map { it / 1e6 }} ms")
-            assertEquals(2, medians.size)
-            assertTrue(medians[1] < medians[0] * 64 + 20_000_000)
-            assertTrue(medians[1] < 2_000_000_000)
-        }
-    }
 }

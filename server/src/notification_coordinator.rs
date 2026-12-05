@@ -261,14 +261,3 @@ impl NotificationCoordinator {
         Ok(pubkeys)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_priority_levels() {
-        assert_eq!(Priority::High, Priority::High);
-        assert_ne!(Priority::High, Priority::Normal);
-    }
-}

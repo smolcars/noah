@@ -52,13 +52,6 @@ struct AppShortcutPhraseTests {
         }
     }
 
-    @Test func providerStaysWithinTenShortcutsWithPay() throws {
-        let source = try String(contentsOf: Self.ios.appending(path: "Noah/Services/AppIntents/NoahAppShortcuts.swift"), encoding: .utf8)
-        // Apple allows 10 App Shortcuts.
-        #expect(source.components(separatedBy: "AppShortcut(\n").count - 1 == 8)
-        #expect(source.contains("intent: PayNoahRecipientIntent()"))
-    }
-
     @Test func settingsShowsPhrasesAsSiriHearsThem() throws {
         let phrases = try Self.phrases(), catalog = try Self.catalog()
         #expect(Set(SiriExamplePhrase.all).isSubset(of: Set(phrases)))

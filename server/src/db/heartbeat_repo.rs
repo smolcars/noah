@@ -3,8 +3,6 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::types::HeartbeatStatus;
-#[cfg(test)]
-use std::str::FromStr;
 
 pub(crate) const HEARTBEAT_DEREGISTRATION_MISS_THRESHOLD: i64 = 20;
 pub(crate) const HEARTBEAT_NOTIFICATION_RETENTION_LIMIT: i64 = 30;
@@ -93,34 +91,6 @@ impl<'a> HeartbeatRepository<'a> {
             .execute(&mut **tx)
             .await?;
         Ok(())
-    }
-
-    /// Counts consecutive missed heartbeats for a user (most recent first)
-    #[cfg(test)]
-    pub async fn count_consecutive_missed(&self, pubkey: &str) -> Result<i32> {
-        let rows = sqlx::query_scalar::<_, String>(
-            "SELECT status
-             FROM heartbeat_notifications
-             WHERE pubkey = $1
-             ORDER BY sent_at DESC
-             LIMIT $2",
-        )
-        .bind(pubkey)
-        .bind(HEARTBEAT_DEREGISTRATION_MISS_THRESHOLD)
-        .fetch_all(self.pool)
-        .await?;
-
-        let mut consecutive_missed = 0;
-        for status_str in rows {
-            let status = HeartbeatStatus::from_str(&status_str)?;
-            if matches!(status, HeartbeatStatus::Pending | HeartbeatStatus::Timeout) {
-                consecutive_missed += 1;
-            } else {
-                break;
-            }
-        }
-
-        Ok(consecutive_missed)
     }
 
     /// Gets all users who have push tokens (active users)

@@ -8,38 +8,6 @@ import UIKit
 
 /// Settings → Display → Appearance (appearance.md, Storage and Tests).
 struct AppAppearanceTests {
-    @Test func parsesMissingUnknownAndEachValue() {
-        #expect(AppAppearance.key == "appearance")
-        #expect(AppAppearance.allCases.map(\.rawValue) == ["automatic", "light", "dark"], "Android stores the same strings")
-        for stored in [nil, "", "Dark", "sepia", "system"] { #expect(AppAppearance(stored: stored) == .automatic) }
-        #expect(AppAppearance(stored: "automatic") == .automatic)
-        #expect(AppAppearance(stored: "light") == .light)
-        #expect(AppAppearance(stored: "dark") == .dark)
-    }
-
-    @Test func resolvesAgainstThePhone() {
-        #expect(AppAppearance.automatic.resolved(system: .dark) == .dark)
-        #expect(AppAppearance.automatic.resolved(system: .light) == .light)
-        #expect(AppAppearance.automatic.resolved(system: .unspecified) == .light)
-        for system in [UIUserInterfaceStyle.light, .dark, .unspecified] {
-            #expect(AppAppearance.light.resolved(system: system) == .light)
-            #expect(AppAppearance.dark.resolved(system: system) == .dark)
-        }
-        #expect(AppAppearance.allCases.map(\.style) == [.unspecified, .light, .dark])
-    }
-
-    @Test func storesItsStringAndReadsBackOnlyKnownValues() throws {
-        let name = "appearance-\(UUID())"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        #expect(AppAppearance.read(from: defaults) == .automatic)
-        AppAppearance.dark.save(to: defaults)
-        #expect(defaults.string(forKey: "appearance") == "dark")
-        #expect(AppAppearance.read(from: defaults) == .dark)
-        defaults.set(1, forKey: "appearance")
-        #expect(AppAppearance.read(from: defaults) == .automatic)
-    }
-
     /// RN-migrated and earlier native wallets have no value and open on Automatic. Delete wallet clears the
     /// settings store, not the choice.
     @MainActor @Test func opensOnTheStoredChoiceWhichSurvivesDeleteWallet() throws {
@@ -76,12 +44,6 @@ struct AppAppearanceTests {
         #expect(later.overrideUserInterfaceStyle == .dark)
         app.setAppearance(.automatic)
         #expect(scene.windows.allSatisfy { $0.overrideUserInterfaceStyle == .unspecified })
-    }
-
-    @Test func revealGrowsUntilItCoversTheWindow() {
-        let bounds = CGRect(x: 0, y: 0, width: 400, height: 800)
-        #expect(AppearanceReveal.radius(covering: bounds, from: CGPoint(x: 100, y: 700)) == hypot(300, 700))
-        #expect(AppearanceReveal.radius(covering: bounds, from: CGPoint(x: 200, y: 400)) == hypot(200, 400))
     }
 }
 

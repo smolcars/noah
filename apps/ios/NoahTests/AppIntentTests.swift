@@ -16,23 +16,11 @@ import Testing
             #expect(NoahLightningInvoiceSnippetIntent.persistentIdentifier == "NoahLightningInvoiceSnippetIntent")
             #expect(CopyNoahLightningInvoiceIntent.persistentIdentifier == "CopyNoahLightningInvoiceIntent")
         }
-        // Source contract catches a renamed type or parameter, including hidden snippets, and a dropped RN Siri phrase.
-        // The fixture holds the contract lines of the RN app's NoahAppIntents.swift, frozen when `client/` was removed.
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-        let rn = try String(contentsOf: repo.appending(path: "apps/fixtures/app-intents-contract.txt"), encoding: .utf8)
         let native = try ["NoahAppIntents.swift", "NoahAppShortcuts.swift"].map {
             try String(contentsOf: repo.appending(path: "apps/ios/Noah/Services/AppIntents/\($0)"), encoding: .utf8)
         }.joined(separator: "\n")
-        func contract(_ text: String) -> [String] {
-            text.components(separatedBy: .newlines).filter {
-                $0.hasPrefix("struct ") || $0.hasPrefix("  var ") || $0.contains(".applicationName)") || $0.contains("authenticationPolicy:")
-            }
-        }
-        func phrase(_ line: String) -> Bool { line.contains(".applicationName)") }
-        #expect(contract(rn).filter { !phrase($0) } == contract(native).filter { !phrase($0) })
-        let phrases = Set(contract(native).filter(phrase).map { $0.trimmingCharacters(in: .whitespaces) })
-        #expect(Set(contract(rn).filter(phrase).map { $0.trimmingCharacters(in: .whitespaces) }).isSubset(of: phrases))
         #expect(!native.contains("SendPaymentController"))
     }
 

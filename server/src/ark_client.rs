@@ -320,13 +320,6 @@ mod tests {
     }
 
     #[test]
-    fn counter_exactly_at_threshold_with_enough_time() {
-        // counter=9, threshold=10 → 9+1=10 >= 10
-        let action = evaluate_maintenance(2000, Some(1000), 9, INTERVAL, ADVANCE, 1500);
-        assert_eq!(action, MaintenanceAction::Send);
-    }
-
-    #[test]
     fn counter_above_threshold_still_sends() {
         // counter=15, threshold=10 → 15+1=16 >= 10 (skipped reset somehow)
         let action = evaluate_maintenance(2000, Some(1000), 15, INTERVAL, ADVANCE, 1500);

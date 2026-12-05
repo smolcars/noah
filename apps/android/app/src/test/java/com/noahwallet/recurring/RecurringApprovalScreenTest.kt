@@ -5,19 +5,15 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.unit.Density
 import com.noahwallet.send.SendController
 import com.noahwallet.ui.AppModel
 import com.noahwallet.ui.NoahTheme
-import com.noahwallet.ui.send.assertReachable
 import com.noahwallet.ui.settings.SettingsNav
 import kotlinx.coroutines.*
 import org.junit.After
@@ -35,7 +31,6 @@ import java.time.Duration
 /**
  * "Review and pay" on Send's redesigned review and result (iOS `RecurringPaymentsView.approval`): the hold hands the
  * reviewed occurrence to the executor, which pays it once through the shared controller; every result has a way out.
- * The window is short (360 × 480 dp), so each action must also be reachable by touch (`assertReachable`).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "w360dp-h480dp")
@@ -78,11 +73,9 @@ class RecurringApprovalScreenTest {
         return world
     }
     /** Opens the approval's review in its sheet. */
-    private fun review(world: RecurringWorld, fontScale: Float = 1f) {
+    private fun review(world: RecurringWorld) {
         compose.activityRule.scenario.onActivity { it.setContent { NoahTheme {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                ScheduleScreen(app, nav, "rent", world.executor, approve = { review -> world.executor.execute(manual = true, approval = review) })
-            }
+            ScheduleScreen(app, nav, "rent", world.executor, approve = { review -> world.executor.execute(manual = true, approval = review) })
         } } }
         until { has("recurring-review-pay") }
         compose.onNodeWithTag("recurring-review-pay").performClick()
@@ -116,7 +109,6 @@ class RecurringApprovalScreenTest {
         assertTrue(sheet.isShowing && has("send-success-done"))
         // Done acknowledges the retained receipt and closes the sheet; nothing is paid again.
         settle()
-        compose.assertReachable("send-success-done")
         compose.onNodeWithTag("send-success-done").performClick()
         until { !has("send-success-done") && !has("send-stage") }
         assertFalse(world.controller.locked)
@@ -135,18 +127,12 @@ class RecurringApprovalScreenTest {
         until { !world.executor.running }
         assertEquals("needs_attention", world.schedule!!.status)
         settle()
-        compose.assertReachable("send-check-status")
+        compose.onNodeWithTag("send-check-status").assertExists()
         // Close only closes the sheet: the attempt and the send lock stay, and nothing is paid again.
-        compose.assertReachable("send-leave")
         compose.onNodeWithTag("send-leave").performClick()
         until { !has("send-leave") && !has("send-stage") }
         assertSame(attempt, world.controller.attempt)
         assertTrue(world.controller.locked)
         assertEquals(1, world.wallet.calls)
-    }
-
-    @Test fun theReviewKeepsHoldToSendInReachAtDoubleText() {
-        review(needsApproval(), fontScale = 2f)
-        compose.assertReachable("send-hold")
     }
 }

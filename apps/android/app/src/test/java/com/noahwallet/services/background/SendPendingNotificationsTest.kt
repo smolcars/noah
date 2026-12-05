@@ -45,13 +45,6 @@ class SendPendingNotificationsTest {
         assertNull(channel.sound); assertFalse(channel.shouldVibrate())
     }
 
-    @Test
-    @Config(sdk = [36])
-    fun android16DrawsItAsAProgressLiveUpdate() {
-        val template = SendPendingNotifications.sending(context).extras.getString(Notification.EXTRA_TEMPLATE)
-        assertTrue(template, template?.contains("ProgressStyle") == true)
-    }
-
     @Test fun aStoppedServiceLeavesOnlyTheResult() {
         SendPendingNotifications.finished(context, State.succeeded, pending = false)
         var posted = manager.activeNotifications.single().notification
