@@ -1450,74 +1450,10 @@
         "₿1 = 1 sat."
       ],
       "untranslated": {
-        "es": [
-          "gt_07809a0f6f86cce6",
-          "gt_09d7e041b4833c33",
-          "gt_0f869adfb2385187",
-          "gt_146410e38f34f10a",
-          "gt_554fdfde49800aa7",
-          "gt_564f052920ffb00f",
-          "gt_60be7f03334cecb2",
-          "gt_6c1f7c367885f36b",
-          "gt_788be588850259e5",
-          "gt_ae878140e63d1e46",
-          "gt_cd13ab1455231d56",
-          "gt_d963d9432bad9d0d",
-          "gt_e3759401b36528dd",
-          "gt_eed34da3ded00d7c",
-          "gt_f586a1f492b18b9f"
-        ],
-        "ja": [
-          "gt_07809a0f6f86cce6",
-          "gt_09d7e041b4833c33",
-          "gt_0f869adfb2385187",
-          "gt_146410e38f34f10a",
-          "gt_554fdfde49800aa7",
-          "gt_564f052920ffb00f",
-          "gt_60be7f03334cecb2",
-          "gt_6c1f7c367885f36b",
-          "gt_788be588850259e5",
-          "gt_ae878140e63d1e46",
-          "gt_cd13ab1455231d56",
-          "gt_d963d9432bad9d0d",
-          "gt_e3759401b36528dd",
-          "gt_eed34da3ded00d7c",
-          "gt_f586a1f492b18b9f"
-        ],
-        "ko": [
-          "gt_07809a0f6f86cce6",
-          "gt_09d7e041b4833c33",
-          "gt_0f869adfb2385187",
-          "gt_146410e38f34f10a",
-          "gt_554fdfde49800aa7",
-          "gt_564f052920ffb00f",
-          "gt_60be7f03334cecb2",
-          "gt_6c1f7c367885f36b",
-          "gt_788be588850259e5",
-          "gt_ae878140e63d1e46",
-          "gt_cd13ab1455231d56",
-          "gt_d963d9432bad9d0d",
-          "gt_e3759401b36528dd",
-          "gt_eed34da3ded00d7c",
-          "gt_f586a1f492b18b9f"
-        ],
-        "sv": [
-          "gt_07809a0f6f86cce6",
-          "gt_09d7e041b4833c33",
-          "gt_0f869adfb2385187",
-          "gt_146410e38f34f10a",
-          "gt_554fdfde49800aa7",
-          "gt_564f052920ffb00f",
-          "gt_60be7f03334cecb2",
-          "gt_6c1f7c367885f36b",
-          "gt_788be588850259e5",
-          "gt_ae878140e63d1e46",
-          "gt_cd13ab1455231d56",
-          "gt_d963d9432bad9d0d",
-          "gt_e3759401b36528dd",
-          "gt_eed34da3ded00d7c",
-          "gt_f586a1f492b18b9f"
-        ]
+        "es": [],
+        "ja": [],
+        "ko": [],
+        "sv": []
       }
     },
     "android": {
@@ -2983,74 +2919,10 @@
         "₿1 = 1 sat."
       ],
       "untranslated": {
-        "es": [
-          "gt_07809a0f6f86cce6",
-          "gt_09d7e041b4833c33",
-          "gt_0f869adfb2385187",
-          "gt_146410e38f34f10a",
-          "gt_554fdfde49800aa7",
-          "gt_564f052920ffb00f",
-          "gt_60be7f03334cecb2",
-          "gt_6c1f7c367885f36b",
-          "gt_788be588850259e5",
-          "gt_ae878140e63d1e46",
-          "gt_cd13ab1455231d56",
-          "gt_d963d9432bad9d0d",
-          "gt_e3759401b36528dd",
-          "gt_eed34da3ded00d7c",
-          "gt_f586a1f492b18b9f"
-        ],
-        "ja": [
-          "gt_07809a0f6f86cce6",
-          "gt_09d7e041b4833c33",
-          "gt_0f869adfb2385187",
-          "gt_146410e38f34f10a",
-          "gt_554fdfde49800aa7",
-          "gt_564f052920ffb00f",
-          "gt_60be7f03334cecb2",
-          "gt_6c1f7c367885f36b",
-          "gt_788be588850259e5",
-          "gt_ae878140e63d1e46",
-          "gt_cd13ab1455231d56",
-          "gt_d963d9432bad9d0d",
-          "gt_e3759401b36528dd",
-          "gt_eed34da3ded00d7c",
-          "gt_f586a1f492b18b9f"
-        ],
-        "ko": [
-          "gt_07809a0f6f86cce6",
-          "gt_09d7e041b4833c33",
-          "gt_0f869adfb2385187",
-          "gt_146410e38f34f10a",
-          "gt_554fdfde49800aa7",
-          "gt_564f052920ffb00f",
-          "gt_60be7f03334cecb2",
-          "gt_6c1f7c367885f36b",
-          "gt_788be588850259e5",
-          "gt_ae878140e63d1e46",
-          "gt_cd13ab1455231d56",
-          "gt_d963d9432bad9d0d",
-          "gt_e3759401b36528dd",
-          "gt_eed34da3ded00d7c",
-          "gt_f586a1f492b18b9f"
-        ],
-        "sv": [
-          "gt_07809a0f6f86cce6",
-          "gt_09d7e041b4833c33",
-          "gt_0f869adfb2385187",
-          "gt_146410e38f34f10a",
-          "gt_554fdfde49800aa7",
-          "gt_564f052920ffb00f",
-          "gt_60be7f03334cecb2",
-          "gt_6c1f7c367885f36b",
-          "gt_788be588850259e5",
-          "gt_ae878140e63d1e46",
-          "gt_cd13ab1455231d56",
-          "gt_d963d9432bad9d0d",
-          "gt_e3759401b36528dd",
-          "gt_eed34da3ded00d7c",
-          "gt_f586a1f492b18b9f"
-        ]
+        "es": [],
+        "ja": [],
+        "ko": [],
+        "sv": []
       }
     }
   }

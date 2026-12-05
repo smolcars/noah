@@ -4826,25 +4826,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Between %1$@ and %2$@"
+            "value": "Entre %1$@ y %2$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Between %1$@ and %2$@"
+            "value": "%1$@から%2$@まで"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Between %1$@ and %2$@"
+            "value": "%1$@~%2$@"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Between %1$@ and %2$@"
+            "value": "Mellan %1$@ och %2$@"
           }
         }
       }
@@ -14450,25 +14450,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter an amount this recipient accepts."
+            "value": "Introduce un importe que acepte este destinatario."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter an amount this recipient accepts."
+            "value": "この受取人が受け取れる金額を入力してください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter an amount this recipient accepts."
+            "value": "받는 사람이 받을 수 있는 금액을 입력하세요."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter an amount this recipient accepts."
+            "value": "Ange ett belopp som den här mottagaren accepterar."
           }
         }
       }
@@ -20534,25 +20534,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "If the recipient asks, your name and Lightning address will be shared with each payment."
+            "value": "Si el destinatario lo solicita, tu nombre y tu dirección Lightning se compartirán con cada pago."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "If the recipient asks, your name and Lightning address will be shared with each payment."
+            "value": "受取人から求められた場合、支払いのたびにあなたの名前とライトニングアドレスが共有されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "If the recipient asks, your name and Lightning address will be shared with each payment."
+            "value": "받는 사람이 요청하면 결제할 때마다 회원님의 이름과 라이트닝 주소가 공유됩니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "If the recipient asks, your name and Lightning address will be shared with each payment."
+            "value": "Om mottagaren begär det delas ditt namn och din Lightning-adress vid varje betalning."
           }
         }
       }
@@ -24974,25 +24974,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Maximum %1$@"
+            "value": "Máximo %1$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Maximum %1$@"
+            "value": "最大%1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Maximum %1$@"
+            "value": "최대 %1$@"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Maximum %1$@"
+            "value": "Högst %1$@"
           }
         }
       }
@@ -25082,25 +25082,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Minimum %1$@"
+            "value": "Mínimo %1$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Minimum %1$@"
+            "value": "最低%1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Minimum %1$@"
+            "value": "최소 %1$@"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Minimum %1$@"
+            "value": "Minst %1$@"
           }
         }
       }
@@ -41834,25 +41834,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sent you %1$@"
+            "value": "Te ha enviado %1$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sent you %1$@"
+            "value": "あなたに%1$@を送金しました"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sent you %1$@"
+            "value": "회원님에게 %1$@ 보냈습니다"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sent you %1$@"
+            "value": "Skickade %1$@ till dig"
           }
         }
       }
@@ -46154,25 +46154,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "The recipient's service refused this payment."
+            "value": "El servicio del destinatario rechazó este pago."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "The recipient's service refused this payment."
+            "value": "受取人側のサービスがこの支払いを拒否しました。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "The recipient's service refused this payment."
+            "value": "받는 사람이 이용하는 서비스에서 이 결제를 거부했습니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "The recipient's service refused this payment."
+            "value": "Mottagarens tjänst avvisade betalningen."
           }
         }
       }
@@ -48230,25 +48230,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient accepts at least %1$@."
+            "value": "Este destinatario acepta como mínimo %1$@."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient accepts at least %1$@."
+            "value": "この受取人が受け取れる金額は%1$@以上です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient accepts at least %1$@."
+            "value": "받는 사람은 %1$@ 이상만 받을 수 있습니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient accepts at least %1$@."
+            "value": "Den här mottagaren accepterar minst %1$@."
           }
         }
       }
@@ -48266,25 +48266,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient accepts at most %1$@."
+            "value": "Este destinatario acepta como máximo %1$@."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient accepts at most %1$@."
+            "value": "この受取人が受け取れる金額は%1$@以下です。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient accepts at most %1$@."
+            "value": "받는 사람은 최대 %1$@까지 받을 수 있습니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient accepts at most %1$@."
+            "value": "Den här mottagaren accepterar högst %1$@."
           }
         }
       }
@@ -48302,25 +48302,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient asks for a fraction of a satoshi, which can't be sent."
+            "value": "Este destinatario solicita una fracción de satoshi, que no se puede enviar."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient asks for a fraction of a satoshi, which can't be sent."
+            "value": "この受取人の請求額には1サトシ未満の端数が含まれているため、送金できません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient asks for a fraction of a satoshi, which can't be sent."
+            "value": "받는 사람이 요청한 금액에 사토시보다 작은 단위가 포함되어 있어 보낼 수 없습니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient asks for a fraction of a satoshi, which can't be sent."
+            "value": "Den här mottagaren begär en bråkdel av en satoshi, vilket inte går att skicka."
           }
         }
       }
@@ -48338,25 +48338,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient requires details Noah can't share."
+            "value": "Este destinatario necesita datos que Noah no puede compartir."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient requires details Noah can't share."
+            "value": "この受取人は、Noahでは共有できない情報を求めています。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient requires details Noah can't share."
+            "value": "받는 사람이 Noah가 공유할 수 없는 정보를 요구합니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient requires details Noah can't share."
+            "value": "Den här mottagaren kräver uppgifter som Noah inte kan dela."
           }
         }
       }
@@ -48374,25 +48374,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient requires your name or Lightning address. Add it in Settings, then try again."
+            "value": "Este destinatario necesita tu nombre o tu dirección Lightning. Añade esa información en Ajustes y vuelve a intentarlo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient requires your name or Lightning address. Add it in Settings, then try again."
+            "value": "この受取人への支払いには、あなたの名前またはライトニングアドレスが必要です。設定で追加してから、もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient requires your name or Lightning address. Add it in Settings, then try again."
+            "value": "받는 사람이 회원님의 이름이나 라이트닝 주소를 요구합니다. 설정에서 추가한 후 다시 시도하세요."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "This recipient requires your name or Lightning address. Add it in Settings, then try again."
+            "value": "Den här mottagaren kräver ditt namn eller din Lightning-adress. Lägg till uppgiften i Inställningar och försök igen."
           }
         }
       }
@@ -54962,25 +54962,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your Lightning address will be shared with this recipient."
+            "value": "Tu dirección Lightning se compartirá con este destinatario."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your Lightning address will be shared with this recipient."
+            "value": "あなたのライトニングアドレスがこの受取人と共有されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your Lightning address will be shared with this recipient."
+            "value": "회원님의 라이트닝 주소가 받는 사람에게 공유됩니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your Lightning address will be shared with this recipient."
+            "value": "Din Lightning-adress delas med den här mottagaren."
           }
         }
       }
@@ -55586,25 +55586,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your name and Lightning address will be shared with this recipient."
+            "value": "Tu nombre y tu dirección Lightning se compartirán con este destinatario."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your name and Lightning address will be shared with this recipient."
+            "value": "あなたの名前とライトニングアドレスがこの受取人と共有されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your name and Lightning address will be shared with this recipient."
+            "value": "회원님의 이름과 라이트닝 주소가 받는 사람에게 공유됩니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your name and Lightning address will be shared with this recipient."
+            "value": "Ditt namn och din Lightning-adress delas med den här mottagaren."
           }
         }
       }
@@ -55622,25 +55622,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your name will be shared with this recipient."
+            "value": "Tu nombre se compartirá con este destinatario."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your name will be shared with this recipient."
+            "value": "あなたの名前がこの受取人と共有されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your name will be shared with this recipient."
+            "value": "회원님의 이름이 받는 사람에게 공유됩니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your name will be shared with this recipient."
+            "value": "Ditt namn delas med den här mottagaren."
           }
         }
       }
