@@ -1,0 +1,73 @@
+name: CI sticky disk warmer
+
+# Keeps master-only Blacksmith sticky disks warm for PR workflows that don't run on master
+# (native-lint.yml and native-android.yml's Maestro emulator). PR jobs mount these disks read-only.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/native-android.yml"
+      - ".github/workflows/ci-cache-warm.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  warm-nix-lint:
+    if: github.ref == 'refs/heads/master'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Mount Nix store sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-nix-lint-v1
+          path: /nix
+          commit: on-change
+
+      - name: Ensure /nix is writable
+        run: sudo chown "$(id -u):$(id -g)" /nix
+
+      - name: Install Nix
+        uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+        with:
+          nix_conf: |
+            max-jobs = auto
+            experimental-features = nix-command flakes
+
+      # Realize the devShell closure, pin it as a GC root via --profile, and prune superseded closures.
+      - name: Populate and garbage-collect native-lint Nix store
+        run: |
+          mkdir -p /nix/var/nix/gcroots/per-user/"$USER"
+          nix develop .#native-lint --profile /nix/var/nix/gcroots/per-user/"$USER"/native-lint --command true
+          nix-env --delete-generations +1 || true
+          nix-collect-garbage
+
+  warm-android-sysimg:
+    if: github.ref == 'refs/heads/master'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 10
+    steps:
+      - name: Mount Android emulator system image sticky disk
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-android-sysimg-36-v1
+          path: /usr/local/lib/android/sdk/system-images/android-36
+          commit: on-change
+
+      - name: Ensure API 36 emulator system image is installed
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" /usr/local/lib/android/sdk/system-images/android-36
+          if [[ ! -f /usr/local/lib/android/sdk/system-images/android-36/google_apis/x86_64/package.xml ]]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'system-images;android-36;google_apis;x86_64' --channel=0
+          fi

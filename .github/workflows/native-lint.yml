@@ -49,13 +49,13 @@ jobs:
               - 'justfile'
               - '.github/workflows/native-lint.yml'
 
-      # Persists the Nix store for .#native-lint on NVMe so runs skip downloading clang & linters.
-      - name: Mount Nix store sticky disk
+      # Read-only mount of the Nix store warmed on master by ci-cache-warm.yml.
+      - name: Mount Nix store sticky disk (read-only)
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
           key: noah-nix-lint-v1
           path: /nix
-          commit: ${{ (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && 'on-change' || 'false' }}
+          commit: false
 
       - name: Ensure /nix is writable
         run: sudo chown "$(id -u):$(id -g)" /nix
@@ -67,6 +67,7 @@ jobs:
             max-jobs = auto
             experimental-features = nix-command flakes
 
+      # Enter the single-user Nix devShell once and run changed platform linters in parallel inside it.
       - name: Lint changed platforms
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -77,19 +78,20 @@ jobs:
             RUN_IOS=true
             RUN_ANDROID=true
           fi
-          # Warm the devShell once before running any changed platforms in parallel.
-          nix develop .#native-lint --command true
-          pids=()
-          if [[ "$RUN_IOS" == "true" ]]; then
-            nix develop .#native-lint --command just ios-native-lint &
-            pids+=($!)
-          fi
-          if [[ "$RUN_ANDROID" == "true" ]]; then
-            nix develop .#native-lint --command just android-native-lint &
-            pids+=($!)
-          fi
-          status=0
-          for pid in "${pids[@]}"; do
-            wait "$pid" || status=1
-          done
-          exit "$status"
+          export RUN_IOS RUN_ANDROID
+          nix develop .#native-lint --command bash -euo pipefail <<'EOF'
+            pids=()
+            if [[ "$RUN_IOS" == "true" ]]; then
+              just ios-native-lint &
+              pids+=($!)
+            fi
+            if [[ "$RUN_ANDROID" == "true" ]]; then
+              just android-native-lint &
+              pids+=($!)
+            fi
+            status=0
+            for pid in "${pids[@]}"; do
+              wait "$pid" || status=1
+            done
+            exit "$status"
+          EOF

@@ -1,13 +1,12 @@
 appId: com.noahwallet.regtest
-env:
-  SKIP_CREATE_WALLET: "false"
 ---
 # Funded job setup, run by scripts/test-maestro-native.sh: the job's wallet and a
 # 10,000-sat payment request in the clipboard. The script pays its Lightning invoice
 # from LND and passes its Ark address to the funded flows.
+# Do not declare SKIP_CREATE_WALLET in frontmatter `env:` — Maestro applies header env after CLI `-e`.
 - runFlow:
     when:
-      true: "${SKIP_CREATE_WALLET != 'true'}"
+      true: "${typeof SKIP_CREATE_WALLET === 'undefined' || SKIP_CREATE_WALLET != 'true'}"
     file: create-wallet.yml
 - tapOn: "Receive"
 - tapOn:

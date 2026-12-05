@@ -59,7 +59,7 @@ jobs:
         with:
           key: noah-android-sdk37-v1
           path: /home/runner/.noah-android-sdk37
-          commit: if-missing
+          commit: ${{ github.ref == 'refs/heads/master' && 'if-missing' || 'false' }}
 
       - name: Ensure Android build SDK 37
         timeout-minutes: 3
@@ -124,7 +124,7 @@ jobs:
           if [[ -n "$TEST_LIBRARIES" ]]; then
             read -ra extra_args <<< "$TEST_LIBRARIES"
           fi
-          ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a :app:assembleSignetRelease :app:assembleMainnetRelease "${extra_args[@]}"
+          ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a :app:assembleSignetRelease :app:assembleMainnetRelease "${extra_args[@]}"
 
       - name: Stop Gradle daemon and prune stale cache entries
         if: always()

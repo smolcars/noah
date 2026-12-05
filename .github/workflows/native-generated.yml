@@ -74,6 +74,7 @@ jobs:
               - 'apps/ios/Noah/**'
               - 'apps/ios/NoahWidget/**'
               - 'apps/android/app/src/main/**'
+              - 'apps/fixtures/translations-coverage.json'
               - 'apps/i18n/**'
               - 'apps/tools/**'
               - 'package.json'

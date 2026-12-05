@@ -84,15 +84,16 @@ jobs:
         with:
           components: rustfmt, clippy
           cache: false
-      # Fixed-key sticky disks mount in ~1-2 s with warm Cargo deps and incremental artifacts.
+      # Fixed-key sticky disks mount in ~1-2 s with warm Cargo deps and incremental state.
+      # Workspace crates still recompile after a fresh checkout's timestamps, while external crates stay cached.
       # Mount outside ~/.cargo so /home/runner/.cargo/bin (rustup/cargo shims) stays intact.
-      # Fork PRs mount read-only so they cannot poison the shared cache.
+      # Master writes on merge (via server-push.yml); PRs mount read-only.
       - name: 📦 Mount Cargo cache sticky disk
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
           key: noah-server-cargo-v1
           path: /home/runner/.noah-cargo-cache
-          commit: ${{ (github.ref == 'refs/heads/master' || github.event.pull_request.head.repo.full_name == github.repository) && 'on-change' || 'false' }}
+          commit: ${{ github.ref == 'refs/heads/master' && 'on-change' || 'false' }}
       - name: 🔗 Link Cargo registry and git caches
         run: |
           mkdir -p /home/runner/.noah-cargo-cache/registry /home/runner/.noah-cargo-cache/git /home/runner/.cargo
@@ -104,7 +105,7 @@ jobs:
         with:
           key: noah-server-target-v1
           path: ${{ github.workspace }}/target
-          commit: ${{ (github.ref == 'refs/heads/master' || github.event.pull_request.head.repo.full_name == github.repository) && 'on-change' || 'false' }}
+          commit: ${{ github.ref == 'refs/heads/master' && 'on-change' || 'false' }}
       - name: ✨ Check formatting
         if: github.event_name == 'pull_request'
         run: cargo fmt --check
@@ -132,8 +133,10 @@ jobs:
           CARGO_INCREMENTAL: "1"
         run: cargo build --bin noah-cli
       - name: 🧹 Prune stale target artifacts
-        if: always()
-        run: find target/debug/deps target/debug/incremental -type f -mtime +14 -delete 2>/dev/null || true
+        if: always() && github.ref == 'refs/heads/master'
+        run: |
+          find target/debug/deps target/debug/build target/debug/incremental -type f -mtime +14 -delete 2>/dev/null || true
+          find target/debug/build target/debug/incremental -type d -empty -delete 2>/dev/null || true
 
   server_gate:
     runs-on: ubuntu-latest
