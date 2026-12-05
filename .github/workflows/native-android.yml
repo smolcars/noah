@@ -18,8 +18,7 @@ on:
       - "scripts/postgres-initdb/**"
       - "scripts/test-maestro-native.sh"
       - "!**/*.md"
-  # Not on merges: native-telegram-android.yml builds signet and mainnet there and updates the
-  # shared Gradle and Android SDK sticky disks; ci-cache-warm.yml warms the emulator system image.
+  # Not on merges: ci-cache-warm.yml warms the shared Gradle, Android SDK 37 and emulator sticky disks on master.
   workflow_dispatch:
 
 permissions:
@@ -46,7 +45,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # Read-only mount of the disk updated on master by native-telegram-android.yml.
+      # Read-only mount of the disk updated on master by ci-cache-warm.yml.
       - name: Mount Gradle sticky disk (read-only)
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:

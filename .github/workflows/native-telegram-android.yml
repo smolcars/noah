@@ -46,20 +46,19 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/bin/sentry-cli" --version
 
-      # Master updates the shared Gradle sticky disk that Native Android CI mounts on PRs.
-      - name: Mount Gradle sticky disk
-        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+      # Keep the release-signing job on GitHub branch-scoped caches (never shared Blacksmith sticky disks)
+      # so no PR workflow edit can ever influence inputs to signed mainnet/signet APKs.
+      - name: Cache Gradle
+        uses: gradle/actions/setup-gradle@4c125117fe7c5aed11272ec4213f602f012f89f2 # v5
         with:
-          key: noah-android-gradle-v1
-          path: /home/runner/.gradle
-          commit: ${{ github.ref == 'refs/heads/master' && 'on-change' || 'false' }}
+          cache-read-only: ${{ github.ref != 'refs/heads/master' }}
 
-      - name: Mount Android SDK 37 sticky disk
-        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+      - name: Cache Android build SDK 37
+        id: sdk-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          key: noah-android-sdk37-v1
+          key: native-android-sdk37-v2-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
           path: /home/runner/.noah-android-sdk37
-          commit: ${{ github.ref == 'refs/heads/master' && 'if-missing' || 'false' }}
 
       - name: Ensure Android build SDK 37
         timeout-minutes: 3
@@ -110,28 +109,14 @@ jobs:
           PY
 
       # Same keystore as the RN signet and mainnet releases. Only phones install these, so arm64 only.
-      # On master it also downloads the test libraries (without compiling) so the Gradle cache it saves covers PRs.
       - name: Build signed signet and mainnet release APKs
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: dunder-rn
           SENTRY_PROJECT: react-native
           CI_DEBUG_SIGNING: "false"
-          TEST_LIBRARIES: ${{ github.ref == 'refs/heads/master' && '--init-script scripts/resolve-test-dependencies.init.gradle :app:resolveTestDependencies' || '' }}
         working-directory: apps/android
-        run: |
-          extra_args=()
-          if [[ -n "$TEST_LIBRARIES" ]]; then
-            read -ra extra_args <<< "$TEST_LIBRARIES"
-          fi
-          ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a :app:assembleSignetRelease :app:assembleMainnetRelease "${extra_args[@]}"
-
-      - name: Stop Gradle daemon and prune stale cache entries
-        if: always()
-        working-directory: apps/android
-        run: |
-          ./gradlew --stop || true
-          find /home/runner/.gradle/caches/build-cache-1 -type f -mtime +7 -delete 2>/dev/null || true
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a :app:assembleSignetRelease :app:assembleMainnetRelease
 
       - name: Name APKs with commit
         env:

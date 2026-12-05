@@ -1,4 +1,4 @@
-// CI only: native-telegram-android.yml runs this on master so the shared Gradle sticky disk also holds
+// CI only: ci-cache-warm.yml runs this on master so the shared Gradle sticky disk also holds
 // the libraries the unit and device tests need. It downloads them without compiling anything.
 allprojects {
     if (path == ':app') {
