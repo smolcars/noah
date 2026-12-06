@@ -52,4 +52,13 @@ class VtxoRulesTest {
         assertEquals(VtxoRules.Left.Days(1), VtxoRules.left(144))
         assertEquals(VtxoRules.Left.Days(29), VtxoRules.left(4_176))
     }
+
+    @Test fun expiringVtxoQueuedInPendingRoundIsNotDueOrExpiring() {
+        val queued = vtxo("queued", 150, expiring = true).copy(inPendingRound = true)
+        assertFalse(queued.renewable)
+        assertEquals(emptyList<VtxoModel>(), VtxoRules.due(listOf(queued)))
+        assertEquals(VtxoRules.Group.spendable, VtxoRules.group(queued))
+        assertEquals(VtxoStatus.active, queued.statusID)
+        assertEquals(emptySet<String>(), VtxoRules.preselected(listOf(queued)))
+    }
 }

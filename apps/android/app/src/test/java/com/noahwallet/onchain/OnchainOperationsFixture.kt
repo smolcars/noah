@@ -109,8 +109,10 @@ internal abstract class OnchainOperationsFixture {
         override suspend fun status(id: String) = states[id]?.let { ExitTransactionStatus(id, 30_000u, it, listOf(ExitState.Start(100u), it), 0u, emptyList()) }
         var tipHeight = 100L
         var expiringIDs = emptySet<String>()
+        var pendingRoundIDs = emptySet<String>()
         override suspend fun tip() = tipHeight
         override suspend fun expiring(threshold: UInt) = expiringIDs
+        override suspend fun pendingRoundVtxoIDs() = pendingRoundIDs
         override suspend fun refresh(ids: List<String>): RoundState? { calls.add("refresh:${ids.joinToString()}"); return null }
         override suspend fun pendingTotal() = 0L
         override suspend fun claimableHeight(): Long? = null

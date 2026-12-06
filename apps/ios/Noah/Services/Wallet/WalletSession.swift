@@ -54,15 +54,38 @@ actor WalletSession {
     private(set) var exitProgressSince: Date?
     func appBecameActive() {
         exitProgressSince = exitProgressSince.map { _ in Date() }
-        if isOpen { maintenanceDue = true }
+        if isOpen {
+            maintenanceDue = true
+            setAwaitingMaintenance(true)
+        }
     }
     /// Set by each foreground entry (a foreground open, the app coming back); the next foreground pass
     /// takes it and runs bark's delegated maintenance once (`syncInForeground`). Cleared by every close.
     private var maintenanceDue = false
+    /// True from a foreground open or return until that entry's delegated maintenance stage finishes
+    /// (succeeded or failed), so Home doesn't flash the Renew nudge before automatic renewal runs.
+    private(set) var awaitingMaintenance = false
+    private var maintenanceObservers: [UUID: AsyncStream<Bool>.Continuation] = [:]
+    func maintenanceChanges() -> AsyncStream<Bool> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        maintenanceObservers[id] = continuation
+        continuation.yield(awaitingMaintenance)
+        continuation.onTermination = { _ in Task { await self.removeMaintenanceObserver(id) } }
+        return stream
+    }
+    private func removeMaintenanceObserver(_ id: UUID) { maintenanceObservers[id] = nil }
+    private func setAwaitingMaintenance(_ awaiting: Bool) {
+        guard awaitingMaintenance != awaiting else { return }
+        awaitingMaintenance = awaiting
+        for observer in maintenanceObservers.values { observer.yield(awaiting) }
+    }
     func takeForegroundMaintenance() -> Bool {
         defer { maintenanceDue = false }
         return maintenanceDue
     }
+    /// The entry's delegated maintenance stage finished (succeeded or failed); Home may show Renew if still due.
+    func foregroundMaintenanceSettled() { setAwaitingMaintenance(false) }
     /// The pass's maintenance failed: the next pass runs it again.
     func foregroundMaintenanceFailed() { if isOpen { maintenanceDue = true } }
     /// Serializes the app's own exit progress (foreground pass, background jobs, Check the chain): two
@@ -221,6 +244,7 @@ actor WalletSession {
                 let handles = try await opener(mnemonic, datadir, appVersion, false)
                 exitProgressSince = foreground ? Date() : nil
                 maintenanceDue = foreground
+                setAwaitingMaintenance(foreground)
                 state = .open(handles)
                 return handles
             } catch {
@@ -286,6 +310,7 @@ actor WalletSession {
             }
             exitProgressSince = nil
             maintenanceDue = false
+            setAwaitingMaintenance(false)
             state = reservation.map { .reserved($0.id) } ?? .closed
         }
     }
@@ -316,6 +341,7 @@ actor WalletSession {
             throw error
         }
         maintenanceDue = true
+        setAwaitingMaintenance(true)
         state = .open(handles)
     }
 
@@ -405,6 +431,7 @@ actor WalletSession {
         }
         if self === WalletSession.shared { await SendPaymentController.shared.reloadForWalletChange() }
         maintenanceDue = true
+        setAwaitingMaintenance(true)
         state = .open(handles)
     }
 
@@ -567,9 +594,10 @@ extension WalletSession {
         try await withOpenWallet { try await $0.wallet.createSnapshot(destinationPath: destination.path) }
     }
 
-    /// Background maintenance the server asks for (`maintenanceDelegated`).
+    /// Background maintenance the server asks for (`maintenanceDelegated`), skipping duplicate
+    /// submissions when expiring VTXOs are already queued in an active pending round.
     func maintenanceDelegated() async throws {
-        try await withOpenWallet { try await $0.wallet.maintenanceDelegated() }
+        try await withOpenWallet { try await Self.runDelegatedMaintenance($0) }
     }
 
     /// BOLT11 invoice for a forwarded Lightning address payment.

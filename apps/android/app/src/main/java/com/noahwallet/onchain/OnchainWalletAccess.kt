@@ -14,6 +14,8 @@ internal interface OnchainWalletAccess {
     suspend fun tip(): Long = error("""Unsupported""")
     suspend fun vtxos(): List<Vtxo> = error("""Unsupported""")
     suspend fun expiring(threshold: UInt): Set<String> = error("""Unsupported""")
+    /** VTXO IDs already queued in an active pending round (Bark keeps delegated-pending inputs Spendable). */
+    suspend fun pendingRoundVtxoIDs(): Set<String> = emptySet()
     suspend fun vtxo(id: String): Vtxo = error("""Unsupported""")
     suspend fun exits(): List<ExitVtxo> = error("""Unsupported""")
     suspend fun status(id: String): ExitTransactionStatus? = error("""Unsupported""")
@@ -59,6 +61,11 @@ internal class BarkOnchainAccess(private val wallet: Wallet, private val onchain
     override suspend fun tip() = onchain.tipHeight().toLong()
     override suspend fun vtxos() = wallet.vtxos()
     override suspend fun expiring(threshold: UInt) = wallet.getExpiringVtxos(threshold).map { it.id }.toSet()
+    override suspend fun pendingRoundVtxoIDs(): Set<String> {
+        val rounds = wallet.pendingRoundStates()
+        if (rounds.none { com.noahwallet.services.wallet.PendingRoundRenewal.isActive(it.state) }) return emptySet()
+        return com.noahwallet.services.wallet.PendingRoundRenewal.queuedVtxoIDs(rounds, wallet.history())
+    }
     override suspend fun vtxo(id: String) = wallet.getVtxoById(id)
     override suspend fun exits() = wallet.getExitVtxos()
     override suspend fun status(id: String) = wallet.getExitStatus(id, includeHistory = true, includeTransactions = true)
@@ -119,10 +126,11 @@ internal fun chainAnchorTxid(metadataJson: String): String? =
     runCatching { kotlinx.serialization.json.Json.parseToJsonElement(metadataJson).jsonObject["chain_anchor"]?.jsonPrimitive?.content }
         .getOrNull()?.let { Regex("([0-9a-f]{64}):[0-9]+").matchEntire(it)?.groupValues?.get(1) }
 
-internal fun vtxoModel(value: Vtxo, tip: Long, expiring: Set<String>): VtxoModel = VtxoModel(
+internal fun vtxoModel(value: Vtxo, tip: Long, expiring: Set<String>, inPendingRound: Boolean = false): VtxoModel = VtxoModel(
     value.id, value.amountSats.toLong(), value.expiryHeight.toLong(), vtxoState(value.state), value.kind,
     value.exitDepth.toLong(), value.exitTxWeightWu.toLong(), value.registered, value.serverPubkey,
-    value.exitDelta.toLong(), "${value.anchorPoint.txid}:${value.anchorPoint.vout}", "${value.point.txid}:${value.point.vout}", value.id in expiring, tip)
+    value.exitDelta.toLong(), "${value.anchorPoint.txid}:${value.anchorPoint.vout}", "${value.point.txid}:${value.point.vout}",
+    value.id in expiring, tip, inPendingRound)
 internal fun vtxoState(state: VtxoState) = when (state) {
     VtxoState.Spendable -> "Spendable"; is VtxoState.Locked -> "Locked"; VtxoState.Spent -> "Spent"
     VtxoState.Exited -> "Exited"; VtxoState.Unknown -> "Unknown"

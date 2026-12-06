@@ -31,6 +31,7 @@ import kotlinx.coroutines.*
 internal data class HomeSignals(
     val version: AppVersionInfo?, val backup: PersistedBackupState, val background: String?,
     val rounds: List<PendingRoundStatus>, val now: Long, val retrying: Boolean,
+    val awaitingMaintenance: Boolean = false,
     val retry: () -> Unit,
 ) {
     val active get() = rounds.filter { HomeRules.activeRound(it.isFinal, it.status.name.lowercase()) }
@@ -39,6 +40,7 @@ internal data class HomeSignals(
 @Composable
 internal fun rememberHomeSignals(app: AppModel, refresh: Int, memory: HomeMemory): HomeSignals {
     val background by com.noahwallet.services.wallet.WalletBackgroundActivity.changes.collectAsState()
+    val awaitingMaintenance by app.services.awaitingMaintenance.collectAsState()
     val backup by app.services.backupCoordinator.statusChanges.collectAsState()
     val version by app.server.versionChanges.collectAsState()
     val walletRevision by app.session.walletChanges.collectAsState()
@@ -67,9 +69,9 @@ internal fun rememberHomeSignals(app: AppModel, refresh: Int, memory: HomeMemory
             homeBannerExpiries(listOfNotNull(backup.lastBackupAt?.toLong(), boarding?.second), publish = { now = it })
         }
     }
-    // The renew nudge reuses today's refresh moments: Home appearing, wallet changes, round checks and pull-to-refresh.
-    LaunchedEffect(app.session, refresh, walletRevision, roundChecks, app.isWalletSuspended, lifecycle) {
-        if (app.isWalletSuspended) { memory.renew = null; return@LaunchedEffect }
+    // The renew nudge reuses today's refresh moments: Home appearing, wallet changes, round checks, maintenance settling and pull-to-refresh.
+    LaunchedEffect(app.session, refresh, walletRevision, roundChecks, awaitingMaintenance, app.isWalletSuspended, lifecycle) {
+        if (app.isWalletSuspended || awaitingMaintenance) { memory.renew = null; return@LaunchedEffect }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (com.noahwallet.onchain.onchainReady(app)) try {
                 memory.renew = HomeRules.renew(withContext(Dispatchers.IO) { app.session.onchainOverview() }.vtxos)
@@ -79,7 +81,7 @@ internal fun rememberHomeSignals(app: AppModel, refresh: Int, memory: HomeMemory
         }
     }
     UpgradeNotices(app, memory)
-    return HomeSignals(version, backup, background.message, rounds, now, retrying) {
+    return HomeSignals(version, backup, background.message, rounds, now, retrying, awaitingMaintenance) {
         scope.launch {
             retrying = true
             try { withContext(Dispatchers.IO) { app.services.backupCoordinator.flush(BackupCoordinator.Reason.manual, requireEnabled = false) } }

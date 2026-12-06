@@ -5,10 +5,10 @@ internal object VtxoRules {
     enum class Group { expiring, spendable, locked }
     enum class Filter { all, expiring, spendable, locked }
 
-    /** Expiring: in the wallet's expiring set (within a day on mainnet) or already expired; locked ones are in a payment. */
+    /** Expiring: in the wallet's expiring set (within a day on mainnet) or already expired, unless already queued in a pending round. */
     fun group(vtxo: VtxoModel): Group = when {
         vtxo.state == "Locked" -> Group.locked
-        vtxo.expiring || vtxo.expired -> Group.expiring
+        !vtxo.inPendingRound && (vtxo.expiring || vtxo.expired) -> Group.expiring
         else -> Group.spendable
     }
 
@@ -26,8 +26,9 @@ internal object VtxoRules {
     /** Only spendable VTXOs can be renewed; locked ones can't be picked. */
     fun selectable(vtxo: VtxoModel) = vtxo.refreshable
 
-    /** Select starts with the expiring ones (today's "Select expiring"). */
-    fun preselected(vtxos: List<VtxoModel>): Set<String> = vtxos.filter { selectable(it) && (it.expiring || it.expired) }.map { it.id }.toSet()
+    /** Select starts with the expiring ones (today's "Select expiring"), skipping coins already queued in a pending round. */
+    fun preselected(vtxos: List<VtxoModel>): Set<String> =
+        vtxos.filter { selectable(it) && !it.inPendingRound && (it.expiring || it.expired) }.map { it.id }.toSet()
 
     fun toggle(selection: Set<String>, vtxo: VtxoModel): Set<String> = when {
         !selectable(vtxo) -> selection

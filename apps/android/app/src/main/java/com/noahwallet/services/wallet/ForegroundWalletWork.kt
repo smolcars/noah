@@ -1,5 +1,9 @@
 package com.noahwallet.services.wallet
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -32,11 +36,22 @@ internal class ForegroundWalletWork(
     private val log: (String) -> Unit = {},
 ) {
     private val maintenanceDue = AtomicBoolean(false)
+    private val _awaitingMaintenance = MutableStateFlow(false)
+    /** True from a foreground entry until that entry's delegated maintenance stage finishes (succeeded or failed). */
+    val awaitingMaintenance: StateFlow<Boolean> = _awaitingMaintenance.asStateFlow()
     /** The open ([WalletSession.walletChanges]) the last pass ran on; passes never overlap ([ForegroundWalletSync]). */
     @Volatile private var lastOpen: Long? = null
 
     /** The app came to the front: the next pass that runs also runs delegated maintenance, once. */
-    fun entered() = maintenanceDue.set(true)
+    fun entered() {
+        maintenanceDue.set(true)
+        _awaitingMaintenance.value = true
+    }
+
+    /** Clears the Renew hold when a foreground pass is skipped (e.g. wallet not open or suspended). */
+    fun clearAwaitingMaintenance() {
+        _awaitingMaintenance.value = false
+    }
 
     /**
      * [open] is the wallet's current open ([WalletSession.walletChanges]). Every stage runs, admission checked before
@@ -55,8 +70,13 @@ internal class ForegroundWalletWork(
             if (maintain) WalletSync.attemptAll(timed("wallet sync", sync), checkRestoredVtxos, timed("delegated maintenance") {
                 val created = refreshes()
                 var completed = false
+                var cancelled = false
                 try { maintenance(); completed = true }
-                finally { settled = completed || refreshes() > created }
+                catch (cancel: CancellationException) { cancelled = true; throw cancel }
+                finally {
+                    settled = completed || refreshes() > created
+                    if (!cancelled) _awaitingMaintenance.value = false
+                }
             }, timed("exit progress", progressExits), timed("on-chain sync", syncOnchain))
             else WalletSync.attemptAll(sync, checkRestoredVtxos, progressExits, syncOnchain)
         } finally {

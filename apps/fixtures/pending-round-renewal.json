@@ -1,0 +1,145 @@
+{
+  "description": "Shared rules for excluding VTXOs already queued in active pending rounds from renewal nudges and duplicate delegated maintenance.",
+  "cases": [
+    {
+      "name": "delegated-pending round queues pending bark.round refresh inputs",
+      "input": {
+        "operation": "queued",
+        "rounds": ["delegated-pending"],
+        "movements": [
+          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v2", "v1"] }
+        ]
+      },
+      "expected": ["v1", "v2"]
+    },
+    {
+      "name": "pending, ongoing, and awaiting-confirmations rounds count as active",
+      "input": {
+        "operation": "queued",
+        "rounds": ["pending", "ongoing", "awaiting-confirmations"],
+        "movements": [
+          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v1"] }
+        ]
+      },
+      "expected": ["v1"]
+    },
+    {
+      "name": "no active rounds ignores orphaned pending bark.round movement",
+      "input": {
+        "operation": "queued",
+        "rounds": [],
+        "movements": [
+          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v1"] }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "only terminal rounds (failed, canceled) ignore pending movement",
+      "input": {
+        "operation": "queued",
+        "rounds": ["failed", "canceled"],
+        "movements": [
+          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v1"] }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "ignores non-pending round movements and non-round pending movements",
+      "input": {
+        "operation": "queued",
+        "rounds": ["delegated-pending"],
+        "movements": [
+          { "subsystemName": "bark.round", "status": "successful", "inputVtxoIds": ["v1"] },
+          { "subsystemName": "bark.round", "status": "failed", "inputVtxoIds": ["v2"] },
+          { "subsystemName": "bark.round", "status": "canceled", "inputVtxoIds": ["v3"] },
+          { "subsystemName": "bark.lightning_send", "status": "pending", "inputVtxoIds": ["v4"] },
+          { "subsystemName": "bark.arkoor", "status": "pending", "inputVtxoIds": ["v5"] },
+          { "subsystemName": "Bark.Round", "status": "PENDING", "inputVtxoIds": ["v6"] }
+        ]
+      },
+      "expected": ["v6"]
+    },
+    {
+      "name": "unions inputs across multiple pending round movements",
+      "input": {
+        "operation": "queued",
+        "rounds": ["delegated-pending", "awaiting-confirmations"],
+        "movements": [
+          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v2", "v1"] },
+          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v3", "v2"] }
+        ]
+      },
+      "expected": ["v1", "v2", "v3"]
+    },
+    {
+      "name": "maintenance skips when all due VTXOs are already queued",
+      "input": {
+        "operation": "maintenance",
+        "due": [{ "id": "a", "exitDepth": 1 }],
+        "queued": ["a"],
+        "expiring": ["a"],
+        "maxExitDepth": 5
+      },
+      "expected": []
+    },
+    {
+      "name": "maintenance skips when only piggyback should-refresh VTXOs are uncovered",
+      "input": {
+        "operation": "maintenance",
+        "due": [
+          { "id": "a", "exitDepth": 1 },
+          { "id": "b", "exitDepth": 2 }
+        ],
+        "queued": ["a"],
+        "expiring": ["a"],
+        "maxExitDepth": 5
+      },
+      "expected": []
+    },
+    {
+      "name": "maintenance refreshes uncovered expiring VTXO plus piggyback without touching queued VTXO",
+      "input": {
+        "operation": "maintenance",
+        "due": [
+          { "id": "a", "exitDepth": 1 },
+          { "id": "b", "exitDepth": 2 },
+          { "id": "c", "exitDepth": 1 }
+        ],
+        "queued": ["a"],
+        "expiring": ["a", "c"],
+        "maxExitDepth": 5
+      },
+      "expected": ["b", "c"]
+    },
+    {
+      "name": "maintenance refreshes uncovered VTXO at max exit depth",
+      "input": {
+        "operation": "maintenance",
+        "due": [
+          { "id": "a", "exitDepth": 1 },
+          { "id": "d", "exitDepth": 5 }
+        ],
+        "queued": ["a"],
+        "expiring": ["a"],
+        "maxExitDepth": 5
+      },
+      "expected": ["d"]
+    },
+    {
+      "name": "maintenance skips uncovered VTXO below max exit depth when maxExitDepth is null or higher",
+      "input": {
+        "operation": "maintenance",
+        "due": [
+          { "id": "a", "exitDepth": 1 },
+          { "id": "d", "exitDepth": 4 }
+        ],
+        "queued": ["a"],
+        "expiring": ["a"],
+        "maxExitDepth": null
+      },
+      "expected": []
+    }
+  ]
+}

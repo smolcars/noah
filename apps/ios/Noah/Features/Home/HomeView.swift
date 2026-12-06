@@ -450,8 +450,8 @@ extension HomeView {
 
     private var nudge: HomeNudge? {
         HomeNudge.current(.init(
-            upgradeNotices: upgradeNotices, renewal: home.renewal, backup: backupBanner,
-            needsRecoveryPhraseBackup: needsRecoveryPhraseBackup,
+            upgradeNotices: upgradeNotices, renewal: home.renewal, awaitingMaintenance: fixture == nil && home.awaitingMaintenance,
+            backup: backupBanner, needsRecoveryPhraseBackup: needsRecoveryPhraseBackup,
             isEmailVerified: model.server.state.isEmailVerified, isEmailPromptDismissed: model.server.state.isEmailPromptDismissed,
             updateRequired: updateRequired, suspended: model.isWalletSuspended))
     }
@@ -772,7 +772,7 @@ private extension HomeView {
                 }
                 .task(id: observationWalletID) {
                     guard observationWalletID != nil else { return }
-                    await home.observeBackground()
+                    await home.observeActivity()
                 }
                 .task(id: observationWalletID) {
                     guard observationWalletID != nil else { return }

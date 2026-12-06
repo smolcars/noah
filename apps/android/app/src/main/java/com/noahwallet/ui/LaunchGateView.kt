@@ -217,6 +217,7 @@ private fun ForegroundStart(model: AppModel) {
             model.start()?.join()
             retryFailedOpen(failed = { model.awaitsOpen }) { model.start(retry = true)?.join() }
             if (model.open) {
+                model.services.markForegroundEntering()
                 model.services.startServerServices()
                 model.catchUpInForeground {
                     com.noahwallet.recurring.RecurringRuntime.shared(context).syncForegroundAdmission.run {

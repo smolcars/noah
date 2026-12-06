@@ -51,6 +51,12 @@ internal class OnchainOperationsTest : OnchainOperationsFixture() {
         assertEquals(OnchainFailure.changed, (runCatching { ops.execute(ops.quote(OnchainAction.refresh, listOf("a")), renewalThreshold = 144u) }
             .exceptionOrNull() as OnchainException).reason)
         assertTrue(wallet.calls.none { it.startsWith("refresh") })
+        // Queued in a pending delegated round (still Spendable): Renew refuses to submit a duplicate participation.
+        wallet.expiringIDs = setOf("a"); wallet.pendingRoundIDs = setOf("a")
+        assertEquals(OnchainFailure.changed, (runCatching { ops.execute(ops.quote(OnchainAction.refresh, listOf("a")), renewalThreshold = 144u) }
+            .exceptionOrNull() as OnchainException).reason)
+        assertTrue(wallet.calls.none { it.startsWith("refresh") })
+        wallet.pendingRoundIDs = emptySet()
         // Still due when the lock is free: it's submitted.
         wallet.expiringIDs = setOf("a")
         ops.execute(ops.quote(OnchainAction.refresh, listOf("a")), renewalThreshold = 144u)

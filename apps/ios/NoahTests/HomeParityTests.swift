@@ -354,6 +354,28 @@ struct HomeParityTests {
         #expect(model.nextBannerExpiry == Date(timeIntervalSince1970: 15))
     }
 
+    /// While entry maintenance is pending, stale renewal state is cleared so settling never flashes Renew before the fresh read.
+    @Test func maintenanceTransitionClearsStaleRenewalAndReloadsOnSettle() async {
+        let due = HomeRenewal(ids: ["a"], sats: 1_500, blocksLeft: 126)
+        var current: HomeRenewal? = due
+        var reads = 0
+        var deps = dependencies()
+        deps.renewal = { reads += 1; return current }
+        let model = HomeModel(dependencies: deps)
+        await model.refreshRenewal()
+        #expect(model.renewal == due && reads == 1)
+
+        await model.maintenanceChanged(true)
+        #expect(model.awaitingMaintenance && model.renewal == nil)
+        await model.refreshRenewal()
+        #expect(reads == 1 && model.renewal == nil)
+
+        // Maintenance queued the VTXO in a delegated round, so settling reads nil without flashing the old card.
+        current = nil
+        await model.maintenanceChanged(false)
+        #expect(!model.awaitingMaintenance && reads == 2 && model.renewal == nil)
+    }
+
     private func dependencies() -> HomeModel.Dependencies {
         .init(price: { _ in nil }, rounds: { [] }, backup: { .init() }, retryBackup: {},
               autoBoards: { [] }, backgroundSnapshot: { .init(isRunning: false, completionRevision: 0) })

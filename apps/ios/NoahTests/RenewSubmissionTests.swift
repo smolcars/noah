@@ -83,6 +83,7 @@ struct RenewSubmissionTests {
 
     @Test(arguments: [
         HomeRenewal.Coin(id: "a", sats: 20_000, expiryHeight: 1_010, spendable: false), // locked
+        HomeRenewal.Coin(id: "a", sats: 20_000, expiryHeight: 1_010, spendable: true, inPendingRound: true), // already queued
         HomeRenewal.Coin(id: "b", sats: 20_000, expiryHeight: 1_010, spendable: true), // no longer in the set
     ])
     func coinsThatStoppedBeingEligibleSubmitNothing(coin: HomeRenewal.Coin) async throws {

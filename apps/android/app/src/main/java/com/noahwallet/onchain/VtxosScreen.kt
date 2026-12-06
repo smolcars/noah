@@ -470,7 +470,10 @@ internal fun VtxoDetailPage(app: AppModel, nav: SettingsNav, id: String) {
         }
         VtxoHeader(app, vtxo, lifetime, number)
         VtxoRows(vtxo, id, number, noBrowser)
-        if ((vtxo.expired || vtxo.expiring) && vtxo.refreshable) FinePrint(tr("Renew this VTXO to keep it available."))
+        val dueRenewal = (vtxo.expired || vtxo.expiring) && !vtxo.inPendingRound
+        if (dueRenewal && vtxo.refreshable) {
+            FinePrint(tr("Renew this VTXO to keep it available."))
+        }
         Details(details, { details = it }, scroll) { VtxoDetailRows(vtxo, number) }
         OnchainStatus(app, model)
     }

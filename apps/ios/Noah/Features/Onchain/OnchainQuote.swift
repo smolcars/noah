@@ -23,9 +23,10 @@ struct VtxoModel: Identifiable, Equatable, Sendable {
     var point: String
     var expiring: Bool
     var tip: UInt32
+    var inPendingRound = false
     var expired: Bool { state != "Locked" && expiry <= tip }
     var statusID: VtxoStatus? {
-        state == "Locked" ? .locked : expired ? .expired : expiring ? .expiring : state == "Spendable" ? .active : nil
+        state == "Locked" ? .locked : expired ? .expired : (expiring && !inPendingRound) ? .expiring : state == "Spendable" ? .active : nil
     }
     var status: String { statusID?.label ?? state }
     var eligible: Bool { ExitRules.eligible(state: state, amount: amount) }

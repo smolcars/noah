@@ -110,7 +110,10 @@ final class AppServices: Sendable {
             try await foregroundSync.run { [self] in
                 try await ForegroundExecution.checkActive()
                 try BackgroundExecution.checkActive()
-                guard await foregroundPassAllowed() else { return }
+                guard await foregroundPassAllowed() else {
+                    await session.foregroundMaintenanceSettled()
+                    return
+                }
                 await WalletBackgroundActivity.shared.begin()
                 // A failed stage (on-chain sync offline, say) still leaves the Ark movements to update.
                 var failure: (any Error)?

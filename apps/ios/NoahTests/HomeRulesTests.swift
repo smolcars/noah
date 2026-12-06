@@ -125,12 +125,16 @@ struct HomeRulesTests {
         var progress = PersistedBackupState()
         progress.markInProgress(now: 1)
         #expect(HomeNudge.current(.init(backup: HomeBanner.backup(progress, now: 1, locale: .current), isEmailVerified: true)) == nil)
+        // While the entry's automatic maintenance pass hasn't settled, Renew is held back so it never flashes.
+        #expect(HomeNudge.current(.init(renewal: renewal, awaitingMaintenance: true, isEmailVerified: true)) == nil)
+        #expect(HomeNudge.current(.init(renewal: renewal, awaitingMaintenance: false, isEmailVerified: true)) == .renew(renewal))
     }
 
     @Test func renewalCountsOnlyRefreshableUnexpiredCoins() {
         let coins: [HomeRenewal.Coin] = [
             .init(id: "soon", sats: 15_000, expiryHeight: 1_108, spendable: true),
             .init(id: "later", sats: 5_000, expiryHeight: 1_140, spendable: true),
+            .init(id: "queued", sats: 1_500, expiryHeight: 1_126, spendable: true, inPendingRound: true),
             .init(id: "locked", sats: 7_000, expiryHeight: 1_010, spendable: false),
             .init(id: "expired", sats: 9_000, expiryHeight: 1_000, spendable: true),
         ]
@@ -140,7 +144,7 @@ struct HomeRulesTests {
         #expect(renewal?.expiryText(locale: "en") == "Expires in 18 hours")
         #expect(HomeRenewal(ids: ["a"], sats: 1, blocksLeft: 6).expiryText(locale: "en") == "Expires in 1 hour")
         #expect(HomeRenewal(ids: ["a"], sats: 1, blocksLeft: 5).expiryText(locale: "en") == "Expires in under an hour")
-        #expect(HomeRenewal.select(coins.filter { !$0.spendable || $0.expiryHeight <= 1_000 }, tip: 1_000) == nil)
+        #expect(HomeRenewal.select(coins.filter { !$0.spendable || $0.inPendingRound || $0.expiryHeight <= 1_000 }, tip: 1_000) == nil)
         #expect(HomeRenewal.select([], tip: 1_000) == nil)
     }
 

@@ -177,4 +177,40 @@ internal class ForegroundWalletWorkTest : WalletSessionFixture() {
             session.close()
         }
     }
+
+    @Test fun awaitingMaintenanceClearsAfterSuccessOrFailureButNotCancellation() = runBlocking {
+        var mode = "ok"
+        val work = ForegroundWalletWork(
+            sync = {},
+            maintenance = {
+                when (mode) {
+                    "fail" -> throw Boom()
+                    "cancel" -> throw kotlinx.coroutines.CancellationException("left foreground")
+                }
+            },
+            refreshes = { 0 },
+            progressExits = {},
+            syncOnchain = {},
+        )
+        assertFalse(work.awaitingMaintenance.value)
+        work.entered()
+        assertTrue(work.awaitingMaintenance.value)
+        work.run(open = 1)
+        assertFalse("cleared once maintenance succeeds", work.awaitingMaintenance.value)
+
+        mode = "fail"
+        work.entered()
+        assertTrue(work.awaitingMaintenance.value)
+        assertTrue(runCatching { work.run(open = 1) }.exceptionOrNull() is Boom)
+        assertFalse("cleared once maintenance fails offline so Renew can show", work.awaitingMaintenance.value)
+
+        mode = "cancel"
+        work.entered()
+        assertTrue(work.awaitingMaintenance.value)
+        assertTrue(runCatching { work.run(open = 1) }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertTrue("stays held when cancelled before settling", work.awaitingMaintenance.value)
+
+        work.clearAwaitingMaintenance()
+        assertFalse(work.awaitingMaintenance.value)
+    }
 }

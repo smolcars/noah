@@ -62,6 +62,8 @@ final class HomeModel {
         var autoBoards: () async throws -> [AutoBoardCompletion]
         var backgroundSnapshot: () async -> WalletBackgroundActivity.Snapshot
         var backgroundChanges: () async -> AsyncStream<WalletBackgroundActivity.Snapshot> = { AsyncStream { $0.finish() } }
+        var awaitingMaintenance: () async -> Bool = { false }
+        var maintenanceChanges: () async -> AsyncStream<Bool> = { AsyncStream { $0.finish() } }
         var walletChanges: () async throws -> AsyncThrowingStream<String, Error> = { AsyncThrowingStream { $0.finish() } }
         var backupChanges: () -> AsyncStream<PersistedBackupState> = { AsyncStream { $0.finish() } }
         var boardingChanges: () -> AsyncStream<Void> = { AsyncStream { $0.finish() } }
@@ -88,6 +90,8 @@ final class HomeModel {
                 },
                 backgroundSnapshot: { await WalletBackgroundActivity.shared.snapshot },
                 backgroundChanges: { await WalletBackgroundActivity.shared.changes() },
+                awaitingMaintenance: { await WalletSession.shared.awaitingMaintenance },
+                maintenanceChanges: { await WalletSession.shared.maintenanceChanges() },
                 walletChanges: {
                     let events = try await WalletSession.shared.stateChanges()
                     return AsyncThrowingStream { continuation in
@@ -112,6 +116,8 @@ final class HomeModel {
     private(set) var backup = PersistedBackupState()
     private(set) var isRetryingBackup = false
     private(set) var backgroundRunning = false
+    /// Automatic delegated maintenance for this foreground entry hasn't settled yet.
+    private(set) var awaitingMaintenance = false
     var backgroundMessage: String? { backgroundRunning ? "Background task in progress..." : nil }
     /// Refreshable VTXOs automatic renewal hasn't reached; checked at the existing refresh moments.
     private(set) var renewal: HomeRenewal?
@@ -178,11 +184,14 @@ final class HomeModel {
     }
 
     func refreshRenewal() async {
+        guard !awaitingMaintenance else { renewal = nil; return }
         guard !loadingRenewal else { return }
         loadingRenewal = true
         defer { loadingRenewal = false }
-        do { renewal = try await dependencies.renewal() }
-        catch { AppLog("home").w(#"Renewal status unavailable"#) }
+        do {
+            let fresh = try await dependencies.renewal()
+            if !awaitingMaintenance { renewal = fresh }
+        } catch { AppLog("home").w(#"Renewal status unavailable"#) }
     }
 
     func backgroundChanged(_ snapshot: WalletBackgroundActivity.Snapshot) async {
@@ -192,6 +201,32 @@ final class HomeModel {
         completionRevision = snapshot.completionRevision
         backgroundRunning = snapshot.isRunning
         await refreshRounds(force: completed)
+        if completed { await refreshRenewal() }
+    }
+
+    func maintenanceChanged(_ awaiting: Bool) async {
+        let settled = awaitingMaintenance && !awaiting
+        awaitingMaintenance = awaiting
+        if awaiting {
+            renewal = nil
+        } else if settled {
+            await refreshRounds(force: true)
+            await refreshRenewal()
+        }
+    }
+
+    func observeMaintenance() async {
+        for await awaiting in await dependencies.maintenanceChanges() {
+            guard !Task.isCancelled else { return }
+            await maintenanceChanged(awaiting)
+        }
+    }
+
+    func observeActivity() async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.observeBackground() }
+            group.addTask { await self.observeMaintenance() }
+        }
     }
 
     func observeBackground() async {
@@ -285,6 +320,7 @@ final class HomeModel {
 
     func refresh(currency: String) async {
         updateBackup(dependencies.backup())
+        await maintenanceChanged(await dependencies.awaitingMaintenance())
         await backgroundChanged(await dependencies.backgroundSnapshot())
         await refreshAutoBoards()
         await refreshRounds(force: true)

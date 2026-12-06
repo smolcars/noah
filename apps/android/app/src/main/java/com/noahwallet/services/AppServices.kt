@@ -326,6 +326,10 @@ class AppServices private constructor(private val context: Context) {
         checkRestoredVtxos = { session.checkRestoredVtxos(AppLog(context, "restore")::w) },
         log = AppLog(context, "wallet")::i,
     )
+    /** True from a foreground entry until that entry's delegated maintenance stage finishes (succeeded or failed). */
+    val awaitingMaintenance = foregroundWork.awaitingMaintenance
+    /** Marks a foreground entry before Home's initial reads so Renew waits for automatic maintenance. */
+    fun markForegroundEntering() = foregroundWork.entered()
 
     /** LNURL-pay payer data the server matched to Ark receives, into Bark's movements (docs/lnurl_pay.md). */
     private val lnurlPayReceives = com.noahwallet.services.wallet.LnurlPayReceiveSync(
@@ -356,7 +360,11 @@ class AppServices private constructor(private val context: Context) {
                 val failure = runCatching {
                     foregroundSync.run {
                         currentCoroutineContext().ensureActive()
-                        if (!budget.available || !foregroundSyncAllowed()) return@run
+                        if (!budget.available) return@run
+                        if (!foregroundSyncAllowed()) {
+                            foregroundWork.clearAwaitingMaintenance()
+                            return@run
+                        }
                         reconcileMailboxProcessor()
                         com.noahwallet.services.wallet.WalletBackgroundActivity.during(foreground = true) { runForegroundWork() }
                     }

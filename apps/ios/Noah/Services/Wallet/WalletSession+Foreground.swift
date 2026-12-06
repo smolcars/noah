@@ -12,6 +12,8 @@ extension WalletSession {
         var takeMaintenance: @Sendable () async -> Bool
         /// A maintenance that failed: due again for the next pass.
         var maintenanceFailed: @Sendable () async -> Void
+        /// Called once a maintenance attempt finishes (succeeded or failed), clearing the entry's Renew hold.
+        var maintenanceSettled: @Sendable () async -> Void = {}
         /// How many refreshes bark has recorded, failed ones included (its `bark.round` refresh movements).
         var refreshes: @Sendable () async throws -> Int
         /// After a backup restore, until it's done: sync, then check each spendable VTXO with the server
@@ -27,13 +29,14 @@ extension WalletSession {
             return .init(
                 syncOnchain: timed("on-chain sync") { try await session.syncOnchain(handles) },
                 sync: timed("wallet sync") { try await handles.wallet.sync() },
-                maintenance: timed("delegated maintenance") { try await handles.wallet.maintenanceDelegated() },
+                maintenance: timed("delegated maintenance") { try await WalletSession.runDelegatedMaintenance(handles) },
                 claimLightning: timed("lightning claims") { _ = try await handles.wallet.tryClaimAllLightningReceives(wait: false) },
                 progressExits: timed("exit progress") {
                     _ = try await session.progressPendingExits(access: WalletSession.exitProgressAccess(handles))
                 },
                 takeMaintenance: { await session.takeForegroundMaintenance() },
                 maintenanceFailed: { await session.foregroundMaintenanceFailed() },
+                maintenanceSettled: { await session.foregroundMaintenanceSettled() },
                 refreshes: { try await handles.wallet.history().count { HistoryMapping.subsystemID($0) == "bark.round:refresh" } },
                 checkRestoredVtxos: { try await session.checkRestoredVtxos(handles) })
         }
@@ -54,13 +57,17 @@ extension WalletSession {
         /// pass found, as bark's daemon did, whose exit loop never waited for its on-chain sync.
         var stages: [@Sendable () async throws -> Void] {
             let sync = sync, maintenance = maintenance, takeMaintenance = takeMaintenance, maintenanceFailed = maintenanceFailed
-            let refreshes = refreshes
+            let maintenanceSettled = maintenanceSettled, refreshes = refreshes
             return [
                 checkRestoredVtxos,
                 {
                     guard await takeMaintenance() else { return try await sync() }
                     let created = try? await refreshes()
-                    do { try await maintenance() } catch {
+                    do {
+                        try await maintenance()
+                        await maintenanceSettled()
+                    } catch {
+                        if !(error is CancellationError) { await maintenanceSettled() }
                         if let created, let now = try? await refreshes(), now > created { throw error }
                         await maintenanceFailed()
                         throw error

@@ -6,13 +6,7 @@ extension WalletSession {
     func onchainOverview() async throws -> OnchainOverview {
         try await withOpenWallet { handles in
             let tip = try await handles.onchain.tipHeight()
-            let expiring = Set(
-                try await handles.wallet.getExpiringVtxos(
-                    thresholdBlocks: UInt32(
-                        WalletConfiguration.base(for: .current).vtxoRefreshExpiryThreshold)).map(\.id))
-            let vtxos = try await handles.wallet.vtxos().map {
-                Self.vtxoModel($0, tip: tip, expiring: expiring)
-            }
+            let vtxos = try await Self.overviewVtxos(handles, tip: tip)
             let runs = Self.exitRuns(handles)
             let models = try await handles.wallet.listAllExits(includeHistory: true, includeTransactions: true)
                 .map { Self.exitModel($0, runs: runs) }
@@ -36,6 +30,15 @@ extension WalletSession {
             await Self.addChildFees(handles, models: models, to: &overview)
             await Self.addPackageFees(handles, models: models, check: check, to: &overview)
             return overview
+        }
+    }
+
+    private static func overviewVtxos(_ handles: Handles, tip: UInt32) async throws -> [VtxoModel] {
+        let threshold = UInt32(WalletConfiguration.base(for: .current).vtxoRefreshExpiryThreshold)
+        let expiring = Set(try await handles.wallet.getExpiringVtxos(thresholdBlocks: threshold).map(\.id))
+        let queued = try await Self.pendingRoundVtxoIDs(handles)
+        return try await handles.wallet.vtxos().map {
+            Self.vtxoModel($0, tip: tip, expiring: expiring, inPendingRound: queued.contains($0.id))
         }
     }
 
@@ -97,9 +100,10 @@ extension WalletSession {
     func vtxo(_ id: String) async throws -> VtxoModel? {
         try await withOpenWallet { handles in
             let tip = (try? await handles.onchain.tipHeight()) ?? 0
+            let queued = (try? await Self.pendingRoundVtxoIDs(handles)) ?? []
             return try await Self.lookUp(id, byID: { try await handles.wallet.getVtxoById(vtxoId: $0) },
                                          all: { try await handles.wallet.allVtxos() }, id: \.id)
-                .map { Self.vtxoModel($0, tip: tip, expiring: []) }
+                .map { Self.vtxoModel($0, tip: tip, expiring: [], inPendingRound: queued.contains($0.id)) }
         }
     }
 

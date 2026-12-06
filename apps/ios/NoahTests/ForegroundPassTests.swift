@@ -178,4 +178,25 @@ struct ForegroundPassTests {
         _ = try await check.value
         #expect(peak.withLock { $0 } == 1)
     }
+
+    @Test func maintenanceSettledFiresAfterSuccessAndFailureButNotCancellation() async throws {
+        struct Offline: Error {}
+        let settled = Locked(0), due = Locked(true)
+        var pass = Self.pass(Locked([]), due: due)
+        pass.maintenanceSettled = { settled.withLock { $0 += 1 } }
+        try await WalletSync().run(pass.stages)
+        #expect(settled.withLock { $0 } == 1)
+
+        // Failed offline: maintenanceSettled still fires so Home can surface Renew if needed.
+        due.withLock { $0 = true }
+        pass.maintenance = { throw Offline() }
+        await #expect(throws: Offline.self) { try await WalletSync().run(pass.stages) }
+        #expect(settled.withLock { $0 } == 2)
+
+        // Cancelled: entry didn't finish, so the Renew hold stays in place for the next return.
+        due.withLock { $0 = true }
+        pass.maintenance = { throw CancellationError() }
+        await #expect(throws: CancellationError.self) { try await WalletSync().run(pass.stages) }
+        #expect(settled.withLock { $0 } == 2)
+    }
 }
