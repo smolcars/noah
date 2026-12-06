@@ -107,8 +107,7 @@ final class AppModel {
         }
         walletSessionRevision += 1
         if await session.isOpen {
-            await refresh()
-            await reconcileBackupTriggers()
+            await refresh(); await reconcileBackupTriggers()
             syncOpenedWallet(historyReadsBefore: nil)
         }
     }
