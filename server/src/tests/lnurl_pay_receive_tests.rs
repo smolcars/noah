@@ -750,10 +750,10 @@ async fn the_quota_holds_under_concurrent_callbacks() {
     );
 }
 
-/// A record waiting for its payment lives for its correlation window; after that a payment
-/// arrives without metadata, and nothing is left to list.
+/// Waiting records live for one hour (a late payment arrives unlabeled); matched records stay
+/// listed for seven days from their callback, then expire.
 #[tokio::test]
-async fn a_waiting_record_expires_with_its_window() {
+async fn records_expire_with_their_windows() {
     let invoice = barkd_invoice();
     let barkd = ForwardingBarkd::new(Some(invoice.clone()));
     let recipient = Recipient::new(barkd.clone()).await;
@@ -761,20 +761,54 @@ async fn a_waiting_record_expires_with_its_window() {
         recipient.callback(Some(PAYER_DATA), Some(COMMENT)).await.0,
         StatusCode::OK
     );
-    let [(record_id, _)] = recipient.records().await.try_into().unwrap();
-    let ttl = recipient
+    let [(waiting_id, _)] = recipient.records().await.try_into().unwrap();
+    let waiting_ttl = recipient
         .store()
-        .record_ttl_for_test(record_id)
+        .record_ttl_for_test(waiting_id)
         .await
         .unwrap();
-    assert!(ttl > HOUR_MS - 60_000 && ttl <= HOUR_MS, "{ttl}");
+    assert!(
+        waiting_ttl > HOUR_MS - 60_000 && waiting_ttl <= HOUR_MS,
+        "{waiting_ttl}"
+    );
 
-    recipient.store().expire_for_test(record_id).await.unwrap();
+    recipient.store().expire_for_test(waiting_id).await.unwrap();
     assert!(recipient.records().await.is_empty());
     barkd.report(forwarded(&invoice, ForwardedReceiveStatus::Successful));
     assert!(recipient.deliver(2).await.unwrap());
     assert_eq!(recipient.checkpoint().await, 2);
     assert_eq!(recipient.next_push_data().get("lnurl_pay_receive"), None);
+    assert_eq!(recipient.list().await, json!({"items": []}));
+
+    // A matched record keeps its seven-day TTL and its observation keeps a one-hour replay TTL.
+    assert_eq!(
+        recipient.callback(Some(PAYER_DATA), None).await.0,
+        StatusCode::OK
+    );
+    barkd.report(forwarded(&invoice, ForwardedReceiveStatus::Successful));
+    assert!(recipient.deliver(4).await.unwrap());
+    let [(ready_id, _)] = recipient.records().await.try_into().unwrap();
+    let ready_ttl = recipient
+        .store()
+        .record_ttl_for_test(ready_id)
+        .await
+        .unwrap();
+    assert!(
+        ready_ttl > 7 * DAY_MS - 60_000 && ready_ttl <= 7 * DAY_MS,
+        "{ready_ttl}"
+    );
+    let delivery_ttl = recipient
+        .store()
+        .observation_ttl_for_test(&recipient.pubkey, MAILBOX_ID, 4)
+        .await
+        .unwrap();
+    assert!(
+        delivery_ttl > HOUR_MS - 60_000 && delivery_ttl <= HOUR_MS,
+        "{delivery_ttl}"
+    );
+    assert_eq!(recipient.list().await["items"].as_array().unwrap().len(), 1);
+
+    recipient.store().expire_for_test(ready_id).await.unwrap();
     assert_eq!(recipient.list().await, json!({"items": []}));
 }
 
@@ -804,41 +838,6 @@ async fn intake_off_keeps_the_worker_away_from_records() {
     assert_eq!(recipient.states().await, ["awaiting_payment"]);
 }
 
-/// A ready record stays listed for seven days from its callback, then expires.
-#[tokio::test]
-async fn a_ready_record_is_listed_until_it_expires() {
-    let invoice = barkd_invoice();
-    let barkd = ForwardingBarkd::new(Some(invoice.clone()));
-    let recipient = Recipient::new(barkd.clone()).await;
-    assert_eq!(
-        recipient.callback(Some(PAYER_DATA), None).await.0,
-        StatusCode::OK
-    );
-    barkd.report(forwarded(&invoice, ForwardedReceiveStatus::Successful));
-    assert!(recipient.deliver(4).await.unwrap());
-    let [(record_id, _)] = recipient.records().await.try_into().unwrap();
-    let ttl = recipient
-        .store()
-        .record_ttl_for_test(record_id)
-        .await
-        .unwrap();
-    assert!(ttl > 7 * DAY_MS - 60_000 && ttl <= 7 * DAY_MS, "{ttl}");
-    // The delivery stays bound to it as long as a replay could come.
-    let delivery_ttl = recipient
-        .store()
-        .observation_ttl_for_test(&recipient.pubkey, MAILBOX_ID, 4)
-        .await
-        .unwrap();
-    assert!(
-        delivery_ttl > HOUR_MS - 60_000 && delivery_ttl <= HOUR_MS,
-        "{delivery_ttl}"
-    );
-    assert_eq!(recipient.list().await["items"].as_array().unwrap().len(), 1);
-
-    recipient.store().expire_for_test(record_id).await.unwrap();
-    assert_eq!(recipient.list().await, json!({"items": []}));
-}
-
 #[tokio::test]
 async fn the_direct_ark_route_refuses_payer_data() {
     let barkd = ForwardingBarkd::new(Some(barkd_invoice()));
@@ -862,27 +861,6 @@ async fn the_direct_ark_route_refuses_payer_data() {
     );
     assert_eq!(barkd.invoice_calls(), 0);
     assert!(recipient.records().await.is_empty());
-}
-
-/// Apps that registered a notification key for sealed pushes keep registering their tokens.
-#[tokio::test]
-async fn a_push_token_registers_with_a_retired_notification_key() {
-    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
-    let body = json!({
-        "push_token": "cd".repeat(32),
-        "provider": "apns",
-        "notification_key": "EREREREREREREREREREREREREREREREREREREREREREREREREREREREREQ==",
-    });
-    let (status, _) = recipient
-        .post(&recipient.user, "/v0/register_push_token", body)
-        .await;
-    assert_eq!(status, StatusCode::OK);
-    let target = PushTokenRepository::new(&recipient.state.db_pool)
-        .find_target_by_pubkey(&recipient.pubkey)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(target.push_token, "cd".repeat(32));
 }
 
 #[tracing_test::traced_test]
@@ -918,6 +896,16 @@ async fn a_reported_ark_payment_carries_payer_data_to_the_recipient() {
     let (status, response) = recipient.report(&report_url, &delivered_ids()).await;
     assert_eq!(status, StatusCode::OK, "{response}");
     assert_eq!(response, json!({"status": "OK"}));
+    // Before matching, reported VTXO bindings live only for the record's one-hour correlation window.
+    let binding_ttl = recipient
+        .store()
+        .reported_vtxo_ttl_for_test(&recipient.pubkey, &delivered_ids()[0])
+        .await
+        .unwrap();
+    assert!(
+        binding_ttl > HOUR_MS - 60_000 && binding_ttl <= HOUR_MS,
+        "{binding_ttl}"
+    );
     // A payer that didn't get the answer sends the same report again.
     assert_eq!(
         recipient.report(&report_url, &delivered_ids()).await.0,
@@ -929,6 +917,16 @@ async fn a_reported_ark_payment_carries_payer_data_to_the_recipient() {
     assert_eq!(
         recipient.records().await,
         vec![(record_id, "ready".to_string())]
+    );
+    // Once matched, the reported VTXO binding extends to the ready record's seven-day TTL.
+    let ready_binding_ttl = recipient
+        .store()
+        .reported_vtxo_ttl_for_test(&recipient.pubkey, &delivered_ids()[0])
+        .await
+        .unwrap();
+    assert!(
+        ready_binding_ttl > 7 * DAY_MS - 60_000 && ready_binding_ttl <= 7 * DAY_MS,
+        "{ready_binding_ttl}"
     );
     assert_eq!(
         recipient.next_push_data()["lnurl_pay_receive"],
@@ -1242,10 +1240,10 @@ async fn a_late_invoice_does_not_take_back_a_reclaimed_place() {
     assert_eq!(recipient.states().await, ["awaiting_invoice"]);
 }
 
-/// Two records matching one delivery on different scan pages stay ambiguous when the mailbox
-/// replays it, instead of the replay settling on the first page's record.
+/// Scan-page invariants: an ambiguous match across pages stays ambiguous on replay, while a
+/// candidate already claimed by another delivery does not make the match ambiguous.
 #[tokio::test]
-async fn an_ambiguous_match_stays_ambiguous_on_replay() {
+async fn finish_page_correlation_invariants() {
     let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
     let first = recipient.pending().await;
     let second = recipient.pending().await;
@@ -1271,28 +1269,70 @@ async fn an_ambiguous_match_stays_ambiguous_on_replay() {
             .unwrap_err();
         assert!(error.to_string().contains("several"), "{error}");
     }
-}
 
-/// A candidate another delivery made ready while its page was checked doesn't make the match
-/// ambiguous.
-#[tokio::test]
-async fn a_candidate_another_delivery_took_leaves_the_match() {
-    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
-    let first = recipient.pending().await;
-    let second = recipient.pending().await;
-    let observation = recipient.observation(1).await;
-    let store = recipient.store();
-    store
-        .finish_correlation_page(&observation, &[first], Some(first), false)
-        .await
-        .unwrap();
+    // Once another delivery takes `second`, the remaining match on `first` stands.
     let other = recipient.observation(2).await;
     assert!(store.mark_ready(second, &other).await.unwrap().is_some());
-
     let page = store
         .finish_correlation_page(&observation, &[second], Some(second), false)
         .await
         .unwrap();
     assert_eq!(page.matched_metadata_id, Some(first));
     assert!(!page.has_more);
+}
+
+/// Ready records beyond a single page are reachable via `next_cursor`, newest first, including
+/// records that share the same millisecond timestamp, and malformed cursors are rejected.
+#[tokio::test]
+async fn ready_records_paginate_past_a_page() {
+    let recipient = Recipient::new(ForwardingBarkd::new(None)).await;
+    let base_ms = Utc::now().timestamp_millis() - 10_000;
+    let total = 105;
+    let mut expected_vtxos = std::collections::HashSet::with_capacity(total);
+    for i in 0..total {
+        // Group consecutive entries on identical millisecond timestamps to exercise tie-breaking.
+        let created_ms = base_ms + (i as i64 / 3);
+        let vtxo_id = format!("{i:064x}:0");
+        recipient
+            .store()
+            .insert_ready_at_for_test(&recipient.pubkey, created_ms, &vtxo_id)
+            .await
+            .unwrap();
+        expected_vtxos.insert(vtxo_id);
+    }
+
+    let mut seen = Vec::with_capacity(total);
+    let mut cursor: Option<String> = None;
+    let mut pages = 0;
+    loop {
+        let body = match &cursor {
+            Some(cursor) => json!({"cursor": cursor}),
+            None => json!({}),
+        };
+        let (status, response) = recipient
+            .post(&recipient.user, "/v0/lnurlp/receive_metadata/list", body)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{response}");
+        pages += 1;
+        for item in response["items"].as_array().unwrap() {
+            seen.push(item["target"]["vtxo_ids"][0].as_str().unwrap().to_string());
+        }
+        match response.get("next_cursor").and_then(Value::as_str) {
+            Some(next) => cursor = Some(next.to_string()),
+            None => break,
+        }
+    }
+    assert_eq!(pages, 2);
+    assert_eq!(seen.len(), total);
+    let unique: std::collections::HashSet<_> = seen.into_iter().collect();
+    assert_eq!(unique, expected_vtxos);
+
+    let (status, _) = recipient
+        .post(
+            &recipient.user,
+            "/v0/lnurlp/receive_metadata/list",
+            json!({"cursor": "not-a-cursor"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }

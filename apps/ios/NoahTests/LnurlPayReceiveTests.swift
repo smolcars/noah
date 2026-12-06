@@ -111,9 +111,11 @@ struct LnurlPayReceiveTests {
         var backups = 0
         var lists = 0
         var waits: [Duration] = []
-        func list(_ records: [LnurlPayReceiveSync.Record], readyAfter: Int) -> [LnurlPayReceiveSync.Record] {
+        var cursors: [String?] = []
+        func recordCursor(_ cursor: String?) { cursors.append(cursor) }
+        func list(_ records: [LnurlPayReceiveSync.Record], readyAfter: Int) -> LnurlPayReceiveSync.Page {
             lists += 1
-            return lists > readyAfter ? records : []
+            return .init(items: lists > readyAfter ? records : [])
         }
         func sleep(_ delay: Duration) { waits.append(delay) }
 
@@ -136,7 +138,7 @@ struct LnurlPayReceiveTests {
 
         nonisolated func sync(_ records: [LnurlPayReceiveSync.Record], readyAfter: Int = 0) -> LnurlPayReceiveSync {
             LnurlPayReceiveSync(.init(
-                list: { await self.list(records, readyAfter: readyAfter) }, movements: { await self.movements },
+                list: { _ in await self.list(records, readyAfter: readyAfter) }, movements: { await self.movements },
                 write: { await self.write($0, $1) }, backup: { await self.backup() }))
         }
     }
@@ -174,6 +176,23 @@ struct LnurlPayReceiveTests {
         #expect(await wallet.backups == 0)
     }
 
+    @Test func followsCursorsAcrossPagesAndStopsOnRepeatedCursor() async throws {
+        let older = ["cc:0"]
+        let wallet = Wallet([Self.movement(1, outputs: Self.outputs), Self.movement(2, outputs: older)])
+        let sync = LnurlPayReceiveSync(.init(
+            list: { cursor in
+                await wallet.recordCursor(cursor)
+                return switch cursor {
+                case nil: .init(items: [Self.record(outputs: Self.outputs)], nextCursor: "p2")
+                default: .init(items: [Self.record(outputs: older)], nextCursor: "p2")
+                }
+            },
+            movements: { await wallet.movements }, write: { await wallet.write($0, $1) }, backup: { await wallet.backup() }))
+        #expect(try await sync.run() == [1, 2])
+        #expect(await wallet.cursors == [nil, "p2"])
+        #expect(await wallet.backups == 1)
+    }
+
     @Test func aWriteThatDidNotStickIsWrittenAgainByTheNextPass() async throws {
         let wallet = Wallet([Self.movement(2, outputs: Self.outputs)], keepsWrites: false)
         let sync = wallet.sync([Self.record(outputs: Self.outputs)])
@@ -202,7 +221,7 @@ struct LnurlPayReceiveTests {
         let wallet = Wallet([movement])
         let gate = RecurringReservationTests.Gate()
         let sync = LnurlPayReceiveSync(.init(
-            list: { if !(await gate.entered) { await gate.wait() }; return [Self.record(outputs: Self.outputs)] },
+            list: { _ in if !(await gate.entered) { await gate.wait() }; return .init(items: [Self.record(outputs: Self.outputs)]) },
             movements: { await wallet.movements }, write: { await wallet.write($0, $1) },
             backup: { await wallet.backup() }))
         let running = Task { try await sync.run() }

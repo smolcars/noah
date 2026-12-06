@@ -19,18 +19,34 @@ import kotlinx.serialization.json.jsonPrimitive
  * makes another return.
  */
 class LnurlPayReceiveSync(
-    private val list: suspend () -> List<LnurlPayReceiveMetadata>,
+    private val list: suspend (cursor: String?) -> Page,
     private val movements: suspend () -> List<Movement>,
     private val write: suspend (movementId: UInt, patchJson: String) -> Unit,
     private val backup: suspend () -> Unit,
 ) {
+    data class Page(
+        val items: List<LnurlPayReceiveMetadata>,
+        val nextCursor: String? = null,
+    )
+
     private val running = Mutex()
 
     /** The movements this pass wrote payer data to. */
     suspend fun run(): List<UInt> {
         if (!running.tryLock()) return emptyList()
         try {
-            val records = list()
+            val records = mutableListOf<LnurlPayReceiveMetadata>()
+            var cursor: String? = null
+            val seenCursors = mutableSetOf<String>()
+            var pages = 0
+            while (pages < MAX_PAGES) {
+                pages++
+                val page = list(cursor)
+                records += page.items
+                val next = page.nextCursor?.takeIf { it.isNotEmpty() }
+                if (next == null || !seenCursors.add(next)) break
+                cursor = next
+            }
             if (records.isEmpty()) return emptyList()
             val history = movements()
             val written = mutableListOf<UInt>()
@@ -51,6 +67,8 @@ class LnurlPayReceiveSync(
     }
 
     companion object {
+        private const val MAX_PAGES = 50
+
         fun needsMetadata(movement: Movement): Boolean = movement.isArkoorReceive() &&
             movement.outputVtxoIds.isNotEmpty() && LnurlPayReceive.parse(movement.metadataJson) == null
 

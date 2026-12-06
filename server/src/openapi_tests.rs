@@ -290,7 +290,7 @@ const CALLER_ONLY_FIELDS: [(&str, &[&str]); 17] = [
     ("post /v0/email/verify", &["code"]),
     ("post /v0/historical-price", &["currency", "timestamp"]),
     ("post /v0/ln_address_suggestions", &["query"]),
-    ("post /v0/lnurlp/receive_metadata/list", &[]),
+    ("post /v0/lnurlp/receive_metadata/list", &["cursor"]),
     ("post /v0/mailbox/revoke", &[]),
     ("post /v0/prices", &[]),
     (
@@ -1259,7 +1259,7 @@ fn all_schema_types_and_unsigned_fields_have_schemas() {
             }
         }
     }
-    assert_eq!(schema_types, 78);
+    assert_eq!(schema_types, 79);
     let amount = &doc["paths"]["/.well-known/lnurlp/{username}"]["get"]["parameters"][1]["schema"];
     assert_eq!(amount["format"], "int64");
     assert_eq!(amount["minimum"].as_f64(), Some(0.0));

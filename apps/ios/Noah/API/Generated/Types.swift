@@ -135,7 +135,7 @@ internal protocol APIProtocol: Sendable {
     func lnAddressSuggestions(_ input: Operations.LnAddressSuggestions.Input) async throws -> Operations.LnAddressSuggestions.Output
     /// Lists the caller's settled LNURL-pay receives, with the payer data and comment sent with them.
     ///
-    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, newest first. Each is listed until it expires, seven days after the payer's callback.
+    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items per page, newest first, with `next_cursor` when older items remain. Each is listed until it expires, seven days after the payer's callback.
     ///
     /// - Remark: HTTP `POST /v0/lnurlp/receive_metadata/list`.
     /// - Remark: Generated from `#/paths//v0/lnurlp/receive_metadata/list/post(list_lnurl_pay_receive_metadata)`.
@@ -526,12 +526,18 @@ extension APIProtocol {
     }
     /// Lists the caller's settled LNURL-pay receives, with the payer data and comment sent with them.
     ///
-    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, newest first. Each is listed until it expires, seven days after the payer's callback.
+    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items per page, newest first, with `next_cursor` when older items remain. Each is listed until it expires, seven days after the payer's callback.
     ///
     /// - Remark: HTTP `POST /v0/lnurlp/receive_metadata/list`.
     /// - Remark: Generated from `#/paths//v0/lnurlp/receive_metadata/list/post(list_lnurl_pay_receive_metadata)`.
-    internal func listLnurlPayReceiveMetadata(headers: Operations.ListLnurlPayReceiveMetadata.Input.Headers = .init()) async throws -> Operations.ListLnurlPayReceiveMetadata.Output {
-        try await listLnurlPayReceiveMetadata(Operations.ListLnurlPayReceiveMetadata.Input(headers: headers))
+    internal func listLnurlPayReceiveMetadata(
+        headers: Operations.ListLnurlPayReceiveMetadata.Input.Headers = .init(),
+        body: Operations.ListLnurlPayReceiveMetadata.Input.Body
+    ) async throws -> Operations.ListLnurlPayReceiveMetadata.Output {
+        try await listLnurlPayReceiveMetadata(Operations.ListLnurlPayReceiveMetadata.Input(
+            headers: headers,
+            body: body
+        ))
     }
     /// Takes the VTXOs an Ark payment created for its recipient, from the payer who called back with
     /// `reportMethod=vtxo`. The URL is the capability, and outer middleware keeps its token out of

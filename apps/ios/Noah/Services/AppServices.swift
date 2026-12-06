@@ -39,7 +39,10 @@ final class AppServices: Sendable {
         let coordinator = BackupCoordinator(dependencies: .live(service: backups, session: session))
         backupCoordinator = coordinator
         lnurlPayReceives = LnurlPayReceiveSync(.init(
-            list: { try await client.listLnurlPayReceiveMetadata().ok.body.json.items },
+            list: { cursor in
+                let page = try await client.listLnurlPayReceiveMetadata(body: .json(.init(cursor: cursor))).ok.body.json
+                return .init(items: page.items, nextCursor: page.nextCursor)
+            },
             movements: { try await session.movements() },
             write: { try await session.updateHistoryMetadata(movementId: $0, patchJSON: $1) },
             backup: { await coordinator.schedule(.databaseChanged, immediate: true) }))

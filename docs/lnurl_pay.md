@@ -159,7 +159,7 @@ the 128-record quota like any other.
 for the same report again. It answers `{"status": "ERROR", "reason": …}` when the URL is unknown
 or its record can no longer be matched, when the record already has a different report, or when
 another record's report named one of these VTXOs (the first report that names a VTXO binds it,
-for seven days). Both settle the report. As LUD-01 says, only the body counts: the
+for an hour while unmatched and seven days once matched). Both settle the report. As LUD-01 says, only the body counts: the
 server also sets 200, 404 or 409, but clients ignore status codes. Anything else (no answer, a
 timeout, a body that isn't one of these, such as a proxy's error page or a rate limiter's plain
 text) is worth retrying. So when the server can't record a report (Redis failing, say),
@@ -187,7 +187,9 @@ always find each other.
 
 ## App API
 
-`POST /v0/lnurlp/receive_metadata/list`: the caller's ready records, newest first, at most 100.
+`POST /v0/lnurlp/receive_metadata/list`: the caller's ready records, newest first, up to 100 per
+page. When older records remain, the response includes `next_cursor`, which the app passes as
+`{"cursor": "..."}` to fetch the next page until `next_cursor` is omitted.
 Each has the `amount_sat` the recipient received (after barkd's fee), a `target` naming the wallet
 movement, and the optional `payer_data` and `comment`. `target` is
 `{"type": "ark_output_vtxos", "vtxo_ids": [...]}`: the exact output VTXOs of one Arkoor receive.

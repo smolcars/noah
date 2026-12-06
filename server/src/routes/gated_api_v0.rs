@@ -17,10 +17,11 @@ use crate::types::{
     GetBackupObjectDownloadPayload, GetDownloadUrlPayload, HeartbeatResponsePayload,
     InitiateBackupUploadPayload, InitiateBackupUploadResponse, LightningAddressSuggestionsPayload,
     LightningAddressSuggestionsResponse, LightningIdentityResponse,
-    LnurlPayReceiveMetadataListResponse, ReportJobStatusPayload, ReportLastLoginPayload,
-    ReportStatus, SubmitInvoicePayload, SubmitSupportTicketPayload, SubmitSupportTicketResponse,
-    SyncRecurringPaymentsPayload, UpdateLightningIdentityPayload, UpdateProfilePayload,
-    UserInfoResponse, UserStatus, is_valid_ln_username, normalize_nostr_pubkey,
+    LnurlPayReceiveMetadataListPayload, LnurlPayReceiveMetadataListResponse,
+    ReportJobStatusPayload, ReportLastLoginPayload, ReportStatus, SubmitInvoicePayload,
+    SubmitSupportTicketPayload, SubmitSupportTicketResponse, SyncRecurringPaymentsPayload,
+    UpdateLightningIdentityPayload, UpdateProfilePayload, UserInfoResponse, UserStatus,
+    is_valid_ln_username, normalize_nostr_pubkey,
 };
 use crate::{
     AppState,
@@ -333,9 +334,14 @@ pub async fn submit_invoice(
 /// after the payer's callback.
 #[utoipa::path(
     post, path = "/v0/lnurlp/receive_metadata/list",
-    description = "Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, newest first. Each is listed until it expires, seven days after the payer's callback.",
+    description = "Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items per page, newest first, with `next_cursor` when older items remain. Each is listed until it expires, seven days after the payer's callback.",
+    request_body = LnurlPayReceiveMetadataListPayload,
     responses(
         (status = 200, description = "Success", body = LnurlPayReceiveMetadataListResponse),
+        (status = 400, description = "Invalid input (ApiError), or malformed JSON/query (plain text)", content((crate::types::ApiErrorResponse = "application/json"), (String = "text/plain"))),
+        (status = 413, description = "Request body too large", body = String, content_type = "text/plain"),
+        (status = 415, description = "Expected application/json", body = String, content_type = "text/plain"),
+        (status = 422, description = "JSON does not match the request payload", body = String, content_type = "text/plain"),
         (status = 401, description = "Missing, invalid or expired credentials; or user is not registered", body = crate::types::ApiErrorResponse),
         (status = 429, description = "IP rate limit exceeded", body = String, content_type = "text/plain"),
         (status = 500, description = "Internal server error", body = crate::types::ApiErrorResponse),
@@ -345,16 +351,32 @@ pub async fn submit_invoice(
 pub async fn list_lnurl_pay_receive_metadata(
     State(state): State<AppState>,
     Extension(auth_payload): Extension<AuthenticatedUser>,
+    Json(payload): Json<LnurlPayReceiveMetadataListPayload>,
 ) -> anyhow::Result<Json<LnurlPayReceiveMetadataListResponse>, ApiError> {
-    let items = state
+    let cursor = payload
+        .cursor
+        .as_deref()
+        .map(|raw| {
+            crate::cache::lnurl_pay_receive_store::ReadyListCursor::parse(raw)
+                .ok_or_else(|| ApiError::InvalidArgument("Invalid cursor".to_string()))
+        })
+        .transpose()?;
+    let page = state
         .lnurl_pay_receive_store
-        .list_ready(&auth_payload.key, MAX_LNURL_PAY_RECEIVE_METADATA_LIST)
+        .list_ready(
+            &auth_payload.key,
+            MAX_LNURL_PAY_RECEIVE_METADATA_LIST,
+            cursor.as_ref(),
+        )
         .await
         .map_err(|error| {
             tracing::error!(error = %error, "Failed to list LNURL-pay receive metadata");
             ApiError::ServerErr("Failed to load receive metadata".to_string())
         })?;
-    Ok(Json(LnurlPayReceiveMetadataListResponse { items }))
+    Ok(Json(LnurlPayReceiveMetadataListResponse {
+        items: page.items,
+        next_cursor: page.next_cursor,
+    }))
 }
 
 /// Returns autocomplete suggestions for a partial lightning address query.

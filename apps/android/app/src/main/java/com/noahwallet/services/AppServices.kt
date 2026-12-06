@@ -329,7 +329,11 @@ class AppServices private constructor(private val context: Context) {
 
     /** LNURL-pay payer data the server matched to Ark receives, into Bark's movements (docs/lnurl_pay.md). */
     private val lnurlPayReceives = com.noahwallet.services.wallet.LnurlPayReceiveSync(
-        list = { com.noahwallet.api.generated.client.V0LnurlpReceiveMetadataListClient(client).listLnurlPayReceiveMetadata().value().items },
+        list = { cursor ->
+            val page = com.noahwallet.api.generated.client.V0LnurlpReceiveMetadataListClient(client)
+                .listLnurlPayReceiveMetadata(com.noahwallet.api.generated.models.LnurlPayReceiveMetadataListPayload(cursor)).value()
+            com.noahwallet.services.wallet.LnurlPayReceiveSync.Page(page.items, page.nextCursor)
+        },
         movements = session::movements,
         write = session::updateHistoryMetadata,
         backup = { backupCoordinator.schedule(com.noahwallet.services.backup.BackupCoordinator.Reason.databaseChanged, immediate = true) },

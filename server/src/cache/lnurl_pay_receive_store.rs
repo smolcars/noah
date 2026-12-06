@@ -12,8 +12,10 @@
 //! - a record waiting for its payment or its report, and its place in the quota: `CORRELATION_TTL`
 //!   after its callback;
 //! - a ready record: `READY_TTL` after its callback;
-//! - a report URL's token and the VTXOs its report named: `READY_TTL` after the callback, so the
-//!   same report sent again is still accepted while the record is listed;
+//! - a report URL's token: `READY_TTL` after the callback, so the same report sent again is still
+//!   accepted while the record is listed;
+//! - the VTXOs a report named: `CORRELATION_TTL` after the callback while waiting, extended to
+//!   `READY_TTL` once the delivery matches, so an unmatched report's bindings expire with its record;
 //! - a mailbox delivery the worker stored, the records its scan checked, and its place among the
 //!   deliveries kept for a late report: `CORRELATION_TTL` after the worker first saw it. Only
 //!   records created before it can match it, so none of them still waits by then.
@@ -175,9 +177,10 @@ return 1
 });
 
 /// Records a report once: the first report for a record binds each VTXO it names, unless another
-/// record's report named it first.
+/// record's report named it first. Bindings live for the record's correlation window and are
+/// extended to `READY_TTL` when `MARK_READY` matches the delivery.
 /// KEYS: record, then each reported VTXO's binding.
-/// ARGV: record ID, reported VTXO IDs (sorted JSON), now, correlation TTL, ready TTL.
+/// ARGV: record ID, reported VTXO IDs (sorted JSON), now, correlation TTL.
 static RECORD_REPORT: LazyLock<Script> = LazyLock::new(|| {
     Script::new(
         r"
@@ -201,7 +204,7 @@ for i = 2, #KEYS do
     return 'conflict'
   end
 end
-local ttl = math.max(1, created + tonumber(ARGV[5]) - tonumber(ARGV[3]))
+local ttl = math.max(1, created + tonumber(ARGV[4]) - tonumber(ARGV[3]))
 for i = 2, #KEYS do
   redis.call('SET', KEYS[i], ARGV[1], 'PX', ttl)
 end
@@ -213,7 +216,8 @@ return 'recorded'
 
 /// Makes a record ready for a delivery and binds the delivery to it, so neither matches again.
 /// Returns the record's payer data and comment, or nil when the record can't take this delivery.
-/// KEYS: record, observation, active quota, awaiting_payment, awaiting_report, ready, kept.
+/// KEYS: record, observation, active quota, awaiting_payment, awaiting_report, ready, kept, then
+/// each output VTXO's reported-VTXO binding (extended when `awaiting_report` becomes ready).
 /// ARGV: record ID, recipient, output VTXO IDs (sorted JSON), delivered sats, delivered msats,
 /// now, correlation TTL, ready TTL, the observation's kept member.
 static MARK_READY: LazyLock<Script> = LazyLock::new(|| {
@@ -240,9 +244,15 @@ local o = redis.call('HMGET', KEYS[2], 'output_vtxo_ids', 'delivered_amount_sat'
 if o[1] ~= ARGV[3] or o[2] ~= ARGV[4] or (o[3] and o[3] ~= ARGV[1]) then
   return false
 end
+local ready_ttl = math.max(1, created + tonumber(ARGV[8]) - now)
 redis.call('HSET', KEYS[1], 'state', 'ready', 'amount_msat', ARGV[5], 'target_vtxo_ids', ARGV[3])
 redis.call('HDEL', KEYS[1], 'invoice', 'payment_hash')
-redis.call('PEXPIRE', KEYS[1], math.max(1, created + tonumber(ARGV[8]) - now))
+redis.call('PEXPIRE', KEYS[1], ready_ttl)
+if r[2] == 'awaiting_report' then
+  for i = 8, #KEYS do
+    redis.call('SET', KEYS[i], ARGV[1], 'PX', ready_ttl)
+  end
+end
 redis.call('ZREM', KEYS[3], ARGV[1])
 redis.call('ZREM', KEYS[4], ARGV[1])
 redis.call('ZREM', KEYS[5], ARGV[1])
@@ -331,6 +341,48 @@ end
 redis.call('DEL', KEYS[1], KEYS[2])
 redis.call('ZREM', KEYS[3], ARGV[1])
 return 1
+",
+    )
+});
+
+/// Returns up to `limit + 1` `(record_id, created_ms)` pairs from the ready index, newest first,
+/// strictly after `(cursor_ms, cursor_id)` when a cursor is given.
+/// KEYS: ready index.
+/// ARGV: min_exclusive_ms, limit, cursor_ms or '', cursor_id or ''.
+static LIST_READY_PAGE: LazyLock<Script> = LazyLock::new(|| {
+    Script::new(
+        r"
+local min_score = '(' .. ARGV[1]
+local limit = tonumber(ARGV[2])
+local need = limit + 1
+if ARGV[3] == '' then
+  return redis.call('ZREVRANGEBYSCORE', KEYS[1], '+inf', min_score, 'WITHSCORES', 'LIMIT', 0, need)
+end
+local cursor_ms = tonumber(ARGV[3])
+local cursor_id = ARGV[4]
+if cursor_ms <= tonumber(ARGV[1]) then
+  return {}
+end
+local out = {}
+local same = redis.call('ZREVRANGEBYSCORE', KEYS[1], cursor_ms, cursor_ms)
+for _, id in ipairs(same) do
+  if id < cursor_id then
+    out[#out + 1] = id
+    out[#out + 1] = ARGV[3]
+    if #out >= need * 2 then
+      return out
+    end
+  end
+end
+local remaining = need - (#out / 2)
+if remaining > 0 then
+  local older = redis.call('ZREVRANGEBYSCORE', KEYS[1], '(' .. ARGV[3], min_score, 'WITHSCORES',
+    'LIMIT', 0, remaining)
+  for i = 1, #older do
+    out[#out + 1] = older[i]
+  end
+end
+return out
 ",
     )
 });
@@ -437,6 +489,41 @@ pub enum ReportOutcome {
 pub struct ReadyPayerData {
     pub payer_data: Option<LnurlPayReceivePayerData>,
     pub comment: Option<String>,
+}
+
+/// Exact integer range of IEEE-754 double, matching Redis ZSET and Lua scores.
+const MAX_CURSOR_MS: i64 = (1_i64 << 53) - 1;
+
+/// Positional cursor into a recipient's ready index, ordered newest first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadyListCursor {
+    created_ms: i64,
+    id: Uuid,
+}
+
+impl ReadyListCursor {
+    pub fn parse(raw: &str) -> Option<Self> {
+        let (created_ms, id_str) = raw.split_once(':')?;
+        let created_ms: i64 = created_ms.parse().ok()?;
+        if !(0..=MAX_CURSOR_MS).contains(&created_ms) {
+            return None;
+        }
+        let id = Uuid::parse_str(id_str).ok()?;
+        if id.to_string() != id_str {
+            return None;
+        }
+        Some(Self { created_ms, id })
+    }
+
+    pub fn encode(&self) -> String {
+        format!("{}:{}", self.created_ms, self.id)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReadyListPage {
+    pub items: Vec<LnurlPayReceiveMetadata>,
+    pub next_cursor: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -862,7 +949,6 @@ impl LnurlPayReceiveStore {
                     reported.clone(),
                     now_ms().to_string(),
                     ms(CORRELATION_TTL),
-                    ms(READY_TTL),
                 ],
             )
             .await?;
@@ -1147,19 +1233,33 @@ impl LnurlPayReceiveStore {
             .checked_mul(1000)
             .context("delivered Ark amount is too large")?;
         let recipient = &observation.recipient;
+        let record_k = record_key(metadata_id);
+        let observation_k = observation.key();
+        let active_k = index(recipient, Index::Active);
+        let awaiting_payment_k = index(recipient, Index::AwaitingPayment);
+        let awaiting_report_k = index(recipient, Index::AwaitingReport);
+        let ready_k = index(recipient, Index::Ready);
+        let kept_k = index(recipient, Index::Kept);
+        let reported_vtxos: Vec<RedisKey> = observation
+            .output_vtxo_ids
+            .iter()
+            .map(|vtxo_id| RedisKey::lnurl_pay_receive_reported_vtxo(recipient, vtxo_id))
+            .collect();
+        let mut keys: Vec<&RedisKey> = vec![
+            &record_k,
+            &observation_k,
+            &active_k,
+            &awaiting_payment_k,
+            &awaiting_report_k,
+            &ready_k,
+            &kept_k,
+        ];
+        keys.extend(&reported_vtxos);
         let ready: Option<(Option<String>, Option<String>)> = self
             .client
             .run_script(
                 &MARK_READY,
-                &[
-                    &record_key(metadata_id),
-                    &observation.key(),
-                    &index(recipient, Index::Active),
-                    &index(recipient, Index::AwaitingPayment),
-                    &index(recipient, Index::AwaitingReport),
-                    &index(recipient, Index::Ready),
-                    &index(recipient, Index::Kept),
-                ],
+                &keys,
                 &[
                     metadata_id.to_string(),
                     recipient.clone(),
@@ -1230,25 +1330,61 @@ impl LnurlPayReceiveStore {
         Ok(deleted == 1)
     }
 
-    /// The recipient's ready records that haven't expired, newest first.
+    /// One page of the recipient's ready records that haven't expired, newest first.
     pub async fn list_ready(
         &self,
         recipient: &str,
         limit: usize,
-    ) -> anyhow::Result<Vec<LnurlPayReceiveMetadata>> {
-        let ids = self
+        cursor: Option<&ReadyListCursor>,
+    ) -> anyhow::Result<ReadyListPage> {
+        if limit == 0 {
+            return Ok(ReadyListPage::default());
+        }
+        let (cursor_ms, cursor_id) = match cursor {
+            Some(cursor) => (cursor.created_ms.to_string(), cursor.id.to_string()),
+            None => (String::new(), String::new()),
+        };
+        let entries: Vec<String> = self
             .client
-            .zrevrangebyscore(
-                &index(recipient, Index::Ready),
-                i64::MAX,
-                now_ms() - READY_TTL.num_milliseconds(),
-                Some(limit),
+            .run_script(
+                &LIST_READY_PAGE,
+                &[&index(recipient, Index::Ready)],
+                &[
+                    (now_ms() - READY_TTL.num_milliseconds()).to_string(),
+                    limit.to_string(),
+                    cursor_ms,
+                    cursor_id,
+                ],
             )
             .await?;
-        let keys = ids
-            .iter()
-            .map(|id| Ok(record_key(Uuid::parse_str(id)?)))
+        if entries.len() % 2 != 0 {
+            anyhow::bail!("unexpected ready index reply");
+        }
+        let mut pairs: Vec<(Uuid, i64)> = entries
+            .chunks_exact(2)
+            .map(|pair| {
+                let id =
+                    Uuid::parse_str(&pair[0]).context("ready index names an invalid record")?;
+                let created_ms: i64 = pair[1]
+                    .parse()
+                    .context("ready index has an invalid score")?;
+                Ok((id, created_ms))
+            })
             .collect::<anyhow::Result<Vec<_>>>()?;
+        let has_more = pairs.len() > limit;
+        pairs.truncate(limit);
+        let next_cursor = has_more
+            .then(|| {
+                pairs.last().map(|(id, created_ms)| {
+                    ReadyListCursor {
+                        created_ms: *created_ms,
+                        id: *id,
+                    }
+                    .encode()
+                })
+            })
+            .flatten();
+        let keys: Vec<RedisKey> = pairs.iter().map(|(id, _)| record_key(*id)).collect();
         let rows = self
             .client
             .hmget_each(
@@ -1280,7 +1416,7 @@ impl LnurlPayReceiveStore {
                 comment,
             });
         }
-        Ok(items)
+        Ok(ReadyListPage { items, next_cursor })
     }
 }
 
@@ -1505,16 +1641,39 @@ impl LnurlPayReceiveStore {
         Ok(())
     }
 
+    /// How long a reported VTXO binding has left, in milliseconds.
+    pub async fn reported_vtxo_ttl_for_test(
+        &self,
+        recipient: &str,
+        vtxo_id: &str,
+    ) -> anyhow::Result<i64> {
+        let key = RedisKey::lnurl_pay_receive_reported_vtxo(recipient, vtxo_id);
+        Ok(deadpool_redis::redis::cmd("PTTL")
+            .arg(key.as_str())
+            .query_async(&mut self.raw().await?)
+            .await?)
+    }
+
     /// A ready record for `recipient`, as if a forwarded payment had matched it.
     pub async fn insert_ready_for_test(&self, recipient: &str) -> anyhow::Result<Uuid> {
+        self.insert_ready_at_for_test(recipient, now_ms(), &format!("{}:0", "11".repeat(32)))
+            .await
+    }
+
+    /// A ready record at a specific callback timestamp and output VTXO ID.
+    pub async fn insert_ready_at_for_test(
+        &self,
+        recipient: &str,
+        created_ms: i64,
+        vtxo_id: &str,
+    ) -> anyhow::Result<Uuid> {
         use deadpool_redis::redis::AsyncCommands;
         let id = Uuid::new_v4();
-        let now = now_ms();
         let mut connection = self.raw().await?;
         let mut fields = new_record(
             recipient,
             "ready",
-            now,
+            created_ms,
             1_000_000,
             None,
             Some("test comment".to_string()),
@@ -1522,7 +1681,7 @@ impl LnurlPayReceiveStore {
         )?;
         fields.extend([
             "target_vtxo_ids".to_string(),
-            serde_json::to_string(&[format!("{}:0", "11".repeat(32))])?,
+            serde_json::to_string(&[vtxo_id])?,
         ]);
         let pairs: Vec<(String, String)> = fields
             .chunks(2)
@@ -1532,7 +1691,11 @@ impl LnurlPayReceiveStore {
             .hset_multiple(record_key(id).as_str(), &pairs)
             .await?;
         let _: i64 = connection
-            .zadd(index(recipient, Index::Ready).as_str(), id.to_string(), now)
+            .zadd(
+                index(recipient, Index::Ready).as_str(),
+                id.to_string(),
+                created_ms,
+            )
             .await?;
         Ok(id)
     }

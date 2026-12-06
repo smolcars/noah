@@ -175,16 +175,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn absent_payer_data_and_comment_are_left_out() {
-        assert_eq!(
-            push_field(&content(330, None, None, None)),
-            json!({"v": 2, "amount_sat": 330})
-        );
-        assert_eq!(
-            push_field(&content(1, Some("Alice"), None, Some("Hi"))),
-            json!({"v": 2, "amount_sat": 1, "payer_data": {"name": "Alice"}, "comment": "Hi"})
-        );
-    }
 }

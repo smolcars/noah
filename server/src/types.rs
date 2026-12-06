@@ -288,9 +288,19 @@ pub struct LnurlPayReceiveMetadata {
     pub comment: Option<String>,
 }
 
+#[derive(Serialize, Deserialize, Debug, Default, Clone, PartialEq, Eq, utoipa::ToSchema)]
+pub struct LnurlPayReceiveMetadataListPayload {
+    /// Opaque cursor returned as `next_cursor` by the previous page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, utoipa::ToSchema)]
 pub struct LnurlPayReceiveMetadataListResponse {
     pub items: Vec<LnurlPayReceiveMetadata>,
+    /// Pass as `cursor` on the next call to fetch older ready records. Omitted on the last page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
 }
 
 /// Defines the payload for atomically configuring a hosted Lightning identity.

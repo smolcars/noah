@@ -10,12 +10,19 @@ import Foundation
 actor LnurlPayReceiveSync {
     typealias Record = Components.Schemas.LnurlPayReceiveMetadata
 
+    struct Page: Sendable {
+        var items: [Record]
+        var nextCursor: String?
+    }
+
     struct Dependencies: Sendable {
-        var list: @Sendable () async throws -> [Record]
+        var list: @Sendable (_ cursor: String?) async throws -> Page
         var movements: @Sendable () async throws -> [Movement]
         var write: @Sendable (_ movementId: UInt32, _ patchJSON: String) async throws -> Void
         var backup: @Sendable () async -> Void
     }
+
+    private static let maxPages = 50
 
     private let dependencies: Dependencies
     private var running = false
@@ -56,7 +63,15 @@ actor LnurlPayReceiveSync {
         guard !running else { return [] }
         running = true
         defer { running = false }
-        let records = try await dependencies.list()
+        var records: [Record] = []
+        var cursor: String?
+        var seenCursors = Set<String>()
+        for _ in 0..<Self.maxPages {
+            let page = try await dependencies.list(cursor)
+            records.append(contentsOf: page.items)
+            guard let next = page.nextCursor, !next.isEmpty, seenCursors.insert(next).inserted else { break }
+            cursor = next
+        }
         guard !records.isEmpty else { return [] }
         let history = try await dependencies.movements()
         var written: [UInt32] = []

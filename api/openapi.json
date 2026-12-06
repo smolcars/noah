@@ -765,6 +765,18 @@
         ],
         "type": "object"
       },
+      "LnurlPayReceiveMetadataListPayload": {
+        "properties": {
+          "cursor": {
+            "description": "Opaque cursor returned as `next_cursor` by the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "LnurlPayReceiveMetadataListResponse": {
         "properties": {
           "items": {
@@ -772,6 +784,13 @@
               "$ref": "#/components/schemas/LnurlPayReceiveMetadata"
             },
             "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` on the next call to fetch older ready records. Omitted on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4092,8 +4111,18 @@
     },
     "/v0/lnurlp/receive_metadata/list": {
       "post": {
-        "description": "Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, newest first. Each is listed until it expires, seven days after the payer's callback.",
+        "description": "Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items per page, newest first, with `next_cursor` when older items remain. Each is listed until it expires, seven days after the payer's callback.",
         "operationId": "list_lnurl_pay_receive_metadata",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LnurlPayReceiveMetadataListPayload"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -4105,6 +4134,21 @@
             },
             "description": "Success"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Invalid input (ApiError), or malformed JSON/query (plain text)"
+          },
           "401": {
             "content": {
               "application/json": {
@@ -4114,6 +4158,36 @@
               }
             },
             "description": "Missing, invalid or expired credentials; or user is not registered"
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "415": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Expected application/json"
+          },
+          "422": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "JSON does not match the request payload"
           },
           "429": {
             "content": {

@@ -1084,19 +1084,46 @@ extension Components {
                 case target
             }
         }
+        /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataListPayload`.
+        internal struct LnurlPayReceiveMetadataListPayload: Codable, Hashable, Sendable {
+            /// Opaque cursor returned as `next_cursor` by the previous page.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataListPayload/cursor`.
+            internal var cursor: Swift.String?
+            /// Creates a new `LnurlPayReceiveMetadataListPayload`.
+            ///
+            /// - Parameters:
+            ///   - cursor: Opaque cursor returned as `next_cursor` by the previous page.
+            internal init(cursor: Swift.String? = nil) {
+                self.cursor = cursor
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case cursor
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataListResponse`.
         internal struct LnurlPayReceiveMetadataListResponse: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataListResponse/items`.
             internal var items: [Components.Schemas.LnurlPayReceiveMetadata]
+            /// Pass as `cursor` on the next call to fetch older ready records. Omitted on the last page.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataListResponse/next_cursor`.
+            internal var nextCursor: Swift.String?
             /// Creates a new `LnurlPayReceiveMetadataListResponse`.
             ///
             /// - Parameters:
             ///   - items:
-            internal init(items: [Components.Schemas.LnurlPayReceiveMetadata]) {
+            ///   - nextCursor: Pass as `cursor` on the next call to fetch older ready records. Omitted on the last page.
+            internal init(
+                items: [Components.Schemas.LnurlPayReceiveMetadata],
+                nextCursor: Swift.String? = nil
+            ) {
                 self.items = items
+                self.nextCursor = nextCursor
             }
             internal enum CodingKeys: String, CodingKey {
                 case items
+                case nextCursor = "next_cursor"
             }
         }
         /// LUD-18 identity a payer sent with an LNURL-pay callback. Payer-provided and unverified.

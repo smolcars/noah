@@ -70,7 +70,7 @@ class LnurlPayReceiveTest {
         var lists = 0
         var readyAfter = 0
         fun sync(records: List<LnurlPayReceiveMetadata>) = LnurlPayReceiveSync(
-            list = { lists++; if (lists > readyAfter) records else emptyList() },
+            list = { lists++; LnurlPayReceiveSync.Page(if (lists > readyAfter) records else emptyList()) },
             movements = { movements },
             write = { id, patch ->
                 writes += id to patch
@@ -112,10 +112,34 @@ class LnurlPayReceiveTest {
         }
     }
 
+    @Test fun followsCursorsAcrossPagesAndStopsOnRepeatedCursor() = runBlocking {
+        val older = listOf("cc:0")
+        val wallet = Wallet(listOf(movement(1u, outputs), movement(2u, older)))
+        val cursors = mutableListOf<String?>()
+        val sync = LnurlPayReceiveSync(
+            list = { cursor ->
+                cursors += cursor
+                when (cursor) {
+                    null -> LnurlPayReceiveSync.Page(listOf(record(outputs)), nextCursor = "p2")
+                    else -> LnurlPayReceiveSync.Page(listOf(record(older)), nextCursor = "p2")
+                }
+            },
+            movements = { wallet.movements },
+            write = { id, patch ->
+                wallet.writes += id to patch
+                wallet.movements = wallet.movements.map { if (it.id == id) it.copy(metadataJson = patch) else it }
+            },
+            backup = { wallet.backups++ },
+        )
+        assertEquals(listOf(1u, 2u), sync.run())
+        assertEquals(listOf(null, "p2"), cursors)
+        assertEquals(1, wallet.backups)
+    }
+
     @Test fun aWriteThatDidNotStickIsWrittenAgainByTheNextPass() = runBlocking {
         val wallet = Wallet(listOf(movement(2u, outputs)))
         var writes = 0
-        val sync = LnurlPayReceiveSync({ listOf(record(outputs)) }, { wallet.movements }, { _, _ -> writes++ }, { wallet.backups++ })
+        val sync = LnurlPayReceiveSync({ LnurlPayReceiveSync.Page(listOf(record(outputs))) }, { wallet.movements }, { _, _ -> writes++ }, { wallet.backups++ })
         assertEquals(listOf(2u), sync.run())
         assertEquals(listOf(2u), sync.run())
         assertEquals(2, writes)
@@ -142,7 +166,7 @@ class LnurlPayReceiveTest {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val sync = LnurlPayReceiveSync(
-            list = { entered.complete(Unit); release.await(); listOf(record(outputs)) },
+            list = { entered.complete(Unit); release.await(); LnurlPayReceiveSync.Page(listOf(record(outputs))) },
             movements = { wallet.movements },
             write = { id, patch ->
                 wallet.writes += id to patch
