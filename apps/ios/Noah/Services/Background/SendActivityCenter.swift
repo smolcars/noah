@@ -83,9 +83,7 @@ import UserNotifications
         guard started,
               Self.phase(state: controller.state, attempt: controller.attempt, refunded: false)?.ended == true,
               announced != controller.attempt?.startedAt || platform.showing() else { return }
-        if backgroundTask == .invalid {
-            backgroundTask = platform.beginBackgroundTask { [weak self] in self?.endBackgroundTask() }
-        }
+        beginBackgroundTask()
         refresh()
     }
 
@@ -122,6 +120,11 @@ import UserNotifications
         }
     }
 
+    private func beginBackgroundTask() {
+        guard backgroundTask == .invalid else { return }
+        backgroundTask = platform.beginBackgroundTask { [weak self] in self?.endBackgroundTask() }
+    }
+
     private func endBackgroundTask() {
         guard backgroundTask != .invalid else { return }
         let ending = backgroundTask
@@ -153,6 +156,7 @@ import UserNotifications
             if platform.showing() { await platform.end(nil, .immediate) }
             return
         }
+        beginBackgroundTask()
         guard platform.showing() else {
             await platform.notify(phase)
             return

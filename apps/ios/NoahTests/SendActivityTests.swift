@@ -78,6 +78,7 @@ import UIKit
         var ended = 0
         var backgroundTasksStarted = 0
         var backgroundTasksEnded = 0
+        var onNotify: (@MainActor () async -> Void)?
 
         init(state: UIApplication.State, showing: Bool = false) {
             self.state = state
@@ -91,7 +92,10 @@ import UIKit
                 request: { _ in false },
                 update: { _ in await MainActor.run { self.updated += 1 } },
                 end: { _, _ in await MainActor.run { self.ended += 1 } },
-                notify: { self.notified.append($0) },
+                notify: { phase in
+                    await self.onNotify?()
+                    self.notified.append(phase)
+                },
                 beginBackgroundTask: { _ in
                     self.backgroundTasksStarted += 1
                     return UIBackgroundTaskIdentifier(rawValue: self.backgroundTasksStarted)
@@ -190,6 +194,40 @@ import UIKit
         await center2.showNow()
         #expect(spy2.notified == [.sent])
         #expect(spy2.backgroundTasksStarted == 1 && spy2.backgroundTasksEnded == 1)
+
+        // Observer sees `.background` before `appEnteredBackground()` runs: background task is held while notify runs.
+        let bark3 = pending.paying()
+        let subject3 = pending.retry.controller(bark3, SendPaymentTests.Storage())
+        let spy3 = PlatformSpy(state: .active)
+        var notifyStarted: CheckedContinuation<Void, Never>?
+        var releaseNotify: CheckedContinuation<Void, Never>?
+        spy3.onNotify = {
+            await withCheckedContinuation { continuation in
+                releaseNotify = continuation
+                notifyStarted?.resume()
+                notifyStarted = nil
+            }
+        }
+        let center3 = SendActivityCenter(controller: subject3, platform: spy3.platform)
+        center3.start()
+        await center3.work?.value
+
+        try await pending.retry.send(subject3)
+        await center3.work?.value
+        spy3.state = .background
+        bark3.checkpoint = nil
+        bark3.finish("successful", effective: -1079)
+        await withCheckedContinuation { started in
+            notifyStarted = started
+            Task { await subject3.checkStatus() }
+        }
+        #expect(spy3.backgroundTasksStarted == 1 && spy3.backgroundTasksEnded == 0)
+        center3.appEnteredBackground()
+        #expect(spy3.backgroundTasksStarted == 1 && spy3.backgroundTasksEnded == 0)
+        releaseNotify?.resume()
+        await center3.work?.value
+        #expect(spy3.notified == [.sent])
+        #expect(spy3.backgroundTasksStarted == 1 && spy3.backgroundTasksEnded == 1)
     }
 
     /// A silent `lightning_send_finished` push that cold-launches Noah in `.background` checks the send and calls
