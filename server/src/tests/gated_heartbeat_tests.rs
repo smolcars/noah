@@ -139,6 +139,50 @@ async fn test_late_heartbeat_response_counts_and_prevents_deregistration() {
 
 #[tracing_test::traced_test]
 #[tokio::test]
+async fn test_heartbeat_response_does_not_undo_deregistration() {
+    let (app, app_state, _guard) = setup_test_app().await;
+
+    let user = TestUser::new();
+    create_test_user(&app_state, &user, None).await;
+    let access_token = user.access_token(&app_state);
+    let pubkey = user.pubkey().to_string();
+
+    // The reply marked its heartbeat, then a deregistration committed before the reply set the status.
+    let notification_id = HeartbeatRepository::new(&app_state.db_pool)
+        .create_notification(&pubkey)
+        .await
+        .unwrap();
+    let user_repo = UserRepository::new(&app_state.db_pool);
+    user_repo
+        .set_status(&pubkey, UserStatus::Deregistered)
+        .await
+        .unwrap();
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method(http::Method::POST)
+                .uri("/v0/heartbeat_response")
+                .header(http::header::CONTENT_TYPE, "application/json")
+                .header(
+                    http::header::AUTHORIZATION,
+                    format!("Bearer {}", access_token),
+                )
+                .body(Body::from(
+                    serde_json::to_vec(&json!({ "notification_id": notification_id })).unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let user_record = user_repo.find_by_pubkey(&pubkey).await.unwrap().unwrap();
+    assert_eq!(user_record.status, UserStatus::Deregistered);
+}
+
+#[tracing_test::traced_test]
+#[tokio::test]
 async fn test_heartbeat_response_invalid_notification_id() {
     let (app, app_state, _guard) = setup_test_app().await;
 

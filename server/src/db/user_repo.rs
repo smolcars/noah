@@ -325,6 +325,23 @@ impl<'a> UserRepository<'a> {
         Ok(())
     }
 
+    /// For a heartbeat reply, which must not undo a deregistration that committed while it ran.
+    pub async fn activate_unless_deregistered(&self, pubkey: &str) -> Result<()> {
+        sqlx::query(
+            "UPDATE users
+             SET status = $1, status_changed_at = now(), updated_at = now()
+             WHERE pubkey = $2
+               AND status NOT IN ($1, $3)",
+        )
+        .bind(UserStatus::Active.as_str())
+        .bind(pubkey)
+        .bind(UserStatus::Deregistered.as_str())
+        .execute(self.pool)
+        .await?;
+
+        Ok(())
+    }
+
     pub async fn set_status_tx(
         tx: &mut Transaction<'_, Postgres>,
         pubkey: &str,
