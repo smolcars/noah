@@ -2,6 +2,7 @@ import BarkBoltFFI
 import Foundation
 @testable import Noah
 import Testing
+import UIKit
 
 /// What a Lightning payment's Live Activity may say: only what the send journal's state proves, and never an amount.
 @MainActor struct SendActivityTests {
@@ -67,5 +68,120 @@ import Testing
         #expect(SendActivityCenter.linger(before: now + .seconds(3), now: now) == .seconds(2))
         #expect(SendActivityCenter.linger(before: now + .milliseconds(500), now: now) == .zero)
         #expect(SendActivityCenter.linger(before: now - .seconds(1), now: now) == .zero)
+    }
+
+    @MainActor private final class PlatformSpy {
+        var state: UIApplication.State
+        var showing: Bool
+        var notified: [SendActivityPhase] = []
+        var updated = 0
+        var ended = 0
+
+        init(state: UIApplication.State, showing: Bool = false) {
+            self.state = state
+            self.showing = showing
+        }
+
+        var platform: SendActivityCenter.Platform {
+            .init(
+                applicationState: { self.state },
+                showing: { self.showing },
+                update: { _ in await MainActor.run { self.updated += 1 } },
+                end: { _, _ in await MainActor.run { self.ended += 1 } },
+                notify: { self.notified.append($0) })
+        }
+    }
+
+    /// Reproduces the relaunch bug: an unacknowledged succeeded (or failed) send left in the journal must not
+    /// post a notification when `start()` runs as Noah opens, even while `applicationState` is `.inactive`
+    /// (for example during a Face ID unlock or launch transition). A lingering Live Activity is ended.
+    @Test(arguments: ["successful", "failed"])
+    func openingWithAnUnacknowledgedResultNeverNotifies(status: String) async throws {
+        let bark = pending.paying(), storage = SendPaymentTests.Storage()
+        let first = pending.retry.controller(bark, storage)
+        try await pending.retry.send(first)
+        bark.checkpoint = nil
+        bark.finish(status, effective: status == "successful" ? -1079 : 0)
+        await first.checkStatus()
+
+        let restarted = try pending.retry.restart(bark, storage)
+        let withoutActivity = PlatformSpy(state: .inactive, showing: false)
+        let center = SendActivityCenter(controller: restarted, platform: withoutActivity.platform)
+        center.start()
+        await center.work?.value
+        #expect(withoutActivity.notified.isEmpty)
+        #expect(withoutActivity.ended == 0)
+
+        let withActivity = PlatformSpy(state: .inactive, showing: true)
+        let activeCenter = SendActivityCenter(controller: restarted, platform: withActivity.platform)
+        activeCenter.start()
+        await activeCenter.work?.value
+        #expect(withActivity.notified.isEmpty)
+        #expect(withActivity.updated == 0)
+        #expect(withActivity.ended == 1)
+    }
+
+    /// A payment that finishes while Noah is `.inactive` (not `.background`) is still in front, so no notification.
+    /// Once Noah is genuinely in `.background`, a payment finishing with no Live Activity notifies once.
+    @Test func notifiesOnceOnlyWhenAPaymentFinishesInTheBackground() async throws {
+        let bark = pending.paying(), storage = SendPaymentTests.Storage()
+        let subject = pending.retry.controller(bark, storage)
+        let spy = PlatformSpy(state: .active)
+        let center = SendActivityCenter(controller: subject, platform: spy.platform)
+        center.start()
+        await center.work?.value
+
+        try await pending.retry.send(subject)
+        await center.work?.value
+        spy.state = .inactive
+        bark.checkpoint = nil
+        bark.finish("successful", effective: -1079)
+        await subject.checkStatus()
+        await Task.yield()
+        await center.work?.value
+        #expect(spy.notified.isEmpty)
+
+        // A new attempt finishing in the background posts one notification and never repeats it.
+        subject.acknowledge()
+        let bark2 = pending.paying()
+        let subject2 = pending.retry.controller(bark2, SendPaymentTests.Storage())
+        let spy2 = PlatformSpy(state: .active)
+        let center2 = SendActivityCenter(controller: subject2, platform: spy2.platform)
+        center2.start()
+        await center2.work?.value
+
+        try await pending.retry.send(subject2)
+        await center2.work?.value
+        spy2.state = .background
+        bark2.checkpoint = nil
+        bark2.finish("successful", effective: -1079)
+        await subject2.checkStatus()
+        await Task.yield()
+        await center2.work?.value
+        #expect(spy2.notified == [.sent])
+
+        await center2.showNow()
+        #expect(spy2.notified == [.sent])
+    }
+
+    /// A silent `lightning_send_finished` push that cold-launches Noah in `.background` checks the send and calls
+    /// `showNow()`: that result must still notify once, and a later foreground `start()` must not notify again.
+    @Test func backgroundPushShowNowNotifiesOnceOnColdLaunch() async throws {
+        let bark = pending.paying(), storage = SendPaymentTests.Storage()
+        let subject = pending.retry.controller(bark, storage)
+        try await pending.retry.send(subject)
+        bark.checkpoint = nil
+        bark.finish("successful", effective: -1079)
+        await subject.checkStatus()
+
+        let spy = PlatformSpy(state: .background)
+        let center = SendActivityCenter(controller: subject, platform: spy.platform)
+        await center.showNow()
+        #expect(spy.notified == [.sent])
+
+        spy.state = .inactive
+        center.start()
+        await center.work?.value
+        #expect(spy.notified == [.sent])
     }
 }
