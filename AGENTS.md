@@ -188,6 +188,11 @@ It is intentionally operational: where code lives, how the runtime behaves, and 
 - Keep SQL in `server/src/db/*` repositories (including test-only queries via `#[cfg(test)]` where needed).
 - Add/maintain endpoint tests for behavior changes.
 
+### Unit tests
+
+- Add a unit test only when it adds high value: it guards real behavior or a regression that would otherwise go unnoticed. Don't add low-value or low-quality tests that assert nothing meaningful.
+- You may write tests while working to reproduce or prove an issue, but those don't automatically belong in the PR; drop them unless they meet the bar above.
+
 ## Security and safety constraints
 
 - Never log mnemonics, private keys, raw signatures, or presigned URLs.
