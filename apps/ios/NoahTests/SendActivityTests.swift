@@ -119,6 +119,7 @@ import UIKit
         let withActivity = PlatformSpy(state: .inactive, showing: true)
         let activeCenter = SendActivityCenter(controller: restarted, platform: withActivity.platform)
         activeCenter.start()
+        withActivity.state = .background
         await activeCenter.work?.value
         #expect(withActivity.notified.isEmpty)
         #expect(withActivity.updated == 0)

@@ -108,7 +108,7 @@ import UserNotifications
         }
         guard phase.ended else { await show(phase, attempt: attempt, inFront: appState == .active); return }
         guard announced != attempt?.startedAt else {
-            if !inBackground, platform.showing() { await platform.end(nil, .immediate) }
+            if platform.showing() { await platform.end(nil, .immediate) }
             return
         }
         announced = attempt?.startedAt
