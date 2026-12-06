@@ -137,7 +137,7 @@
   <string name="gt_74e492d5d0df0bab">"Antes de empezar"</string>
   <string name="gt_c47d21c643c02c57">"Mejor"</string>
   <string name="gt_703390318bd55aef">"Beta"</string>
-  <string name="gt_07809a0f6f86cce6">"Between %1$s and %2$s"</string>
+  <string name="gt_07809a0f6f86cce6">"Entre %1$s y %2$s"</string>
   <string name="gt_b4056df6691f8dc7">"Bitcoin"</string>
   <string name="gt_a7b822040637297e">"Bitcoin (BIP-177)"</string>
   <string name="gt_f7cf2bcf911db9ad">"Bitcoin Core"</string>
@@ -409,7 +409,7 @@
   <string name="gt_d250d2a02a78eb03">"Introduce una dirección de Ark, una dirección de Lightning o una oferta BOLT12."</string>
   <string name="gt_09694e31973d26c1">"Introduce un punto de acceso de la API de Esplora."</string>
   <string name="gt_b07b96712b96ce92">"Introduce un importe mayor que cero."</string>
-  <string name="gt_e3759401b36528dd">"Enter an amount this recipient accepts."</string>
+  <string name="gt_e3759401b36528dd">"Introduce un importe que acepte este destinatario."</string>
   <string name="gt_4e0f1fca29a8da4a">"Introduce una dirección de Bitcoin en cadena de esta red."</string>
   <string name="gt_a553c3e6a86cf907">"Indica cuántos pagos deben realizarse."</string>
   <string name="gt_d22d6bb98979c568">"Introduce el código que enviamos a %1$s"</string>
@@ -592,7 +592,7 @@
   <string name="gt_cd65f6dcab984750">"Ya la anoté"</string>
   <string name="gt_a7c07c281fad3bc0">"INR"</string>
   <string name="gt_653b28e6a3e022c8">"Si Ark funciona, envía a una dirección de Bitcoin."</string>
-  <string name="gt_60be7f03334cecb2">"If the recipient asks, your name and Lightning address will be shared with each payment."</string>
+  <string name="gt_60be7f03334cecb2">"Si el destinatario lo solicita, tu nombre y tu dirección Lightning se compartirán con cada pago."</string>
   <string name="gt_1d93f10792a18bf1">"Sin madurar"</string>
   <string name="gt_86a486e897edd1bc">"Importar VTXO"</string>
   <string name="gt_7584323bc1a01829">"En Ark"</string>
@@ -720,10 +720,10 @@
   <string name="gt_5926f9770e915ee6">"Renovación de mantenimiento completada"</string>
   <string name="gt_a1a5936d3b0f8a69">"Máx."</string>
   <string name="gt_f62bb082d169c40c">"Máximo disponible"</string>
-  <string name="gt_ae878140e63d1e46">"Maximum %1$s"</string>
+  <string name="gt_ae878140e63d1e46">"Máximo %1$s"</string>
   <string name="gt_2f77668a9dfbf8d5">"Mensaje"</string>
   <string name="gt_9eddf573cb509f1f">"Metadatos"</string>
-  <string name="gt_564f052920ffb00f">"Minimum %1$s"</string>
+  <string name="gt_564f052920ffb00f">"Mínimo %1$s"</string>
   <string name="gt_9b11f6b707d2a03e">"Mensual"</string>
   <string name="gt_d47d7cb0e4f8fd2b">"Más"</string>
   <string name="gt_6ecc3df6bffdd06c">"Mover"</string>
@@ -1200,7 +1200,7 @@
   <string name="gt_7d162c4a2f308b74">"Enviada por otra persona"</string>
   <string name="gt_4e7201c7b8985a98">"Enviado a"</string>
   <string name="gt_21cfd8fdcf01d5a0">"Enviado a %1$s"</string>
-  <string name="gt_788be588850259e5">"Sent you %1$s"</string>
+  <string name="gt_788be588850259e5">"Te ha enviado %1$s"</string>
   <string name="gt_fba003c1a141b7a1">"%1$s enviado"</string>
   <string name="gt_0e9f9136e344eb7d">"%1$s enviados en total, el último el %2$s."</string>
   <string name="gt_7dc2f77d8a0a618e">"%1$s enviado a %2$s"</string>
@@ -1320,7 +1320,7 @@
   <string name="gt_bc71b743861782dc">"Es posible que la operación se haya iniciado. Comprueba su estado antes de repetirla. Las demás operaciones de recuperación siguen disponibles."</string>
   <string name="gt_58031d0ba8c82f55">"Aún no se conoce el resultado. Esta acción comprueba el estado del pago sin volver a enviarlo."</string>
   <string name="gt_b0186376f1dac3ea">"El destinatario ya no acepta este importe. Actualiza o cancela el pago recurrente."</string>
-  <string name="gt_146410e38f34f10a">"The recipient\'s service refused this payment."</string>
+  <string name="gt_146410e38f34f10a">"El servicio del destinatario rechazó este pago."</string>
   <string name="gt_0d09cc372ee7f6aa">"Se encontró la transacción registrada. Revisa su estado en la red."</string>
   <string name="gt_75b3d8381b514e22">"La ronda,"</string>
   <string name="gt_a8e2a0913b846c88">"El saldo seleccionado no alcanza para cubrir este pago y su comisión."</string>
@@ -1380,11 +1380,11 @@
   <string name="gt_40db1d4d49d0c277">"No se pudo desbloquear la copia de seguridad con esta frase, o la copia está dañada. Comprueba las 12 o 24 palabras y su orden."</string>
   <string name="gt_7d13ecdf60d28aa9">"Puede que necesites otra aplicación de pago en este lugar"</string>
   <string name="gt_44f3e818daadd169">"El enlace proporcionado por este lugar no es válido."</string>
-  <string name="gt_cd13ab1455231d56">"This recipient accepts at least %1$s."</string>
-  <string name="gt_554fdfde49800aa7">"This recipient accepts at most %1$s."</string>
-  <string name="gt_f586a1f492b18b9f">"This recipient asks for a fraction of a satoshi, which can\'t be sent."</string>
-  <string name="gt_eed34da3ded00d7c">"This recipient requires details Noah can\'t share."</string>
-  <string name="gt_6c1f7c367885f36b">"This recipient requires your name or Lightning address. Add it in Settings, then try again."</string>
+  <string name="gt_cd13ab1455231d56">"Este destinatario acepta como mínimo %1$s."</string>
+  <string name="gt_554fdfde49800aa7">"Este destinatario acepta como máximo %1$s."</string>
+  <string name="gt_f586a1f492b18b9f">"Este destinatario solicita una fracción de satoshi, que no se puede enviar."</string>
+  <string name="gt_eed34da3ded00d7c">"Este destinatario necesita datos que Noah no puede compartir."</string>
+  <string name="gt_6c1f7c367885f36b">"Este destinatario necesita tu nombre o tu dirección Lightning. Añade esa información en Ajustes y vuelve a intentarlo."</string>
   <string name="gt_5d5cfeffe0f4ad97">"Esta acción renueva los VTXOs seleccionados en una ronda delegada de Ark."</string>
   <string name="gt_01d7d06401b5eaad">"Esto elimina la billetera y su frase de recuperación de este teléfono. No se puede deshacer."</string>
   <string name="gt_e3475188c78e15ad">"Esto elimina tu billetera y tu frase de recuperación de este dispositivo. Asegúrate de haber guardado tu frase de recuperación. Escribe delete para confirmar."</string>
@@ -1581,7 +1581,7 @@
   <string name="gt_723022dbd02fce20">"Has alcanzado el número máximo de pagos recurrentes."</string>
   <string name="gt_3d26c2347422ac51">"No puedes transferir todo tu saldo Ark a la dirección en cadena de esta misma billetera. Usa una dirección Bitcoin externa."</string>
   <string name="gt_d981ea9469a9b19c">"Tu dirección de Lightning es %1$s."</string>
-  <string name="gt_09d7e041b4833c33">"Your Lightning address will be shared with this recipient."</string>
+  <string name="gt_09d7e041b4833c33">"Tu dirección Lightning se compartirá con este destinatario."</string>
   <string name="gt_f9f55c49d8421334">"Tu VTXO"</string>
   <plurals name="gt_bd4a6db1a4abe642">
     <item quantity="one">"Tu VTXO es una hoja del árbol de la ronda. Para llegar a ella, la única transacción de tu rama va a la cadena."</item>
@@ -1603,8 +1603,8 @@
   <string name="gt_8074a7762dd1f578">"Tu correo actual se mantiene hasta que se verifique el nuevo."</string>
   <string name="gt_886bc67a71fe0f83">"Tu correo es solo para alertas urgentes sobre tu billetera."</string>
   <string name="gt_2c6b2e253c01fb2e">"Tu nombre"</string>
-  <string name="gt_d963d9432bad9d0d">"Your name and Lightning address will be shared with this recipient."</string>
-  <string name="gt_0f869adfb2385187">"Your name will be shared with this recipient."</string>
+  <string name="gt_d963d9432bad9d0d">"Tu nombre y tu dirección Lightning se compartirán con este destinatario."</string>
+  <string name="gt_0f869adfb2385187">"Tu nombre se compartirá con este destinatario."</string>
   <string name="gt_d9a846242ed7a22f">"Tu frase de recuperación sigue guardada de forma segura en este dispositivo. Úsala para restaurar tu billetera desde su copia de seguridad."</string>
   <string name="gt_09233d973ee617bd">"Tu billetera está lista."</string>
   <string name="gt_03a1be6d25f62f17">"Tu billetera está suspendida. Abre Noah para reanudarla."</string>
