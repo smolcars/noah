@@ -76,6 +76,8 @@ import UIKit
         var notified: [SendActivityPhase] = []
         var updated = 0
         var ended = 0
+        var backgroundTasksStarted = 0
+        var backgroundTasksEnded = 0
 
         init(state: UIApplication.State, showing: Bool = false) {
             self.state = state
@@ -89,7 +91,12 @@ import UIKit
                 request: { _ in false },
                 update: { _ in await MainActor.run { self.updated += 1 } },
                 end: { _, _ in await MainActor.run { self.ended += 1 } },
-                notify: { self.notified.append($0) })
+                notify: { self.notified.append($0) },
+                beginBackgroundTask: { _ in
+                    self.backgroundTasksStarted += 1
+                    return UIBackgroundTaskIdentifier(rawValue: self.backgroundTasksStarted)
+                },
+                endBackgroundTask: { _ in self.backgroundTasksEnded += 1 })
         }
     }
 
@@ -176,9 +183,13 @@ import UIKit
         center2.appEnteredBackground()
         await center2.work?.value
         #expect(spy2.notified == [.sent])
+        #expect(spy2.backgroundTasksStarted == 1 && spy2.backgroundTasksEnded == 1)
 
+        // Already announced: entering background again starts no task and sends no duplicate notification.
+        center2.appEnteredBackground()
         await center2.showNow()
         #expect(spy2.notified == [.sent])
+        #expect(spy2.backgroundTasksStarted == 1 && spy2.backgroundTasksEnded == 1)
     }
 
     /// A silent `lightning_send_finished` push that cold-launches Noah in `.background` checks the send and calls

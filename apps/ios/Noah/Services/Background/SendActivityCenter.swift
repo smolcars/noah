@@ -18,6 +18,12 @@ import UserNotifications
         var update: @Sendable (Content) async -> Void = { await SendActivityCenter.update($0) }
         var end: @Sendable (Content?, ActivityUIDismissalPolicy) async -> Void = { await SendActivityCenter.end($0, dismissal: $1) }
         var notify: @MainActor @Sendable (SendActivityPhase) async -> Void = { await SendActivityCenter.postNotification($0) }
+        var beginBackgroundTask: @MainActor @Sendable (@escaping @MainActor @Sendable () -> Void) -> UIBackgroundTaskIdentifier = { onExpire in
+            UIApplication.shared.beginBackgroundTask(withName: "send result", expirationHandler: onExpire)
+        }
+        var endBackgroundTask: @MainActor @Sendable (UIBackgroundTaskIdentifier) -> Void = {
+            UIApplication.shared.endBackgroundTask($0)
+        }
     }
 
     static let shared = SendActivityCenter()
@@ -27,6 +33,8 @@ import UserNotifications
     private var started = false
     /// The attempt whose result was already shown, so it is said once.
     private var announced: Date?
+    private var refreshCount = 0
+    private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     private(set) var work: Task<Void, Never>?
 
     init(controller: SendPaymentController = .shared, session: WalletSession = .shared, platform: Platform = .init()) {
@@ -57,6 +65,7 @@ import UserNotifications
     /// record of it. A result already on disk from an earlier run is marked announced so opening Noah never posts
     /// a notification for it.
     func start() {
+        endBackgroundTask()
         if started {
             refresh()
             return
@@ -68,9 +77,15 @@ import UserNotifications
         follow()
     }
 
-    /// Re-checks a result deferred while `.inactive` (pressing Home or locking) once Noah enters `.background`.
+    /// Re-checks a result deferred while `.inactive` (pressing Home or locking) once Noah enters `.background`,
+    /// holding a short background task until the notification or Live Activity update finishes.
     func appEnteredBackground() {
-        guard started else { return }
+        guard started,
+              Self.phase(state: controller.state, attempt: controller.attempt, refunded: false)?.ended == true,
+              announced != controller.attempt?.startedAt || platform.showing() else { return }
+        if backgroundTask == .invalid {
+            backgroundTask = platform.beginBackgroundTask { [weak self] in self?.endBackgroundTask() }
+        }
         refresh()
     }
 
@@ -98,10 +113,20 @@ import UserNotifications
 
     /// One update at a time, in order.
     private func refresh() {
+        refreshCount += 1
+        let generation = refreshCount
         work = Task { [previous = work] in
             await previous?.value
             await self.apply()
+            if self.refreshCount == generation { self.endBackgroundTask() }
         }
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else { return }
+        let ending = backgroundTask
+        backgroundTask = .invalid
+        platform.endBackgroundTask(ending)
     }
 
     private func apply() async {
