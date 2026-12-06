@@ -52,16 +52,26 @@ import UserNotifications
         }
     }
 
-    /// Call when Noah comes to the front: follows the journal from then on. An activity that outlived the last run
-    /// is found again through ActivityKit, which is the only record of it. A result already on disk from an earlier
-    /// run is marked announced so opening Noah never posts a notification for it.
+    /// Call when Noah comes to the front: follows the journal from then on, or re-checks a result deferred while
+    /// `.inactive`. An activity that outlived the last run is found again through ActivityKit, which is the only
+    /// record of it. A result already on disk from an earlier run is marked announced so opening Noah never posts
+    /// a notification for it.
     func start() {
-        guard !started else { return }
+        if started {
+            refresh()
+            return
+        }
         started = true
         if Self.phase(state: controller.state, attempt: controller.attempt, refunded: false)?.ended == true {
             announced = controller.attempt?.startedAt
         }
         follow()
+    }
+
+    /// Re-checks a result deferred while `.inactive` (pressing Home or locking) once Noah enters `.background`.
+    func appEnteredBackground() {
+        guard started else { return }
+        refresh()
     }
 
     /// For a push that checked the payment with Noah out of sight: shows the journal's state now and returns once it
@@ -101,7 +111,6 @@ import UserNotifications
             refunded = (try? await session.lightningSendRefund(paymentHash: hash, before: attempt?.snapshot.movementIDs ?? [])) == .recorded
         }
         let appState = platform.applicationState()
-        let inBackground = appState == .background
         guard let phase = Self.phase(state: state, attempt: attempt, refunded: refunded) else {
             await platform.end(nil, .immediate)
             return
@@ -111,9 +120,11 @@ import UserNotifications
             if platform.showing() { await platform.end(nil, .immediate) }
             return
         }
+        // `.inactive` is transient (Face ID, Notification Center, or pressing Home/Lock): wait for `.active` or `.background`.
+        guard appState != .inactive else { return }
         announced = attempt?.startedAt
-        // In front (including `.inactive` transitions such as Face ID), Send shows the result itself.
-        guard inBackground else {
+        // In front, Send shows the result itself.
+        guard appState == .background else {
             if platform.showing() { await platform.end(nil, .immediate) }
             return
         }

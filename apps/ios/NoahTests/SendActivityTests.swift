@@ -126,27 +126,35 @@ import UIKit
         #expect(withActivity.ended == 1)
     }
 
-    /// A payment that finishes while Noah is `.inactive` (not `.background`) is still in front, so no notification.
-    /// Once Noah is genuinely in `.background`, a payment finishing with no Live Activity notifies once.
-    @Test func notifiesOnceOnlyWhenAPaymentFinishesInTheBackground() async throws {
+    /// A payment that finishes during `.inactive` is deferred until Noah settles: returning to `.active` suppresses
+    /// the notification and ends any activity; entering `.background` notifies once and never repeats it.
+    @Test func defersInactiveResultUntilActiveOrBackground() async throws {
+        // `.inactive` -> `.active`: no notification, and a live activity ends once Noah is back in front.
         let bark = pending.paying(), storage = SendPaymentTests.Storage()
         let subject = pending.retry.controller(bark, storage)
         let spy = PlatformSpy(state: .active)
         let center = SendActivityCenter(controller: subject, platform: spy.platform)
         center.start()
         await center.work?.value
+        spy.ended = 0
 
         try await pending.retry.send(subject)
         await center.work?.value
+        spy.showing = true
         spy.state = .inactive
         bark.checkpoint = nil
         bark.finish("successful", effective: -1079)
         await subject.checkStatus()
         await Task.yield()
         await center.work?.value
-        #expect(spy.notified.isEmpty)
+        #expect(spy.notified.isEmpty && spy.ended == 0)
 
-        // A new attempt finishing in the background posts one notification and never repeats it.
+        spy.state = .active
+        center.start()
+        await center.work?.value
+        #expect(spy.notified.isEmpty && spy.ended == 1)
+
+        // `.inactive` -> `.background`: deferred result notifies once on entering background, never twice.
         let bark2 = pending.paying()
         let subject2 = pending.retry.controller(bark2, SendPaymentTests.Storage())
         let spy2 = PlatformSpy(state: .active)
@@ -156,11 +164,16 @@ import UIKit
 
         try await pending.retry.send(subject2)
         await center2.work?.value
-        spy2.state = .background
+        spy2.state = .inactive
         bark2.checkpoint = nil
         bark2.finish("successful", effective: -1079)
         await subject2.checkStatus()
         await Task.yield()
+        await center2.work?.value
+        #expect(spy2.notified.isEmpty)
+
+        spy2.state = .background
+        center2.appEnteredBackground()
         await center2.work?.value
         #expect(spy2.notified == [.sent])
 

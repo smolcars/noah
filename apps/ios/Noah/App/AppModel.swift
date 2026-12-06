@@ -694,14 +694,15 @@ extension AppModel {
 
     func appEnteredBackground() {
         SendBackgroundWindow.shared.open()
+        SendActivityCenter.shared.appEnteredBackground()
         Task { await session.reconcileMailboxProcessor() }
     }
 
     func appBecameActive() async {
         SendBackgroundWindow.shared.close()
+        if UIApplication.shared.applicationState == .active { SendActivityCenter.shared.start() }
         await session.appBecameActive()
         guard UIApplication.shared.applicationState == .active else { return }
-        SendActivityCenter.shared.start()
         foregroundActivation?.revoke()
         let budget = RecurringSubmissionBudget()
         foregroundActivation = budget
