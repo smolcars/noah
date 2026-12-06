@@ -213,10 +213,6 @@ pub struct RegisterPushToken {
     /// Whether an APNs token belongs to the sandbox environment. Defaults to false.
     #[serde(default)]
     pub apns_sandbox: Option<bool>,
-    /// Base64 of a random 32-byte key the app keeps: an LNURL-pay payment's push carries the
-    /// payer data encrypted with it. Omitted by apps that can't read it.
-    #[serde(default)]
-    pub notification_key: Option<String>,
 }
 
 /// Defines the payload for granting mailbox authorization to the server.
@@ -281,25 +277,30 @@ pub enum LnurlPayReceiveTarget {
 /// Payer data and comment for one settled LNURL-pay receive.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, utoipa::ToSchema)]
 pub struct LnurlPayReceiveMetadata {
-    /// Identifier to acknowledge once the metadata is stored with the movement.
-    pub id: String,
     /// The amount the recipient received.
     pub amount_sat: u64,
     pub target: LnurlPayReceiveTarget,
+    /// Left out when the payer sent none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payer_data: Option<LnurlPayReceivePayerData>,
-    /// The payer's LUD-12 comment.
+    /// The payer's LUD-12 comment. Left out when the payer sent none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Default, Clone, PartialEq, Eq, utoipa::ToSchema)]
+pub struct LnurlPayReceiveMetadataListPayload {
+    /// Opaque cursor returned as `next_cursor` by the previous page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, utoipa::ToSchema)]
 pub struct LnurlPayReceiveMetadataListResponse {
     pub items: Vec<LnurlPayReceiveMetadata>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, utoipa::ToSchema)]
-pub struct LnurlPayReceiveMetadataAckPayload {
-    /// Identifiers from the list response, at most 100.
-    pub ids: Vec<String>,
+    /// Pass as `cursor` on the next call to fetch older ready records. Omitted on the last page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
 }
 
 /// Defines the payload for atomically configuring a hosted Lightning identity.

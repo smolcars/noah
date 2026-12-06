@@ -127,7 +127,7 @@ async fn every_operation_is_served_behind_its_documented_gates() {
             .values()
             .map(|item| item.as_object().unwrap().len())
             .sum::<usize>(),
-        40
+        39
     );
 
     for (path, item) in paths {
@@ -216,7 +216,7 @@ async fn every_operation_is_served_behind_its_documented_gates() {
 /// Gated operations whose request names a stored object (an ID, key or name another user can
 /// hold), with all their request fields. `true` marks one that may still succeed when it names
 /// another user's object, because it then acts only on the caller's own.
-const OBJECT_FIELDS: [(&str, &[&str], bool); 15] = [
+const OBJECT_FIELDS: [(&str, &[&str], bool); 14] = [
     (
         "post /v0/backup/complete_upload",
         &["backup_size", "backup_version", "s3_key"],
@@ -235,8 +235,6 @@ const OBJECT_FIELDS: [(&str, &[&str], bool); 15] = [
         &["encoded", "expiry", "mailbox_id"],
         false,
     ),
-    // Acknowledging another user's record succeeds but deletes only the caller's own.
-    ("post /v0/lnurlp/receive_metadata/ack", &["ids"], true),
     (
         "post /v0/lnurlp/submit_invoice",
         &["invoice", "transaction_id"],
@@ -292,12 +290,12 @@ const CALLER_ONLY_FIELDS: [(&str, &[&str]); 17] = [
     ("post /v0/email/verify", &["code"]),
     ("post /v0/historical-price", &["currency", "timestamp"]),
     ("post /v0/ln_address_suggestions", &["query"]),
-    ("post /v0/lnurlp/receive_metadata/list", &[]),
+    ("post /v0/lnurlp/receive_metadata/list", &["cursor"]),
     ("post /v0/mailbox/revoke", &[]),
     ("post /v0/prices", &[]),
     (
         "post /v0/register_push_token",
-        &["apns_sandbox", "notification_key", "provider", "push_token"],
+        &["apns_sandbox", "provider", "push_token"],
     ),
     (
         "post /v0/report_last_login",
@@ -337,7 +335,7 @@ const CALLER_ONLY_FIELDS: [(&str, &[&str]); 17] = [
 
 /// Whether each gated operation's answer carries data the caller holds. Those that do are sent
 /// by the read probe, unless UNPROBED_READS says why not.
-const RETURNS_CALLER_DATA: [(&str, bool); 32] = [
+const RETURNS_CALLER_DATA: [(&str, bool); 31] = [
     ("post /v0/backup/complete_upload", false),
     ("post /v0/backup/delete", false),
     ("post /v0/backup/download_url", true),
@@ -355,7 +353,6 @@ const RETURNS_CALLER_DATA: [(&str, bool); 32] = [
     ("post /v0/heartbeat_response", false),
     ("post /v0/historical-price", false),
     ("post /v0/ln_address_suggestions", true),
-    ("post /v0/lnurlp/receive_metadata/ack", false),
     ("post /v0/lnurlp/receive_metadata/list", true),
     ("post /v0/lnurlp/submit_invoice", false),
     ("post /v0/mailbox/authorize", false),
@@ -784,10 +781,8 @@ async fn holdings(
             .await
             .unwrap(),
         state
-            .lnurl_pay_receive_metadata_repo
-            .as_ref()
-            .unwrap()
-            .ids_for_test(owner)
+            .lnurl_pay_receive_store
+            .states_for_test(owner)
             .await
             .unwrap(),
     )
@@ -973,10 +968,9 @@ async fn no_gated_operation_acts_on_an_object_another_user_holds() {
         .create_notification(&pubkey_b)
         .await
         .unwrap();
-    let receive_metadata_b = state
-        .lnurl_pay_receive_metadata_repo
-        .as_ref()
-        .unwrap()
+    // B's LNURL-pay receive, which only B may list.
+    state
+        .lnurl_pay_receive_store
         .insert_ready_for_test(&pubkey_b)
         .await
         .unwrap();
@@ -1011,8 +1005,6 @@ async fn no_gated_operation_acts_on_an_object_another_user_holds() {
         "backup_size": 2048,
         "backup_id": backup_id,
         "notification_id": notification_id,
-        // B's LNURL-pay receive metadata, which only B may acknowledge away.
-        "ids": [receive_metadata_b.to_string()],
         // The ID the LNURL callback pushed to B, answered with an invoice other than B's.
         "transaction_id": "b-transaction",
         "invoice": test_invoice(bitcoin::Network::Regtest, 1_000_000, 7),
@@ -1046,7 +1038,6 @@ async fn no_gated_operation_acts_on_an_object_another_user_holds() {
             json!("00000000-0000-4000-8000-000000000001"),
         ),
         ("transaction_id", json!("nobody-transaction")),
-        ("ids", json!(["00000000-0000-4000-8000-000000000002"])),
         (
             "schedules",
             json!([{"schedule_id": "nobody-schedule", "next_run_at": hour + 3600}]),

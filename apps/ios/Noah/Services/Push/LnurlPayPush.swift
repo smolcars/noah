@@ -1,17 +1,16 @@
-import CryptoKit
 import Foundation
 import UserNotifications
 
-/// The payer data an LNURL-pay payment's push carries in `lnurl_pay_receive`, sealed with this app's
-/// `NotificationKey` (docs/lnurl_pay.md, apps/fixtures/lnurl-pay-receive-notification.json). Payer-provided and
-/// unverified. Built into the app and its notification service extension.
+/// The payer data an LNURL-pay payment's push carries in `lnurl_pay_receive` (docs/lnurl_pay.md,
+/// apps/fixtures/lnurl-pay-receive-notification.json). Payer-provided and unverified. Built into the app and its
+/// notification service extension.
 enum LnurlPayPush {
     struct PayerData: Codable, Equatable, Sendable {
         var name: String?
         var identifier: String?
     }
 
-    /// The JSON inside `sealed`, decoded with `decoder` (snake_case keys).
+    /// `lnurl_pay_receive`'s content, decoded with `decoder` (snake_case keys).
     struct Content: Codable, Equatable, Sendable {
         var amountSat: UInt64
         var payerData: PayerData?
@@ -24,13 +23,16 @@ enum LnurlPayPush {
         return decoder
     }
 
-    /// The sealed content in a push's data (`body`: a JSON string, or an object), or nil when there is none or it
-    /// doesn't open with `key`.
-    static func open(userInfo: [AnyHashable: Any], key: SymmetricKey?) -> Content? {
-        let field = field(userInfo)
-        guard let key, (field["v"] as? Int) == 1, let id = field["id"] as? String, let sealed = field["sealed"] as? String
-        else { return nil }
-        return open(id: id, sealed: sealed, key: key)
+    /// The content in a push's data (`body`: a JSON string, or an object), or nil when there is none or it isn't
+    /// version 2.
+    static func open(userInfo: [AnyHashable: Any]) -> Content? {
+        open(field: field(userInfo))
+    }
+
+    /// Version 2 of `lnurl_pay_receive`: the amount, and the payer data and comment when the payer sent them.
+    static func open(field: [String: Any]) -> Content? {
+        guard (field["v"] as? Int) == 2, let json = try? JSONSerialization.data(withJSONObject: field) else { return nil }
+        return try? decoder.decode(Content.self, from: json)
     }
 
     /// `lnurl_pay_receive` in the push's data; empty when there is none.
@@ -39,16 +41,6 @@ enum LnurlPayPush {
         let body = text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
             ?? userInfo["body"] as? [String: Any] ?? [:]
         return body["lnurl_pay_receive"] as? [String: Any] ?? [:]
-    }
-
-    /// AES-256-GCM: base64 of nonce (12) || ciphertext || tag (16), CryptoKit's combined box, bound to the record `id`.
-    static func open(id: String, sealed: String, key: SymmetricKey) -> Content? {
-        guard let combined = Data(base64Encoded: sealed),
-              let box = try? AES.GCM.SealedBox(combined: combined),
-              let plaintext = try? AES.GCM.open(box, using: key,
-                                                authenticating: Data("noah-lnurl-pay-receive-notification:v1:\(id)".utf8))
-        else { return nil }
-        return try? decoder.decode(Content.self, from: plaintext)
     }
 
     /// The payer as the title, as a message's sender would be; their comment under the amount.
@@ -61,9 +53,9 @@ enum LnurlPayPush {
 
     /// The push with its payer named, or nil to show it as it came. `group` is the app group's defaults: the language
     /// and amount unit the widget snapshot mirrors.
-    static func rewritten(_ original: UNNotificationContent, key: SymmetricKey?, group: UserDefaults?,
+    static func rewritten(_ original: UNNotificationContent, group: UserDefaults?,
                           variant: AppVariant) -> UNNotificationContent? {
-        guard let content = open(userInfo: original.userInfo, key: key),
+        guard let content = open(userInfo: original.userInfo),
               let rewritten = original.mutableCopy() as? UNMutableNotificationContent
         else { return nil }
         let unit = group.flatMap { WidgetSnapshot.read(from: $0, variant: variant.rawValue) }?.amountUnit ?? .bip177

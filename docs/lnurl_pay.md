@@ -27,26 +27,36 @@ Not covered yet:
   only when no comment is attached, and don't report the payment (older ones take the address
   discovery returns for `ark=`). Nothing ties such a payment to its callback, so there is nothing
   to attach payer data to. See [Payer data on Ark payments](#payer-data-on-ark-payments).
-- **Notifications** name the payer only on app versions that register a notification key (see
+- **Notifications** name the payer only on app versions that read the push's plain payer data (see
   [Notifications](#notifications)); older ones show "Payment received" as before.
 
 ## Settings
 
 | Variable | Meaning |
 | --- | --- |
-| `LNURL_PAY_RECEIVE_METADATA_ENCRYPTION_KEY` | Base64 of 32 random bytes. Encrypts every stored record. Without it the feature is off and the list endpoint returns nothing. |
-| `LNURL_PAY_RECEIVE_METADATA_ENABLED` | Accept and store payer data and comments. Needs the key. |
+| `LNURL_PAY_RECEIVE_METADATA_ENABLED` | Accept and store payer data and comments, and match mailbox deliveries to them. Off, the mailbox worker doesn't touch Redis. |
 | `LNURL_PAY_RECEIVE_METADATA_ADVERTISED` | Advertise `payerData` and `commentAllowed`. Needs `ENABLED`. |
 
 The two flags let a rolling deploy finish before wallets start sending data: turn on `ENABLED` once
 no instance without this code is running, then `ADVERTISED` once every instance accepts the data.
-Rotating the key makes stored records unreadable; they expire within seven days. A delivery the
-mailbox worker stored under the old key and replays is stored again under the new one. Removing
-the key still lets the hourly cleanup delete expired records.
 
 Both Railway configs, `.railway/railway.ts` (signet) and `.railway/mainnet/railway.ts`, declare the
-three with `preserve()`: they are set by hand in Railway, and an IaC apply keeps them rather than
-deleting them. Signet has all three set (2026-12-03). Mainnet has none yet; give it a key of its own.
+two with `preserve()`: they are set by hand in Railway, and an IaC apply keeps them rather than
+deleting them. Signet has both set (2026-12-03). Mainnet has neither yet.
+
+## Storage
+
+Everything here lives in Redis under `lnurl_pay_receive:` (`server/src/cache/lnurl_pay_receive_store.rs`),
+not in Postgres, unencrypted, and every key expires on its own; there is no cleanup job. A
+record holds the recipient, its state, the amount, the Ark address, the payer data and comment,
+and the invoice or report it waits for. It expires 2 minutes after the callback while it waits
+for barkd's invoice, an hour after it while it waits for the payment or its report, and seven
+days after it once matched. The per-recipient indexes (the 128-record quota, records by state,
+deliveries kept for a late report), report tokens and reported VTXOs expire with the records
+they serve. Each change to them runs as one Lua script with every key it touches passed in, so
+the quota is exact. Keys expire in live Redis after their TTL; because Railway's Redis runs with
+AOF and RDB persistence, expired values can remain in persistence files on disk until Redis
+rewrites or snapshots them.
 
 ## Discovery
 
@@ -86,7 +96,7 @@ option. It is left out until the server knows the key. Noah's apps skip a `bark`
    the conditions above, or the 128-record quota is full) is refused with an LNURL error, never
    dropped unseen. The one exception is the device-invoice fallback below: when barkd fails, the
    payment going through matters more than its label.
-4. When the recipient qualifies, the server reserves an encrypted record before asking barkd for
+4. When the recipient qualifies, the server reserves a record before asking barkd for
    the invoice, then stores the invoice and its payment hash in it. A record is kept for every such
    payment, with or without payer data, so the app can show the payment as a Lightning address
    receive. If storing fails after barkd issued the invoice, the callback fails when payer data was
@@ -115,17 +125,19 @@ nearest HTLC ancestors identify the payment.
 
 For an Arkoor message to a recipient with waiting records, the mailbox worker:
 
-1. stores the decoded delivery, encrypted, keyed by mailbox checkpoint;
+1. stores the decoded delivery, keyed by mailbox checkpoint, for an hour;
 2. looks up barkd's movement for up to 16 waiting records at a time (8 concurrently), newest
    first;
 3. matches a record when the movement's payment hash is the record's, every HTLC VTXO is in the
    delivery's history, every delivered VTXO descends from one of them, the outputs pay the stored
    address on our Ark server, and their total is the amount barkd says it forwarded;
-4. sends the usual push, then marks the record ready and advances the mailbox checkpoint in one
-   transaction, so the app can't acknowledge the record before the message is consumed.
+4. marks the record ready, sends the usual push with the payer data, and advances the mailbox
+   checkpoint. The record (Redis) and the checkpoint (Postgres) aren't written together: if the
+   worker stops in between, the message replays, finds its delivery already matched and pushes
+   again. The worst case is a second notification, never a lost payment or label.
 
-A movement barkd still reports as pending, a failed lookup, or a record this server version can't
-read keeps the checkpoint where it is, and the message replays. The rest of the recipient's
+A movement barkd still reports as pending, or a failed lookup, keeps the checkpoint where it is,
+and the message replays. The rest of the recipient's
 mailbox, Lightning claims included, waits behind it, so the first retry two minutes or more after
 the delivery's first read lets it go through as an ordinary payment without payer data (or with the
 record it did match): with the default backoff, about two and a half minutes in. More waiting records than one page
@@ -133,14 +145,14 @@ end the session without advancing, and the replay checks the next page. This run
 notifications are suppressed too. barkd's movement metadata also holds the payment preimage; the
 server never reads or logs it.
 
-Records not matched within an hour of the callback are deleted, so a late payment arrives without
-metadata. Ready records are kept for at most seven days.
+A record not matched within an hour of its callback expires, so a late payment arrives without
+metadata. A matched one is listed for seven days after its callback.
 
 ## Reported Ark payments
 
 The server side of the [report](#report). A callback with `paymentOption=second&reportMethod=vtxo`
 returns `report`: `https://<domain>/v0/lnurlp/report/<token>`, where the token is 32 random bytes
-(base64url). Only a keyed hash of it is stored, and the outermost middleware swaps the path for
+(base64url). Only its SHA-256 is stored, and the outermost middleware swaps the path for
 `/v0/lnurlp/report/redacted` before tracing or Sentry see the request. The record counts towards
 the 128-record quota like any other.
 
@@ -148,11 +160,11 @@ the 128-record quota like any other.
 16 KiB, the callback's rate limit) answers `{"status": "OK"}` once the report is recorded, also
 for the same report again. It answers `{"status": "ERROR", "reason": …}` when the URL is unknown
 or its record can no longer be matched, when the record already has a different report, or when
-another record's report named one of these VTXOs (each reported VTXO is kept as a keyed hash, so
-the first report binds it). Both settle the report. As LUD-01 says, only the body counts: the
+another record's report named one of these VTXOs (the first report that names a VTXO binds it,
+for an hour while unmatched and seven days once matched). Both settle the report. As LUD-01 says, only the body counts: the
 server also sets 200, 404 or 409, but clients ignore status codes. Anything else (no answer, a
 timeout, a body that isn't one of these, such as a proxy's error page or a rate limiter's plain
-text) is worth retrying. So when the server can't record a report (its database failing, say),
+text) is worth retrying. So when the server can't record a report (Redis failing, say),
 it answers in plain text rather than with `ERROR`, and the same report sent again records it.
 
 For an Arkoor message to a recipient with records waiting for a report, the mailbox worker:
@@ -168,7 +180,8 @@ For an Arkoor message to a recipient with records waiting for a report, the mail
    on. A report that comes later binds the kept delivery, if the worker saw it after the record's
    callback, and makes the record ready; the app shows the payer data on its next sync of the
    list, without a second push. A report can bind before the worker commits its checkpoint; if
-   the worker then stops, the replayed message finds its delivery already bound and moves on.
+   the worker then stops, the replayed message finds its delivery already bound and pushes it
+   with the payer data.
 
 Both sides write first and look second (the report before looking for a kept delivery, the worker
 keeping the delivery before looking for reports once more), so a report and a delivery that cross
@@ -176,43 +189,39 @@ always find each other.
 
 ## App API
 
-- `POST /v0/lnurlp/receive_metadata/list`: up to 100 ready records, oldest first. Each has an
-  `id`, the `amount_sat` the recipient received (after barkd's fee), a `target` naming the wallet
-  movement, and the optional `payer_data` and `comment`. `target` is
-  `{"type": "ark_output_vtxos", "vtxo_ids": [...]}`: the exact output VTXOs of one Arkoor
-  receive. `lightning_payment_hash` is reserved for device invoices and not produced yet.
-- `POST /v0/lnurlp/receive_metadata/ack` with `{"ids": [...]}` (at most 100): deletes those of the
-  caller's records once the app has stored them with their movement. Other IDs are ignored.
+`POST /v0/lnurlp/receive_metadata/list`: the caller's ready records, newest first, up to 100 per
+page. When older records remain, the response includes `next_cursor`, which the app passes as
+`{"cursor": "..."}` to fetch the next page until `next_cursor` is omitted.
+Each has the `amount_sat` the recipient received (after barkd's fee), a `target` naming the wallet
+movement, and the optional `payer_data` and `comment`. `target` is
+`{"type": "ark_output_vtxos", "vtxo_ids": [...]}`: the exact output VTXOs of one Arkoor receive.
+`lightning_payment_hash` is reserved for device invoices and not produced yet.
 
-The app should match a record only to a movement with exactly those output VTXOs, never by amount
-or time, store it in Bark's movement metadata so it is backed up with the wallet, and only then
-acknowledge it.
+There is no acknowledgement: the server lists a record until it expires, seven days after its
+callback, and then it's gone. The app matches a record only to a movement with exactly those
+output VTXOs, never by amount or time, and stores it in Bark's movement metadata so it is backed
+up with the wallet. A record already stored is left alone; one whose movement hasn't synced yet,
+or whose write didn't stick, is tried again by a later pass.
 
 Values are payer-provided and unverified; show them as such.
 
 ## Notifications
 
 The visible "Payment received" push for a matched payment names the payer (and shows the comment)
-even when the app isn't running, including after the user swiped it away, without Apple, Google or
-a UnifiedPush distributor seeing the payer data. The title is the payer (`Name (⚡ identifier)`),
-the body "Sent you {amount}" with the comment below. Decided on 2026-11-27:
+even when the app isn't running, including after the user swiped it away. The title is the payer
+(`Name (⚡ identifier)`), the body "Sent you {amount}" with the comment below. The push carries the
+payer data in plain form, so Apple, Google or a UnifiedPush distributor can read it, as they can
+the amount. Until 2026-12-04 it was encrypted under a per-install notification key; that was
+dropped for simplicity, to be revisited for all pushes at once.
 
-- **Content encrypted past the push provider.** When the app registers its push token it also sends
-  a random notification key it keeps; the server stores it with the token. The matched payment's
-  push carries, besides today's text, the record ID and the payer data encrypted with that key, so
-  only the app and our server can read them, not Apple, Google or a distributor.
-- **Structured, not text.** The encrypted part is JSON (amount, name, identifier, comment), so the
+- **Structured, not text.** The push carries JSON (amount, name, identifier, comment), so the
   device writes the notification in the user's language and can shorten it, for example for a
   watch.
-- **Decrypted on the device before display.** iOS: the `NoahNotificationService` extension, which
+- **Written on the device before display.** iOS: the `NoahNotificationService` extension, which
   iOS runs for every push marked `mutable-content`, also after a force-quit; it reads the app's
   language and amount unit from the widget snapshot in the app group. Android: the Firebase and
-  UnifiedPush handlers, which build Noah's notifications already. Without a key, or when
-  decryption fails, today's text shows.
-- The key must be readable while the phone is locked (after first unlock), since pushes arrive
-  then. iOS keeps it in the app group container; Android in `noBackupFilesDir`, encrypted under an
-  AndroidKeyStore key. Neither is backed up; a key that can't be read is replaced and registered
-  again.
+  UnifiedPush handlers, which build Noah's notifications already. Anything they don't recognise
+  shows the server's own text.
 
 The apps store the payer data with the payment in a pass after each foreground sync, as described
 under [App API](#app-api). History names the payer on the row, and the payment's details show
@@ -228,33 +237,23 @@ missed events and records that become ready after the short retries.
 
 ### Push format
 
-`POST /v0/register_push_token` takes an optional `notification_key`: base64 of 32 random bytes
-the app generated and keeps. Registering without one (an older app) clears it.
-
 The visible push for a matched payment keeps its title and body ("Payment received", "You
 received … via Ark.") and its data (`notification_type: "ark_payment_received"`, `vtxo_ids`), and
 adds:
 
 ```json
-"lnurl_pay_receive": {"v": 1, "id": "<record ID>", "sealed": "<base64>"}
+"lnurl_pay_receive": {"v": 2, "amount_sat": 9880, "payer_data": {"name": "…", "identifier": "…"}, "comment": "…"}
 ```
 
-`sealed` is there only when the app registered a key. It is AES-256-GCM under that key: base64 of
-`nonce (12 bytes) || ciphertext || tag (16 bytes)`, CryptoKit's combined box, with the additional
-data `noah-lnurl-pay-receive-notification:v1:<record ID>`. Inside is
-
-```json
-{"amount_sat": 9880, "payer_data": {"name": "…", "identifier": "…"}, "comment": "…"}
-```
-
-where `payer_data` and `comment` may be null, as in the list endpoint. `amount_sat` is what the
-recipient received. `apps/fixtures/lnurl-pay-receive-notification.json` holds sealed examples for
+`payer_data` and `comment` are left out when the payer sent none. `amount_sat` is what the
+recipient received. Version 1 carried the same content sealed (`id`, `sealed`); apps read only
+version 2. `apps/fixtures/lnurl-pay-receive-notification.json` holds examples for the server's and
 both apps' tests. Every visible APNs push is marked `mutable-content`, so the extension sees them
 all and must pass through those it doesn't recognise. The largest possible content still fits
 APNs's and FCM's 4 KB limits (tested).
 
-The server sends this push before it marks the record ready, so an app that lists records right
-after the push may need to retry briefly.
+The server marks the record ready before it sends this push, so a list right after the push
+already includes it.
 
 ### iOS notification service extension: one-time Apple setup
 
@@ -358,7 +357,7 @@ Methods:
    address on our Ark server, that they add up to the callback's amount, and that no other
    report bound any of them. The first valid report binds the set; the same set again is
    accepted, a different one refused. The record then becomes ready and follows the existing
-   push, list and ack path, so the recipient's app needs no change.
+   push and list path, so the recipient's app needs no change.
 
 Recurring payments do the same. A payment with a comment goes over Ark only through an option
 that takes a report; otherwise over Lightning, as before.

@@ -104,7 +104,6 @@ impl TestUser {
             barkd_url: None,
             barkd_auth_token: None,
             barkd_request_timeout_seconds: 10,
-            lnurl_pay_receive_metadata_encryption_key: Some([0x42; 32]),
             lnurl_pay_receive_metadata_enabled: true,
             lnurl_pay_receive_metadata_advertised: true,
             zoho_client_id: None,
@@ -194,13 +193,9 @@ pub async fn setup_test_app_with_push(
         email_client,
         maintenance_store,
         barkd_invoice_provider,
-        lnurl_pay_receive_metadata_repo: TestUser::get_config()
-            .lnurl_pay_receive_metadata_encryption_key
-            .map(|key| {
-                crate::db::lnurl_pay_receive_metadata_repo::LnurlPayReceiveMetadataRepository::new(
-                    &db_pool, &key,
-                )
-            }),
+        lnurl_pay_receive_store: crate::cache::lnurl_pay_receive_store::LnurlPayReceiveStore::new(
+            RedisClient::new(&TestUser::get_config().redis_url).unwrap(),
+        ),
         config: Arc::new(TestUser::get_config()),
     });
 

@@ -1020,14 +1020,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata/amount_sat`.
             internal var amountSat: Swift.Int64
-            /// The payer's LUD-12 comment.
+            /// The payer's LUD-12 comment. Left out when the payer sent none.
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata/comment`.
             internal var comment: Swift.String?
-            /// Identifier to acknowledge once the metadata is stored with the movement.
-            ///
-            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata/id`.
-            internal var id: Swift.String
             /// LUD-18 identity a payer sent with an LNURL-pay callback. Payer-provided and unverified.
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadata/payer_data`.
@@ -1067,61 +1063,67 @@ extension Components {
             ///
             /// - Parameters:
             ///   - amountSat: The amount the recipient received. Unsigned Rust u64; values are below 2^63 in practice for native Int64/Long clients.
-            ///   - comment: The payer's LUD-12 comment.
-            ///   - id: Identifier to acknowledge once the metadata is stored with the movement.
+            ///   - comment: The payer's LUD-12 comment. Left out when the payer sent none.
             ///   - payerData: LUD-18 identity a payer sent with an LNURL-pay callback. Payer-provided and unverified.
             ///   - target:
             internal init(
                 amountSat: Swift.Int64,
                 comment: Swift.String? = nil,
-                id: Swift.String,
                 payerData: Components.Schemas.LnurlPayReceiveMetadata.PayerDataPayload? = nil,
                 target: Components.Schemas.LnurlPayReceiveTarget
             ) {
                 self.amountSat = amountSat
                 self.comment = comment
-                self.id = id
                 self.payerData = payerData
                 self.target = target
             }
             internal enum CodingKeys: String, CodingKey {
                 case amountSat = "amount_sat"
                 case comment
-                case id
                 case payerData = "payer_data"
                 case target
             }
         }
-        /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataAckPayload`.
-        internal struct LnurlPayReceiveMetadataAckPayload: Codable, Hashable, Sendable {
-            /// Identifiers from the list response, at most 100.
+        /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataListPayload`.
+        internal struct LnurlPayReceiveMetadataListPayload: Codable, Hashable, Sendable {
+            /// Opaque cursor returned as `next_cursor` by the previous page.
             ///
-            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataAckPayload/ids`.
-            internal var ids: [Swift.String]
-            /// Creates a new `LnurlPayReceiveMetadataAckPayload`.
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataListPayload/cursor`.
+            internal var cursor: Swift.String?
+            /// Creates a new `LnurlPayReceiveMetadataListPayload`.
             ///
             /// - Parameters:
-            ///   - ids: Identifiers from the list response, at most 100.
-            internal init(ids: [Swift.String]) {
-                self.ids = ids
+            ///   - cursor: Opaque cursor returned as `next_cursor` by the previous page.
+            internal init(cursor: Swift.String? = nil) {
+                self.cursor = cursor
             }
             internal enum CodingKeys: String, CodingKey {
-                case ids
+                case cursor
             }
         }
         /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataListResponse`.
         internal struct LnurlPayReceiveMetadataListResponse: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataListResponse/items`.
             internal var items: [Components.Schemas.LnurlPayReceiveMetadata]
+            /// Pass as `cursor` on the next call to fetch older ready records. Omitted on the last page.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlPayReceiveMetadataListResponse/next_cursor`.
+            internal var nextCursor: Swift.String?
             /// Creates a new `LnurlPayReceiveMetadataListResponse`.
             ///
             /// - Parameters:
             ///   - items:
-            internal init(items: [Components.Schemas.LnurlPayReceiveMetadata]) {
+            ///   - nextCursor: Pass as `cursor` on the next call to fetch older ready records. Omitted on the last page.
+            internal init(
+                items: [Components.Schemas.LnurlPayReceiveMetadata],
+                nextCursor: Swift.String? = nil
+            ) {
                 self.items = items
+                self.nextCursor = nextCursor
             }
             internal enum CodingKeys: String, CodingKey {
                 case items
+                case nextCursor = "next_cursor"
             }
         }
         /// LUD-18 identity a payer sent with an LNURL-pay callback. Payer-provided and unverified.
@@ -2083,11 +2085,6 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/RegisterPushToken/apns_sandbox`.
             internal var apnsSandbox: Swift.Bool?
-            /// Base64 of a random 32-byte key the app keeps: an LNURL-pay payment's push carries the
-            /// payer data encrypted with it. Omitted by apps that can't read it.
-            ///
-            /// - Remark: Generated from `#/components/schemas/RegisterPushToken/notification_key`.
-            internal var notificationKey: Swift.String?
             /// The service that delivers to a raw device token.
             ///
             /// - Remark: Generated from `#/components/schemas/RegisterPushToken/provider`.
@@ -2109,23 +2106,19 @@ extension Components {
             ///
             /// - Parameters:
             ///   - apnsSandbox: Whether an APNs token belongs to the sandbox environment. Defaults to false.
-            ///   - notificationKey: Base64 of a random 32-byte key the app keeps: an LNURL-pay payment's push carries the
             ///   - provider: The service that delivers to a raw device token.
             ///   - pushToken: A raw APNs or FCM device token when `provider` is set. Otherwise an Expo push
             internal init(
                 apnsSandbox: Swift.Bool? = nil,
-                notificationKey: Swift.String? = nil,
                 provider: Components.Schemas.RegisterPushToken.ProviderPayload? = nil,
                 pushToken: Swift.String
             ) {
                 self.apnsSandbox = apnsSandbox
-                self.notificationKey = notificationKey
                 self.provider = provider
                 self.pushToken = pushToken
             }
             internal enum CodingKeys: String, CodingKey {
                 case apnsSandbox = "apns_sandbox"
-                case notificationKey = "notification_key"
                 case provider
                 case pushToken = "push_token"
             }

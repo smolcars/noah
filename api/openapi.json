@@ -726,15 +726,11 @@
             "type": "integer"
           },
           "comment": {
-            "description": "The payer's LUD-12 comment.",
+            "description": "The payer's LUD-12 comment. Left out when the payer sent none.",
             "type": [
               "string",
               "null"
             ]
-          },
-          "id": {
-            "description": "Identifier to acknowledge once the metadata is stored with the movement.",
-            "type": "string"
           },
           "payer_data": {
             "description": "LUD-18 identity a payer sent with an LNURL-pay callback. Payer-provided and unverified.",
@@ -764,25 +760,21 @@
           }
         },
         "required": [
-          "id",
           "amount_sat",
           "target"
         ],
         "type": "object"
       },
-      "LnurlPayReceiveMetadataAckPayload": {
+      "LnurlPayReceiveMetadataListPayload": {
         "properties": {
-          "ids": {
-            "description": "Identifiers from the list response, at most 100.",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
+          "cursor": {
+            "description": "Opaque cursor returned as `next_cursor` by the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
-        "required": [
-          "ids"
-        ],
         "type": "object"
       },
       "LnurlPayReceiveMetadataListResponse": {
@@ -792,6 +784,13 @@
               "$ref": "#/components/schemas/LnurlPayReceiveMetadata"
             },
             "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` on the next call to fetch older ready records. Omitted on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -1422,13 +1421,6 @@
             "description": "Whether an APNs token belongs to the sandbox environment. Defaults to false.",
             "type": [
               "boolean",
-              "null"
-            ]
-          },
-          "notification_key": {
-            "description": "Base64 of a random 32-byte key the app keeps: an LNURL-pay payment's push carries the\npayer data encrypted with it. Omitted by apps that can't read it.",
-            "type": [
-              "string",
               "null"
             ]
           },
@@ -4117,15 +4109,15 @@
         ]
       }
     },
-    "/v0/lnurlp/receive_metadata/ack": {
+    "/v0/lnurlp/receive_metadata/list": {
       "post": {
-        "description": "Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.",
-        "operationId": "acknowledge_lnurl_pay_receive_metadata",
+        "description": "Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items per page, newest first, with `next_cursor` when older items remain. Each is listed until it expires, seven days after the payer's callback.",
+        "operationId": "list_lnurl_pay_receive_metadata",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LnurlPayReceiveMetadataAckPayload"
+                "$ref": "#/components/schemas/LnurlPayReceiveMetadataListPayload"
               }
             }
           },
@@ -4136,7 +4128,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DefaultSuccessPayload"
+                  "$ref": "#/components/schemas/LnurlPayReceiveMetadataListResponse"
                 }
               }
             },
@@ -4223,64 +4215,7 @@
             "bearer": []
           }
         ],
-        "summary": "Deletes LNURL-pay receive metadata the app has stored with its movements.",
-        "tags": [
-          "gated_api_v0"
-        ]
-      }
-    },
-    "/v0/lnurlp/receive_metadata/list": {
-      "post": {
-        "description": "Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required. Returns at most 100 items, oldest first; acknowledge them to see later ones.",
-        "operationId": "list_lnurl_pay_receive_metadata",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LnurlPayReceiveMetadataListResponse"
-                }
-              }
-            },
-            "description": "Success"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponse"
-                }
-              }
-            },
-            "description": "Missing, invalid or expired credentials; or user is not registered"
-          },
-          "429": {
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "IP rate limit exceeded"
-          },
-          "500": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiErrorResponse"
-                }
-              }
-            },
-            "description": "Internal server error"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Lists the caller's settled LNURL-pay receives that carry payer data or a comment.",
+        "summary": "Lists the caller's settled LNURL-pay receives, with the payer data and comment sent with them.",
         "tags": [
           "gated_api_v0"
         ]
