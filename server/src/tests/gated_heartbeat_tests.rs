@@ -96,6 +96,11 @@ async fn test_late_heartbeat_response_counts_and_prevents_deregistration() {
         .unwrap();
     }
     let late_id = format!("timeout-{}", HEARTBEAT_DEREGISTRATION_MISS_THRESHOLD - 1);
+    let heartbeat_repo = HeartbeatRepository::new(&app_state.db_pool);
+    assert_eq!(
+        heartbeat_repo.get_users_to_deregister().await.unwrap(),
+        vec![pubkey.clone()]
+    );
 
     let response = app
         .oneshot(
@@ -116,7 +121,13 @@ async fn test_late_heartbeat_response_counts_and_prevents_deregistration() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
-    let heartbeat_repo = HeartbeatRepository::new(&app_state.db_pool);
+    let (status, responded_at) =
+        HeartbeatRepository::find_status_and_responded_at(&app_state.db_pool, &late_id)
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(status, HeartbeatStatus::Responded.to_string());
+    assert!(responded_at.is_some());
     assert!(
         heartbeat_repo
             .get_users_to_deregister()
