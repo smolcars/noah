@@ -8,9 +8,8 @@ import Foundation
 /// Excluding those inputs prevents Home, widgets, Settings and automatic maintenance from
 /// treating already-queued coins as unrenewed or submitting duplicate delegated participations.
 enum PendingRoundRenewal {
-    struct MovementInput: Equatable, Sendable {
-        var subsystemName: String
-        var status: String
+    struct RoundInput: Equatable, Sendable {
+        var state: RoundFlowKind
         var inputVtxoIds: [String]
     }
 
@@ -21,8 +20,7 @@ enum PendingRoundRenewal {
 
     /// What delegated maintenance reads and calls, so its deduplication rules are tested without the SDK.
     struct MaintenanceAccess: Sendable {
-        var pendingRoundStates: @Sendable () async throws -> [RoundFlowKind]
-        var history: @Sendable () async throws -> [MovementInput]
+        var pendingRoundStates: @Sendable () async throws -> [RoundInput]
         var sync: @Sendable () async throws -> Void
         var progressPendingRounds: @Sendable () async throws -> Void
         var vtxosToRefresh: @Sendable () async throws -> [RefreshCandidate]
@@ -40,24 +38,17 @@ enum PendingRoundRenewal {
         }
     }
 
-    /// Input VTXO IDs belonging to pending `bark.round` movements while at least one round state is active.
-    /// Requiring an active `RoundState` ensures an orphaned pending movement can never suppress a real renewal.
-    static func queuedVtxoIDs(rounds: [RoundFlowKind], movements: [MovementInput]) -> Set<String> {
-        guard rounds.contains(where: isActive) else { return [] }
+    /// Input VTXO IDs participating in any active pending round.
+    static func queuedVtxoIDs(rounds: [RoundInput]) -> Set<String> {
         var ids = Set<String>()
-        for movement in movements
-            where movement.subsystemName.lowercased() == "bark.round" && movement.status.lowercased() == "pending" {
-            ids.formUnion(movement.inputVtxoIds)
+        for round in rounds where isActive(round.state) {
+            ids.formUnion(round.inputVtxoIds)
         }
         return ids
     }
 
-    static func queuedVtxoIDs(rounds: [RoundState], movements: [Movement]) -> Set<String> {
-        queuedVtxoIDs(
-            rounds: rounds.map(\.state),
-            movements: movements.map {
-                MovementInput(subsystemName: $0.subsystemName, status: $0.status, inputVtxoIds: $0.inputVtxoIds)
-            })
+    static func queuedVtxoIDs(rounds: [RoundState]) -> Set<String> {
+        queuedVtxoIDs(rounds: rounds.map { RoundInput(state: $0.state, inputVtxoIds: $0.inputVtxoIds) })
     }
 
     /// Among `due` VTXOs returned by Bark's `get_vtxos_to_refresh` (`should_refresh_if_must`), returns the
@@ -79,9 +70,7 @@ enum PendingRoundRenewal {
 
     /// Delegated maintenance that avoids re-submitting VTXOs already queued in an active pending round.
     static func runDelegatedMaintenance(_ access: MaintenanceAccess) async throws {
-        let queued = queuedVtxoIDs(
-            rounds: try await access.pendingRoundStates(),
-            movements: try await access.history())
+        let queued = queuedVtxoIDs(rounds: try await access.pendingRoundStates())
         guard !queued.isEmpty else {
             try await access.maintenanceDelegated()
             return
@@ -93,9 +82,7 @@ enum PendingRoundRenewal {
         catch is CancellationError { throw CancellationError() }
         catch { progressError = error }
 
-        let queuedAfterSync = queuedVtxoIDs(
-            rounds: try await access.pendingRoundStates(),
-            movements: try await access.history())
+        let queuedAfterSync = queuedVtxoIDs(rounds: try await access.pendingRoundStates())
         let due = try await access.vtxosToRefresh()
         if !due.isEmpty {
             if queuedAfterSync.isEmpty {
@@ -119,19 +106,15 @@ enum PendingRoundRenewal {
 extension WalletSession {
     /// Local SQLite read of VTXO IDs already queued in an active pending round (no network I/O).
     static func pendingRoundVtxoIDs(_ handles: Handles) async throws -> Set<String> {
-        let rounds = try await handles.wallet.pendingRoundStates()
-        guard rounds.contains(where: { PendingRoundRenewal.isActive($0.state) }) else { return [] }
-        return PendingRoundRenewal.queuedVtxoIDs(rounds: rounds, movements: try await handles.wallet.history())
+        PendingRoundRenewal.queuedVtxoIDs(rounds: try await handles.wallet.pendingRoundStates())
     }
 
     static func runDelegatedMaintenance(_ handles: Handles) async throws {
         let threshold = UInt32(WalletConfiguration.base(for: .current).vtxoRefreshExpiryThreshold)
         let access = PendingRoundRenewal.MaintenanceAccess(
-            pendingRoundStates: { try await handles.wallet.pendingRoundStates().map(\.state) },
-            history: {
-                try await handles.wallet.history().map {
-                    PendingRoundRenewal.MovementInput(
-                        subsystemName: $0.subsystemName, status: $0.status, inputVtxoIds: $0.inputVtxoIds)
+            pendingRoundStates: {
+                try await handles.wallet.pendingRoundStates().map {
+                    PendingRoundRenewal.RoundInput(state: $0.state, inputVtxoIds: $0.inputVtxoIds)
                 }
             },
             sync: { try await handles.wallet.sync() },

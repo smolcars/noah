@@ -1,10 +1,8 @@
 package com.noahwallet.services.wallet
 
-import io.github.niteshbalusu11.bark.Movement
 import io.github.niteshbalusu11.bark.RoundFlowKind
 import io.github.niteshbalusu11.bark.RoundState
 import kotlinx.coroutines.CancellationException
-import java.util.Locale
 
 /**
  * Rules for VTXOs already participating in an active pending round.
@@ -15,13 +13,12 @@ import java.util.Locale
  * treating already-queued coins as unrenewed or submitting duplicate delegated participations.
  */
 internal object PendingRoundRenewal {
-    data class MovementInput(val subsystemName: String, val status: String, val inputVtxoIds: List<String>)
+    data class RoundInput(val state: RoundFlowKind, val inputVtxoIds: List<String>)
     data class RefreshCandidate(val id: String, val exitDepth: UInt)
 
     /** What delegated maintenance reads and calls, so its deduplication rules are tested without the SDK. */
     interface MaintenanceAccess {
-        suspend fun pendingRoundStates(): List<RoundFlowKind>
-        suspend fun history(): List<MovementInput>
+        suspend fun pendingRoundStates(): List<RoundInput>
         suspend fun sync()
         suspend fun progressPendingRounds()
         suspend fun vtxosToRefresh(): List<RefreshCandidate>
@@ -41,26 +38,13 @@ internal object PendingRoundRenewal {
         RoundFlowKind.FAILED, RoundFlowKind.CANCELED -> false
     }
 
-    /**
-     * Input VTXO IDs belonging to pending `bark.round` movements while at least one round state is active.
-     * Requiring an active [RoundState] ensures an orphaned pending movement can never suppress a real renewal.
-     */
-    fun queuedVtxoIDs(rounds: List<RoundFlowKind>, movements: List<MovementInput>): Set<String> {
-        if (rounds.none(::isActive)) return emptySet()
-        return movements
-            .filter {
-                it.subsystemName.lowercase(Locale.ROOT) == "bark.round" &&
-                    it.status.lowercase(Locale.ROOT) == "pending"
-            }
-            .flatMapTo(mutableSetOf()) { it.inputVtxoIds }
-    }
+    /** Input VTXO IDs participating in any active pending round. */
+    fun queuedVtxoIDs(rounds: List<RoundInput>): Set<String> =
+        rounds.filter { isActive(it.state) }.flatMapTo(mutableSetOf()) { it.inputVtxoIds }
 
     @JvmName("queuedVtxoIDsFromSdk")
-    fun queuedVtxoIDs(rounds: List<RoundState>, movements: List<Movement>): Set<String> =
-        queuedVtxoIDs(
-            rounds.map { it.state },
-            movements.map { MovementInput(it.subsystemName, it.status, it.inputVtxoIds) },
-        )
+    fun queuedVtxoIDs(rounds: List<RoundState>): Set<String> =
+        queuedVtxoIDs(rounds.map { RoundInput(it.state, it.inputVtxoIds) })
 
     /**
      * Among [due] VTXOs returned by Bark's `get_vtxos_to_refresh` (`should_refresh_if_must`), returns the
@@ -85,7 +69,7 @@ internal object PendingRoundRenewal {
 
     /** Delegated maintenance that avoids re-submitting VTXOs already queued in an active pending round. */
     suspend fun runDelegatedMaintenance(access: MaintenanceAccess) {
-        val queued = queuedVtxoIDs(access.pendingRoundStates(), access.history())
+        val queued = queuedVtxoIDs(access.pendingRoundStates())
         if (queued.isEmpty()) {
             access.maintenanceDelegated()
             return
@@ -101,7 +85,7 @@ internal object PendingRoundRenewal {
             progressError = error
         }
 
-        val queuedAfterSync = queuedVtxoIDs(access.pendingRoundStates(), access.history())
+        val queuedAfterSync = queuedVtxoIDs(access.pendingRoundStates())
         val due = access.vtxosToRefresh()
         if (due.isNotEmpty()) {
             if (queuedAfterSync.isEmpty()) {

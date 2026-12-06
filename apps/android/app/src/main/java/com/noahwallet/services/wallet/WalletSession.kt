@@ -945,10 +945,8 @@ class WalletSession internal constructor(
         override suspend fun maintenanceDelegated() {
             val threshold = WalletConfiguration.base(variant).vtxoRefreshExpiryThreshold.toUInt()
             PendingRoundRenewal.runDelegatedMaintenance(object : PendingRoundRenewal.MaintenanceAccess {
-                override suspend fun pendingRoundStates() = wallet.pendingRoundStates().map { it.state }
-                override suspend fun history() = wallet.history().map {
-                    PendingRoundRenewal.MovementInput(it.subsystemName, it.status, it.inputVtxoIds)
-                }
+                override suspend fun pendingRoundStates() =
+                    wallet.pendingRoundStates().map { PendingRoundRenewal.RoundInput(it.state, it.inputVtxoIds) }
                 override suspend fun sync() = wallet.sync()
                 override suspend fun progressPendingRounds() = wallet.progressPendingRounds()
                 override suspend fun vtxosToRefresh() = wallet.getVtxosToRefresh().map {

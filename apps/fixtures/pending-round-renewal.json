@@ -2,12 +2,11 @@
   "description": "Shared rules for excluding VTXOs already queued in active pending rounds from renewal nudges and duplicate delegated maintenance.",
   "cases": [
     {
-      "name": "delegated-pending round queues pending bark.round refresh inputs",
+      "name": "delegated-pending round queues its input VTXOs",
       "input": {
         "operation": "queued",
-        "rounds": ["delegated-pending"],
-        "movements": [
-          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v2", "v1"] }
+        "rounds": [
+          { "state": "delegated-pending", "inputVtxoIds": ["v2", "v1"] }
         ]
       },
       "expected": ["v1", "v2"]
@@ -16,9 +15,8 @@
       "name": "pending interactive round counts as active",
       "input": {
         "operation": "queued",
-        "rounds": ["pending"],
-        "movements": [
-          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v1"] }
+        "rounds": [
+          { "state": "pending", "inputVtxoIds": ["v1"] }
         ]
       },
       "expected": ["v1"]
@@ -27,9 +25,8 @@
       "name": "ongoing round counts as active",
       "input": {
         "operation": "queued",
-        "rounds": ["ongoing"],
-        "movements": [
-          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v1"] }
+        "rounds": [
+          { "state": "ongoing", "inputVtxoIds": ["v1"] }
         ]
       },
       "expected": ["v1"]
@@ -38,59 +35,50 @@
       "name": "awaiting-confirmations round counts as active",
       "input": {
         "operation": "queued",
-        "rounds": ["awaiting-confirmations"],
-        "movements": [
-          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v1"] }
+        "rounds": [
+          { "state": "awaiting-confirmations", "inputVtxoIds": ["v1"] }
         ]
       },
       "expected": ["v1"]
     },
     {
-      "name": "no active rounds ignores orphaned pending bark.round movement",
+      "name": "no rounds queues nothing",
       "input": {
         "operation": "queued",
-        "rounds": [],
-        "movements": [
-          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v1"] }
+        "rounds": []
+      },
+      "expected": []
+    },
+    {
+      "name": "terminal rounds (failed, canceled) queue nothing",
+      "input": {
+        "operation": "queued",
+        "rounds": [
+          { "state": "failed", "inputVtxoIds": ["v1"] },
+          { "state": "canceled", "inputVtxoIds": ["v2"] }
         ]
       },
       "expected": []
     },
     {
-      "name": "only terminal rounds (failed, canceled) ignore pending movement",
+      "name": "mixed active and terminal rounds only queue inputs from active rounds",
       "input": {
         "operation": "queued",
-        "rounds": ["failed", "canceled"],
-        "movements": [
-          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v1"] }
+        "rounds": [
+          { "state": "failed", "inputVtxoIds": ["v1"] },
+          { "state": "canceled", "inputVtxoIds": ["v2"] },
+          { "state": "delegated-pending", "inputVtxoIds": ["v3"] }
         ]
       },
-      "expected": []
+      "expected": ["v3"]
     },
     {
-      "name": "ignores non-pending round movements and non-round pending movements",
+      "name": "unions inputs across multiple active rounds",
       "input": {
         "operation": "queued",
-        "rounds": ["delegated-pending"],
-        "movements": [
-          { "subsystemName": "bark.round", "status": "successful", "inputVtxoIds": ["v1"] },
-          { "subsystemName": "bark.round", "status": "failed", "inputVtxoIds": ["v2"] },
-          { "subsystemName": "bark.round", "status": "canceled", "inputVtxoIds": ["v3"] },
-          { "subsystemName": "bark.lightning_send", "status": "pending", "inputVtxoIds": ["v4"] },
-          { "subsystemName": "bark.arkoor", "status": "pending", "inputVtxoIds": ["v5"] },
-          { "subsystemName": "Bark.Round", "status": "PENDING", "inputVtxoIds": ["v6"] }
-        ]
-      },
-      "expected": ["v6"]
-    },
-    {
-      "name": "unions inputs across multiple pending round movements",
-      "input": {
-        "operation": "queued",
-        "rounds": ["delegated-pending", "awaiting-confirmations"],
-        "movements": [
-          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v2", "v1"] },
-          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v3", "v2"] }
+        "rounds": [
+          { "state": "delegated-pending", "inputVtxoIds": ["v2", "v1"] },
+          { "state": "awaiting-confirmations", "inputVtxoIds": ["v3", "v2"] }
         ]
       },
       "expected": ["v1", "v2", "v3"]

@@ -3,9 +3,8 @@ import Foundation
 @testable import Noah
 import Testing
 
-private struct PendingRoundFixtureMovement: Decodable {
-    var subsystemName: String
-    var status: String
+private struct PendingRoundFixtureRound: Decodable {
+    var state: String
     var inputVtxoIds: [String]
 }
 
@@ -16,22 +15,20 @@ private struct PendingRoundFixtureCandidate: Decodable {
 
 private struct PendingRoundFixtureInput: Decodable {
     var operation: String
-    var rounds: [String]
-    var movements: [PendingRoundFixtureMovement]
+    var rounds: [PendingRoundFixtureRound]
     var due: [PendingRoundFixtureCandidate]
     var queued: [String]
     var expiring: [String]
     var maxExitDepth: UInt16?
 
     enum CodingKeys: String, CodingKey {
-        case operation, rounds, movements, due, queued, expiring, maxExitDepth
+        case operation, rounds, due, queued, expiring, maxExitDepth
     }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         operation = try values.decode(String.self, forKey: .operation)
-        rounds = try values.decodeIfPresent([String].self, forKey: .rounds) ?? []
-        movements = try values.decodeIfPresent([PendingRoundFixtureMovement].self, forKey: .movements) ?? []
+        rounds = try values.decodeIfPresent([PendingRoundFixtureRound].self, forKey: .rounds) ?? []
         due = try values.decodeIfPresent([PendingRoundFixtureCandidate].self, forKey: .due) ?? []
         queued = try values.decodeIfPresent([String].self, forKey: .queued) ?? []
         expiring = try values.decodeIfPresent([String].self, forKey: .expiring) ?? []
@@ -62,12 +59,10 @@ struct PendingRoundRenewalTests {
         for testCase in cases {
             switch testCase.input.operation {
             case "queued":
-                let rounds = try testCase.input.rounds.map(Self.roundFlowKind)
-                let movements = testCase.input.movements.map {
-                    PendingRoundRenewal.MovementInput(
-                        subsystemName: $0.subsystemName, status: $0.status, inputVtxoIds: $0.inputVtxoIds)
+                let rounds = try testCase.input.rounds.map {
+                    PendingRoundRenewal.RoundInput(state: try Self.roundFlowKind($0.state), inputVtxoIds: $0.inputVtxoIds)
                 }
-                let actual = PendingRoundRenewal.queuedVtxoIDs(rounds: rounds, movements: movements).sorted()
+                let actual = PendingRoundRenewal.queuedVtxoIDs(rounds: rounds).sorted()
                 #expect(actual == testCase.expected, "\(testCase.name)")
             case "maintenance":
                 let due = testCase.input.due.map {
@@ -84,8 +79,7 @@ struct PendingRoundRenewalTests {
     }
 
     private struct FakeWallet {
-        var rounds: [RoundFlowKind] = []
-        var movements: [PendingRoundRenewal.MovementInput] = []
+        var rounds: [PendingRoundRenewal.RoundInput] = []
         var due: [PendingRoundRenewal.RefreshCandidate] = []
         var expiring: Set<String> = []
         var maxExitDepth: UInt16? = 5
@@ -96,7 +90,6 @@ struct PendingRoundRenewalTests {
     private static func access(_ wallet: Locked<FakeWallet>, calls: Locked<[String]>) -> PendingRoundRenewal.MaintenanceAccess {
         .init(
             pendingRoundStates: { wallet.withLock(\.rounds) },
-            history: { wallet.withLock(\.movements) },
             sync: {
                 calls.withLock { $0.append("sync") }
                 let hook = wallet.withLock(\.onSync)
@@ -123,8 +116,7 @@ struct PendingRoundRenewalTests {
     @Test func alreadyQueuedVtxosAreNotResubmittedOnReentry() async throws {
         let calls = Locked<[String]>([])
         let wallet = Locked(FakeWallet(
-            rounds: [.delegatedPending],
-            movements: [.init(subsystemName: "bark.round", status: "pending", inputVtxoIds: ["a"])],
+            rounds: [.init(state: .delegatedPending, inputVtxoIds: ["a"])],
             due: [.init(id: "a", exitDepth: 1), .init(id: "b", exitDepth: 1)],
             expiring: ["a"]))
         try await PendingRoundRenewal.runDelegatedMaintenance(Self.access(wallet, calls: calls))
@@ -134,8 +126,7 @@ struct PendingRoundRenewalTests {
     @Test func newlyExpiringVtxoRefreshesWithoutTouchingAlreadyQueuedInput() async throws {
         let calls = Locked<[String]>([])
         let wallet = Locked(FakeWallet(
-            rounds: [.delegatedPending],
-            movements: [.init(subsystemName: "bark.round", status: "pending", inputVtxoIds: ["a"])],
+            rounds: [.init(state: .delegatedPending, inputVtxoIds: ["a"])],
             due: [.init(id: "a", exitDepth: 1), .init(id: "b", exitDepth: 1), .init(id: "c", exitDepth: 1)],
             expiring: ["a", "c"]))
         try await PendingRoundRenewal.runDelegatedMaintenance(Self.access(wallet, calls: calls))
@@ -145,15 +136,11 @@ struct PendingRoundRenewalTests {
     @Test func failedPendingRoundClearedBySyncFallsBackToFullMaintenance() async throws {
         let calls = Locked<[String]>([])
         let wallet = Locked(FakeWallet(
-            rounds: [.delegatedPending],
-            movements: [.init(subsystemName: "bark.round", status: "pending", inputVtxoIds: ["a"])],
+            rounds: [.init(state: .delegatedPending, inputVtxoIds: ["a"])],
             due: [.init(id: "a", exitDepth: 1)],
             expiring: ["a"],
             onSync: { state in
-                state.withLock {
-                    $0.rounds = []
-                    $0.movements = [.init(subsystemName: "bark.round", status: "failed", inputVtxoIds: ["a"])]
-                }
+                state.withLock { $0.rounds = [.init(state: .failed, inputVtxoIds: ["a"])] }
             }))
         try await PendingRoundRenewal.runDelegatedMaintenance(Self.access(wallet, calls: calls))
         #expect(calls.withLock { $0 } == ["sync", "progress", "maintenanceDelegated"])
@@ -162,14 +149,12 @@ struct PendingRoundRenewalTests {
     @Test func confirmedPendingRoundClearedBySyncWithNothingDueSkipsSecondMaintenance() async throws {
         let calls = Locked<[String]>([])
         let wallet = Locked(FakeWallet(
-            rounds: [.delegatedPending],
-            movements: [.init(subsystemName: "bark.round", status: "pending", inputVtxoIds: ["a"])],
+            rounds: [.init(state: .delegatedPending, inputVtxoIds: ["a"])],
             due: [.init(id: "a", exitDepth: 1)],
             expiring: ["a"],
             onSync: { state in
                 state.withLock {
                     $0.rounds = []
-                    $0.movements = [.init(subsystemName: "bark.round", status: "successful", inputVtxoIds: ["a"])]
                     $0.due = []
                     $0.expiring = []
                 }
@@ -182,8 +167,7 @@ struct PendingRoundRenewalTests {
         struct Boom: Error {}
         let calls = Locked<[String]>([])
         let wallet = Locked(FakeWallet(
-            rounds: [.delegatedPending],
-            movements: [.init(subsystemName: "bark.round", status: "pending", inputVtxoIds: ["a"])],
+            rounds: [.init(state: .delegatedPending, inputVtxoIds: ["a"])],
             due: [.init(id: "a", exitDepth: 1), .init(id: "c", exitDepth: 1)],
             expiring: ["a", "c"],
             progressError: Boom()))
@@ -196,8 +180,7 @@ struct PendingRoundRenewalTests {
     @Test func progressCancellationPropagatesImmediately() async throws {
         let calls = Locked<[String]>([])
         let wallet = Locked(FakeWallet(
-            rounds: [.delegatedPending],
-            movements: [.init(subsystemName: "bark.round", status: "pending", inputVtxoIds: ["a"])],
+            rounds: [.init(state: .delegatedPending, inputVtxoIds: ["a"])],
             due: [.init(id: "c", exitDepth: 1)],
             expiring: ["c"],
             progressError: CancellationError()))
