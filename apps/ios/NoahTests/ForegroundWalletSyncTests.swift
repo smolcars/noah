@@ -61,7 +61,6 @@ struct ForegroundWalletSyncTests {
     @Test func waitingReentryRunsUnderItsOwnLiveBudgetAfterRevokedPassEnds() async throws {
         let configuration = WalletMutationGate(), mutation = WalletMutationGate()
         let foreground = ForegroundWalletSync(configuration: configuration, mutation: mutation)
-        let firstEntered = RecurringReservationTests.Gate()
         let firstFinish = RecurringReservationTests.Gate()
         let passes = RecurringExecutorTests.Locked<[String]>([])
         let budget1 = RecurringSubmissionBudget()
@@ -72,12 +71,13 @@ struct ForegroundWalletSyncTests {
             try await RecurringSubmissionBudget.$current.withValue(budget1) {
                 try await foreground.run {
                     passes.withLock { $0.append("pass1") }
-                    await firstEntered.release()
                     await firstFinish.wait()
                 }
             }
         }
-        await firstEntered.wait()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !(await firstFinish.entered), ContinuousClock.now < deadline { await Task.yield() }
+        try #require(await firstFinish.entered)
         // App leaves foreground (revoking pass1), returns (pass2), leaves again (revoking pass2), then returns (pass3).
         budget1.revoke()
         let pass2 = Task {
@@ -95,7 +95,6 @@ struct ForegroundWalletSyncTests {
                 }
             }
         }
-        let deadline = ContinuousClock.now + .seconds(5)
         while await foreground.waitingCount < 2, ContinuousClock.now < deadline { await Task.yield() }
         try #require(await foreground.waitingCount == 2)
         budget2.revoke()

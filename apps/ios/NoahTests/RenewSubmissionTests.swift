@@ -119,9 +119,16 @@ struct RenewSubmissionTests {
         let flight = WalletSync()
         let queued = Shared<Set<String>>([])
         let submitted = Shared(0)
+        let (acquired, markAcquired) = AsyncStream<Void>.makeStream()
         let (gate, release) = AsyncStream<Void>.makeStream()
-        let maintenance = Task { try await flight.serialized { for await _ in gate { break } } }
-        try await Task.sleep(for: .milliseconds(100))
+        let maintenance = Task {
+            try await flight.serialized {
+                markAcquired.yield(())
+                markAcquired.finish()
+                for await _ in gate { break }
+            }
+        }
+        for await _ in acquired { break }
         let manual = Task {
             try await WalletSession.submitRefresh(
                 Self.quote,

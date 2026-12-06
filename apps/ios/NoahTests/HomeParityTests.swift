@@ -390,9 +390,14 @@ struct HomeParityTests {
         deps.maintenanceSnapshot = { snapshot }
         deps.maintenanceChanges = { stream }
         var model: HomeModel?
+        deps.rounds = {
+            if model?.renewal != nil { publishedStale = true }
+            return []
+        }
         deps.renewal = {
             reads += 1
-            if reads == 1 {
+            if reads == 1 { return stale }
+            if reads == 2 {
                 markStarted.yield(())
                 markStarted.finish()
                 for await _ in resumeFirst { break }
@@ -404,13 +409,15 @@ struct HomeParityTests {
         let home = HomeModel(dependencies: deps)
         model = home
         await home.maintenanceChanged(snapshot)
+        await home.refreshRenewal()
+        #expect(home.renewal == stale)
         let observer = Task { await home.observeMaintenance() }
-        // Cycle 1 settles (rev 0 -> 1 -> 2), starting read 1 inside `observeMaintenance()`.
+        // Cycle 1 settles (rev 0 -> 1 -> 2, coalesced to rev 2): clears cached `stale` before `refreshRounds` and starts read 2.
         snapshot = .init(awaiting: false, revision: 2)
         continuation.yield(snapshot)
         for await _ in started { break }
 
-        // While read 1 is suspended inside `observeMaintenance()`, Cycle 2 runs (rev 3 -> 4) and coalesces in the 1-slot buffer.
+        // While read 2 is suspended inside `observeMaintenance()`, Cycle 2 runs (rev 3 -> 4) and coalesces in the 1-slot buffer.
         snapshot = .init(awaiting: true, revision: 3)
         continuation.yield(snapshot)
         snapshot = .init(awaiting: false, revision: 4)
@@ -421,7 +428,7 @@ struct HomeParityTests {
         allowFirst.finish()
         await observer.value
 
-        #expect(reads >= 2)
+        #expect(reads >= 3)
         #expect(!publishedStale)
         #expect(!home.awaitingMaintenance)
         #expect(home.renewal == nil)

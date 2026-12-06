@@ -191,7 +191,12 @@ final class HomeModel {
         renewalRefreshPending = true
         guard !loadingRenewal else { return }
         loadingRenewal = true
-        defer { loadingRenewal = false }
+        defer {
+            loadingRenewal = false
+            if renewalRefreshPending && !awaitingMaintenance && Task.isCancelled {
+                Task { @MainActor [weak self] in await self?.refreshRenewal() }
+            }
+        }
         repeat {
             renewalRefreshPending = false
             let generation = renewalGeneration
@@ -232,6 +237,7 @@ final class HomeModel {
             renewal = nil
         } else if settled {
             renewalGeneration += 1
+            renewal = nil
             await refreshRounds(force: true)
             await refreshRenewal()
         }
