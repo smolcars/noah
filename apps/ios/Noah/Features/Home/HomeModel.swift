@@ -195,9 +195,17 @@ final class HomeModel {
         repeat {
             renewalRefreshPending = false
             let generation = renewalGeneration
+            let before = await dependencies.maintenanceSnapshot()
+            guard !before.awaiting else { renewal = nil; return }
             do {
                 let fresh = try await dependencies.renewal()
-                if generation == renewalGeneration, !awaitingMaintenance { renewal = fresh }
+                let after = await dependencies.maintenanceSnapshot()
+                if after.awaiting { renewal = nil; return }
+                if after.revision != before.revision {
+                    renewalRefreshPending = true
+                } else if generation == renewalGeneration, !awaitingMaintenance {
+                    renewal = fresh
+                }
             } catch { AppLog("home").w(#"Renewal status unavailable"#) }
         } while renewalRefreshPending && !awaitingMaintenance && !Task.isCancelled
     }

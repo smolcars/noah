@@ -376,14 +376,20 @@ struct HomeParityTests {
         #expect(!model.awaitingMaintenance && reads == 2 && model.renewal == nil)
     }
 
-    /// Even when a buffered maintenance stream coalesces a `true -> false` cycle to a single `false` at a higher revision,
-    /// an in-flight pre-cycle renewal read is discarded and followed by a fresh post-cycle read.
+    /// Even when a `.bufferingNewest(1)` maintenance stream coalesces a `true -> false` cycle while `observeMaintenance()`
+    /// is awaiting a renewal read, the pre-cycle read is never published (not even transiently) and a fresh read runs.
     @Test func coalescedMaintenanceCycleDiscardsInFlightStaleRenewalAndReloads() async {
         let stale = HomeRenewal(ids: ["a"], sats: 1_500, blocksLeft: 126)
+        let (stream, continuation) = AsyncStream<WalletSession.MaintenanceSnapshot>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let (started, markStarted) = AsyncStream<Void>.makeStream()
         let (resumeFirst, allowFirst) = AsyncStream<Void>.makeStream()
+        var snapshot = WalletSession.MaintenanceSnapshot(awaiting: false, revision: 0)
         var reads = 0
+        var publishedStale = false
         var deps = dependencies()
+        deps.maintenanceSnapshot = { snapshot }
+        deps.maintenanceChanges = { stream }
+        var model: HomeModel?
         deps.renewal = {
             reads += 1
             if reads == 1 {
@@ -392,22 +398,33 @@ struct HomeParityTests {
                 for await _ in resumeFirst { break }
                 return stale
             }
+            if model?.renewal != nil { publishedStale = true }
             return nil
         }
-        let model = HomeModel(dependencies: deps)
-        await model.maintenanceChanged(.init(awaiting: false, revision: 0))
-        let first = Task { await model.refreshRenewal() }
+        let home = HomeModel(dependencies: deps)
+        model = home
+        await home.maintenanceChanged(snapshot)
+        let observer = Task { await home.observeMaintenance() }
+        // Cycle 1 settles (rev 0 -> 1 -> 2), starting read 1 inside `observeMaintenance()`.
+        snapshot = .init(awaiting: false, revision: 2)
+        continuation.yield(snapshot)
         for await _ in started { break }
 
-        // A full `true (rev 1) -> false (rev 2)` cycle coalesced to just `(false, rev 2)`.
-        await model.maintenanceChanged(.init(awaiting: false, revision: 2))
+        // While read 1 is suspended inside `observeMaintenance()`, Cycle 2 runs (rev 3 -> 4) and coalesces in the 1-slot buffer.
+        snapshot = .init(awaiting: true, revision: 3)
+        continuation.yield(snapshot)
+        snapshot = .init(awaiting: false, revision: 4)
+        continuation.yield(snapshot)
+        continuation.finish()
+
         allowFirst.yield(())
         allowFirst.finish()
-        await first.value
+        await observer.value
 
-        #expect(reads == 2)
-        #expect(!model.awaitingMaintenance)
-        #expect(model.renewal == nil)
+        #expect(reads >= 2)
+        #expect(!publishedStale)
+        #expect(!home.awaitingMaintenance)
+        #expect(home.renewal == nil)
     }
 
     private func dependencies() -> HomeModel.Dependencies {

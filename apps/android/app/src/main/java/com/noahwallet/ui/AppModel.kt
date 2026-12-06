@@ -309,6 +309,7 @@ class AppModel(application: Application, val settings: SettingsStorage = Setting
         })
         services.reconcileBackupTriggers()
         services.sendBackupSetting()
+        if (services.maintenanceState.value.awaiting) syncInBackground(waitIfRunning = true)
     }
 
     private var starting = false

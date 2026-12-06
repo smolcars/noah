@@ -4,9 +4,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * What bark's daemon did while Noah is in front, done by Noah itself so no round is ever joined interactively: each
@@ -40,29 +37,41 @@ internal class ForegroundWalletWork(
     /** Snapshot of the entry maintenance hold; [revision] advances on every transition so fast cycles can't coalesce away. */
     data class MaintenanceState(val awaiting: Boolean = false, val revision: Long = 0)
 
-    private val maintenanceDue = AtomicBoolean(false)
-    private val entryEpoch = AtomicLong(0)
+    private val stateLock = Any()
+    private var maintenanceDue = false
+    private var entryEpoch = 0L
+    /** The open ([WalletSession.walletChanges]) the last pass ran on; passes never overlap ([ForegroundWalletSync]). */
+    private var lastOpen: Long? = null
     private val _maintenanceState = MutableStateFlow(MaintenanceState())
     /** Snapshot from a foreground entry until that entry's delegated maintenance stage finishes (succeeded or failed). */
     val maintenanceState: StateFlow<MaintenanceState> = _maintenanceState.asStateFlow()
-    /** The open ([WalletSession.walletChanges]) the last pass ran on; passes never overlap ([ForegroundWalletSync]). */
-    @Volatile private var lastOpen: Long? = null
 
     /** The app came to the front: the next pass that runs also runs delegated maintenance, once. */
     fun entered() {
-        entryEpoch.incrementAndGet()
-        maintenanceDue.set(true)
-        setAwaiting(true)
+        synchronized(stateLock) {
+            entryEpoch += 1
+            maintenanceDue = true
+            setAwaitingLocked(true)
+        }
     }
 
     /** Clears the Renew hold when a foreground pass is skipped (e.g. wallet not open or suspended). */
     fun clearAwaitingMaintenance() {
-        setAwaiting(false)
+        synchronized(stateLock) {
+            setAwaitingLocked(false)
+        }
     }
 
-    private fun setAwaiting(awaiting: Boolean) {
-        _maintenanceState.update { current ->
-            if (current.awaiting == awaiting) current else MaintenanceState(awaiting, current.revision + 1)
+    private fun setAwaitingLocked(awaiting: Boolean) {
+        val current = _maintenanceState.value
+        if (current.awaiting != awaiting) {
+            _maintenanceState.value = MaintenanceState(awaiting, current.revision + 1)
+        }
+    }
+
+    private fun settleIfCurrent(epoch: Long) {
+        synchronized(stateLock) {
+            if (entryEpoch == epoch) setAwaitingLocked(false)
         }
     }
 
@@ -74,9 +83,12 @@ internal class ForegroundWalletWork(
      * it) doesn't: each try would leave another failed renewal in history, so the next entry tries again.
      */
     suspend fun run(open: Long) {
-        val epoch = entryEpoch.get()
-        val maintain = maintenanceDue.getAndSet(false) or (open != lastOpen)
-        lastOpen = open
+        val (epoch, maintain) = synchronized(stateLock) {
+            val due = maintenanceDue || open != lastOpen
+            maintenanceDue = false
+            lastOpen = open
+            entryEpoch to due
+        }
         var settled = !maintain
         val timing = if (maintain) com.noahwallet.services.logging.PassTiming(log) else null
         fun timed(stage: String, work: suspend () -> Unit): suspend () -> Unit = timing?.let { { it.run(stage, work) } } ?: work
@@ -86,7 +98,7 @@ internal class ForegroundWalletWork(
             }, timed("exit progress", progressExits), timed("on-chain sync", syncOnchain))
             else WalletSync.attemptAll(sync, checkRestoredVtxos, progressExits, syncOnchain)
         } finally {
-            if (!settled) maintenanceDue.set(true)
+            if (!settled) synchronized(stateLock) { maintenanceDue = true }
         }
     }
 
@@ -94,12 +106,12 @@ internal class ForegroundWalletWork(
         val created = readRefreshes()
         try {
             maintenance()
-            if (entryEpoch.get() == epoch) setAwaiting(false)
+            settleIfCurrent(epoch)
             onSettled()
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (@Suppress("TooGenericExceptionCaught") error: Exception) { // any maintenance failure is rethrown after clearing the Renew hold
-            if (entryEpoch.get() == epoch) setAwaiting(false)
+            settleIfCurrent(epoch)
             val now = if (created == null) null else readRefreshes()
             if (created != null && now != null && now > created) onSettled()
             throw error

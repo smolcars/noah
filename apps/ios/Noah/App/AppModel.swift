@@ -355,8 +355,8 @@ final class AppModel {
         await pushPermission.refresh()
         guard !pushPermission.blocksWallet(initialized: true) else { return }
         await refresh()
-        await registerPush()
-        await reconcileBackupTriggers()
+        await registerPush(); await reconcileBackupTriggers()
+        if await session.awaitingMaintenance { syncOpenedWallet(historyReadsBefore: nil) }
     }
 }
 

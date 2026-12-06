@@ -19,6 +19,7 @@ actor ForegroundWalletSync {
     func run<T: Sendable>(
         waitIfRunning: Bool = false,
         admit: @Sendable () async throws -> Void = {},
+        canClaim: @Sendable () throws -> Void = {},
         stillNeeded: @Sendable () async -> Bool = { true },
         _ operation: @escaping @Sendable () async throws -> T) async throws -> T? {
         var waited = false
@@ -31,6 +32,7 @@ actor ForegroundWalletSync {
             if waited {
                 try await admit()
                 guard await stillNeeded() else { return nil }
+                try canClaim()
                 if running { continue }
             }
             break

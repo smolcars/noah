@@ -113,6 +113,7 @@ final class AppServices: Sendable {
                     try await ForegroundExecution.checkActive()
                     try BackgroundExecution.checkActive()
                 },
+                canClaim: { try BackgroundExecution.checkActive() },
                 stillNeeded: { [self] in await session.awaitingMaintenance }) { [self] in
                     try await ForegroundExecution.checkActive()
                     try BackgroundExecution.checkActive()
