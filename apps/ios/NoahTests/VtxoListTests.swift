@@ -4,9 +4,10 @@ import Testing
 /// Settings → VTXOs: grouped Expiring / Spendable / Locked, the ⋯ filter, and the renew selection.
 struct VtxoListTests {
     static func vtxo(_ id: String, _ amount: UInt64, expiry: UInt32, state: String = "Spendable", expiring: Bool = false,
-                     tip: UInt32 = 1_000) -> VtxoModel {
+                     tip: UInt32 = 1_000, inPendingRound: Bool = false) -> VtxoModel {
         VtxoModel(id: id, amount: amount, expiry: expiry, state: state, kind: "Arkoor", exitDepth: 1, exitWeight: 500, registered: true,
-                  serverPubkey: "02", exitDelta: 144, anchorPoint: "a:0", point: "\(id):0", expiring: expiring, tip: tip)
+                  serverPubkey: "02", exitDelta: 144, anchorPoint: "a:0", point: "\(id):0", expiring: expiring, tip: tip,
+                  inPendingRound: inPendingRound)
     }
 
     static let vtxos = [
@@ -68,5 +69,17 @@ struct VtxoListTests {
         #expect(VtxoList.ticks(3_600) == [0, 1_008, 2_016, 3_024], "25 days: whole weeks, not quarters")
         #expect(VtxoList.ticks(500) == [0, 144, 288, 432])
         #expect(VtxoList.ticks(24) == [0, 6, 12, 18, 24])
+    }
+
+    @Test func expiringVtxoQueuedInPendingRoundIsNotDueOrExpiring() {
+        let queued = Self.vtxo("queued", 1_500, expiry: 1_126, expiring: true, inPendingRound: true)
+        #expect(!queued.refreshable)
+        #expect(!VtxoList.isDue(queued))
+        #expect(VtxoList.due([queued]).isEmpty)
+        #expect(VtxoList.group(queued) == .spendable)
+        #expect(queued.statusID == .active)
+        #expect(VtxoList.preselected([queued]).isEmpty)
+        #expect(VtxoList.visibleSelection([queued], filter: .all).isEmpty)
+        #expect(VtxoList.toggle("queued", in: [], vtxos: [queued]).isEmpty)
     }
 }

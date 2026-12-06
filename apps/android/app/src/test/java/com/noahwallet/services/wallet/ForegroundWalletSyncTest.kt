@@ -31,4 +31,33 @@ class ForegroundWalletSyncTest {
             assertEquals(2, passes)
         }
     }
+
+    @Test fun waitingReentryRunsUnderItsOwnLiveBudgetAfterRevokedPassEnds() = runBlocking {
+        val mutation = Mutex()
+        val foreground = ForegroundWalletSync { mutation.withLock { it() } }
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val passes = mutableListOf<String>()
+        var budget2Available = true
+        val pass1 = async(start = CoroutineStart.UNDISPATCHED) {
+            foreground.run {
+                passes += "pass1"
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        val pass2 = async(start = CoroutineStart.UNDISPATCHED) {
+            foreground.run(waitIfRunning = true, admit = { budget2Available }) { passes += "pass2" }
+        }
+        val pass3 = async(start = CoroutineStart.UNDISPATCHED) {
+            foreground.run(waitIfRunning = true, admit = { true }) { passes += "pass3" }
+        }
+        budget2Available = false
+        release.complete(Unit)
+        pass1.await()
+        pass2.await()
+        pass3.await()
+        assertEquals(listOf("pass1", "pass3"), passes)
+    }
 }

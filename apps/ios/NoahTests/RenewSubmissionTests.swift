@@ -83,6 +83,7 @@ struct RenewSubmissionTests {
 
     @Test(arguments: [
         HomeRenewal.Coin(id: "a", sats: 20_000, expiryHeight: 1_010, spendable: false), // locked
+        HomeRenewal.Coin(id: "a", sats: 20_000, expiryHeight: 1_010, spendable: true, inPendingRound: true), // already queued
         HomeRenewal.Coin(id: "b", sats: 20_000, expiryHeight: 1_010, spendable: true), // no longer in the set
     ])
     func coinsThatStoppedBeingEligibleSubmitNothing(coin: HomeRenewal.Coin) async throws {
@@ -110,5 +111,46 @@ struct RenewSubmissionTests {
         // No uncertain attempt is left to block the next Renew of the same VTXOs as busy.
         let message = try await submit(journal, flight: flight, tip: Shared<UInt32>(1_000), submitted: submitted)
         #expect(message == "submitted" && submitted.current == 1)
+    }
+
+    @Test func manualRefreshWaitsForSyncFlightAndRefusesCoinsQueuedDuringWait() async throws {
+        let (journal, directory) = try journal()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let flight = WalletSync()
+        let queued = Shared<Set<String>>([])
+        let submitted = Shared(0)
+        let (acquired, markAcquired) = AsyncStream<Void>.makeStream()
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        let maintenance = Task {
+            try await flight.serialized {
+                markAcquired.yield(())
+                markAcquired.finish()
+                for await _ in gate { break }
+            }
+        }
+        for await _ in acquired { break }
+        let manual = Task {
+            try await WalletSession.submitRefresh(
+                Self.quote,
+                journal: journal,
+                flight: flight,
+                reads: .init(
+                    requote: { Self.quote },
+                    pendingRoundVtxoIDs: { queued.current },
+                    refresh: { _ in
+                        submitted.set(submitted.current + 1)
+                        return OnchainReceipt(message: "submitted")
+                    }))
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(submitted.current == 0)
+        // Delegated maintenance queues VTXO "a" before releasing the sync flight.
+        queued.set(["a"])
+        release.yield(())
+        release.finish()
+        try await maintenance.value
+        await #expect(throws: OnchainFailure.changed) { try await manual.value }
+        #expect(submitted.current == 0)
+        #expect(try await journal.loadAll().isEmpty)
     }
 }

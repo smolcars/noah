@@ -63,14 +63,17 @@ class HomeRulesTest {
     }
 
     @Suppress("LongParameterList") // Fixture builder: each parameter is a named, defaulted field of the model it builds.
-    private fun vtxo(id: String, amount: Long, expiry: Long, expiring: Boolean = true, state: String = "Spendable", tip: Long = 1_000) =
-        com.noahwallet.onchain.VtxoModel(id, amount, expiry, state, "", 0, 0, true, "", 0, "", "", expiring, tip)
+    private fun vtxo(id: String, amount: Long, expiry: Long, expiring: Boolean = true, state: String = "Spendable", tip: Long = 1_000,
+        inPendingRound: Boolean = false) =
+        com.noahwallet.onchain.VtxoModel(id, amount, expiry, state, "", 0, 0, true, "", 0, "", "", expiring, tip, inPendingRound)
 
     @Test fun renewSumsOnlyRefreshableExpiringVtxosAndTakesTheSoonest() {
         assertNull(HomeRules.renew(emptyList()))
         assertNull(HomeRules.renew(listOf(vtxo("a", 1_000, 1_500, expiring = false))))
+        assertNull(HomeRules.renew(listOf(vtxo("queued", 1_500, 1_126, inPendingRound = true))))
         val renew = HomeRules.renew(listOf(
             vtxo("b", 20_000, 1_108), vtxo("a", 5_000, 1_140),
+            vtxo("queued", 1_500, 1_126, inPendingRound = true),
             vtxo("locked", 9_000, 1_050, state = "Locked"), vtxo("expired", 7_000, 1_000), vtxo("later", 3_000, 2_000, expiring = false),
         ))!!
         assertEquals(25_000L, renew.sats)
@@ -99,6 +102,9 @@ class HomeRulesTest {
         // An in-progress backup is a status line, not a nudge.
         val running = HomeRules.backup(PersistedBackupState(lastBackupStatus = "in_progress"), 0, Locale.US)
         assertEquals(HomeRules.Nudge.BackUp, HomeRules.nudge(emptyList(), null, running, false, false, false))
+        // While the entry's automatic maintenance pass hasn't settled, Renew is held back so it never flashes.
+        assertNull(HomeRules.nudge(emptyList(), renew, null, true, false, false, awaitingMaintenance = true))
+        assertEquals(HomeRules.Nudge.Renewal(renew), HomeRules.nudge(emptyList(), renew, null, true, false, false, awaitingMaintenance = false))
     }
 
     private fun balance(spendable: ULong, pendingInRound: ULong = 0u, onchainPending: ULong = 0u) = com.noahwallet.services.wallet.WalletBalance(

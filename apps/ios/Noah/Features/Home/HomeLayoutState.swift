@@ -25,6 +25,7 @@ struct HomeRenewal: Equatable, Sendable {
         var sats: UInt64
         var expiryHeight: UInt32
         var spendable: Bool
+        var inPendingRound = false
     }
 
     let ids: [String]
@@ -33,8 +34,11 @@ struct HomeRenewal: Equatable, Sendable {
     let blocksLeft: UInt32
 
     /// The one eligibility rule for the nudge, the review and its confirmation: reported
-    /// by `getExpiringVtxos`, spendable (not locked) and not yet expired.
-    static func isEligible(_ coin: Coin, tip: UInt32) -> Bool { coin.spendable && coin.expiryHeight > tip }
+    /// by `getExpiringVtxos`, spendable (not locked), not already queued in a pending round,
+    /// and not yet expired.
+    static func isEligible(_ coin: Coin, tip: UInt32) -> Bool {
+        coin.spendable && !coin.inPendingRound && coin.expiryHeight > tip
+    }
 
     /// Expired and locked VTXOs are left out: they can't be refreshed from here.
     static func select(_ expiring: [Coin], tip: UInt32) -> Self? {
@@ -85,6 +89,8 @@ enum HomeNudge: Equatable, Identifiable {
     struct Inputs {
         var upgradeNotices: [String] = []
         var renewal: HomeRenewal?
+        /// Automatic delegated maintenance for this foreground entry hasn't settled yet.
+        var awaitingMaintenance = false
         var backup: HomeBanner?
         var needsRecoveryPhraseBackup = false
         // swiftlint:disable discouraged_optional_boolean - mirrors the server state: unset is not false / nil until the first snapshot
@@ -99,7 +105,7 @@ enum HomeNudge: Equatable, Identifiable {
     static func current(_ inputs: Inputs) -> Self? {
         if inputs.suspended { return nil }
         if let notice = inputs.upgradeNotices.first { return .notice(notice) }
-        if let renewal = inputs.renewal { return .renew(renewal) }
+        if !inputs.awaitingMaintenance, let renewal = inputs.renewal { return .renew(renewal) }
         if let backup = inputs.backup, backup.retry { return .backupFailed(message: backup.message) }
         if inputs.needsRecoveryPhraseBackup { return .backUp }
         if inputs.isEmailVerified != true && inputs.isEmailPromptDismissed != true { return .email }

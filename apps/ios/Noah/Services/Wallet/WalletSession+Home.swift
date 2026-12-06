@@ -21,7 +21,8 @@ extension WalletSession {
             let tip = try await handles.onchain.tipHeight()
             let expiring = try await handles.wallet.getExpiringVtxos(
                 thresholdBlocks: UInt32(WalletConfiguration.base(for: .current).vtxoRefreshExpiryThreshold))
-            return HomeRenewal.select(expiring.map(Self.renewalCoin), tip: tip)
+            let queued = try await Self.pendingRoundVtxoIDs(handles)
+            return HomeRenewal.select(expiring.map { Self.renewalCoin($0, inPendingRound: queued.contains($0.id)) }, tip: tip)
         }
     }
 }
@@ -53,10 +54,7 @@ extension WalletSession {
                     Self.addWave(to: &facts, records, pending: pending, balance: after, tip: tip, dates: dates, now: now)
                 } else { AppLog("widget").w(#"Balance late or unavailable after the widget read its records; it keeps its wave"#) }
             }
-            if let expiring = try? await handles.wallet.getExpiringVtxos(
-                thresholdBlocks: UInt32(WalletConfiguration.base(for: .current).vtxoRefreshExpiryThreshold)) {
-                facts.renewal = HomeRenewal.select(expiring.map(Self.renewalCoin), tip: tip).map { .blocks($0.blocksLeft) } ?? .notDue
-            } else { AppLog("widget").w(#"Expiring VTXOs unavailable; the widget keeps its Renew line"#) }
+            facts.renewal = await Self.widgetRenewal(handles, tip: tip)
             return facts
         }
     }
@@ -90,6 +88,19 @@ extension WalletSession {
     private static func widgetRecords(_ handles: Handles, pending readsPending: Bool) async -> WidgetRecords? {
         guard let movements = try? await handles.wallet.history(), let chain = try? await handles.onchain.transactions() else { return nil }
         return WidgetRecords(movements: movements, chain: chain, pending: readsPending ? await widgetPending(handles.wallet) : nil)
+    }
+
+    private static func widgetRenewal(_ handles: Handles, tip: UInt32) async -> WidgetDataWriter.Renewal {
+        let threshold = UInt32(WalletConfiguration.base(for: .current).vtxoRefreshExpiryThreshold)
+        do {
+            let expiring = try await handles.wallet.getExpiringVtxos(thresholdBlocks: threshold)
+            let queued = try await Self.pendingRoundVtxoIDs(handles)
+            let coins = expiring.map { Self.renewalCoin($0, inPendingRound: queued.contains($0.id)) }
+            return HomeRenewal.select(coins, tip: tip).map { .blocks($0.blocksLeft) } ?? .notDue
+        } catch {
+            AppLog("widget").w(#"Expiring VTXOs unavailable; the widget keeps its Renew line"#)
+            return .unknown
+        }
     }
 
     /// Which pending receives and boards the total counts; nil when unread, and the widget keeps its wave.

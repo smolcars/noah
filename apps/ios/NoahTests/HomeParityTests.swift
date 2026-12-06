@@ -354,6 +354,86 @@ struct HomeParityTests {
         #expect(model.nextBannerExpiry == Date(timeIntervalSince1970: 15))
     }
 
+    /// While entry maintenance is pending, stale renewal state is cleared so settling never flashes Renew before the fresh read.
+    @Test func maintenanceTransitionClearsStaleRenewalAndReloadsOnSettle() async {
+        let due = HomeRenewal(ids: ["a"], sats: 1_500, blocksLeft: 126)
+        var current: HomeRenewal? = due
+        var reads = 0
+        var deps = dependencies()
+        deps.renewal = { reads += 1; return current }
+        let model = HomeModel(dependencies: deps)
+        await model.refreshRenewal()
+        #expect(model.renewal == due && reads == 1)
+
+        await model.maintenanceChanged(.init(awaiting: true, revision: 1))
+        #expect(model.awaitingMaintenance && model.renewal == nil)
+        await model.refreshRenewal()
+        #expect(reads == 1 && model.renewal == nil)
+
+        // Maintenance queued the VTXO in a delegated round, so settling reads nil without flashing the old card.
+        current = nil
+        await model.maintenanceChanged(.init(awaiting: false, revision: 2))
+        #expect(!model.awaitingMaintenance && reads == 2 && model.renewal == nil)
+    }
+
+    /// Even when a `.bufferingNewest(1)` maintenance stream coalesces a `true -> false` cycle while `observeMaintenance()`
+    /// is awaiting a renewal read, the pre-cycle read is never published (not even transiently) and a fresh read runs.
+    @Test func coalescedMaintenanceCycleDiscardsInFlightStaleRenewalAndReloads() async {
+        let stale = HomeRenewal(ids: ["a"], sats: 1_500, blocksLeft: 126)
+        let (stream, continuation) = AsyncStream<WalletSession.MaintenanceSnapshot>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let (started, markStarted) = AsyncStream<Void>.makeStream()
+        let (resumeFirst, allowFirst) = AsyncStream<Void>.makeStream()
+        var snapshot = WalletSession.MaintenanceSnapshot(awaiting: false, revision: 0)
+        var reads = 0
+        var publishedStale = false
+        var deps = dependencies()
+        deps.maintenanceSnapshot = { snapshot }
+        deps.maintenanceChanges = { stream }
+        var model: HomeModel?
+        deps.rounds = {
+            if model?.renewal != nil { publishedStale = true }
+            return []
+        }
+        deps.renewal = {
+            reads += 1
+            if reads == 1 { return stale }
+            if reads == 2 {
+                markStarted.yield(())
+                markStarted.finish()
+                for await _ in resumeFirst { break }
+                return stale
+            }
+            if model?.renewal != nil { publishedStale = true }
+            return nil
+        }
+        let home = HomeModel(dependencies: deps)
+        model = home
+        await home.maintenanceChanged(snapshot)
+        await home.refreshRenewal()
+        #expect(home.renewal == stale)
+        let observer = Task { await home.observeMaintenance() }
+        // Cycle 1 settles (rev 0 -> 1 -> 2, coalesced to rev 2): clears cached `stale` before `refreshRounds` and starts read 2.
+        snapshot = .init(awaiting: false, revision: 2)
+        continuation.yield(snapshot)
+        for await _ in started { break }
+
+        // While read 2 is suspended inside `observeMaintenance()`, Cycle 2 runs (rev 3 -> 4) and coalesces in the 1-slot buffer.
+        snapshot = .init(awaiting: true, revision: 3)
+        continuation.yield(snapshot)
+        snapshot = .init(awaiting: false, revision: 4)
+        continuation.yield(snapshot)
+        continuation.finish()
+
+        allowFirst.yield(())
+        allowFirst.finish()
+        await observer.value
+
+        #expect(reads >= 3)
+        #expect(!publishedStale)
+        #expect(!home.awaitingMaintenance)
+        #expect(home.renewal == nil)
+    }
+
     private func dependencies() -> HomeModel.Dependencies {
         .init(price: { _ in nil }, rounds: { [] }, backup: { .init() }, retryBackup: {},
               autoBoards: { [] }, backgroundSnapshot: { .init(isRunning: false, completionRevision: 0) })

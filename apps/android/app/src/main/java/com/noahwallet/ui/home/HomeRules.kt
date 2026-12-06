@@ -63,9 +63,10 @@ object HomeRules {
         data object Update : Nudge { override val key get() = "update" }
     }
     @Suppress("LongParameterList") // a pure rule over Home's state, which HomeRulesTest drives argument by argument
-    fun nudge(notices: List<String>, renew: Renew?, backup: Banner?, backedUp: Boolean, emailPrompt: Boolean, updateRequired: Boolean): Nudge? = when {
+    fun nudge(notices: List<String>, renew: Renew?, backup: Banner?, backedUp: Boolean, emailPrompt: Boolean, updateRequired: Boolean,
+        awaitingMaintenance: Boolean = false): Nudge? = when {
         notices.isNotEmpty() -> Nudge.Notice(notices.first())
-        renew != null -> Nudge.Renewal(renew)
+        !awaitingMaintenance && renew != null -> Nudge.Renewal(renew)
         backup?.failed == true -> Nudge.BackupFailed(backup)
         !backedUp -> Nudge.BackUp
         emailPrompt -> Nudge.Email

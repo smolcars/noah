@@ -26,7 +26,8 @@ internal class OnchainOperations(
     suspend fun overview(threshold: UInt): OnchainOverview {
         val tip = wallet.tip()
         val expiring = wallet.expiring(threshold)
-        val vtxos = wallet.vtxos().map { vtxoModel(it, tip, expiring) }
+        val queued = wallet.pendingRoundVtxoIDs()
+        val vtxos = wallet.vtxos().map { vtxoModel(it, tip, expiring, it.id in queued) }
         // SDK persisted rows cover live and terminal exits, including wallets imported without Noah's index.
         val exits = enrich(wallet.allExits().map(::exitModel))
         return OnchainOverview(wallet.walletID, vtxos, exits, wallet.confirmed(), tip, wallet.pendingTotal(), wallet.claimableHeight(), localUtxos())
@@ -71,11 +72,13 @@ internal class OnchainOperations(
     private suspend fun renewable(ids: List<String>, threshold: UInt): Boolean {
         val tip = wallet.tip()
         val expiring = wallet.expiring(threshold)
-        val due = wallet.vtxos().map { vtxoModel(it, tip, expiring) }.filter { it.renewable }.map { it.id }.toSet()
+        val queued = wallet.pendingRoundVtxoIDs()
+        val due = wallet.vtxos().map { vtxoModel(it, tip, expiring, it.id in queued) }.filter { it.renewable }.map { it.id }.toSet()
         return ids.isNotEmpty() && ids.all { it in due }
     }
     /** One coin by ID, spent ones included: the overview lists only the wallet's current coins. */
-    suspend fun vtxo(id: String, threshold: UInt): VtxoModel = vtxoModel(wallet.vtxo(id), wallet.tip(), wallet.expiring(threshold))
+    suspend fun vtxo(id: String, threshold: UInt): VtxoModel =
+        vtxoModel(wallet.vtxo(id), wallet.tip(), wallet.expiring(threshold), id in wallet.pendingRoundVtxoIDs())
     suspend fun detail(id: String): ExitModel? {
         val status = wallet.status(id) ?: return null
         return enrich(listOf(exitModel(status))).single()
@@ -182,7 +185,8 @@ internal class OnchainOperations(
         }
     }
     private suspend fun vtxoQuote(base: OnchainQuote, ids: List<String>, estimate: Boolean): OnchainQuote {
-        val selected = wallet.vtxos().filter { vtxoState(it.state) == "Spendable" && it.id in ids }
+        val queued = if (base.action == OnchainAction.refresh) wallet.pendingRoundVtxoIDs() else emptySet()
+        val selected = wallet.vtxos().filter { vtxoState(it.state) == "Spendable" && it.id !in queued && it.id in ids }
         if (ids.isEmpty() || selected.size != ids.size) fail(OnchainFailure.changed)
         val quote = base.copy(amount = selected.sumOf { it.amountSats.toLong() })
         if (base.action == OnchainAction.refresh) return quote.copy(fee = wallet.refreshFee(ids).feeSats.toLong())

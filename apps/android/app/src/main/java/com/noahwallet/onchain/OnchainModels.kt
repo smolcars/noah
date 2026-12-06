@@ -91,19 +91,20 @@ data class VtxoModel(
     val id: String, val amount: Long, val expiry: Long, val state: String, val kind: String,
     val exitDepth: Long, val exitWeight: Long, val registered: Boolean, val serverPubkey: String,
     val exitDelta: Long, val anchorPoint: String, val point: String, val expiring: Boolean, val tip: Long,
+    val inPendingRound: Boolean = false,
 ) {
     val expired get() = state != "Locked" && expiry <= tip
     val statusID get() = when {
         state == "Locked" -> VtxoStatus.locked
         expired -> VtxoStatus.expired
-        expiring -> VtxoStatus.expiring
+        expiring && !inPendingRound -> VtxoStatus.expiring
         state == "Spendable" -> VtxoStatus.active
         else -> null
     }
     val status get() = statusID?.label ?: state
     val eligible get() = ExitRules.eligible(state, amount)
-    val refreshable get() = state == "Spendable"
-    /** Due for Home's Renew: in the wallet's expiring set, spendable (so not locked) and not expired yet. */
+    val refreshable get() = state == "Spendable" && !inPendingRound
+    /** Due for Home's Renew: in the wallet's expiring set, spendable (not locked), not queued in a pending round, and not expired yet. */
     val renewable get() = expiring && refreshable && !expired
 }
 /**

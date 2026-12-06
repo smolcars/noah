@@ -62,6 +62,8 @@ final class HomeModel {
         var autoBoards: () async throws -> [AutoBoardCompletion]
         var backgroundSnapshot: () async -> WalletBackgroundActivity.Snapshot
         var backgroundChanges: () async -> AsyncStream<WalletBackgroundActivity.Snapshot> = { AsyncStream { $0.finish() } }
+        var maintenanceSnapshot: () -> WalletSession.MaintenanceSnapshot = { .init() }
+        var maintenanceChanges: () async -> AsyncStream<WalletSession.MaintenanceSnapshot> = { AsyncStream { $0.finish() } }
         var walletChanges: () async throws -> AsyncThrowingStream<String, Error> = { AsyncThrowingStream { $0.finish() } }
         var backupChanges: () -> AsyncStream<PersistedBackupState> = { AsyncStream { $0.finish() } }
         var boardingChanges: () -> AsyncStream<Void> = { AsyncStream { $0.finish() } }
@@ -88,6 +90,8 @@ final class HomeModel {
                 },
                 backgroundSnapshot: { await WalletBackgroundActivity.shared.snapshot },
                 backgroundChanges: { await WalletBackgroundActivity.shared.changes() },
+                maintenanceSnapshot: { WalletSession.shared.currentMaintenanceSnapshot },
+                maintenanceChanges: { await WalletSession.shared.maintenanceChanges() },
                 walletChanges: {
                     let events = try await WalletSession.shared.stateChanges()
                     return AsyncThrowingStream { continuation in
@@ -112,10 +116,14 @@ final class HomeModel {
     private(set) var backup = PersistedBackupState()
     private(set) var isRetryingBackup = false
     private(set) var backgroundRunning = false
+    /// Automatic delegated maintenance for this foreground entry hasn't settled yet.
+    private(set) var awaitingMaintenance = false
     var backgroundMessage: String? { backgroundRunning ? "Background task in progress..." : nil }
     /// Refreshable VTXOs automatic renewal hasn't reached; checked at the existing refresh moments.
     private(set) var renewal: HomeRenewal?
     private var loadingRenewal = false
+    private var renewalRefreshPending = false
+    private var renewalGeneration = 0
     private(set) var autoBoard: (netSats: UInt64, createdAt: Date)?
     private let dependencies: Dependencies
     private var quotes: [String: (price: Double, at: Date)] = [:]
@@ -124,6 +132,7 @@ final class HomeModel {
     private var roundsRefreshPending = false
     private var completionRevision: UInt64?
     private var backgroundRevision: UInt64?
+    private var maintenanceRevision: UInt64?
     private(set) var nextRoundCheck: Date?
     private(set) var bannerNow = Date()
     // swiftlint:disable:next discouraged_optional_collection - nil until the seen set loads
@@ -178,11 +187,32 @@ final class HomeModel {
     }
 
     func refreshRenewal() async {
+        guard !awaitingMaintenance else { renewal = nil; return }
+        renewalRefreshPending = true
         guard !loadingRenewal else { return }
         loadingRenewal = true
-        defer { loadingRenewal = false }
-        do { renewal = try await dependencies.renewal() }
-        catch { AppLog("home").w(#"Renewal status unavailable"#) }
+        defer {
+            loadingRenewal = false
+            if renewalRefreshPending && !awaitingMaintenance && Task.isCancelled {
+                Task { @MainActor [weak self] in await self?.refreshRenewal() }
+            }
+        }
+        repeat {
+            renewalRefreshPending = false
+            let generation = renewalGeneration
+            let before = dependencies.maintenanceSnapshot()
+            guard !before.awaiting else { renewal = nil; return }
+            do {
+                let fresh = try await dependencies.renewal()
+                let after = dependencies.maintenanceSnapshot()
+                if after.awaiting { renewal = nil; return }
+                if after.revision != before.revision {
+                    renewalRefreshPending = true
+                } else if generation == renewalGeneration, !awaitingMaintenance {
+                    renewal = fresh
+                }
+            } catch { AppLog("home").w(#"Renewal status unavailable"#) }
+        } while renewalRefreshPending && !awaitingMaintenance && !Task.isCancelled
     }
 
     func backgroundChanged(_ snapshot: WalletBackgroundActivity.Snapshot) async {
@@ -192,6 +222,39 @@ final class HomeModel {
         completionRevision = snapshot.completionRevision
         backgroundRunning = snapshot.isRunning
         await refreshRounds(force: completed)
+        if completed { await refreshRenewal() }
+    }
+
+    func maintenanceChanged(_ snapshot: WalletSession.MaintenanceSnapshot) async {
+        guard maintenanceRevision.map({ snapshot.revision >= $0 }) ?? true else { return }
+        let advanced = maintenanceRevision.map { snapshot.revision > $0 } ?? false
+        maintenanceRevision = snapshot.revision
+        let settled = !snapshot.awaiting && (awaitingMaintenance || advanced)
+        awaitingMaintenance = snapshot.awaiting
+        if snapshot.awaiting {
+            renewalGeneration += 1
+            renewalRefreshPending = false
+            renewal = nil
+        } else if settled {
+            renewalGeneration += 1
+            renewal = nil
+            await refreshRounds(force: true)
+            await refreshRenewal()
+        }
+    }
+
+    func observeMaintenance() async {
+        for await snapshot in await dependencies.maintenanceChanges() {
+            guard !Task.isCancelled else { return }
+            await maintenanceChanged(snapshot)
+        }
+    }
+
+    func observeActivity() async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.observeBackground() }
+            group.addTask { await self.observeMaintenance() }
+        }
     }
 
     func observeBackground() async {
@@ -285,6 +348,7 @@ final class HomeModel {
 
     func refresh(currency: String) async {
         updateBackup(dependencies.backup())
+        await maintenanceChanged(dependencies.maintenanceSnapshot())
         await backgroundChanged(await dependencies.backgroundSnapshot())
         await refreshAutoBoards()
         await refreshRounds(force: true)

@@ -97,7 +97,7 @@ class AppModel(application: Application, val settings: SettingsStorage = Setting
                     services.checkRestoredVtxosAfterOpen()
                 }
                 open = true; onboarded = true; launchState = LaunchState.existingWallet
-                refresh(walletMutationHeld = true); services.startServerServices()
+                refresh(walletMutationHeld = true); services.startServerServices(); syncInBackground(waitIfRunning = true)
             }.finish(outcome)
         },
         log = com.noahwallet.services.logging.AppLog(application, "restore")::e,
@@ -260,7 +260,7 @@ class AppModel(application: Application, val settings: SettingsStorage = Setting
         try { withContext(Dispatchers.IO) { services.openWalletInForeground() } }
         catch (failure: Exception) { services.lifecycle.suspend(); throw failure }
         open = true; isWalletSuspended = false
-        refresh(); services.startServerServices()
+        refresh(); services.startServerServices(); syncInBackground(waitIfRunning = true)
     }
 
     /** Delete wallet's progress and its error, kept here so a fold or rotation can't unlock the sheet mid-delete. */
@@ -285,7 +285,10 @@ class AppModel(application: Application, val settings: SettingsStorage = Setting
             open = session.isOpen
             if (!open) {
                 summary = null; history.clear()
-                if (!isWalletSuspended) runCatching { withContext(Dispatchers.IO) { services.openWalletInForeground() }; open = true; refresh() }
+                if (!isWalletSuspended) runCatching {
+                    withContext(Dispatchers.IO) { services.openWalletInForeground() }
+                    open = true; refresh(); syncInBackground(waitIfRunning = true)
+                }
             }
             throw failure
         }
@@ -306,6 +309,7 @@ class AppModel(application: Application, val settings: SettingsStorage = Setting
         })
         services.reconcileBackupTriggers()
         services.sendBackupSetting()
+        if (services.maintenanceState.value.awaiting) syncInBackground(waitIfRunning = true)
     }
 
     private var starting = false
@@ -439,9 +443,10 @@ class AppModel(application: Application, val settings: SettingsStorage = Setting
         customServerUnresponsive = false; switchingToDefaultServer = false; customOpenWait = null
         if (success) {
             launchState = LaunchState.existingWallet
+            services.markForegroundEntering()
             open = true; onboarded = services.isOnboarded()
             if (!onboarded) step = OnboardingNavigation.resumeStep
-            refresh(); services.startServerServices()
+            refresh(); services.startServerServices(); syncInBackground(waitIfRunning = true)
         } else { error = "Couldn't open your wallet. Please try again."; retriesOpen = true } // the default server's open: retried
     }
 
@@ -578,9 +583,11 @@ class AppModel(application: Application, val settings: SettingsStorage = Setting
      * After pull to refresh's Ark sync: the foreground pass (the minute tick's call, under its admission), whose on-chain
      * sync takes 12 s+ on mainnet, with no spinner waiting on it, then the summary. A pass already running covers it.
      */
-    fun syncInBackground() {
+    fun syncInBackground(waitIfRunning: Boolean = false) {
         viewModelScope.launch {
-            com.noahwallet.recurring.RecurringRuntime.shared(getApplication()).syncForegroundAdmission.run { services.syncInForeground(it) }
+            com.noahwallet.recurring.RecurringRuntime.shared(getApplication()).syncForegroundAdmission.run {
+                services.syncInForeground(it, waitIfRunning = waitIfRunning)
+            }
             refresh()
         }
     }

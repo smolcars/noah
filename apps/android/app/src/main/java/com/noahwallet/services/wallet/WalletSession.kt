@@ -495,7 +495,9 @@ class WalletSession internal constructor(
 
     suspend fun peekPublicKey(index: UInt): String = withOpen { it.peekPublicKey(index) }
 
-    suspend fun maintenanceDelegated() = withOpen { it.maintenanceDelegated() }
+    suspend fun maintenanceDelegated() = withOpen { handles ->
+        (handles.synchronization ?: syncFlight).serialized { handles.maintenanceDelegated() }
+    }
     suspend fun bolt11Invoice(amountSats: ULong): String = withOpen { it.bolt11Invoice(amountSats) }
     suspend fun lightningInvoice(amountSats: ULong, description: String?): String = withOpen { it.lightningInvoice(amountSats, description) }
     suspend fun newArkAddress(): String = withOpen { it.newArkAddress() }
@@ -585,8 +587,17 @@ class WalletSession internal constructor(
         newRun: (List<String>) -> Unit = {}, shortOfFunds: (Map<String, Long>) -> Unit = {}): String = withM6(executing = true) { handles ->
         val threshold = if (renewal) WalletConfiguration.base(variant).vtxoRefreshExpiryThreshold.toUInt() else null
         onchainMutation.withLock {
-            onchainOperations(handles, executing = true).execute(quote, funding, renewalThreshold = threshold, keepOnchain = keepOnchain, kept = kept,
-                recordClaim = recordClaim, newRun = newRun, shortOfFunds = shortOfFunds)
+            val run: suspend () -> String = {
+                onchainOperations(handles, executing = true).execute(quote, funding, renewalThreshold = threshold, keepOnchain = keepOnchain, kept = kept,
+                    recordClaim = recordClaim, newRun = newRun, shortOfFunds = shortOfFunds)
+            }
+            if (quote.action == OnchainAction.refresh) {
+                var result = ""
+                (handles.synchronization ?: syncFlight).serialized { result = run() }
+                result
+            } else {
+                run()
+            }
         }
     }
     internal suspend fun exitCosts(ids: List<String>): Map<String, com.noahwallet.onchain.ExitCosts.Cost?> = withM6 { onchainOperations(it).exitCosts(ids) }
@@ -858,7 +869,7 @@ class WalletSession internal constructor(
             }
     }
 
-    private class SdkHandles(val wallet: Wallet, val onchain: OnchainWallet, variant: String, warn: (String) -> Unit) : Handles {
+    private class SdkHandles(val wallet: Wallet, val onchain: OnchainWallet, private val variant: String, warn: (String) -> Unit) : Handles {
         override val synchronization = WalletSync()
         override val send = SdkSendWallet(wallet, onchain, variant, warn, synchronization)
         override suspend fun retrySendDiscards() { send.retryDiscards(); m6.retryDiscards() }
@@ -931,7 +942,22 @@ class WalletSession internal constructor(
         override suspend fun spendableVtxoIds() = wallet.spendableVtxos().map { it.id }
         override fun recoveryStatus() = wallet.recoveryStatus()
         override suspend fun trustAndAdoptServerVtxoStatus(vtxoId: String) { wallet.trustAndAdoptServerVtxoStatus(vtxoId) }
-        override suspend fun maintenanceDelegated() { wallet.maintenanceDelegated() }
+        override suspend fun maintenanceDelegated() {
+            val threshold = WalletConfiguration.base(variant).vtxoRefreshExpiryThreshold.toUInt()
+            PendingRoundRenewal.runDelegatedMaintenance(object : PendingRoundRenewal.MaintenanceAccess {
+                override suspend fun pendingRoundStates() =
+                    wallet.pendingRoundStates().map { PendingRoundRenewal.RoundInput(it.state, it.inputVtxoIds) }
+                override suspend fun sync() = wallet.sync()
+                override suspend fun progressPendingRounds() = wallet.progressPendingRounds()
+                override suspend fun vtxosToRefresh() = wallet.getVtxosToRefresh().map {
+                    PendingRoundRenewal.RefreshCandidate(it.id, it.exitDepth)
+                }
+                override suspend fun expiringVtxoIDs() = wallet.getExpiringVtxos(threshold).map { it.id }.toSet()
+                override suspend fun maxExitDepth() = wallet.arkInfo()?.maxVtxoExitDepth
+                override suspend fun refreshVtxosDelegated(ids: List<String>) { wallet.refreshVtxosDelegated(ids) }
+                override suspend fun maintenanceDelegated() = wallet.maintenanceDelegated()
+            })
+        }
         override suspend fun bolt11Invoice(amountSats: ULong) = wallet.bolt11Invoice(amountSats, null).invoice
         override suspend fun lightningInvoice(amountSats: ULong, description: String?) = wallet.bolt11Invoice(amountSats, description).invoice
         override suspend fun newArkAddress(): String = wallet.newAddress()

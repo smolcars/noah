@@ -164,7 +164,7 @@ private fun DueLine(app: AppModel, vtxos: List<VtxoModel>, offer: Boolean, enabl
         if (offer) SendPill(tr("Renew {amount}", money(app, due.sumOf { it.amount })),
             Modifier.padding(top = 14.dp).testTag("vtxos-renew-due"),
             outlined = true, height = 40.dp, enabled = enabled) { renew(due.map { it.id }) }
-    } else vtxos.filter { it.refreshable }.minOfOrNull { it.expiry - it.tip }?.let { soonest ->
+    } else vtxos.filter { it.state == "Spendable" }.minOfOrNull { it.expiry - it.tip }?.let { soonest ->
         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(painterResource(SettingsIcons.clock), null, Modifier.size(17.dp), tint = palette.muted)
             Text(tr("Next expiry in {time} · renews automatically", timeLeft(soonest)), style = HomeType.line, color = palette.muted)
@@ -361,7 +361,7 @@ private fun ExpiryLine(vtxos: List<VtxoModel>, lifetime: Long) {
         Canvas(Modifier.fillMaxWidth().height(stack.height.dp).semantics { contentDescription = description }.testTag("vtxos-expiry-line")) {
             val x0 = 6.dp.toPx(); val x1 = size.width - 6.dp.toPx(); val base = size.height - ExpiryLineStack.BELOW.dp.toPx()
             fun x(blocks: Long) = x0 + (x1 - x0) * (blocks.coerceIn(0, lifetime).toFloat() / lifetime)
-            if (vtxos.any { it.state != "Locked" && (it.expiry - it.tip) <= threshold }) {
+            if (vtxos.any { it.state != "Locked" && !it.inPendingRound && (it.expiry - it.tip) <= threshold }) {
                 drawRoundRect(palette.orangeTint, Offset(x0, 6.dp.toPx()), Size(x(threshold) - x0 + 4.dp.toPx(), base - 6.dp.toPx()),
                     CornerRadius(4.dp.toPx()))
             }
@@ -377,7 +377,7 @@ private fun ExpiryLine(vtxos: List<VtxoModel>, lifetime: Long) {
                 val vtxo = vtxos[dot.index]
                 val locked = vtxo.state == "Locked"
                 expiryCoin(Offset(dot.x.toFloat() * density, base - dot.lift.toFloat() * density), dot.radius.toFloat() * density, locked,
-                    due = !locked && vtxo.expiry - vtxo.tip <= threshold, palette)
+                    due = !locked && !vtxo.inPendingRound && vtxo.expiry - vtxo.tip <= threshold, palette)
             }
         }
     }
@@ -470,7 +470,10 @@ internal fun VtxoDetailPage(app: AppModel, nav: SettingsNav, id: String) {
         }
         VtxoHeader(app, vtxo, lifetime, number)
         VtxoRows(vtxo, id, number, noBrowser)
-        if ((vtxo.expired || vtxo.expiring) && vtxo.refreshable) FinePrint(tr("Renew this VTXO to keep it available."))
+        val dueRenewal = (vtxo.expired || vtxo.expiring) && !vtxo.inPendingRound
+        if (dueRenewal && vtxo.refreshable) {
+            FinePrint(tr("Renew this VTXO to keep it available."))
+        }
         Details(details, { details = it }, scroll) { VtxoDetailRows(vtxo, number) }
         OnchainStatus(app, model)
     }

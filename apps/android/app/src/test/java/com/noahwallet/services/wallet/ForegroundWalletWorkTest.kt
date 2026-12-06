@@ -177,4 +177,67 @@ internal class ForegroundWalletWorkTest : WalletSessionFixture() {
             session.close()
         }
     }
+
+    @Test fun awaitingMaintenanceClearsAfterSuccessOrFailureButNotCancellation() = runBlocking {
+        var mode = "ok"
+        var reenterDuringMaintenance = false
+        lateinit var work: ForegroundWalletWork
+        work = ForegroundWalletWork(
+            sync = {},
+            maintenance = {
+                if (reenterDuringMaintenance) {
+                    reenterDuringMaintenance = false
+                    work.entered()
+                }
+                when (mode) {
+                    "fail" -> throw Boom()
+                    "cancel" -> throw kotlinx.coroutines.CancellationException("left foreground")
+                }
+            },
+            refreshes = { 0 },
+            progressExits = {},
+            syncOnchain = {},
+        )
+        assertFalse(work.maintenanceState.value.awaiting)
+        work.entered()
+        assertTrue(work.maintenanceState.value.awaiting)
+        work.run(open = 1)
+        assertFalse("cleared once maintenance succeeds", work.maintenanceState.value.awaiting)
+
+        // A newer foreground entry arriving mid-maintenance must not be cleared when the older pass finishes.
+        reenterDuringMaintenance = true
+        work.entered()
+        work.run(open = 1)
+        assertTrue("stays held for the newer entry until its own pass runs", work.maintenanceState.value.awaiting)
+        work.run(open = 1)
+        assertFalse(work.maintenanceState.value.awaiting)
+
+        mode = "fail"
+        work.entered()
+        assertTrue(work.maintenanceState.value.awaiting)
+        assertTrue(runCatching { work.run(open = 1) }.exceptionOrNull() is Boom)
+        assertFalse("cleared once maintenance fails offline so Renew can show", work.maintenanceState.value.awaiting)
+
+        mode = "cancel"
+        work.entered()
+        assertTrue(work.maintenanceState.value.awaiting)
+        assertTrue(runCatching { work.run(open = 1) }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertTrue("stays held when cancelled before settling", work.maintenanceState.value.awaiting)
+
+        work.clearAwaitingMaintenance()
+        assertFalse(work.maintenanceState.value.awaiting)
+
+        // Even if refreshes() throws while reading movement counts, maintenance still clears.
+        val throwingRefreshes = ForegroundWalletWork(
+            sync = {},
+            maintenance = { throw Boom() },
+            refreshes = { throw Boom() },
+            progressExits = {},
+            syncOnchain = {},
+        )
+        throwingRefreshes.entered()
+        assertTrue(throwingRefreshes.maintenanceState.value.awaiting)
+        assertTrue(runCatching { throwingRefreshes.run(open = 1) }.exceptionOrNull() is Boom)
+        assertFalse(throwingRefreshes.maintenanceState.value.awaiting)
+    }
 }

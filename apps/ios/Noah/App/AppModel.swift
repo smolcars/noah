@@ -107,8 +107,8 @@ final class AppModel {
         }
         walletSessionRevision += 1
         if await session.isOpen {
-            await refresh()
-            await reconcileBackupTriggers()
+            await refresh(); await reconcileBackupTriggers()
+            syncOpenedWallet(historyReadsBefore: nil)
         }
     }
 
@@ -354,8 +354,8 @@ final class AppModel {
         await pushPermission.refresh()
         guard !pushPermission.blocksWallet(initialized: true) else { return }
         await refresh()
-        await registerPush()
-        await reconcileBackupTriggers()
+        await registerPush(); await reconcileBackupTriggers()
+        if await session.isOpen { syncOpenedWallet(historyReadsBefore: nil) }
     }
 }
 
@@ -539,7 +539,7 @@ extension AppModel {
 
     /// Nothing else syncs a wallet just opened until the first foreground tick: one pass now, which also runs the
     /// delegated maintenance the open left due, after Home's read and its first history read (`ForegroundCatchUp`).
-    private func syncOpenedWallet(historyReadsBefore historyReads: Int) {
+    private func syncOpenedWallet(historyReadsBefore historyReads: Int?) {
         Task { [weak self] in
             guard let self else { return }
             await ForegroundExecution.run {
@@ -547,7 +547,7 @@ extension AppModel {
                 await ForegroundCatchUp(
                     home: refresh,
                     history: { await self.historyRead(finishedSince: historyReads) },
-                    pass: { await AppServices.shared.syncInForeground() }) {
+                    pass: { await AppServices.shared.syncInForeground(waitIfRunning: true) }) {
                         guard !Task.isCancelled, self.phase == .wallet, !self.isWalletSuspended else { return false }
                         return await self.session.isOpen
                     }.run()
@@ -612,6 +612,7 @@ extension AppModel {
         await pushPermission.refresh()
         await reconcileBackupTriggers()
         await sendBackupSetting()
+        if await session.awaitingMaintenance { syncOpenedWallet(historyReadsBefore: nil) }
     }
 
     private func sendBackupSetting() async {
@@ -733,7 +734,7 @@ extension AppModel {
             await ForegroundCatchUp(
                 home: refresh,
                 history: { await self.historyRead(finishedSince: nil) },
-                pass: { await AppServices.shared.syncInForeground() }) {
+                pass: { await AppServices.shared.syncInForeground(waitIfRunning: true) }) {
                     await RecurringExecutor.shared.execute()
                     synced = self.summaryRevision
                     return true

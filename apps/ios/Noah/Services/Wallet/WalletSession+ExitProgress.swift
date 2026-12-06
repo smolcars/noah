@@ -100,7 +100,11 @@ extension WalletSession {
                     try await Self.onchainQuote(handles, request: QuoteRequest(action: .refresh, ids: quote.ids, amount: quote.amount,
                                                                                destination: nil, automatic: quote.automatic))
                 },
-                expiring: { try await handles.wallet.getExpiringVtxos(thresholdBlocks: $0).map(Self.renewalCoin) },
+                expiring: { threshold in
+                    let expiring = try await handles.wallet.getExpiringVtxos(thresholdBlocks: threshold)
+                    let queued = try await Self.pendingRoundVtxoIDs(handles)
+                    return expiring.map { Self.renewalCoin($0, inPendingRound: queued.contains($0.id)) }
+                },
                 tip: { try await handles.onchain.tipHeight() },
                 refresh: { ids in
                     let round = try await handles.wallet.refreshVtxosDelegated(vtxoIds: ids)
@@ -148,8 +152,9 @@ extension WalletSession {
         return result
     }
 
-    static func renewalCoin(_ vtxo: Vtxo) -> HomeRenewal.Coin {
-        .init(id: vtxo.id, sats: vtxo.amountSats, expiryHeight: vtxo.expiryHeight, spendable: vtxo.state == .spendable)
+    static func renewalCoin(_ vtxo: Vtxo, inPendingRound: Bool = false) -> HomeRenewal.Coin {
+        .init(id: vtxo.id, sats: vtxo.amountSats, expiryHeight: vtxo.expiryHeight, spendable: vtxo.state == .spendable,
+              inPendingRound: inPendingRound)
     }
 
     func refreshOnchainReceiptFees(journal: OnchainOperationJournal = .shared) async throws {
@@ -250,7 +255,7 @@ extension WalletSession {
         return resolved || attempt.receipt != nil
     }
 
-    static func vtxoModel(_ value: Vtxo, tip: UInt32, expiring: Set<String>) -> VtxoModel {
+    static func vtxoModel(_ value: Vtxo, tip: UInt32, expiring: Set<String>, inPendingRound: Bool = false) -> VtxoModel {
         let state: String
         switch value.state {
         case .spendable: state = "Spendable"
@@ -266,7 +271,7 @@ extension WalletSession {
             serverPubkey: value.serverPubkey, exitDelta: value.exitDelta,
             anchorPoint: "\(value.anchorPoint.txid):\(value.anchorPoint.vout)",
             point: "\(value.point.txid):\(value.point.vout)",
-            expiring: expiring.contains(value.id), tip: tip)
+            expiring: expiring.contains(value.id), tip: tip, inPendingRound: inPendingRound)
     }
 
     static func exitState(_ value: ExitState) -> (String, ExitDetails) {

@@ -1,0 +1,155 @@
+{
+  "description": "Shared rules for excluding VTXOs already queued in active pending rounds from renewal nudges and duplicate delegated maintenance.",
+  "cases": [
+    {
+      "name": "delegated-pending round queues its input VTXOs",
+      "input": {
+        "operation": "queued",
+        "rounds": [
+          { "state": "delegated-pending", "inputVtxoIds": ["v2", "v1"] }
+        ]
+      },
+      "expected": ["v1", "v2"]
+    },
+    {
+      "name": "pending interactive round counts as active",
+      "input": {
+        "operation": "queued",
+        "rounds": [
+          { "state": "pending", "inputVtxoIds": ["v1"] }
+        ]
+      },
+      "expected": ["v1"]
+    },
+    {
+      "name": "ongoing round counts as active",
+      "input": {
+        "operation": "queued",
+        "rounds": [
+          { "state": "ongoing", "inputVtxoIds": ["v1"] }
+        ]
+      },
+      "expected": ["v1"]
+    },
+    {
+      "name": "awaiting-confirmations round counts as active",
+      "input": {
+        "operation": "queued",
+        "rounds": [
+          { "state": "awaiting-confirmations", "inputVtxoIds": ["v1"] }
+        ]
+      },
+      "expected": ["v1"]
+    },
+    {
+      "name": "no rounds queues nothing",
+      "input": {
+        "operation": "queued",
+        "rounds": []
+      },
+      "expected": []
+    },
+    {
+      "name": "terminal rounds (failed, canceled) queue nothing",
+      "input": {
+        "operation": "queued",
+        "rounds": [
+          { "state": "failed", "inputVtxoIds": ["v1"] },
+          { "state": "canceled", "inputVtxoIds": ["v2"] }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "name": "mixed active and terminal rounds only queue inputs from active rounds",
+      "input": {
+        "operation": "queued",
+        "rounds": [
+          { "state": "failed", "inputVtxoIds": ["v1"] },
+          { "state": "canceled", "inputVtxoIds": ["v2"] },
+          { "state": "delegated-pending", "inputVtxoIds": ["v3"] }
+        ]
+      },
+      "expected": ["v3"]
+    },
+    {
+      "name": "unions inputs across multiple active rounds",
+      "input": {
+        "operation": "queued",
+        "rounds": [
+          { "state": "delegated-pending", "inputVtxoIds": ["v2", "v1"] },
+          { "state": "awaiting-confirmations", "inputVtxoIds": ["v3", "v2"] }
+        ]
+      },
+      "expected": ["v1", "v2", "v3"]
+    },
+    {
+      "name": "maintenance skips when all due VTXOs are already queued",
+      "input": {
+        "operation": "maintenance",
+        "due": [{ "id": "a", "exitDepth": 1 }],
+        "queued": ["a"],
+        "expiring": ["a"],
+        "maxExitDepth": 5
+      },
+      "expected": []
+    },
+    {
+      "name": "maintenance skips when only piggyback should-refresh VTXOs are uncovered",
+      "input": {
+        "operation": "maintenance",
+        "due": [
+          { "id": "a", "exitDepth": 1 },
+          { "id": "b", "exitDepth": 2 }
+        ],
+        "queued": ["a"],
+        "expiring": ["a"],
+        "maxExitDepth": 5
+      },
+      "expected": []
+    },
+    {
+      "name": "maintenance refreshes uncovered expiring VTXO plus piggyback without touching queued VTXO",
+      "input": {
+        "operation": "maintenance",
+        "due": [
+          { "id": "a", "exitDepth": 1 },
+          { "id": "b", "exitDepth": 2 },
+          { "id": "c", "exitDepth": 1 }
+        ],
+        "queued": ["a"],
+        "expiring": ["a", "c"],
+        "maxExitDepth": 5
+      },
+      "expected": ["b", "c"]
+    },
+    {
+      "name": "maintenance refreshes uncovered VTXO at max exit depth",
+      "input": {
+        "operation": "maintenance",
+        "due": [
+          { "id": "a", "exitDepth": 1 },
+          { "id": "d", "exitDepth": 5 }
+        ],
+        "queued": ["a"],
+        "expiring": ["a"],
+        "maxExitDepth": 5
+      },
+      "expected": ["d"]
+    },
+    {
+      "name": "maintenance skips uncovered VTXO below max exit depth when maxExitDepth is null or higher",
+      "input": {
+        "operation": "maintenance",
+        "due": [
+          { "id": "a", "exitDepth": 1 },
+          { "id": "d", "exitDepth": 4 }
+        ],
+        "queued": ["a"],
+        "expiring": ["a"],
+        "maxExitDepth": null
+      },
+      "expected": []
+    }
+  ]
+}

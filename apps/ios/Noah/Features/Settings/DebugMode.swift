@@ -89,8 +89,9 @@ enum VtxoList {
         return isDue(vtxo) ? .expiring : .spendable
     }
 
-    /// Needs renewing within the wallet's refresh threshold (about a day on mainnet), or already expired.
-    static func isDue(_ vtxo: VtxoModel) -> Bool { vtxo.refreshable && (vtxo.expiring || vtxo.expired) }
+    /// Needs renewing within the wallet's refresh threshold (about a day on mainnet), or already expired,
+    /// and not already queued in an active pending round.
+    static func isDue(_ vtxo: VtxoModel) -> Bool { vtxo.refreshable && !vtxo.inPendingRound && (vtxo.expiring || vtxo.expired) }
 
     static func includes(_ filter: Filter, _ vtxo: VtxoModel) -> Bool {
         filter == .all || vtxo.statusID?.rawValue == filter.rawValue

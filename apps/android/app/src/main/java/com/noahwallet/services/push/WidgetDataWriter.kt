@@ -125,7 +125,8 @@ object WidgetDataWriter {
             val threshold = WalletConfiguration.base(variant).vtxoRefreshExpiryThreshold.toUInt()
             val height = tip ?: handles.m6.tip()
             val expiring = handles.m6.expiring(threshold)
-            HomeRules.renew(handles.m6.vtxos().map { com.noahwallet.onchain.vtxoModel(it, height, expiring) })?.blocks
+            val queued = handles.m6.pendingRoundVtxoIDs()
+            HomeRules.renew(handles.m6.vtxos().map { com.noahwallet.onchain.vtxoModel(it, height, expiring, it.id in queued) })?.blocks
         }
         return Extras(rows, tip, renew, pending?.takeIf { shown != null && after != null && settled(shown, after) })
     }

@@ -211,12 +211,21 @@ private fun currentPlatformGate(context: android.content.Context, model: AppMode
 private fun ForegroundStart(model: AppModel) {
     val context = LocalContext.current.applicationContext
     val lifecycleOwner = LocalLifecycleOwner.current
+    // Arm the maintenance hold synchronously on ON_START (before HomeBanners' STARTED collector reads VTXOs).
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START && model.open) model.services.markForegroundEntering()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // A cold launch opens here: sync once it's open, as bark's daemon did at startup before Noah stopped running it.
             model.start()?.join()
             retryFailedOpen(failed = { model.awaitsOpen }) { model.start(retry = true)?.join() }
             if (model.open) {
+                model.services.markForegroundEntering()
                 model.services.startServerServices()
                 model.catchUpInForeground {
                     com.noahwallet.recurring.RecurringRuntime.shared(context).syncForegroundAdmission.run {
