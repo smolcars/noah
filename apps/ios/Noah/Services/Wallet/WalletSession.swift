@@ -1,6 +1,7 @@
 // swiftlint:disable file_length - Keep native observer ownership beside close, which stops and drains every reader.
 import BarkBoltFFI
 import Foundation
+import Synchronization
 
 /// Owns the bark wallet handles. Every wallet operation in the app (UI,
 /// push, background tasks, backups, App Intents) must go through this actor
@@ -71,6 +72,9 @@ actor WalletSession {
     /// True from a foreground open or return until that entry's delegated maintenance stage finishes
     /// (succeeded or failed), so Home doesn't flash the Renew nudge before automatic renewal runs.
     private(set) var maintenanceSnapshot = MaintenanceSnapshot()
+    private let latestMaintenance = Mutex(MaintenanceSnapshot())
+    /// Synchronous read of the latest maintenance snapshot so `@MainActor` callers can recheck without an actor hop.
+    nonisolated var currentMaintenanceSnapshot: MaintenanceSnapshot { latestMaintenance.withLock { $0 } }
     var awaitingMaintenance: Bool { maintenanceSnapshot.awaiting }
     private var maintenanceObservers: [UUID: AsyncStream<MaintenanceSnapshot>.Continuation] = [:]
     func maintenanceChanges() -> AsyncStream<MaintenanceSnapshot> {
@@ -91,6 +95,7 @@ actor WalletSession {
         guard maintenanceSnapshot.awaiting != awaiting else { return }
         maintenanceSnapshot.awaiting = awaiting
         maintenanceSnapshot.revision += 1
+        latestMaintenance.withLock { $0 = maintenanceSnapshot }
         for observer in maintenanceObservers.values { observer.yield(maintenanceSnapshot) }
     }
     func takeForegroundMaintenance() -> UInt64? {

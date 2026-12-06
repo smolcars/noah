@@ -62,7 +62,7 @@ final class HomeModel {
         var autoBoards: () async throws -> [AutoBoardCompletion]
         var backgroundSnapshot: () async -> WalletBackgroundActivity.Snapshot
         var backgroundChanges: () async -> AsyncStream<WalletBackgroundActivity.Snapshot> = { AsyncStream { $0.finish() } }
-        var maintenanceSnapshot: () async -> WalletSession.MaintenanceSnapshot = { .init() }
+        var maintenanceSnapshot: () -> WalletSession.MaintenanceSnapshot = { .init() }
         var maintenanceChanges: () async -> AsyncStream<WalletSession.MaintenanceSnapshot> = { AsyncStream { $0.finish() } }
         var walletChanges: () async throws -> AsyncThrowingStream<String, Error> = { AsyncThrowingStream { $0.finish() } }
         var backupChanges: () -> AsyncStream<PersistedBackupState> = { AsyncStream { $0.finish() } }
@@ -90,7 +90,7 @@ final class HomeModel {
                 },
                 backgroundSnapshot: { await WalletBackgroundActivity.shared.snapshot },
                 backgroundChanges: { await WalletBackgroundActivity.shared.changes() },
-                maintenanceSnapshot: { await WalletSession.shared.maintenanceSnapshot },
+                maintenanceSnapshot: { WalletSession.shared.currentMaintenanceSnapshot },
                 maintenanceChanges: { await WalletSession.shared.maintenanceChanges() },
                 walletChanges: {
                     let events = try await WalletSession.shared.stateChanges()
@@ -195,11 +195,11 @@ final class HomeModel {
         repeat {
             renewalRefreshPending = false
             let generation = renewalGeneration
-            let before = await dependencies.maintenanceSnapshot()
+            let before = dependencies.maintenanceSnapshot()
             guard !before.awaiting else { renewal = nil; return }
             do {
                 let fresh = try await dependencies.renewal()
-                let after = await dependencies.maintenanceSnapshot()
+                let after = dependencies.maintenanceSnapshot()
                 if after.awaiting { renewal = nil; return }
                 if after.revision != before.revision {
                     renewalRefreshPending = true
@@ -342,7 +342,7 @@ final class HomeModel {
 
     func refresh(currency: String) async {
         updateBackup(dependencies.backup())
-        await maintenanceChanged(await dependencies.maintenanceSnapshot())
+        await maintenanceChanged(dependencies.maintenanceSnapshot())
         await backgroundChanged(await dependencies.backgroundSnapshot())
         await refreshAutoBoards()
         await refreshRounds(force: true)
