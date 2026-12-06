@@ -112,13 +112,14 @@ class LnurlPayReceiveTest {
         }
     }
 
-    @Test fun followsCursorsAcrossPagesAndStopsOnRepeatedCursor() = runBlocking {
+    @Test fun followsCursorsAcrossPagesResumesAfterFailureAndStopsOnRepeatedCursor() = runBlocking {
         val older = listOf("cc:0")
         val wallet = Wallet(listOf(movement(1u, outputs), movement(2u, older)))
         val cursors = mutableListOf<String?>()
         val sync = LnurlPayReceiveSync(
             list = { cursor ->
                 cursors += cursor
+                if (cursor == "p2" && cursors.size == 2) error("rate limited")
                 when (cursor) {
                     null -> LnurlPayReceiveSync.Page(listOf(record(outputs)), nextCursor = "p2")
                     else -> LnurlPayReceiveSync.Page(listOf(record(older)), nextCursor = "p2")
@@ -131,9 +132,14 @@ class LnurlPayReceiveTest {
             },
             backup = { wallet.backups++ },
         )
-        assertEquals(listOf(1u, 2u), sync.run())
-        assertEquals(listOf(null, "p2"), cursors)
+        // Page 1 persists and schedules backup even when page 2 fails; the next pass resumes at p2.
+        assertTrue(runCatching { sync.run() }.isFailure)
+        assertEquals(listOf(1u), wallet.writes.map { it.first })
         assertEquals(1, wallet.backups)
+
+        assertEquals(listOf(2u), sync.run())
+        assertEquals(listOf(null, "p2", "p2"), cursors)
+        assertEquals(2, wallet.backups)
     }
 
     @Test fun aWriteThatDidNotStickIsWrittenAgainByTheNextPass() = runBlocking {

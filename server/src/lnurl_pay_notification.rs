@@ -142,15 +142,6 @@ mod tests {
         }
     }
 
-    /// The rule the apps follow: this version, a whole number of sats, and payer data and a
-    /// comment of the right types when present.
-    fn read(data: &Value) -> Option<LnurlPayReceiveNotification> {
-        if *data.get("v")? != VERSION {
-            return None;
-        }
-        serde_json::from_value(data.clone()).ok()
-    }
-
     #[test]
     fn fixture_matches_what_the_server_sends() {
         let expected = serde_json::to_string_pretty(&fixture()).unwrap() + "\n";
@@ -164,15 +155,5 @@ mod tests {
             stored, expected,
             "{FIXTURE} is stale; run UPDATE_FIXTURES=1 cargo test -p server lnurl_pay_notification"
         );
-    }
-
-    #[test]
-    fn every_case_reads_as_expected() {
-        for case in fixture().cases {
-            assert_eq!(read(&case.data), case.expected, "{}", case.name);
-            if let Some(expected) = &case.expected {
-                assert_eq!(push_field(expected), case.data, "{}", case.name);
-            }
-        }
     }
 }

@@ -54,7 +54,9 @@ for barkd's invoice, an hour after it while it waits for the payment or its repo
 days after it once matched. The per-recipient indexes (the 128-record quota, records by state,
 deliveries kept for a late report), report tokens and reported VTXOs expire with the records
 they serve. Each change to them runs as one Lua script with every key it touches passed in, so
-the quota is exact.
+the quota is exact. Keys expire in live Redis after their TTL; because Railway's Redis runs with
+AOF and RDB persistence, expired values can remain in persistence files on disk until Redis
+rewrites or snapshots them.
 
 ## Discovery
 

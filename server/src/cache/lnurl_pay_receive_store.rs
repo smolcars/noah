@@ -364,7 +364,7 @@ if cursor_ms <= tonumber(ARGV[1]) then
   return {}
 end
 local out = {}
-local same = redis.call('ZREVRANGEBYSCORE', KEYS[1], cursor_ms, cursor_ms)
+local same = redis.call('ZREVRANGEBYSCORE', KEYS[1], ARGV[3], ARGV[3])
 for _, id in ipairs(same) do
   if id < cursor_id then
     out[#out + 1] = id

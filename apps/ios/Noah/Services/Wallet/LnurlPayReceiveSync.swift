@@ -26,6 +26,7 @@ actor LnurlPayReceiveSync {
 
     private let dependencies: Dependencies
     private var running = false
+    private var resumeCursor: String?
 
     init(_ dependencies: Dependencies) {
         self.dependencies = dependencies
@@ -63,19 +64,39 @@ actor LnurlPayReceiveSync {
         guard !running else { return [] }
         running = true
         defer { running = false }
-        var records: [Record] = []
-        var cursor: String?
+        var cursor = resumeCursor
         var seenCursors = Set<String>()
-        for _ in 0..<Self.maxPages {
-            let page = try await dependencies.list(cursor)
-            records.append(contentsOf: page.items)
-            guard let next = page.nextCursor, !next.isEmpty, seenCursors.insert(next).inserted else { break }
-            cursor = next
-        }
-        guard !records.isEmpty else { return [] }
-        let history = try await dependencies.movements()
+        if let start = cursor { seenCursors.insert(start) }
+        var history: [Movement] = []
+        var loadedHistory = false
         var written: [UInt32] = []
-        for record in records {
+        do {
+            for _ in 0..<Self.maxPages {
+                let page = try await dependencies.list(cursor)
+                if !page.items.isEmpty {
+                    if !loadedHistory {
+                        history = try await dependencies.movements()
+                        loadedHistory = true
+                    }
+                    try await applyPage(page.items, in: history, written: &written)
+                }
+                guard let next = page.nextCursor, !next.isEmpty, seenCursors.insert(next).inserted else {
+                    resumeCursor = nil
+                    break
+                }
+                cursor = next
+                resumeCursor = next
+            }
+        } catch {
+            if !written.isEmpty, !(error is CancellationError) { await dependencies.backup() }
+            throw error
+        }
+        if !written.isEmpty { await dependencies.backup() }
+        return written
+    }
+
+    private func applyPage(_ items: [Record], in history: [Movement], written: inout [UInt32]) async throws {
+        for record in items {
             guard let movement = Self.receive(record, in: history), !written.contains(movement.id),
                   LnurlPayReceive.parse(movement.metadataJson) == nil else { continue }
             let metadata = LnurlPayReceive.checked(name: record.payerData?.name, identifier: record.payerData?.identifier,
@@ -83,8 +104,6 @@ actor LnurlPayReceiveSync {
             try await dependencies.write(movement.id, metadata.patch())
             written.append(movement.id)
         }
-        if !written.isEmpty { await dependencies.backup() }
-        return written
     }
 
     /// The record's `ark_output_vtxos` target; empty for one this version doesn't handle.

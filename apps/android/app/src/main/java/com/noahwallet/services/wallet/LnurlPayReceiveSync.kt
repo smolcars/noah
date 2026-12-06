@@ -4,6 +4,7 @@ import com.noahwallet.api.generated.models.LnurlPayReceiveMetadata
 import com.noahwallet.history.LnurlPayReceive
 import io.github.niteshbalusu11.bark.Movement
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -30,35 +31,49 @@ class LnurlPayReceiveSync(
     )
 
     private val running = Mutex()
+    private var resumeCursor: String? = null
 
     /** The movements this pass wrote payer data to. */
     suspend fun run(): List<UInt> {
         if (!running.tryLock()) return emptyList()
+        val written = mutableListOf<UInt>()
         try {
-            val records = mutableListOf<LnurlPayReceiveMetadata>()
-            var cursor: String? = null
-            val seenCursors = mutableSetOf<String>()
+            var cursor = resumeCursor
+            val seenCursors = mutableSetOf<String>().apply { cursor?.let(::add) }
+            var history: List<Movement>? = null
             var pages = 0
             while (pages < MAX_PAGES) {
                 pages++
                 val page = list(cursor)
-                records += page.items
+                if (page.items.isNotEmpty()) {
+                    val movements = history ?: movements().also { history = it }
+                    applyPage(page.items, movements, written)
+                }
                 val next = page.nextCursor?.takeIf { it.isNotEmpty() }
-                if (next == null || !seenCursors.add(next)) break
+                if (next == null || !seenCursors.add(next)) {
+                    resumeCursor = null
+                    break
+                }
                 cursor = next
+                resumeCursor = next
             }
-            if (records.isEmpty()) return emptyList()
-            val history = movements()
-            val written = mutableListOf<UInt>()
-            for (record in records) {
-                val movement = receive(record, history)
-                    ?.takeIf { it.id !in written && LnurlPayReceive.parse(it.metadataJson) == null } ?: continue
-                write(movement.id, LnurlPayReceive.of(record.payerData?.name, record.payerData?.identifier, record.comment).patch())
-                written += movement.id
-            }
-            if (written.isNotEmpty()) backup()
             return written
-        } finally { running.unlock() }
+        } finally {
+            try {
+                if (written.isNotEmpty() && kotlinx.coroutines.currentCoroutineContext().isActive) backup()
+            } finally {
+                running.unlock()
+            }
+        }
+    }
+
+    private suspend fun applyPage(items: List<LnurlPayReceiveMetadata>, history: List<Movement>, written: MutableList<UInt>) {
+        for (record in items) {
+            val movement = receive(record, history)
+                ?.takeIf { it.id !in written && LnurlPayReceive.parse(it.metadataJson) == null } ?: continue
+            write(movement.id, LnurlPayReceive.of(record.payerData?.name, record.payerData?.identifier, record.comment).patch())
+            written += movement.id
+        }
     }
 
     /** Another foreground pass may have stored the exact movement while this trigger yielded its slot. */

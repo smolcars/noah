@@ -176,21 +176,28 @@ struct LnurlPayReceiveTests {
         #expect(await wallet.backups == 0)
     }
 
-    @Test func followsCursorsAcrossPagesAndStopsOnRepeatedCursor() async throws {
+    @Test func followsCursorsAcrossPagesResumesAfterFailureAndStopsOnRepeatedCursor() async throws {
+        struct RateLimited: Error {}
         let older = ["cc:0"]
         let wallet = Wallet([Self.movement(1, outputs: Self.outputs), Self.movement(2, outputs: older)])
         let sync = LnurlPayReceiveSync(.init(
             list: { cursor in
                 await wallet.recordCursor(cursor)
+                if cursor == "p2", await wallet.cursors.count == 2 { throw RateLimited() }
                 return switch cursor {
                 case nil: .init(items: [Self.record(outputs: Self.outputs)], nextCursor: "p2")
                 default: .init(items: [Self.record(outputs: older)], nextCursor: "p2")
                 }
             },
             movements: { await wallet.movements }, write: { await wallet.write($0, $1) }, backup: { await wallet.backup() }))
-        #expect(try await sync.run() == [1, 2])
-        #expect(await wallet.cursors == [nil, "p2"])
+        // Page 1 persists and schedules backup even when page 2 fails; the next pass resumes at p2.
+        await #expect(throws: RateLimited.self) { _ = try await sync.run() }
+        #expect(await wallet.writes == [1])
         #expect(await wallet.backups == 1)
+
+        #expect(try await sync.run() == [2])
+        #expect(await wallet.cursors == [nil, "p2", "p2"])
+        #expect(await wallet.backups == 2)
     }
 
     @Test func aWriteThatDidNotStickIsWrittenAgainByTheNextPass() async throws {
