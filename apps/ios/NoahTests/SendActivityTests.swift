@@ -86,6 +86,7 @@ import UIKit
             .init(
                 applicationState: { self.state },
                 showing: { self.showing },
+                request: { _ in false },
                 update: { _ in await MainActor.run { self.updated += 1 } },
                 end: { _, _ in await MainActor.run { self.ended += 1 } },
                 notify: { self.notified.append($0) })
@@ -93,8 +94,8 @@ import UIKit
     }
 
     /// Reproduces the relaunch bug: an unacknowledged succeeded (or failed) send left in the journal must not
-    /// post a notification when `start()` runs as Noah opens, even while `applicationState` is `.inactive`
-    /// (for example during a Face ID unlock or launch transition). A lingering Live Activity is ended.
+    /// post a notification when `start()` runs as Noah opens, even if Noah moves to `.background` before the
+    /// queued update runs. A lingering Live Activity is ended without updating or lingering.
     @Test(arguments: ["successful", "failed"])
     func openingWithAnUnacknowledgedResultNeverNotifies(status: String) async throws {
         let bark = pending.paying(), storage = SendPaymentTests.Storage()
@@ -108,6 +109,9 @@ import UIKit
         let withoutActivity = PlatformSpy(state: .inactive, showing: false)
         let center = SendActivityCenter(controller: restarted, platform: withoutActivity.platform)
         center.start()
+        // Flip to `.background` before `work` runs so this guards `start()`'s synchronous `announced` mark,
+        // not only `apply()`'s background check.
+        withoutActivity.state = .background
         await center.work?.value
         #expect(withoutActivity.notified.isEmpty)
         #expect(withoutActivity.ended == 0)
@@ -142,7 +146,6 @@ import UIKit
         #expect(spy.notified.isEmpty)
 
         // A new attempt finishing in the background posts one notification and never repeats it.
-        subject.acknowledge()
         let bark2 = pending.paying()
         let subject2 = pending.retry.controller(bark2, SendPaymentTests.Storage())
         let spy2 = PlatformSpy(state: .active)

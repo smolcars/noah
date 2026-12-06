@@ -11,6 +11,10 @@ import UserNotifications
     struct Platform: Sendable {
         var applicationState: @MainActor @Sendable () -> UIApplication.State = { UIApplication.shared.applicationState }
         var showing: @MainActor @Sendable () -> Bool = { SendActivityCenter.showing }
+        var request: @MainActor @Sendable (Content) -> Bool = { content in
+            guard ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
+            return (try? Activity.request(attributes: SendActivityAttributes(), content: content)) != nil
+        }
         var update: @Sendable (Content) async -> Void = { await SendActivityCenter.update($0) }
         var end: @Sendable (Content?, ActivityUIDismissalPolicy) async -> Void = { await SendActivityCenter.end($0, dismissal: $1) }
         var notify: @MainActor @Sendable (SendActivityPhase) async -> Void = { await SendActivityCenter.postNotification($0) }
@@ -135,8 +139,7 @@ import UserNotifications
 
     private func show(_ phase: SendActivityPhase, attempt: SendPaymentController.Attempt?, inFront: Bool) async {
         if platform.showing() { await platform.update(Self.content(phase)); return }
-        guard inFront, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        _ = try? Activity.request(attributes: SendActivityAttributes(), content: Self.content(phase))
+        guard inFront, platform.request(Self.content(phase)) else { return }
         // "Still paying" is due later, perhaps with Noah out of sight but still running.
         guard phase == .paying, let startedAt = attempt?.startedAt else { return }
         let due = startedAt.addingTimeInterval(SendMotion.payingStart + SendMotion.stillPayingAfter + 0.1).timeIntervalSinceNow
