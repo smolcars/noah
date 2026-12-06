@@ -40,7 +40,7 @@ internal data class HomeSignals(
 @Composable
 internal fun rememberHomeSignals(app: AppModel, refresh: Int, memory: HomeMemory): HomeSignals {
     val background by com.noahwallet.services.wallet.WalletBackgroundActivity.changes.collectAsState()
-    val awaitingMaintenance by app.services.awaitingMaintenance.collectAsState()
+    val maintenance by app.services.maintenanceState.collectAsState()
     val backup by app.services.backupCoordinator.statusChanges.collectAsState()
     val version by app.server.versionChanges.collectAsState()
     val walletRevision by app.session.walletChanges.collectAsState()
@@ -70,8 +70,8 @@ internal fun rememberHomeSignals(app: AppModel, refresh: Int, memory: HomeMemory
         }
     }
     // The renew nudge reuses today's refresh moments: Home appearing, wallet changes, round checks, maintenance settling and pull-to-refresh.
-    LaunchedEffect(app.session, refresh, walletRevision, roundChecks, awaitingMaintenance, app.isWalletSuspended, lifecycle) {
-        if (app.isWalletSuspended || awaitingMaintenance) { memory.renew = null; return@LaunchedEffect }
+    LaunchedEffect(app.session, refresh, walletRevision, roundChecks, maintenance, app.isWalletSuspended, lifecycle) {
+        if (app.isWalletSuspended || maintenance.awaiting) { memory.renew = null; return@LaunchedEffect }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (com.noahwallet.onchain.onchainReady(app)) try {
                 memory.renew = HomeRules.renew(withContext(Dispatchers.IO) { app.session.onchainOverview() }.vtxos)
@@ -81,7 +81,7 @@ internal fun rememberHomeSignals(app: AppModel, refresh: Int, memory: HomeMemory
         }
     }
     UpgradeNotices(app, memory)
-    return HomeSignals(version, backup, background.message, rounds, now, retrying, awaitingMaintenance) {
+    return HomeSignals(version, backup, background.message, rounds, now, retrying, maintenance.awaiting) {
         scope.launch {
             retrying = true
             try { withContext(Dispatchers.IO) { app.services.backupCoordinator.flush(BackupCoordinator.Reason.manual, requireEnabled = false) } }

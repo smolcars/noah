@@ -581,12 +581,68 @@ extension WalletSession {
         async throws -> String {
         try await withOpenWallet { handles in
             if quote.action == .board { return try await Self.executeBoard(self, quote, handles: handles, journal: journal, funding: funding) }
+            if quote.action == .refresh { return try await Self.executeRefresh(self, quote, handles: handles, journal: journal) }
             if quote.action == .claim {
                 return try await Self.executeClaim(quote, journal: journal, access: Self.claimAccess(handles))
             }
             if quote.action == .startExit { return try await Self.executeStartExit(self, quote, handles: handles, journal: journal) }
             return try await Self.executeOther(self, quote, handles: handles, journal: journal)
         }
+    }
+
+    /// What a manual VTXO refresh reads and calls, so its sync serialization and pending-round guard are tested without the SDK.
+    struct RefreshReads: Sendable {
+        var requote: @Sendable () async throws -> OnchainQuote
+        var pendingRoundVtxoIDs: @Sendable () async throws -> Set<String>
+        var refresh: @Sendable ([String]) async throws -> OnchainReceipt
+    }
+
+    /// Holds the sync flight across re-quote and submission so delegated maintenance can't queue the same VTXOs in between,
+    /// then re-checks pending rounds inside the journal immediately before submitting.
+    static func submitRefresh(
+        _ quote: OnchainQuote, journal: OnchainOperationJournal, flight: WalletSync, reads: RefreshReads) async throws -> String {
+        guard quote.action == .refresh, ExitRules.current(elapsed: quote.elapsed()) else { throw OnchainFailure.changed }
+        guard !quote.feesUnknown || quote.hasUnknownFeeConsent else { throw OnchainFailure.changed }
+        let message = Mutex<String?>(nil)
+        try await flight.serialized {
+            let fresh = try await reads.requote()
+            guard quote.matches(fresh), ExitRules.current(elapsed: quote.elapsed()) else { throw OnchainFailure.changed }
+            let receipt = try await journal.perform(quote) {
+                let queued: Set<String>
+                do { queued = try await reads.pendingRoundVtxoIDs() }
+                catch { throw OnchainFailure.changed }
+                guard !quote.ids.contains(where: { queued.contains($0) }) else { throw OnchainFailure.changed }
+                return try await reads.refresh(quote.ids)
+            }
+            message.withLock { $0 = receipt }
+        }
+        guard let result = message.withLock({ $0 }) else { throw OnchainFailure.uncertain }
+        return result
+    }
+
+    private static func executeRefresh(_ session: WalletSession, _ quote: OnchainQuote, handles: Handles,
+                                       journal: OnchainOperationJournal) async throws -> String {
+        let flight = session.syncFlight
+        let reads = RefreshReads(
+            requote: {
+                try await Self.onchainQuote(
+                    handles,
+                    request: QuoteRequest(
+                        action: .refresh,
+                        ids: quote.ids,
+                        amount: quote.amount,
+                        destination: quote.destination,
+                        automatic: quote.automatic,
+                        estimate: !quote.hasUnknownFeeConsent))
+            },
+            pendingRoundVtxoIDs: { try await Self.pendingRoundVtxoIDs(handles) },
+            refresh: { ids in
+                let round = try await handles.wallet.refreshVtxosDelegated(vtxoIds: ids)
+                return OnchainReceipt(
+                    message: round.map { "Refresh submitted to delegated round \($0.id)." }
+                        ?? "No refresh round was needed.")
+            })
+        return try await Self.submitRefresh(quote, journal: journal, flight: flight, reads: reads)
     }
 
     private static func executeBoard(_ session: WalletSession, _ quote: OnchainQuote, handles: Handles, journal: OnchainOperationJournal,
@@ -639,10 +695,7 @@ extension WalletSession {
             case .board:
                 throw OnchainFailure.changed
             case .refresh:
-                let round = try await handles.wallet.refreshVtxosDelegated(vtxoIds: quote.ids)
-                return OnchainReceipt(
-                    message: round.map { "Refresh submitted to delegated round \($0.id)." }
-                        ?? "No refresh round was needed.")
+                throw OnchainFailure.invalid // Handled by the refresh path above.
             case .startExit:
                 throw OnchainFailure.invalid // Handled by the start path above.
             case .progress:

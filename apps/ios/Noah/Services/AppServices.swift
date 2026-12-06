@@ -105,33 +105,29 @@ final class AppServices: Sendable {
 
     /// Called by the app-wide foreground timer, on foreground entry and after a foreground open; never opens or
     /// recovers a wallet.
-    func syncInForeground() async {
+    func syncInForeground(waitIfRunning: Bool = false) async {
         do {
-            try await foregroundSync.run { [self] in
-                try await ForegroundExecution.checkActive()
-                try BackgroundExecution.checkActive()
-                guard await foregroundPassAllowed() else {
-                    await session.foregroundMaintenanceSettled()
-                    return
-                }
-                await WalletBackgroundActivity.shared.begin()
-                // A failed stage (on-chain sync offline, say) still leaves the Ark movements to update.
-                // If a foreground re-entry arrived mid-pass (dropped by foregroundSync), run one follow-up pass so
-                // its delegated maintenance doesn't wait until the next 60 s tick.
-                var failure: (any Error)?
-                var retriedForEntry = false
-                while true {
-                    do { try await session.syncInForeground() } catch {
-                        if failure == nil { failure = error }
-                        if error is CancellationError { break }
+            try await foregroundSync.run(
+                waitIfRunning: waitIfRunning,
+                admit: {
+                    try await ForegroundExecution.checkActive()
+                    try BackgroundExecution.checkActive()
+                },
+                stillNeeded: { [self] in await session.awaitingMaintenance }) { [self] in
+                    try await ForegroundExecution.checkActive()
+                    try BackgroundExecution.checkActive()
+                    guard await foregroundPassAllowed() else {
+                        await session.foregroundMaintenanceSettled()
+                        return
                     }
-                    guard !retriedForEntry, await session.awaitingMaintenance, await foregroundPassAllowed() else { break }
-                    retriedForEntry = true
+                    await WalletBackgroundActivity.shared.begin()
+                    // A failed stage (on-chain sync offline, say) still leaves the Ark movements to update.
+                    var failure: (any Error)?
+                    do { try await session.syncInForeground() } catch { failure = error }
+                    if !(failure is CancellationError) { await storeLnurlPayReceives() }
+                    await WalletBackgroundActivity.shared.end()
+                    if let failure { throw failure }
                 }
-                if !(failure is CancellationError) { await storeLnurlPayReceives() }
-                await WalletBackgroundActivity.shared.end()
-                if let failure { throw failure }
-            }
         } catch { /* A later foreground tick retries; no secrets or provider errors are logged. */ }
         // Ark payment reports that failed earlier, outside the wallet gates: posting reads no wallet and can take a while.
         await LnurlPayReports.shared.flush()

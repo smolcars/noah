@@ -365,19 +365,20 @@ struct HomeParityTests {
         await model.refreshRenewal()
         #expect(model.renewal == due && reads == 1)
 
-        await model.maintenanceChanged(true)
+        await model.maintenanceChanged(.init(awaiting: true, revision: 1))
         #expect(model.awaitingMaintenance && model.renewal == nil)
         await model.refreshRenewal()
         #expect(reads == 1 && model.renewal == nil)
 
         // Maintenance queued the VTXO in a delegated round, so settling reads nil without flashing the old card.
         current = nil
-        await model.maintenanceChanged(false)
+        await model.maintenanceChanged(.init(awaiting: false, revision: 2))
         #expect(!model.awaitingMaintenance && reads == 2 && model.renewal == nil)
     }
 
-    /// A pre-maintenance renewal read that resumes after maintenance settles must be discarded and followed by a fresh read.
-    @Test func inFlightRenewalSpanningMaintenanceDoesNotPublishStaleCard() async {
+    /// Even when a buffered maintenance stream coalesces a `true -> false` cycle to a single `false` at a higher revision,
+    /// an in-flight pre-cycle renewal read is discarded and followed by a fresh post-cycle read.
+    @Test func coalescedMaintenanceCycleDiscardsInFlightStaleRenewalAndReloads() async {
         let stale = HomeRenewal(ids: ["a"], sats: 1_500, blocksLeft: 126)
         let (started, markStarted) = AsyncStream<Void>.makeStream()
         let (resumeFirst, allowFirst) = AsyncStream<Void>.makeStream()
@@ -394,11 +395,12 @@ struct HomeParityTests {
             return nil
         }
         let model = HomeModel(dependencies: deps)
+        await model.maintenanceChanged(.init(awaiting: false, revision: 0))
         let first = Task { await model.refreshRenewal() }
         for await _ in started { break }
 
-        await model.maintenanceChanged(true)
-        await model.maintenanceChanged(false)
+        // A full `true (rev 1) -> false (rev 2)` cycle coalesced to just `(false, rev 2)`.
+        await model.maintenanceChanged(.init(awaiting: false, revision: 2))
         allowFirst.yield(())
         allowFirst.finish()
         await first.value

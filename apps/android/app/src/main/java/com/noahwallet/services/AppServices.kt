@@ -222,12 +222,17 @@ class AppServices private constructor(private val context: Context) {
         if (!walletMutationHeld) { lifecycle.withWalletMutation { openWallet(walletMutationHeld = true, foreground, customWait,
             lateCompletion) }; return@withContext }
         prepareOpen(walletMutationHeld, foreground)
-        if (foreground) foregroundWork.entered()
-        val store = com.noahwallet.services.wallet.EsploraSettings(settings)
-        val custom = foreground && customWait != null && variant != "regtest"
-        val endpoint = if (custom && !session.isOpen) store.resolve(variant) else null
-        if (endpoint != null && customWait != null) openWithCustomEndpoint(endpoint, customWait, lateCompletion)
-        else if (foreground) walletOpener.openInForeground() else walletOpener.ensureOpen()
+        val opening = foreground && !session.isOpen
+        if (opening) foregroundWork.entered()
+        try {
+            val store = com.noahwallet.services.wallet.EsploraSettings(settings)
+            val custom = opening && customWait != null && variant != "regtest"
+            val endpoint = if (custom) store.resolve(variant) else null
+            if (endpoint != null && customWait != null) openWithCustomEndpoint(endpoint, customWait, lateCompletion)
+            else if (foreground) walletOpener.openInForeground() else walletOpener.ensureOpen()
+        } finally {
+            if (opening && !session.isOpen) foregroundWork.clearAwaitingMaintenance()
+        }
     }
 
     /** Called holding the wallet mutation: settles restore and refuses suspended or ineligible wallets. */
@@ -327,8 +332,8 @@ class AppServices private constructor(private val context: Context) {
         checkRestoredVtxos = { session.checkRestoredVtxos(AppLog(context, "restore")::w) },
         log = AppLog(context, "wallet")::i,
     )
-    /** True from a foreground entry until that entry's delegated maintenance stage finishes (succeeded or failed). */
-    val awaitingMaintenance = foregroundWork.awaitingMaintenance
+    /** Snapshot from a foreground entry until that entry's delegated maintenance stage finishes (succeeded or failed). */
+    internal val maintenanceState = foregroundWork.maintenanceState
     /** Marks a foreground entry before Home's initial reads so Renew waits for automatic maintenance. */
     fun markForegroundEntering() = foregroundWork.entered()
 
@@ -350,7 +355,11 @@ class AppServices private constructor(private val context: Context) {
      * a wallet that has just opened does.
      */
     @OptIn(InternalCoroutinesApi::class)
-    suspend fun syncInForeground(budget: com.noahwallet.recurring.RecurringBudget, entering: Boolean = false) {
+    suspend fun syncInForeground(
+        budget: com.noahwallet.recurring.RecurringBudget,
+        entering: Boolean = false,
+        waitIfRunning: Boolean = entering,
+    ) {
         if (entering) foregroundWork.entered()
         val cancellation = currentCoroutineContext().job.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { cause ->
             if (cause != null) budget.revoke()
@@ -359,7 +368,11 @@ class AppServices private constructor(private val context: Context) {
             withContext(Dispatchers.IO + com.noahwallet.services.wallet.WalletExecutionBudget(budget)) {
                 // A failed pass is retried by the next foreground tick, without provider diagnostics.
                 val failure = runCatching {
-                    foregroundSync.run {
+                    foregroundSync.run(
+                        waitIfRunning = waitIfRunning,
+                        admit = { budget.available },
+                        stillNeeded = { foregroundWork.maintenanceState.value.awaiting },
+                    ) {
                         currentCoroutineContext().ensureActive()
                         if (!budget.available) return@run
                         if (!foregroundSyncAllowed()) {
@@ -382,15 +395,8 @@ class AppServices private constructor(private val context: Context) {
 
     /** The pass's stages, then the LNURL-pay payer data: a failed stage (on-chain sync offline, say) still leaves the Ark movements. */
     private suspend fun runForegroundWork() {
-        var failure: Throwable? = null
-        var retriedForEntry = false
-        while (true) {
-            val error = runCatching { foregroundWork.run(session.walletChanges.value) }.exceptionOrNull()
-            if (error is CancellationException) throw error
-            if (error != null && failure == null) failure = error
-            if (retriedForEntry || !foregroundWork.awaitingMaintenance.value || !foregroundSyncAllowed()) break
-            retriedForEntry = true
-        }
+        val failure = runCatching { foregroundWork.run(session.walletChanges.value) }.exceptionOrNull()
+        if (failure is CancellationException) throw failure
         storeLnurlPayReceives()
         failure?.let { throw it }
     }

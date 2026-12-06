@@ -15,7 +15,7 @@ struct ForegroundPassTests {
               maintenance: { calls.withLock { $0.append("maintenance") } },
               claimLightning: { calls.withLock { $0.append("lightning") } },
               progressExits: { calls.withLock { $0.append("exits") }; try await progressExits() },
-              takeMaintenance: { due.withLock { taken in defer { taken = false }; return taken } },
+              takeMaintenance: { due.withLock { taken in defer { taken = false }; return taken ? 1 : nil } },
               maintenanceFailed: { due.withLock { $0 = true } },
               refreshes: { 0 })
     }
@@ -181,22 +181,22 @@ struct ForegroundPassTests {
 
     @Test func maintenanceSettledFiresAfterSuccessAndFailureButNotCancellation() async throws {
         struct Offline: Error {}
-        let settled = Locked(0), due = Locked(true)
+        let settled = Locked<[UInt64]>([]), due = Locked(true)
         var pass = Self.pass(Locked([]), due: due)
-        pass.maintenanceSettled = { settled.withLock { $0 += 1 } }
+        pass.maintenanceSettled = { epoch in settled.withLock { $0.append(epoch) } }
         try await WalletSync().run(pass.stages)
-        #expect(settled.withLock { $0 } == 1)
+        #expect(settled.withLock { $0 } == [1])
 
         // Failed offline: maintenanceSettled still fires so Home can surface Renew if needed.
         due.withLock { $0 = true }
         pass.maintenance = { throw Offline() }
         await #expect(throws: Offline.self) { try await WalletSync().run(pass.stages) }
-        #expect(settled.withLock { $0 } == 2)
+        #expect(settled.withLock { $0 } == [1, 1])
 
         // Cancelled: entry didn't finish, so the Renew hold stays in place for the next return.
         due.withLock { $0 = true }
         pass.maintenance = { throw CancellationError() }
         await #expect(throws: CancellationError.self) { try await WalletSync().run(pass.stages) }
-        #expect(settled.withLock { $0 } == 2)
+        #expect(settled.withLock { $0 } == [1, 1])
     }
 }

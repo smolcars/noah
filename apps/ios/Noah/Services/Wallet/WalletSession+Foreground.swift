@@ -8,12 +8,12 @@ extension WalletSession {
         var syncOnchain, sync, maintenance, claimLightning: @Sendable () async throws -> Void
         /// Moves exits at bark's own fee rate; calls nothing without a live one (`progressPendingExits`).
         var progressExits: @Sendable () async throws -> Void
-        /// Whether a foreground entry left delegated maintenance due; taking it clears it.
-        var takeMaintenance: @Sendable () async -> Bool
+        /// Whether a foreground entry left delegated maintenance due; taking it clears it and returns its epoch.
+        var takeMaintenance: @Sendable () async -> UInt64?
         /// A maintenance that failed: due again for the next pass.
         var maintenanceFailed: @Sendable () async -> Void
-        /// Called once a maintenance attempt finishes (succeeded or failed), clearing the entry's Renew hold.
-        var maintenanceSettled: @Sendable () async -> Void = {}
+        /// Called once a maintenance attempt finishes (succeeded or failed), clearing the entry's Renew hold if its epoch is still current.
+        var maintenanceSettled: @Sendable (UInt64) async -> Void = { _ in }
         /// How many refreshes bark has recorded, failed ones included (its `bark.round` refresh movements).
         var refreshes: @Sendable () async throws -> Int
         /// After a backup restore, until it's done: sync, then check each spendable VTXO with the server
@@ -36,7 +36,7 @@ extension WalletSession {
                 },
                 takeMaintenance: { await session.takeForegroundMaintenance() },
                 maintenanceFailed: { await session.foregroundMaintenanceFailed() },
-                maintenanceSettled: { await session.foregroundMaintenanceSettled() },
+                maintenanceSettled: { await session.foregroundMaintenanceSettled(epoch: $0) },
                 refreshes: { try await handles.wallet.history().count { HistoryMapping.subsystemID($0) == "bark.round:refresh" } },
                 checkRestoredVtxos: { try await session.checkRestoredVtxos(handles) })
         }
@@ -61,13 +61,13 @@ extension WalletSession {
             return [
                 checkRestoredVtxos,
                 {
-                    guard await takeMaintenance() else { return try await sync() }
+                    guard let epoch = await takeMaintenance() else { return try await sync() }
                     let created = try? await refreshes()
                     do {
                         try await maintenance()
-                        await maintenanceSettled()
+                        await maintenanceSettled(epoch)
                     } catch {
-                        if !(error is CancellationError) { await maintenanceSettled() }
+                        if !(error is CancellationError) { await maintenanceSettled(epoch) }
                         if let created, let now = try? await refreshes(), now > created { throw error }
                         await maintenanceFailed()
                         throw error

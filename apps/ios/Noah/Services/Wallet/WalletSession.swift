@@ -55,37 +55,54 @@ actor WalletSession {
     func appBecameActive() {
         exitProgressSince = exitProgressSince.map { _ in Date() }
         if isOpen {
-            maintenanceDue = true
-            setAwaitingMaintenance(true)
+            armForegroundMaintenance()
         }
+    }
+    /// Snapshot of the entry maintenance hold; `revision` advances on every transition so buffered streams can't coalesce a cycle away.
+    struct MaintenanceSnapshot: Equatable, Sendable {
+        var awaiting = false
+        var revision: UInt64 = 0
     }
     /// Set by each foreground entry (a foreground open, the app coming back); the next foreground pass
     /// takes it and runs bark's delegated maintenance once (`syncInForeground`). Cleared by every close.
     private var maintenanceDue = false
+    /// Incremented on every foreground entry or open so an older pass settling can't clear a newer entry's hold.
+    private var maintenanceEpoch: UInt64 = 0
     /// True from a foreground open or return until that entry's delegated maintenance stage finishes
     /// (succeeded or failed), so Home doesn't flash the Renew nudge before automatic renewal runs.
-    private(set) var awaitingMaintenance = false
-    private var maintenanceObservers: [UUID: AsyncStream<Bool>.Continuation] = [:]
-    func maintenanceChanges() -> AsyncStream<Bool> {
+    private(set) var maintenanceSnapshot = MaintenanceSnapshot()
+    var awaitingMaintenance: Bool { maintenanceSnapshot.awaiting }
+    private var maintenanceObservers: [UUID: AsyncStream<MaintenanceSnapshot>.Continuation] = [:]
+    func maintenanceChanges() -> AsyncStream<MaintenanceSnapshot> {
         let id = UUID()
-        let (stream, continuation) = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let (stream, continuation) = AsyncStream<MaintenanceSnapshot>.makeStream(bufferingPolicy: .bufferingNewest(1))
         maintenanceObservers[id] = continuation
-        continuation.yield(awaitingMaintenance)
+        continuation.yield(maintenanceSnapshot)
         continuation.onTermination = { _ in Task { await self.removeMaintenanceObserver(id) } }
         return stream
     }
     private func removeMaintenanceObserver(_ id: UUID) { maintenanceObservers[id] = nil }
-    private func setAwaitingMaintenance(_ awaiting: Bool) {
-        guard awaitingMaintenance != awaiting else { return }
-        awaitingMaintenance = awaiting
-        for observer in maintenanceObservers.values { observer.yield(awaiting) }
+    private func armForegroundMaintenance() {
+        maintenanceEpoch += 1
+        maintenanceDue = true
+        setAwaitingMaintenance(true)
     }
-    func takeForegroundMaintenance() -> Bool {
-        defer { maintenanceDue = false }
-        return maintenanceDue
+    private func setAwaitingMaintenance(_ awaiting: Bool) {
+        guard maintenanceSnapshot.awaiting != awaiting else { return }
+        maintenanceSnapshot.awaiting = awaiting
+        maintenanceSnapshot.revision += 1
+        for observer in maintenanceObservers.values { observer.yield(maintenanceSnapshot) }
+    }
+    func takeForegroundMaintenance() -> UInt64? {
+        guard maintenanceDue else { return nil }
+        maintenanceDue = false
+        return maintenanceEpoch
     }
     /// The entry's delegated maintenance stage finished (succeeded or failed); Home may show Renew if still due.
-    func foregroundMaintenanceSettled() { setAwaitingMaintenance(false) }
+    func foregroundMaintenanceSettled(epoch: UInt64? = nil) {
+        if let epoch, epoch != maintenanceEpoch { return }
+        setAwaitingMaintenance(false)
+    }
     /// The pass's maintenance failed: the next pass runs it again.
     func foregroundMaintenanceFailed() { if isOpen { maintenanceDue = true } }
     /// Serializes the app's own exit progress (foreground pass, background jobs, Check the chain): two
@@ -243,8 +260,13 @@ actor WalletSession {
                 let foreground = Self.backgroundOwner == nil
                 let handles = try await opener(mnemonic, datadir, appVersion, false)
                 exitProgressSince = foreground ? Date() : nil
-                maintenanceDue = foreground
-                setAwaitingMaintenance(foreground)
+                if foreground {
+                    armForegroundMaintenance()
+                } else {
+                    maintenanceEpoch += 1
+                    maintenanceDue = false
+                    setAwaitingMaintenance(false)
+                }
                 state = .open(handles)
                 return handles
             } catch {
@@ -309,6 +331,7 @@ actor WalletSession {
                 throw error
             }
             exitProgressSince = nil
+            maintenanceEpoch += 1
             maintenanceDue = false
             setAwaitingMaintenance(false)
             state = reservation.map { .reserved($0.id) } ?? .closed
@@ -340,8 +363,7 @@ actor WalletSession {
             exitProgressSince = nil
             throw error
         }
-        maintenanceDue = true
-        setAwaitingMaintenance(true)
+        armForegroundMaintenance()
         state = .open(handles)
     }
 
@@ -430,8 +452,9 @@ actor WalletSession {
             throw error
         }
         if self === WalletSession.shared { await SendPaymentController.shared.reloadForWalletChange() }
+        maintenanceEpoch += 1
         maintenanceDue = true
-        setAwaitingMaintenance(true)
+        setAwaitingMaintenance(false)
         state = .open(handles)
     }
 

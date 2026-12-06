@@ -112,4 +112,38 @@ struct RenewSubmissionTests {
         let message = try await submit(journal, flight: flight, tip: Shared<UInt32>(1_000), submitted: submitted)
         #expect(message == "submitted" && submitted.current == 1)
     }
+
+    @Test func manualRefreshWaitsForSyncFlightAndRefusesCoinsQueuedDuringWait() async throws {
+        let (journal, directory) = try journal()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let flight = WalletSync()
+        let queued = Shared<Set<String>>([])
+        let submitted = Shared(0)
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        let maintenance = Task { try await flight.serialized { for await _ in gate { break } } }
+        try await Task.sleep(for: .milliseconds(100))
+        let manual = Task {
+            try await WalletSession.submitRefresh(
+                Self.quote,
+                journal: journal,
+                flight: flight,
+                reads: .init(
+                    requote: { Self.quote },
+                    pendingRoundVtxoIDs: { queued.current },
+                    refresh: { _ in
+                        submitted.set(submitted.current + 1)
+                        return OnchainReceipt(message: "submitted")
+                    }))
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(submitted.current == 0)
+        // Delegated maintenance queues VTXO "a" before releasing the sync flight.
+        queued.set(["a"])
+        release.yield(())
+        release.finish()
+        try await maintenance.value
+        await #expect(throws: OnchainFailure.changed) { try await manual.value }
+        #expect(submitted.current == 0)
+        #expect(try await journal.loadAll().isEmpty)
+    }
 }

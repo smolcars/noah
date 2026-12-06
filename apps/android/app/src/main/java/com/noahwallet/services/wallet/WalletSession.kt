@@ -495,7 +495,9 @@ class WalletSession internal constructor(
 
     suspend fun peekPublicKey(index: UInt): String = withOpen { it.peekPublicKey(index) }
 
-    suspend fun maintenanceDelegated() = withOpen { it.maintenanceDelegated() }
+    suspend fun maintenanceDelegated() = withOpen { handles ->
+        (handles.synchronization ?: syncFlight).serialized { handles.maintenanceDelegated() }
+    }
     suspend fun bolt11Invoice(amountSats: ULong): String = withOpen { it.bolt11Invoice(amountSats) }
     suspend fun lightningInvoice(amountSats: ULong, description: String?): String = withOpen { it.lightningInvoice(amountSats, description) }
     suspend fun newArkAddress(): String = withOpen { it.newArkAddress() }
@@ -585,8 +587,17 @@ class WalletSession internal constructor(
         newRun: (List<String>) -> Unit = {}, shortOfFunds: (Map<String, Long>) -> Unit = {}): String = withM6(executing = true) { handles ->
         val threshold = if (renewal) WalletConfiguration.base(variant).vtxoRefreshExpiryThreshold.toUInt() else null
         onchainMutation.withLock {
-            onchainOperations(handles, executing = true).execute(quote, funding, renewalThreshold = threshold, keepOnchain = keepOnchain, kept = kept,
-                recordClaim = recordClaim, newRun = newRun, shortOfFunds = shortOfFunds)
+            val run: suspend () -> String = {
+                onchainOperations(handles, executing = true).execute(quote, funding, renewalThreshold = threshold, keepOnchain = keepOnchain, kept = kept,
+                    recordClaim = recordClaim, newRun = newRun, shortOfFunds = shortOfFunds)
+            }
+            if (quote.action == OnchainAction.refresh) {
+                var result = ""
+                (handles.synchronization ?: syncFlight).serialized { result = run() }
+                result
+            } else {
+                run()
+            }
         }
     }
     internal suspend fun exitCosts(ids: List<String>): Map<String, com.noahwallet.onchain.ExitCosts.Cost?> = withM6 { onchainOperations(it).exitCosts(ids) }

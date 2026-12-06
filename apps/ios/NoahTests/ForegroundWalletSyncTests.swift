@@ -55,4 +55,54 @@ struct ForegroundWalletSyncTests {
             #expect(passes.withLock { $0 } == 2)
         }
     }
+
+    /// A foreground re-entry (`waitIfRunning: true`) waits for a revoked in-flight pass and runs under its own live budget;
+    /// a waiter whose own budget was revoked skips without entering the outer gates.
+    @Test func waitingReentryRunsUnderItsOwnLiveBudgetAfterRevokedPassEnds() async throws {
+        let configuration = WalletMutationGate(), mutation = WalletMutationGate()
+        let foreground = ForegroundWalletSync(configuration: configuration, mutation: mutation)
+        let firstEntered = RecurringReservationTests.Gate()
+        let firstFinish = RecurringReservationTests.Gate()
+        let passes = RecurringExecutorTests.Locked<[String]>([])
+        let budget1 = RecurringSubmissionBudget()
+        let budget2 = RecurringSubmissionBudget()
+        let budget3 = RecurringSubmissionBudget()
+
+        let pass1 = Task {
+            try await RecurringSubmissionBudget.$current.withValue(budget1) {
+                try await foreground.run {
+                    passes.withLock { $0.append("pass1") }
+                    await firstEntered.release()
+                    await firstFinish.wait()
+                }
+            }
+        }
+        await firstEntered.wait()
+        // App leaves foreground (revoking pass1), returns (pass2), leaves again (revoking pass2), then returns (pass3).
+        budget1.revoke()
+        let pass2 = Task {
+            try? await RecurringSubmissionBudget.$current.withValue(budget2) {
+                try await foreground.run(waitIfRunning: true, admit: { try BackgroundExecution.checkActive() }) {
+                    passes.withLock { $0.append("pass2") }
+                }
+            }
+        }
+        let pass3 = Task {
+            try await RecurringSubmissionBudget.$current.withValue(budget3) {
+                try await foreground.run(waitIfRunning: true, admit: { try BackgroundExecution.checkActive() }) {
+                    try BackgroundExecution.checkActive()
+                    passes.withLock { $0.append("pass3") }
+                }
+            }
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while await foreground.waitingCount < 2, ContinuousClock.now < deadline { await Task.yield() }
+        try #require(await foreground.waitingCount == 2)
+        budget2.revoke()
+        await firstFinish.release()
+        _ = try await pass1.value
+        _ = await pass2.value
+        _ = try await pass3.value
+        #expect(passes.withLock { $0 } == ["pass1", "pass3"])
+    }
 }

@@ -62,8 +62,8 @@ final class HomeModel {
         var autoBoards: () async throws -> [AutoBoardCompletion]
         var backgroundSnapshot: () async -> WalletBackgroundActivity.Snapshot
         var backgroundChanges: () async -> AsyncStream<WalletBackgroundActivity.Snapshot> = { AsyncStream { $0.finish() } }
-        var awaitingMaintenance: () async -> Bool = { false }
-        var maintenanceChanges: () async -> AsyncStream<Bool> = { AsyncStream { $0.finish() } }
+        var maintenanceSnapshot: () async -> WalletSession.MaintenanceSnapshot = { .init() }
+        var maintenanceChanges: () async -> AsyncStream<WalletSession.MaintenanceSnapshot> = { AsyncStream { $0.finish() } }
         var walletChanges: () async throws -> AsyncThrowingStream<String, Error> = { AsyncThrowingStream { $0.finish() } }
         var backupChanges: () -> AsyncStream<PersistedBackupState> = { AsyncStream { $0.finish() } }
         var boardingChanges: () -> AsyncStream<Void> = { AsyncStream { $0.finish() } }
@@ -90,7 +90,7 @@ final class HomeModel {
                 },
                 backgroundSnapshot: { await WalletBackgroundActivity.shared.snapshot },
                 backgroundChanges: { await WalletBackgroundActivity.shared.changes() },
-                awaitingMaintenance: { await WalletSession.shared.awaitingMaintenance },
+                maintenanceSnapshot: { await WalletSession.shared.maintenanceSnapshot },
                 maintenanceChanges: { await WalletSession.shared.maintenanceChanges() },
                 walletChanges: {
                     let events = try await WalletSession.shared.stateChanges()
@@ -132,6 +132,7 @@ final class HomeModel {
     private var roundsRefreshPending = false
     private var completionRevision: UInt64?
     private var backgroundRevision: UInt64?
+    private var maintenanceRevision: UInt64?
     private(set) var nextRoundCheck: Date?
     private(set) var bannerNow = Date()
     // swiftlint:disable:next discouraged_optional_collection - nil until the seen set loads
@@ -211,10 +212,13 @@ final class HomeModel {
         if completed { await refreshRenewal() }
     }
 
-    func maintenanceChanged(_ awaiting: Bool) async {
-        let settled = awaitingMaintenance && !awaiting
-        awaitingMaintenance = awaiting
-        if awaiting {
+    func maintenanceChanged(_ snapshot: WalletSession.MaintenanceSnapshot) async {
+        guard maintenanceRevision.map({ snapshot.revision >= $0 }) ?? true else { return }
+        let advanced = maintenanceRevision.map { snapshot.revision > $0 } ?? false
+        maintenanceRevision = snapshot.revision
+        let settled = !snapshot.awaiting && (awaitingMaintenance || advanced)
+        awaitingMaintenance = snapshot.awaiting
+        if snapshot.awaiting {
             renewalGeneration += 1
             renewalRefreshPending = false
             renewal = nil
@@ -226,9 +230,9 @@ final class HomeModel {
     }
 
     func observeMaintenance() async {
-        for await awaiting in await dependencies.maintenanceChanges() {
+        for await snapshot in await dependencies.maintenanceChanges() {
             guard !Task.isCancelled else { return }
-            await maintenanceChanged(awaiting)
+            await maintenanceChanged(snapshot)
         }
     }
 
@@ -330,7 +334,7 @@ final class HomeModel {
 
     func refresh(currency: String) async {
         updateBackup(dependencies.backup())
-        await maintenanceChanged(await dependencies.awaitingMaintenance())
+        await maintenanceChanged(await dependencies.maintenanceSnapshot())
         await backgroundChanged(await dependencies.backgroundSnapshot())
         await refreshAutoBoards()
         await refreshRounds(force: true)

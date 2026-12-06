@@ -4,7 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * What bark's daemon did while Noah is in front, done by Noah itself so no round is ever joined interactively: each
@@ -35,22 +37,33 @@ internal class ForegroundWalletWork(
     /** The app log: a pass that runs maintenance (after a launch or a return to the front) logs its stages' timing. */
     private val log: (String) -> Unit = {},
 ) {
+    /** Snapshot of the entry maintenance hold; [revision] advances on every transition so fast cycles can't coalesce away. */
+    data class MaintenanceState(val awaiting: Boolean = false, val revision: Long = 0)
+
     private val maintenanceDue = AtomicBoolean(false)
-    private val _awaitingMaintenance = MutableStateFlow(false)
-    /** True from a foreground entry until that entry's delegated maintenance stage finishes (succeeded or failed). */
-    val awaitingMaintenance: StateFlow<Boolean> = _awaitingMaintenance.asStateFlow()
+    private val entryEpoch = AtomicLong(0)
+    private val _maintenanceState = MutableStateFlow(MaintenanceState())
+    /** Snapshot from a foreground entry until that entry's delegated maintenance stage finishes (succeeded or failed). */
+    val maintenanceState: StateFlow<MaintenanceState> = _maintenanceState.asStateFlow()
     /** The open ([WalletSession.walletChanges]) the last pass ran on; passes never overlap ([ForegroundWalletSync]). */
     @Volatile private var lastOpen: Long? = null
 
     /** The app came to the front: the next pass that runs also runs delegated maintenance, once. */
     fun entered() {
+        entryEpoch.incrementAndGet()
         maintenanceDue.set(true)
-        _awaitingMaintenance.value = true
+        setAwaiting(true)
     }
 
     /** Clears the Renew hold when a foreground pass is skipped (e.g. wallet not open or suspended). */
     fun clearAwaitingMaintenance() {
-        _awaitingMaintenance.value = false
+        setAwaiting(false)
+    }
+
+    private fun setAwaiting(awaiting: Boolean) {
+        _maintenanceState.update { current ->
+            if (current.awaiting == awaiting) current else MaintenanceState(awaiting, current.revision + 1)
+        }
     }
 
     /**
@@ -61,6 +74,7 @@ internal class ForegroundWalletWork(
      * it) doesn't: each try would leave another failed renewal in history, so the next entry tries again.
      */
     suspend fun run(open: Long) {
+        val epoch = entryEpoch.get()
         val maintain = maintenanceDue.getAndSet(false) or (open != lastOpen)
         lastOpen = open
         var settled = !maintain
@@ -68,7 +82,7 @@ internal class ForegroundWalletWork(
         fun timed(stage: String, work: suspend () -> Unit): suspend () -> Unit = timing?.let { { it.run(stage, work) } } ?: work
         try {
             if (maintain) WalletSync.attemptAll(timed("wallet sync", sync), checkRestoredVtxos, timed("delegated maintenance") {
-                runMaintenance { settled = true }
+                runMaintenance(epoch) { settled = true }
             }, timed("exit progress", progressExits), timed("on-chain sync", syncOnchain))
             else WalletSync.attemptAll(sync, checkRestoredVtxos, progressExits, syncOnchain)
         } finally {
@@ -76,16 +90,16 @@ internal class ForegroundWalletWork(
         }
     }
 
-    private suspend fun runMaintenance(onSettled: () -> Unit) {
+    private suspend fun runMaintenance(epoch: Long, onSettled: () -> Unit) {
         val created = readRefreshes()
         try {
             maintenance()
-            _awaitingMaintenance.value = false
+            if (entryEpoch.get() == epoch) setAwaiting(false)
             onSettled()
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (@Suppress("TooGenericExceptionCaught") error: Exception) { // any maintenance failure is rethrown after clearing the Renew hold
-            _awaitingMaintenance.value = false
+            if (entryEpoch.get() == epoch) setAwaiting(false)
             val now = if (created == null) null else readRefreshes()
             if (created != null && now != null && now > created) onSettled()
             throw error
