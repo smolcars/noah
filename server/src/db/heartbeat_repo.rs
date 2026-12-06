@@ -34,18 +34,20 @@ impl<'a> HeartbeatRepository<'a> {
     }
 
     /// Marks a heartbeat notification as responded for the owning user.
+    /// Accepts a reply after the pending window: push delivery can be hours late on idle phones.
     pub async fn mark_as_responded(&self, notification_id: &str, pubkey: &str) -> Result<bool> {
         let result = sqlx::query(
             "UPDATE heartbeat_notifications
              SET responded_at = now(), status = $1
              WHERE notification_id = $2
                AND pubkey = $3
-               AND status = $4",
+               AND status IN ($4, $5)",
         )
         .bind(HeartbeatStatus::Responded.to_string())
         .bind(notification_id)
         .bind(pubkey)
         .bind(HeartbeatStatus::Pending.to_string())
+        .bind(HeartbeatStatus::Timeout.to_string())
         .execute(self.pool)
         .await?;
 
