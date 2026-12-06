@@ -75,6 +75,114 @@ async fn test_heartbeat_response_success() {
 
 #[tracing_test::traced_test]
 #[tokio::test]
+async fn test_late_heartbeat_response_counts_and_prevents_deregistration() {
+    let (app, app_state, _guard) = setup_test_app().await;
+
+    let user = TestUser::new();
+    create_test_user(&app_state, &user, None).await;
+    let access_token = user.access_token(&app_state);
+    let pubkey = user.pubkey().to_string();
+
+    // A full streak of missed heartbeats; the newest one was answered hours late.
+    for i in 0..HEARTBEAT_DEREGISTRATION_MISS_THRESHOLD {
+        HeartbeatRepository::create_with_status_and_sent_at(
+            &app_state.db_pool,
+            &pubkey,
+            &format!("timeout-{}", i),
+            HeartbeatStatus::Timeout,
+            Utc::now() - Duration::days(HEARTBEAT_DEREGISTRATION_MISS_THRESHOLD - i),
+        )
+        .await
+        .unwrap();
+    }
+    let late_id = format!("timeout-{}", HEARTBEAT_DEREGISTRATION_MISS_THRESHOLD - 1);
+    let heartbeat_repo = HeartbeatRepository::new(&app_state.db_pool);
+    assert_eq!(
+        heartbeat_repo.get_users_to_deregister().await.unwrap(),
+        vec![pubkey.clone()]
+    );
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method(http::Method::POST)
+                .uri("/v0/heartbeat_response")
+                .header(http::header::CONTENT_TYPE, "application/json")
+                .header(
+                    http::header::AUTHORIZATION,
+                    format!("Bearer {}", access_token),
+                )
+                .body(Body::from(
+                    serde_json::to_vec(&json!({ "notification_id": late_id })).unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let (status, responded_at) =
+        HeartbeatRepository::find_status_and_responded_at(&app_state.db_pool, &late_id)
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(status, HeartbeatStatus::Responded.to_string());
+    assert!(responded_at.is_some());
+    assert!(
+        heartbeat_repo
+            .get_users_to_deregister()
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tracing_test::traced_test]
+#[tokio::test]
+async fn test_heartbeat_response_does_not_undo_deregistration() {
+    let (app, app_state, _guard) = setup_test_app().await;
+
+    let user = TestUser::new();
+    create_test_user(&app_state, &user, None).await;
+    let access_token = user.access_token(&app_state);
+    let pubkey = user.pubkey().to_string();
+
+    // The reply marked its heartbeat, then a deregistration committed before the reply set the status.
+    let notification_id = HeartbeatRepository::new(&app_state.db_pool)
+        .create_notification(&pubkey)
+        .await
+        .unwrap();
+    let user_repo = UserRepository::new(&app_state.db_pool);
+    user_repo
+        .set_status(&pubkey, UserStatus::Deregistered)
+        .await
+        .unwrap();
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method(http::Method::POST)
+                .uri("/v0/heartbeat_response")
+                .header(http::header::CONTENT_TYPE, "application/json")
+                .header(
+                    http::header::AUTHORIZATION,
+                    format!("Bearer {}", access_token),
+                )
+                .body(Body::from(
+                    serde_json::to_vec(&json!({ "notification_id": notification_id })).unwrap(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let user_record = user_repo.find_by_pubkey(&pubkey).await.unwrap().unwrap();
+    assert_eq!(user_record.status, UserStatus::Deregistered);
+}
+
+#[tracing_test::traced_test]
+#[tokio::test]
 async fn test_heartbeat_response_invalid_notification_id() {
     let (app, app_state, _guard) = setup_test_app().await;
 

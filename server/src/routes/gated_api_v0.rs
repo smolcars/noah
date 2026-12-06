@@ -1231,7 +1231,7 @@ pub async fn heartbeat_response(
 
     let user_repo = UserRepository::new(&state.db_pool);
     user_repo
-        .set_status(&auth_payload.key, UserStatus::Active)
+        .activate_unless_deregistered(&auth_payload.key)
         .await?;
 
     Ok(Json(DefaultSuccessPayload { success: true }))
