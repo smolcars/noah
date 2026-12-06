@@ -441,7 +441,7 @@ class AppModel(application: Application, val settings: SettingsStorage = Setting
             launchState = LaunchState.existingWallet
             open = true; onboarded = services.isOnboarded()
             if (!onboarded) step = OnboardingNavigation.resumeStep
-            refresh(); services.startServerServices()
+            refresh(); services.startServerServices(); syncInBackground()
         } else { error = "Couldn't open your wallet. Please try again."; retriesOpen = true } // the default server's open: retried
     }
 

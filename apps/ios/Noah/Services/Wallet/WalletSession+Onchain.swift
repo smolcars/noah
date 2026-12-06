@@ -514,7 +514,8 @@ extension WalletSession {
         case .board:
             throw OnchainFailure.changed // Boards must use the retained signed preparation.
         case .refresh:
-            let available = try await handles.wallet.vtxos().filter { $0.state == .spendable }
+            let queued = try await Self.pendingRoundVtxoIDs(handles)
+            let available = try await handles.wallet.vtxos().filter { $0.state == .spendable && !queued.contains($0.id) }
             let selected = available.filter { ids.contains($0.id) }
             guard !ids.isEmpty, selected.count == ids.count else { throw OnchainFailure.changed }
             quote.amount = selected.reduce(0) { $0 + $1.amountSats }

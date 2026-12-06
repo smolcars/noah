@@ -222,6 +222,7 @@ class AppServices private constructor(private val context: Context) {
         if (!walletMutationHeld) { lifecycle.withWalletMutation { openWallet(walletMutationHeld = true, foreground, customWait,
             lateCompletion) }; return@withContext }
         prepareOpen(walletMutationHeld, foreground)
+        if (foreground) foregroundWork.entered()
         val store = com.noahwallet.services.wallet.EsploraSettings(settings)
         val custom = foreground && customWait != null && variant != "regtest"
         val endpoint = if (custom && !session.isOpen) store.resolve(variant) else null
@@ -381,8 +382,15 @@ class AppServices private constructor(private val context: Context) {
 
     /** The pass's stages, then the LNURL-pay payer data: a failed stage (on-chain sync offline, say) still leaves the Ark movements. */
     private suspend fun runForegroundWork() {
-        val failure = runCatching { foregroundWork.run(session.walletChanges.value) }.exceptionOrNull()
-        if (failure is CancellationException) throw failure
+        var failure: Throwable? = null
+        var retriedForEntry = false
+        while (true) {
+            val error = runCatching { foregroundWork.run(session.walletChanges.value) }.exceptionOrNull()
+            if (error is CancellationException) throw error
+            if (error != null && failure == null) failure = error
+            if (retriedForEntry || !foregroundWork.awaitingMaintenance.value || !foregroundSyncAllowed()) break
+            retriedForEntry = true
+        }
         storeLnurlPayReceives()
         failure?.let { throw it }
     }

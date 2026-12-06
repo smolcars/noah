@@ -30,7 +30,7 @@ struct VtxoModel: Identifiable, Equatable, Sendable {
     }
     var status: String { statusID?.label ?? state }
     var eligible: Bool { ExitRules.eligible(state: state, amount: amount) }
-    var refreshable: Bool { state == "Spendable" }
+    var refreshable: Bool { state == "Spendable" && !inPendingRound }
 }
 
 struct ExitModel: Identifiable, Equatable, Sendable {

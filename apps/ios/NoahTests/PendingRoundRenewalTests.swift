@@ -192,4 +192,18 @@ struct PendingRoundRenewalTests {
         }
         #expect(calls.withLock { $0 } == ["sync", "progress", "refresh:c"])
     }
+
+    @Test func progressCancellationPropagatesImmediately() async throws {
+        let calls = Locked<[String]>([])
+        let wallet = Locked(FakeWallet(
+            rounds: [.delegatedPending],
+            movements: [.init(subsystemName: "bark.round", status: "pending", inputVtxoIds: ["a"])],
+            due: [.init(id: "c", exitDepth: 1)],
+            expiring: ["c"],
+            progressError: CancellationError()))
+        await #expect(throws: CancellationError.self) {
+            try await PendingRoundRenewal.runDelegatedMaintenance(Self.access(wallet, calls: calls))
+        }
+        #expect(calls.withLock { $0 } == ["sync", "progress"])
+    }
 }

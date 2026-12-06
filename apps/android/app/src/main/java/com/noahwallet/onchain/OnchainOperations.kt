@@ -185,7 +185,8 @@ internal class OnchainOperations(
         }
     }
     private suspend fun vtxoQuote(base: OnchainQuote, ids: List<String>, estimate: Boolean): OnchainQuote {
-        val selected = wallet.vtxos().filter { vtxoState(it.state) == "Spendable" && it.id in ids }
+        val queued = if (base.action == OnchainAction.refresh) wallet.pendingRoundVtxoIDs() else emptySet()
+        val selected = wallet.vtxos().filter { vtxoState(it.state) == "Spendable" && it.id !in queued && it.id in ids }
         if (ids.isEmpty() || selected.size != ids.size) fail(OnchainFailure.changed)
         val quote = base.copy(amount = selected.sumOf { it.amountSats.toLong() })
         if (base.action == OnchainAction.refresh) return quote.copy(fee = wallet.refreshFee(ids).feeSats.toLong())

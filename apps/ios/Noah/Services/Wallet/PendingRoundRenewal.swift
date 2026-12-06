@@ -124,12 +124,6 @@ extension WalletSession {
         return PendingRoundRenewal.queuedVtxoIDs(rounds: rounds, movements: try await handles.wallet.history())
     }
 
-    static func pendingRoundVtxoIDs(_ handles: Handles, movements: [Movement]) async throws -> Set<String> {
-        let rounds = try await handles.wallet.pendingRoundStates()
-        guard rounds.contains(where: { PendingRoundRenewal.isActive($0.state) }) else { return [] }
-        return PendingRoundRenewal.queuedVtxoIDs(rounds: rounds, movements: movements)
-    }
-
     static func runDelegatedMaintenance(_ handles: Handles) async throws {
         let threshold = UInt32(WalletConfiguration.base(for: .current).vtxoRefreshExpiryThreshold)
         let access = PendingRoundRenewal.MaintenanceAccess(

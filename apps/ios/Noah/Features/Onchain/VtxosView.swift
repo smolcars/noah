@@ -110,7 +110,7 @@ struct VtxosView: View {
             .disabled(model.locked)
             .padding(.top, 14)
             .accessibilityIdentifier("vtxos-renew-due")
-        } else if let soonest = vtxos.filter(\.refreshable).map({ Int64($0.expiry) - Int64($0.tip) }).min() {
+        } else if let soonest = vtxos.filter({ $0.state == "Spendable" }).map({ Int64($0.expiry) - Int64($0.tip) }).min() {
             HStack(spacing: 8) {
                 Image(systemName: "clock").accessibilityHidden(true).font(.system(size: 15))
                 Text(verbatim: L10n.text("Next expiry in {time} · renews automatically", VtxoList.timeLeft(soonest, locale: language), locale: language))

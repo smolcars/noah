@@ -116,8 +116,18 @@ final class AppServices: Sendable {
                 }
                 await WalletBackgroundActivity.shared.begin()
                 // A failed stage (on-chain sync offline, say) still leaves the Ark movements to update.
+                // If a foreground re-entry arrived mid-pass (dropped by foregroundSync), run one follow-up pass so
+                // its delegated maintenance doesn't wait until the next 60 s tick.
                 var failure: (any Error)?
-                do { try await session.syncInForeground() } catch { failure = error }
+                var retriedForEntry = false
+                while true {
+                    do { try await session.syncInForeground() } catch {
+                        if failure == nil { failure = error }
+                        if error is CancellationError { break }
+                    }
+                    guard !retriedForEntry, await session.awaitingMaintenance, await foregroundPassAllowed() else { break }
+                    retriedForEntry = true
+                }
                 if !(failure is CancellationError) { await storeLnurlPayReceives() }
                 await WalletBackgroundActivity.shared.end()
                 if let failure { throw failure }

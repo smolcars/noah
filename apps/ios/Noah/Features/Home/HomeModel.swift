@@ -122,6 +122,8 @@ final class HomeModel {
     /// Refreshable VTXOs automatic renewal hasn't reached; checked at the existing refresh moments.
     private(set) var renewal: HomeRenewal?
     private var loadingRenewal = false
+    private var renewalRefreshPending = false
+    private var renewalGeneration = 0
     private(set) var autoBoard: (netSats: UInt64, createdAt: Date)?
     private let dependencies: Dependencies
     private var quotes: [String: (price: Double, at: Date)] = [:]
@@ -185,13 +187,18 @@ final class HomeModel {
 
     func refreshRenewal() async {
         guard !awaitingMaintenance else { renewal = nil; return }
+        renewalRefreshPending = true
         guard !loadingRenewal else { return }
         loadingRenewal = true
         defer { loadingRenewal = false }
-        do {
-            let fresh = try await dependencies.renewal()
-            if !awaitingMaintenance { renewal = fresh }
-        } catch { AppLog("home").w(#"Renewal status unavailable"#) }
+        repeat {
+            renewalRefreshPending = false
+            let generation = renewalGeneration
+            do {
+                let fresh = try await dependencies.renewal()
+                if generation == renewalGeneration, !awaitingMaintenance { renewal = fresh }
+            } catch { AppLog("home").w(#"Renewal status unavailable"#) }
+        } while renewalRefreshPending && !awaitingMaintenance && !Task.isCancelled
     }
 
     func backgroundChanged(_ snapshot: WalletBackgroundActivity.Snapshot) async {
@@ -208,8 +215,11 @@ final class HomeModel {
         let settled = awaitingMaintenance && !awaiting
         awaitingMaintenance = awaiting
         if awaiting {
+            renewalGeneration += 1
+            renewalRefreshPending = false
             renewal = nil
         } else if settled {
+            renewalGeneration += 1
             await refreshRounds(force: true)
             await refreshRenewal()
         }

@@ -103,9 +103,9 @@ data class VtxoModel(
     }
     val status get() = statusID?.label ?: state
     val eligible get() = ExitRules.eligible(state, amount)
-    val refreshable get() = state == "Spendable"
+    val refreshable get() = state == "Spendable" && !inPendingRound
     /** Due for Home's Renew: in the wallet's expiring set, spendable (not locked), not queued in a pending round, and not expired yet. */
-    val renewable get() = expiring && refreshable && !expired && !inPendingRound
+    val renewable get() = expiring && refreshable && !expired
 }
 /**
  * [packages]: bark's transactions for the exit, root first; [childFees]: what this wallet paid each fee child (by child

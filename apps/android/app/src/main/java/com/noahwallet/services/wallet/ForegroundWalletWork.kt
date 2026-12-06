@@ -68,19 +68,35 @@ internal class ForegroundWalletWork(
         fun timed(stage: String, work: suspend () -> Unit): suspend () -> Unit = timing?.let { { it.run(stage, work) } } ?: work
         try {
             if (maintain) WalletSync.attemptAll(timed("wallet sync", sync), checkRestoredVtxos, timed("delegated maintenance") {
-                val created = refreshes()
-                var completed = false
-                var cancelled = false
-                try { maintenance(); completed = true }
-                catch (cancel: CancellationException) { cancelled = true; throw cancel }
-                finally {
-                    settled = completed || refreshes() > created
-                    if (!cancelled) _awaitingMaintenance.value = false
-                }
+                runMaintenance { settled = true }
             }, timed("exit progress", progressExits), timed("on-chain sync", syncOnchain))
             else WalletSync.attemptAll(sync, checkRestoredVtxos, progressExits, syncOnchain)
         } finally {
             if (!settled) maintenanceDue.set(true)
         }
+    }
+
+    private suspend fun runMaintenance(onSettled: () -> Unit) {
+        val created = readRefreshes()
+        try {
+            maintenance()
+            _awaitingMaintenance.value = false
+            onSettled()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (@Suppress("TooGenericExceptionCaught") error: Exception) { // any maintenance failure is rethrown after clearing the Renew hold
+            _awaitingMaintenance.value = false
+            val now = if (created == null) null else readRefreshes()
+            if (created != null && now != null && now > created) onSettled()
+            throw error
+        }
+    }
+
+    private suspend fun readRefreshes(): Int? = try {
+        refreshes()
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (@Suppress("TooGenericExceptionCaught") _: Exception) { // best-effort movement count read
+        null
     }
 }

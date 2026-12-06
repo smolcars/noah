@@ -51,9 +51,14 @@ internal class OnchainOperationsTest : OnchainOperationsFixture() {
         assertEquals(OnchainFailure.changed, (runCatching { ops.execute(ops.quote(OnchainAction.refresh, listOf("a")), renewalThreshold = 144u) }
             .exceptionOrNull() as OnchainException).reason)
         assertTrue(wallet.calls.none { it.startsWith("refresh") })
-        // Queued in a pending delegated round (still Spendable): Renew refuses to submit a duplicate participation.
+        // Queued in a pending delegated round (still Spendable): both Home Renew and Settings manual refresh refuse duplicates.
+        val preQueuedQuote = ops.quote(OnchainAction.refresh, listOf("a"))
         wallet.expiringIDs = setOf("a"); wallet.pendingRoundIDs = setOf("a")
-        assertEquals(OnchainFailure.changed, (runCatching { ops.execute(ops.quote(OnchainAction.refresh, listOf("a")), renewalThreshold = 144u) }
+        assertEquals(OnchainFailure.changed, (runCatching { ops.execute(preQueuedQuote, renewalThreshold = 144u) }
+            .exceptionOrNull() as OnchainException).reason)
+        assertEquals(OnchainFailure.changed, (runCatching { ops.execute(preQueuedQuote) }
+            .exceptionOrNull() as OnchainException).reason)
+        assertEquals(OnchainFailure.changed, (runCatching { ops.quote(OnchainAction.refresh, listOf("a")) }
             .exceptionOrNull() as OnchainException).reason)
         assertTrue(wallet.calls.none { it.startsWith("refresh") })
         wallet.pendingRoundIDs = emptySet()

@@ -212,5 +212,18 @@ internal class ForegroundWalletWorkTest : WalletSessionFixture() {
 
         work.clearAwaitingMaintenance()
         assertFalse(work.awaitingMaintenance.value)
+
+        // Even if refreshes() throws while reading movement counts, awaitingMaintenance still clears.
+        val throwingRefreshes = ForegroundWalletWork(
+            sync = {},
+            maintenance = { throw Boom() },
+            refreshes = { throw Boom() },
+            progressExits = {},
+            syncOnchain = {},
+        )
+        throwingRefreshes.entered()
+        assertTrue(throwingRefreshes.awaitingMaintenance.value)
+        assertTrue(runCatching { throwingRefreshes.run(open = 1) }.exceptionOrNull() is Boom)
+        assertFalse(throwingRefreshes.awaitingMaintenance.value)
     }
 }

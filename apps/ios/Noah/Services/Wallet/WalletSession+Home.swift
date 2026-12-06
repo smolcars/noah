@@ -54,7 +54,7 @@ extension WalletSession {
                     Self.addWave(to: &facts, records, pending: pending, balance: after, tip: tip, dates: dates, now: now)
                 } else { AppLog("widget").w(#"Balance late or unavailable after the widget read its records; it keeps its wave"#) }
             }
-            facts.renewal = await Self.widgetRenewal(handles, tip: tip, records: records)
+            facts.renewal = await Self.widgetRenewal(handles, tip: tip)
             return facts
         }
     }
@@ -90,15 +90,11 @@ extension WalletSession {
         return WidgetRecords(movements: movements, chain: chain, pending: readsPending ? await widgetPending(handles.wallet) : nil)
     }
 
-    private static func widgetRenewal(_ handles: Handles, tip: UInt32, records: WidgetRecords?) async -> WidgetDataWriter.Renewal {
+    private static func widgetRenewal(_ handles: Handles, tip: UInt32) async -> WidgetDataWriter.Renewal {
         let threshold = UInt32(WalletConfiguration.base(for: .current).vtxoRefreshExpiryThreshold)
         do {
             let expiring = try await handles.wallet.getExpiringVtxos(thresholdBlocks: threshold)
-            let queued = if let records {
-                try await Self.pendingRoundVtxoIDs(handles, movements: records.movements)
-            } else {
-                try await Self.pendingRoundVtxoIDs(handles)
-            }
+            let queued = try await Self.pendingRoundVtxoIDs(handles)
             let coins = expiring.map { Self.renewalCoin($0, inPendingRound: queued.contains($0.id)) }
             return HomeRenewal.select(coins, tip: tip).map { .blocks($0.blocksLeft) } ?? .notDue
         } catch {

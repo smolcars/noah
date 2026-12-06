@@ -73,10 +73,13 @@ struct VtxoListTests {
 
     @Test func expiringVtxoQueuedInPendingRoundIsNotDueOrExpiring() {
         let queued = Self.vtxo("queued", 1_500, expiry: 1_126, expiring: true, inPendingRound: true)
+        #expect(!queued.refreshable)
         #expect(!VtxoList.isDue(queued))
         #expect(VtxoList.due([queued]).isEmpty)
         #expect(VtxoList.group(queued) == .spendable)
         #expect(queued.statusID == .active)
         #expect(VtxoList.preselected([queued]).isEmpty)
+        #expect(VtxoList.visibleSelection([queued], filter: .all).isEmpty)
+        #expect(VtxoList.toggle("queued", in: [], vtxos: [queued]).isEmpty)
     }
 }

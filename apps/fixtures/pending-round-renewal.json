@@ -13,10 +13,32 @@
       "expected": ["v1", "v2"]
     },
     {
-      "name": "pending, ongoing, and awaiting-confirmations rounds count as active",
+      "name": "pending interactive round counts as active",
       "input": {
         "operation": "queued",
-        "rounds": ["pending", "ongoing", "awaiting-confirmations"],
+        "rounds": ["pending"],
+        "movements": [
+          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v1"] }
+        ]
+      },
+      "expected": ["v1"]
+    },
+    {
+      "name": "ongoing round counts as active",
+      "input": {
+        "operation": "queued",
+        "rounds": ["ongoing"],
+        "movements": [
+          { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v1"] }
+        ]
+      },
+      "expected": ["v1"]
+    },
+    {
+      "name": "awaiting-confirmations round counts as active",
+      "input": {
+        "operation": "queued",
+        "rounds": ["awaiting-confirmations"],
         "movements": [
           { "subsystemName": "bark.round", "status": "pending", "inputVtxoIds": ["v1"] }
         ]

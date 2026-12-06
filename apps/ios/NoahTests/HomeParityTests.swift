@@ -376,6 +376,38 @@ struct HomeParityTests {
         #expect(!model.awaitingMaintenance && reads == 2 && model.renewal == nil)
     }
 
+    /// A pre-maintenance renewal read that resumes after maintenance settles must be discarded and followed by a fresh read.
+    @Test func inFlightRenewalSpanningMaintenanceDoesNotPublishStaleCard() async {
+        let stale = HomeRenewal(ids: ["a"], sats: 1_500, blocksLeft: 126)
+        let (started, markStarted) = AsyncStream<Void>.makeStream()
+        let (resumeFirst, allowFirst) = AsyncStream<Void>.makeStream()
+        var reads = 0
+        var deps = dependencies()
+        deps.renewal = {
+            reads += 1
+            if reads == 1 {
+                markStarted.yield(())
+                markStarted.finish()
+                for await _ in resumeFirst { break }
+                return stale
+            }
+            return nil
+        }
+        let model = HomeModel(dependencies: deps)
+        let first = Task { await model.refreshRenewal() }
+        for await _ in started { break }
+
+        await model.maintenanceChanged(true)
+        await model.maintenanceChanged(false)
+        allowFirst.yield(())
+        allowFirst.finish()
+        await first.value
+
+        #expect(reads == 2)
+        #expect(!model.awaitingMaintenance)
+        #expect(model.renewal == nil)
+    }
+
     private func dependencies() -> HomeModel.Dependencies {
         .init(price: { _ in nil }, rounds: { [] }, backup: { .init() }, retryBackup: {},
               autoBoards: { [] }, backgroundSnapshot: { .init(isRunning: false, completionRevision: 0) })
