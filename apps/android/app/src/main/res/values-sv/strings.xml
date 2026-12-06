@@ -136,7 +136,7 @@
   <string name="gt_74e492d5d0df0bab">"Innan du börjar"</string>
   <string name="gt_c47d21c643c02c57">"Bäst"</string>
   <string name="gt_703390318bd55aef">"Beta"</string>
-  <string name="gt_07809a0f6f86cce6">"Between %1$s and %2$s"</string>
+  <string name="gt_07809a0f6f86cce6">"Mellan %1$s och %2$s"</string>
   <string name="gt_b4056df6691f8dc7">"Bitcoin"</string>
   <string name="gt_a7b822040637297e">"Bitcoin (BIP-177)"</string>
   <string name="gt_f7cf2bcf911db9ad">"Bitcoin Core"</string>
@@ -406,7 +406,7 @@
   <string name="gt_d250d2a02a78eb03">"Ange en Ark-adress, en Lightning-adress eller ett BOLT12-erbjudande."</string>
   <string name="gt_09694e31973d26c1">"Ange en slutpunkt för Esploras API."</string>
   <string name="gt_b07b96712b96ce92">"Ange ett belopp som är större än noll."</string>
-  <string name="gt_e3759401b36528dd">"Enter an amount this recipient accepts."</string>
+  <string name="gt_e3759401b36528dd">"Ange ett belopp som den här mottagaren accepterar."</string>
   <string name="gt_4e0f1fca29a8da4a">"Ange en Bitcoin-adress på blockkedjan för det här nätverket."</string>
   <string name="gt_a553c3e6a86cf907">"Ange hur många betalningar som ska göras."</string>
   <string name="gt_d22d6bb98979c568">"Ange koden vi skickade till %1$s"</string>
@@ -583,7 +583,7 @@
   <string name="gt_cd65f6dcab984750">"Jag har skrivit ner den"</string>
   <string name="gt_a7c07c281fad3bc0">"INR"</string>
   <string name="gt_653b28e6a3e022c8">"Om Ark fungerar, skicka till en Bitcoin-adress i stället."</string>
-  <string name="gt_60be7f03334cecb2">"If the recipient asks, your name and Lightning address will be shared with each payment."</string>
+  <string name="gt_60be7f03334cecb2">"Om mottagaren begär det delas ditt namn och din Lightning-adress vid varje betalning."</string>
   <string name="gt_1d93f10792a18bf1">"Omoget"</string>
   <string name="gt_86a486e897edd1bc">"Importera VTXO"</string>
   <string name="gt_7584323bc1a01829">"I Ark"</string>
@@ -709,10 +709,10 @@
   <string name="gt_5926f9770e915ee6">"Underhållsförnyelse slutförd"</string>
   <string name="gt_a1a5936d3b0f8a69">"Max"</string>
   <string name="gt_f62bb082d169c40c">"Högsta tillgängliga belopp"</string>
-  <string name="gt_ae878140e63d1e46">"Maximum %1$s"</string>
+  <string name="gt_ae878140e63d1e46">"Högst %1$s"</string>
   <string name="gt_2f77668a9dfbf8d5">"Meddelande"</string>
   <string name="gt_9eddf573cb509f1f">"Metadata"</string>
-  <string name="gt_564f052920ffb00f">"Minimum %1$s"</string>
+  <string name="gt_564f052920ffb00f">"Minst %1$s"</string>
   <string name="gt_9b11f6b707d2a03e">"Varje månad"</string>
   <string name="gt_d47d7cb0e4f8fd2b">"Mer"</string>
   <string name="gt_6ecc3df6bffdd06c">"Flytta"</string>
@@ -1184,7 +1184,7 @@
   <string name="gt_7d162c4a2f308b74">"Skickad av någon annan"</string>
   <string name="gt_4e7201c7b8985a98">"Skickat till"</string>
   <string name="gt_21cfd8fdcf01d5a0">"Skickad till %1$s"</string>
-  <string name="gt_788be588850259e5">"Sent you %1$s"</string>
+  <string name="gt_788be588850259e5">"Skickade %1$s till dig"</string>
   <string name="gt_fba003c1a141b7a1">"%1$s skickat"</string>
   <string name="gt_0e9f9136e344eb7d">"%1$s skickat totalt, senast %2$s."</string>
   <string name="gt_7dc2f77d8a0a618e">"%1$s skickat till %2$s"</string>
@@ -1304,7 +1304,7 @@
   <string name="gt_bc71b743861782dc">"Åtgärden kan ha skickats in. Kontrollera dess status innan du upprepar den. Andra återställningsåtgärder är fortfarande tillgängliga."</string>
   <string name="gt_58031d0ba8c82f55">"Det är ännu oklart om betalningen har gått igenom. Detta kontrollerar bara betalningen – den skickas inte igen."</string>
   <string name="gt_b0186376f1dac3ea">"Mottagaren accepterar inte längre detta belopp. Uppdatera eller avbryt den återkommande betalningen."</string>
-  <string name="gt_146410e38f34f10a">"The recipient\'s service refused this payment."</string>
+  <string name="gt_146410e38f34f10a">"Mottagarens tjänst avvisade betalningen."</string>
   <string name="gt_0d09cc372ee7f6aa">"Den registrerade transaktionen hittades. Granska dess nätverksstatus."</string>
   <string name="gt_75b3d8381b514e22">"Rundan,"</string>
   <string name="gt_a8e2a0913b846c88">"Det valda saldot räcker inte till betalningen och avgiften."</string>
@@ -1363,11 +1363,11 @@
   <string name="gt_40db1d4d49d0c277">"Det gick inte att låsa upp säkerhetskopian med den här frasen, eller så är säkerhetskopian skadad. Kontrollera alla 12 eller 24 ord och deras ordning."</string>
   <string name="gt_7d13ecdf60d28aa9">"Det här stället kan kräva en annan betalapp"</string>
   <string name="gt_44f3e818daadd169">"Den här platsen angav en ogiltig länk."</string>
-  <string name="gt_cd13ab1455231d56">"This recipient accepts at least %1$s."</string>
-  <string name="gt_554fdfde49800aa7">"This recipient accepts at most %1$s."</string>
-  <string name="gt_f586a1f492b18b9f">"This recipient asks for a fraction of a satoshi, which can\'t be sent."</string>
-  <string name="gt_eed34da3ded00d7c">"This recipient requires details Noah can\'t share."</string>
-  <string name="gt_6c1f7c367885f36b">"This recipient requires your name or Lightning address. Add it in Settings, then try again."</string>
+  <string name="gt_cd13ab1455231d56">"Den här mottagaren accepterar minst %1$s."</string>
+  <string name="gt_554fdfde49800aa7">"Den här mottagaren accepterar högst %1$s."</string>
+  <string name="gt_f586a1f492b18b9f">"Den här mottagaren begär en bråkdel av en satoshi, vilket inte går att skicka."</string>
+  <string name="gt_eed34da3ded00d7c">"Den här mottagaren kräver uppgifter som Noah inte kan dela."</string>
+  <string name="gt_6c1f7c367885f36b">"Den här mottagaren kräver ditt namn eller din Lightning-adress. Lägg till uppgiften i Inställningar och försök igen."</string>
   <string name="gt_5d5cfeffe0f4ad97">"De valda VTXO:erna förnyas i en delegerad Ark-omgång."</string>
   <string name="gt_01d7d06401b5eaad">"Det här tar bort plånboken och dess återställningsfras från telefonen. Det går inte att ångra."</string>
   <string name="gt_e3475188c78e15ad">"Det här tar bort din plånbok och återställningsfras från den här enheten. Se till att du har sparat din återställningsfras. Skriv delete för att bekräfta."</string>
@@ -1558,7 +1558,7 @@
   <string name="gt_723022dbd02fce20">"Du har nått gränsen för antalet återkommande betalningar."</string>
   <string name="gt_3d26c2347422ac51">"Det går inte att överföra hela ditt Ark-saldo till den här plånbokens egen adress på kedjan. Använd en extern Bitcoin-adress."</string>
   <string name="gt_d981ea9469a9b19c">"Din Lightning-adress är %1$s."</string>
-  <string name="gt_09d7e041b4833c33">"Your Lightning address will be shared with this recipient."</string>
+  <string name="gt_09d7e041b4833c33">"Din Lightning-adress delas med den här mottagaren."</string>
   <string name="gt_f9f55c49d8421334">"Din VTXO"</string>
   <plurals name="gt_bd4a6db1a4abe642">
     <item quantity="one">"Din VTXO är ett löv i rundans träd. För att nå den skickas den enda transaktionen på din gren till blockkedjan."</item>
@@ -1578,8 +1578,8 @@
   <string name="gt_8074a7762dd1f578">"Din nuvarande e-post gäller tills den nya är verifierad."</string>
   <string name="gt_886bc67a71fe0f83">"Din e-post används bara för brådskande varningar om din plånbok."</string>
   <string name="gt_2c6b2e253c01fb2e">"Ditt namn"</string>
-  <string name="gt_d963d9432bad9d0d">"Your name and Lightning address will be shared with this recipient."</string>
-  <string name="gt_0f869adfb2385187">"Your name will be shared with this recipient."</string>
+  <string name="gt_d963d9432bad9d0d">"Ditt namn och din Lightning-adress delas med den här mottagaren."</string>
+  <string name="gt_0f869adfb2385187">"Ditt namn delas med den här mottagaren."</string>
   <string name="gt_d9a846242ed7a22f">"Din återställningsfras är fortfarande säkert lagrad på den här enheten. Använd den för att återställa plånboken från säkerhetskopian."</string>
   <string name="gt_09233d973ee617bd">"Din plånbok är klar."</string>
   <string name="gt_03a1be6d25f62f17">"Din plånbok är inaktiverad. Öppna Noah för att aktivera den igen."</string>
