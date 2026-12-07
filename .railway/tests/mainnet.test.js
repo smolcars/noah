@@ -41,7 +41,7 @@ test("production configuration rejects the wrong target and preserves active wal
     for (const name of ["api-mainnet", "noah-barkd-mainnet"]) {
       const service = resources.find((r) => r.name === name);
       // A pinned API image is redeployed by any config change, so the API source stays unset.
-      if (name === "api-mainnet") expect(service.source?.image).toBeUndefined();
+      if (name === "api-mainnet") expect(service.source).toBeUndefined();
       else expect(service.source.image).toMatch(/^niteshbalusu\/noah-barkd@sha256:[a-f0-9]{64}$/);
       expect(service.deploy.startCommand).toBeUndefined();
       expect(service.build.builder).toBe("DOCKERFILE");
