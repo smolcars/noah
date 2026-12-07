@@ -228,7 +228,7 @@ the user's wallet afterward.
 ## Production HA configuration
 
 [railway.ts](railway.ts) preserves the existing production HA services, volumes,
-PITR bucket and current API/Barkd image sources. It also manages the separate
+PITR bucket and current Barkd image source. It also manages the separate
 Metabase services and database volume. Never reapply an old held preparation
 revision over the live applications.
 
@@ -245,12 +245,16 @@ custom limits/mount settings. Do not apply unreviewed `config pull` output over
 HA. Use native HA commands for cluster lifecycle; backup/PITR policy remains
 CLI/API-managed and must be verified by readback.
 
-CI uploads API and Barkd releases with `railway up`, which does not update these
-image pins. Before an apply that touches either service, set its pin to the image
-digest of its latest successful deployment and compare the live deployment
-settings with the file. Do not use `railway redeploy --from-source` for these
-uploaded releases: it pulls the configured image, which may be older than the
-serving deployment. Reject unrelated restarts, credential changes, missing
+The API has no image source, in the file or on Railway. Any config change
+redeploys a service's configured image, and a stale API pin once redeployed an
+image older than the database's migrations. Without a source, a config change
+redeploys the latest `railway up` upload. Keep it unset.
+
+CI uploads Barkd releases with `railway up`, which does not update its image pin.
+Before an apply that touches Barkd, set its pin to the image digest of its latest
+successful deployment and compare the live deployment settings with the file. Do
+not use `railway redeploy --from-source` for uploaded releases: it pulls the
+configured image, which may be older than the serving deployment. Reject unrelated restarts, credential changes, missing
 resources or deletions. Normal API and Barkd release workflows never apply this
 full environment graph.
 

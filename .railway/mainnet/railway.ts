@@ -310,9 +310,7 @@ export default defineRailway((ctx) => {
     },
   });
   const apiMainnet = service("api-mainnet", {
-    source: image("niteshbalusu/noah-server@sha256:4b60519ea9ea1868773c1824b441dcdf3b0b6c7e259c29d135131e4cd54bff8d", {
-      autoUpdates: { type: "disabled" },
-    }),
+    // Code is uploaded by `railway up`; leave the registry/GitHub source unset.
     build: { buildEnvironment: "V3", builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
     replicas: { iad: 1 },
     healthcheck: "/health",
