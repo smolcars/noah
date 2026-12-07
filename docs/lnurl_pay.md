@@ -287,7 +287,7 @@ Reading:
 
 Decided on 2026-11-28. It covers payments from Noah apps that go over Ark instead of Lightning, so
 the comment and payer data reach the recipient without barkd. Both sides are built: the server's
-in [Reported Ark payments](#reported-ark-payments), the apps' on bark-bolt-ffi 0.12.1-alpha.1,
+in [Reported Ark payments](#reported-ark-payments), the apps' on bark-bolt-ffi 0.13.1-alpha.1,
 which carries the [bark change](#bark-change).
 
 ### The gap in `paymentOptions`
@@ -387,11 +387,13 @@ the recipient only live in the send's checkpoint, which bark deletes when the se
 `send_arkoor_payment` return the movement ID, which isn't enough on its own.
 [bark MR 2907](https://gitlab.com/ark-bitcoin/bark/-/merge_requests/2907) stores them as
 `metadata.destination_vtxos` when the movement is created, as lightning movements keep
-`htlc_vtxos`. Until it is released, branch `lib-0.9.0-destination-vtxos` of
-[hsjoberg/bark](https://gitlab.com/hsjoberg/bark) carries it on lib-0.9.0, the bark version
-bark-bolt-ffi 0.12.0 builds on. The pre-release
-[bark-bolt-ffi 0.12.1-alpha.1](https://github.com/smolcars/bark-bolt-ffi/releases/tag/v0.12.1-alpha.1)
-is built on that branch, and both apps use it until a release builds on bark's own.
+`htlc_vtxos`. bark merged it on 2026-12-01, after lib-0.9.0. Until a bark release includes it,
+branch `lib-0.9.0-destination-vtxos` of [hsjoberg/bark](https://gitlab.com/hsjoberg/bark)
+carries it on lib-0.9.0, the bark version bark-bolt-ffi 0.13.0 builds on. The pre-release
+[bark-bolt-ffi 0.13.1-alpha.1](https://github.com/smolcars/bark-bolt-ffi/releases/tag/v0.13.1-alpha.1)
+is 0.13.0 built on that branch, and both apps use it until a release builds on bark's own.
+Without the change, the apps find no VTXOs to report and skip the report, so the recipient's
+notification and History never name the payer; bark-bolt-ffi 0.13.0 lacked it.
 
 ### Later: an address pool
 
