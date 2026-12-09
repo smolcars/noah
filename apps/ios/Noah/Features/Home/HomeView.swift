@@ -46,7 +46,6 @@ struct HomeView: View {
     @State private var emailFlowOpened = false
     @State private var settingsToast: HomeToast?
     @State private var settingsRoute = SettingsRoute.shared
-    @Namespace private var settingsZoom
     @State private var scrollY: CGFloat = 0
     @State private var scrollMemory = HomeScrollMemory()
     @State private var entrancePlayed = false
@@ -288,7 +287,6 @@ struct HomeView: View {
     private func topBar(tucked: Bool) -> some View {
         HomeTopBar(address: address, variant: model.variant,
                    tucked: tucked && !model.isWalletSuspended ? tuckedBalance : nil, tuckShown: tuck > 0.7,
-                   settingsZoom: window.wide ? nil : settingsZoom,
                    onProfile: { open(.page(.profile)) }, onScan: { open(.codes(.scan)) }, onSettings: { open(.settings) },
                    activity: activity, backedUpAt: backedUpAt)
     }
@@ -611,8 +609,7 @@ extension HomeView {
     @ViewBuilder private func destination(_ route: Route) -> some View {
         switch route {
         case .settings:
-            // Phones zoom out of the gear; wide windows swap the panes.
-            SettingsHost(page: nil).navigationTransition(.zoom(sourceID: "settings", in: settingsZoom))
+            SettingsHost(page: nil)
         case .codes(let mode): QRHubView(isActive: isActive, mode: mode, onScan: onScan)
         case .map: BtcMapView()
         case .page(let page): SettingsHost(page: page)
