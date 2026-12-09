@@ -41,8 +41,6 @@ struct HomeTopBar: View {
     let variant: AppVariant
     var tucked: String?
     var tuckShown = false
-    /// Settings zooms out of the gear on phones.
-    var settingsZoom: Namespace.ID?
     let onProfile: () -> Void
     let onScan: () -> Void
     let onSettings: () -> Void
@@ -76,7 +74,6 @@ struct HomeTopBar: View {
                 HStack(spacing: 8) {
                     iconButton(systemName: "qrcode.viewfinder", label: "Scan QR code", id: "home-scan-button", action: onScan)
                     iconButton(systemName: "gearshape", label: "Open settings", id: "home-settings-button", action: onSettings)
-                        .modifier(SettingsZoomSource(namespace: settingsZoom))
                 }
             }
         }
@@ -130,18 +127,6 @@ struct HomeTopBar: View {
         .buttonStyle(HomePressStyle())
         .accessibilityLabel(Text(label))
         .accessibilityIdentifier(id)
-    }
-}
-
-private struct SettingsZoomSource: ViewModifier {
-    let namespace: Namespace.ID?
-
-    func body(content: Content) -> some View {
-        if let namespace {
-            content.matchedTransitionSource(id: "settings", in: namespace) { $0.clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous)) }
-        } else {
-            content
-        }
     }
 }
 

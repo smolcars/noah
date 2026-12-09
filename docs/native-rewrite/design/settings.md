@@ -53,7 +53,7 @@ The user decided these on 2026-10-23:
 
 ## Root
 
-- **Entry:** from Home's gear, with a zoom out of the gear. Your orange-ringed initial moves from Home's name chip into the header. The chip itself still opens My code (`home.md`). Settings isn't a tab.
+- **Entry:** from Home's gear, as a horizontal push on Home's navigation stack; Back reverses it. On iOS, use the default `NavigationStack` transition, with system timing and accessibility behavior. Android uses its existing horizontal stack slide. Your orange-ringed initial appears in the header. Settings isn't a tab.
 - **Order:**
   1. you (initial, name, Lightning address, the network badge off mainnet);
   2. Security (Backup, Recovery phrase, Face ID / App lock);
@@ -146,7 +146,10 @@ Build each page as the prototype and the notes' "Every current feature" tables d
 
 - **iOS:** Liquid Glass through `GlassCompat` (buttons, sheets), iOS switches, the Face ID prompt. Reuse Activity's detail rows and sheets.
 - **Android:** a Material top bar, shared-axis transitions, the biometric prompt, Material 3 switches and radios, the rail on the fold, predictive back (already on app-wide).
-- **Reduce Motion:** every move becomes a 180 ms fade.
+- **Motion and timing:** iOS navigation uses the system transition without a custom duration or spring. Noah's custom animations keep the shared springs: snappy (response 0.3 s, damping 0.85), soft (0.5 s, 1), bouncy (0.4 s, 0.6), and tap (0.12 s, 0.8). These are spring response parameters, not fixed animation durations.
+- **Reduce Motion:** custom travel and scale become a 180 ms fade; iOS navigation follows the system's accessibility behavior.
+
+The horizontal entry supersedes the prototype notes' gear zoom. Apple's [zoom transition guidance](https://developer.apple.com/documentation/uikit/enhancing-your-app-with-fluid-transitions) describes expanding a large cell or thumbnail into its content. Settings is a navigation destination, so the default push better communicates its place in the stack. Apple's [motion guidance](https://developer.apple.com/design/human-interface-guidelines/motion) also favors familiar system motion and brief, purposeful feedback.
 
 ## Copy
 
