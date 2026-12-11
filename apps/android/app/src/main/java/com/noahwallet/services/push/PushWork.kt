@@ -11,13 +11,28 @@ import java.util.concurrent.TimeUnit
 
 object PushWork {
     internal const val PAYLOAD = "payload"
-    fun enqueue(context: Context, notification: NotificationData, expedited: Boolean) {
+    internal const val RECORD_ID = "record_id"
+    internal const val TRANSPORT = "transport"
+    internal const val WORK_KEY = "work_key"
+    fun enqueue(
+        context: Context,
+        notification: NotificationData,
+        expedited: Boolean,
+        transport: PushJobTransport = PushJobTransport.fcm,
+    ) {
         val payload = PushPayload.encode(notification)
         val digest = MessageDigest.getInstance("SHA-256").digest(payload.toByteArray()).joinToString("") { "%02x".format(it) }
-        val work = OneTimeWorkRequestBuilder<PushWorker>().addTag("noah-push").setInputData(workDataOf(PAYLOAD to payload))
+        val workKey = "push-$digest"
+        val recordId = PushJobHistory.shared(context).recordQueued(
+            jobType = PushJobType.from(notification),
+            transport = transport,
+            workKey = workKey,
+        )
+        val work = OneTimeWorkRequestBuilder<PushWorker>().addTag("noah-push")
+            .setInputData(workDataOf(PAYLOAD to payload, RECORD_ID to recordId, TRANSPORT to transport.wireName, WORK_KEY to workKey))
         if (expedited) work.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         // Coalesce duplicate deliveries while the same job is pending/running.
-        WorkManager.getInstance(context).enqueueUniqueWork("push-$digest", ExistingWorkPolicy.KEEP, work.build())
+        WorkManager.getInstance(context).enqueueUniqueWork(workKey, ExistingWorkPolicy.KEEP, work.build())
     }
 
     fun register(context: Context) {
@@ -32,9 +47,17 @@ object PushWork {
 class PushWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val log = AppLog(applicationContext, "push")
+        val history = PushJobHistory.shared(applicationContext)
+        val workKey = inputData.getString(PushWork.WORK_KEY)
         return try {
             val payload = inputData.getString(PushWork.PAYLOAD) ?: return Result.failure()
-            PushRuntime(applicationContext, AppServices.shared(applicationContext)).jobs.handle(PushPayload.decode(payload))
+            val recordId = inputData.getString(PushWork.RECORD_ID)
+            val transport = inputData.getString(PushWork.TRANSPORT)?.let(PushJobTransport::fromWire) ?: PushJobTransport.fcm
+            PushRuntime(applicationContext, AppServices.shared(applicationContext)).jobs.handle(
+                PushPayload.decode(payload),
+                recordId = recordId,
+                transport = transport,
+            )
             log.i("Push job finished")
             Result.success()
         } catch (cancelled: CancellationException) { throw cancelled }
@@ -42,6 +65,8 @@ class PushWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
             // Don't replay an ambiguously completed wallet operation. The server coordinates later work.
             log.w("Push job failed")
             Result.failure()
+        } finally {
+            if (workKey != null) history.releaseWorkKey(workKey)
         }
     }
 

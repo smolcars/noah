@@ -125,6 +125,7 @@
   <string name="gt_f30a86f86c64f448">"Backing up wallet"</string>
   <string name="gt_bc51147d52aba178">"Backing up…"</string>
   <string name="gt_8d7524455efc817a">"Backs up when your wallet changes"</string>
+  <string name="gt_838557924a5cdfb2">"Backup"</string>
   <string name="gt_5618590eea28d6d7">"Backup completed"</string>
   <string name="gt_2e0257c2eab324c7">"Backup deleted"</string>
   <string name="gt_0e7112ced3c8c26b">"Backup failed"</string>
@@ -241,6 +242,8 @@
   <string name="gt_0075dff6ca828fc1">"Claiming · waiting for block %1$s"</string>
   <string name="gt_83b12c2216efb4fd">"Clear"</string>
   <string name="gt_ba59e2d4a5e39a42">"Clear filter"</string>
+  <string name="gt_496121494e4a967a">"Clear history"</string>
+  <string name="gt_179296960ddbdb4b">"Clear push history?"</string>
   <string name="gt_3b7ea51793e9d906">"Clear search"</string>
   <string name="gt_cea4d2e010b8fd52">"Clear selection"</string>
   <string name="gt_7d9eb7acb13e2462">"Close"</string>
@@ -386,6 +389,7 @@
   <string name="gt_bdfb1e4f00c73e98">"Email verified"</string>
   <string name="gt_b8eea92a324ae5b4">"Emergency exit"</string>
   <string name="gt_4f5556b1b428d358">"Emergency use only. It takes your bitcoin out of Ark without Ark’s server."</string>
+  <string name="gt_2e551b02afd720e8">"Empty hours mean this device received no matching push."</string>
   <string name="gt_1cd009ba27e712a8">"Enable wallet authentication"</string>
   <string name="gt_3d5044351caf9c70">"Encrypted with your recovery phrase before it leaves this phone. To restore, enter your recovery phrase when you set up Noah on a phone."</string>
   <string name="gt_1e1e7aaa734a1633">"Encrypting and uploading"</string>
@@ -486,6 +490,7 @@
   <string name="gt_c640fca7c7010571">"Export transactions"</string>
   <string name="gt_1517e5f3d4d648e3">"Export wallet file"</string>
   <string name="gt_391065e4dc23592a">"Exported"</string>
+  <string name="gt_061a6e356c53ac30">"Exported reports never include your phrase, keys or push tokens."</string>
   <string name="gt_a2dd9cbb7013bb70">"Exporting…"</string>
   <string name="gt_a3b205a9ee2b931f">"FIAT"</string>
   <string name="gt_33811c75989f1198">"Face ID"</string>
@@ -552,6 +557,7 @@
   <string name="gt_0c3587820d4cdb77">"Google Play Services is not available. To receive notifications, please use a UnifiedPush distributor (like ntfy)."</string>
   <string name="gt_5ad3dbd1242a4cea">"Got it"</string>
   <string name="gt_0a5639302aa6c182">"Have you checked?"</string>
+  <string name="gt_9df89427a7c806fb">"Heartbeat"</string>
   <string name="gt_b79cac926e0b2e34">"Help"</string>
   <string name="gt_90eb91beacd18ab3">"Here\'s a new Ark address."</string>
   <string name="gt_6772bebdaef128b9">"Here\'s your Lightning invoice for %1$s."</string>
@@ -619,6 +625,7 @@
   <string name="gt_7aabdd55b1ce8710">"Invoice already paid"</string>
   <string name="gt_cb736bbe0310b99e">"Invoice amount is less than 1 satoshi."</string>
   <string name="gt_bfd57e13f17196fe">"Invoices need an amount"</string>
+  <string name="gt_666067dd376e5d45">"Issues"</string>
   <string name="gt_6ada3d7f67a75b5e">"It arrived instantly."</string>
   <string name="gt_047f932e6c3ea4f2">"It arrived instantly. Ark sends are free."</string>
   <string name="gt_0d8736a156811f27">"It confirms in about 20 minutes. You\'ll see it in Activity."</string>
@@ -664,6 +671,7 @@
   <string name="gt_ffaae16da528bf85">"Lightning Receive"</string>
   <string name="gt_2e657776a316f205">"Lightning address"</string>
   <string name="gt_fd323c8b42efb171">"Lightning address unavailable"</string>
+  <string name="gt_9c52226e9876c6a0">"Lightning claim"</string>
   <string name="gt_f2429099ee4d45fe" formatted="false">"Lightning fee limits use Ark’s published fees, up to 2% or 200 sats, whichever is higher. Payments above the limit need manual approval."</string>
   <string name="gt_d38ade727afcbfed">"Lightning invoice"</string>
   <string name="gt_25e852ed4ac97085">"Lightning invoice · recipient not named"</string>
@@ -672,8 +680,10 @@
   <string name="gt_ca7eb2b925786eb2">"Lightning offer"</string>
   <string name="gt_c848258d87407dc8">"Lightning receive canceled"</string>
   <string name="gt_adca3e632d35cb12">"Lightning receive failed"</string>
+  <string name="gt_62fefa2f21d50836">"Lightning send"</string>
   <string name="gt_abbfcd250b826648">"Lightning send delta"</string>
   <string name="gt_767963b7f7359283">"Lightning to claim"</string>
+  <string name="gt_6f202f54a7b2d8fe">"List"</string>
   <string name="gt_de1a03ce5fcc3be8">"Live details are unavailable. The bundled places still work offline."</string>
   <string name="gt_2c32f9b6d605e55b">"Lnurl"</string>
   <string name="gt_0acd8adfdd7a6796">"Loading activity"</string>
@@ -795,11 +805,13 @@
   <string name="gt_3455233e0fab0c48">"No matching cities or Bitcoin places"</string>
   <string name="gt_3c1c2555b9fc9398">"No matching payment is visible in History yet."</string>
   <string name="gt_169ca55a020a737a">"No matching places · try another search or category"</string>
+  <string name="gt_9c8ceed119fa0297">"No matching push jobs."</string>
   <string name="gt_66e0a8d59d77f285">"No more payments will be sent. Payments already sent can\'t be undone. An in-progress payment may still complete."</string>
   <string name="gt_0ce1d833039b6004">"No new payment was made for the amount you reviewed."</string>
   <string name="gt_aa87648ab2667bd6">"No on-chain payments"</string>
   <string name="gt_e36d3c06c3e6c1cd">"No payment was submitted."</string>
   <string name="gt_1d62830d5f29977c">"No places in view"</string>
+  <string name="gt_02caa37142c00d1e">"No push jobs recorded yet."</string>
   <string name="gt_890f3a3b177e8bca">"No recurring payments"</string>
   <string name="gt_459617bcef74ad21">"No refresh round was needed."</string>
   <string name="gt_0ce6b8df87b210a5">"No screen lock"</string>
@@ -999,12 +1011,15 @@
   <string name="gt_4664827f8e890192">"Progress"</string>
   <string name="gt_93b6be13bec28482">"Progress exits"</string>
   <string name="gt_cca0f88917e1a64a">"Proof of payment"</string>
+  <string name="gt_ef7a7a397ba77b23">"Push jobs"</string>
   <string name="gt_aa57b5a7f2eca156">"Push notification registration did not complete."</string>
   <string name="gt_4945b348470f72c9">"Push permission not granted"</string>
   <string name="gt_cce48536f85a3b10">"Push tokens are only available on a physical device"</string>
   <string name="gt_5a779155eadaaa3b">"QR Code"</string>
   <string name="gt_e0e3f72b2d272077">"QR code unavailable. Use payment details to copy your request."</string>
   <string name="gt_66b1e18e98c4a1d5">"QR unavailable. Tap to copy payment details."</string>
+  <string name="gt_661ff40a07e037bb">"Queued"</string>
+  <string name="gt_9742e27403a66695">"Queued %1$s"</string>
   <string name="gt_ecf58b0c890a1c76">"Raw transaction"</string>
   <string name="gt_cb1838ea58a69336">"Reading this screen and estimating fees never broadcasts an exit."</string>
   <string name="gt_5fa7aac5375c5815">"Ready"</string>
@@ -1053,6 +1068,7 @@
   <string name="gt_3cf8d66227384dc2">"Refresh list"</string>
   <string name="gt_ffc1364cefebd7a2">"Refresh network status"</string>
   <string name="gt_5dbbba5210b8e6c2">"Refresh payment status"</string>
+  <string name="gt_e63c3cf115481ded">"Refresh push jobs"</string>
   <string name="gt_dea03b1eaff62e66">"Refresh submitted to delegated round %1$s."</string>
   <string name="gt_3de658e662e84920">"Refunded · back in your wallet"</string>
   <string name="gt_bb7234ec12451361">"Register"</string>
@@ -1190,11 +1206,16 @@
   <string name="gt_7dc2f77d8a0a618e">"Sent %1$s to %2$s"</string>
   <string name="gt_c653cd477710322c">"Server key"</string>
   <string name="gt_2b93f3e367d004bf">"Server refreshed"</string>
+  <string name="gt_8efeb8b01973c98e">"Server report: Delivered"</string>
+  <string name="gt_30af1aef30c89552">"Server report: Failed"</string>
+  <string name="gt_58b03dd2ff8caf63">"Server report: Pending"</string>
+  <string name="gt_649bff563da11921">"Server report: Skipped"</string>
   <string name="gt_604dce445e326d95">"Services"</string>
   <string name="gt_74a883a037bc227f">"Settings"</string>
   <string name="gt_29887a5ff9846ccc">"Share"</string>
   <string name="gt_0682d833fd5c9126">"Share app logs"</string>
   <string name="gt_483ffbdd70c9c49f">"Share place"</string>
+  <string name="gt_cbf800ef516387c1">"Share push jobs"</string>
   <string name="gt_959aab0a1caf37f5">"Shared logs never include your phrase or keys."</string>
   <string name="gt_331207ee9863d023">"Shared with the recipient"</string>
   <string name="gt_ae71ba566c676006">"Shops"</string>
@@ -1211,11 +1232,14 @@
   <string name="gt_6e65049bf16d9dc9">"Signed transaction size"</string>
   <string name="gt_99eb08cbad43b0c6">"Signet"</string>
   <string name="gt_4f5664161ec4f520">"Signing with Ark"</string>
+  <string name="gt_4c9cf93cc868baa1">"Silent pushes from Noah’s server appear here when your device receives them."</string>
+  <string name="gt_02c9ce06644b863d">"Silent pushes received by this device and their outcomes."</string>
   <string name="gt_7cdcbd87852f9d12">"Siri"</string>
   <string name="gt_efeb70768f0347ae">"Siri &amp; Search"</string>
   <string name="gt_28d03596d24eeb4e">"Skip"</string>
   <string name="gt_12698ce1ea5cd4ab">"Skipped"</string>
   <string name="gt_44d27a286f01669e">"Smallest move"</string>
+  <string name="gt_be50efea58d707e4">"Some jobs couldn’t report back to the server."</string>
   <string name="gt_1babea06fa547caf">"Someone else exiting from your round already sent this one, with their own fee. You don’t pay for it."</string>
   <string name="gt_bf046c7395cb38ee">"Source code"</string>
   <string name="gt_83d21eddee267cd8">"Spend bitcoin nearby"</string>
@@ -1237,6 +1261,7 @@
   <string name="gt_08b950ead9bd3efa">"Status resolved. Review the receipt."</string>
   <string name="gt_08fd1de4b04df4a2">"Stay"</string>
   <string name="gt_127c180ccbd3ec94">"Still paying. This can take a few minutes."</string>
+  <string name="gt_bccc484059488451">"Still running or interrupted by the system."</string>
   <string name="gt_52b93ab03323ca98">"Still sending %1$s"</string>
   <string name="gt_e81118e09c525b38">"Still working… this can take a minute."</string>
   <string name="gt_f8276fb5b67f85bb">"Street map unavailable · places and city search still work"</string>
@@ -1246,6 +1271,7 @@
   <string name="gt_b50137cc6d52c59c">"Submitted, awaiting broadcast. Noah will keep retrying the broadcast. Do not send this payment again."</string>
   <string name="gt_8b60ea61b803ead4">"Submitted. Refresh to check network status. Do not send this payment again."</string>
   <string name="gt_63734ae10b7e46e9">"Subsystem"</string>
+  <string name="gt_6d9a6f97a5fdaf3b">"Succeeded"</string>
   <string name="gt_f3686bb328c6d408">"Successful"</string>
   <string name="gt_479b9ae48026aec9">"Support code: SEED_INVALID. The stored recovery phrase could not be validated. Keep this app installed and contact Noah support at github.com/smolcars/noah. Never send anyone your recovery phrase, private keys, or a wallet database."</string>
   <string name="gt_2dd46d7515a9b8c0">"Support code: WALLET_CONFLICT. Noah found wallet records that cannot be safely matched. Keep this app installed and contact Noah support at github.com/smolcars/noah. Never send anyone your recovery phrase, private keys, or a wallet database."</string>
@@ -1369,6 +1395,7 @@
   <string name="gt_eed34da3ded00d7c">"This recipient requires details Noah can\'t share."</string>
   <string name="gt_6c1f7c367885f36b">"This recipient requires your name or Lightning address. Add it in Settings, then try again."</string>
   <string name="gt_5d5cfeffe0f4ad97">"This refreshes the selected VTXOs in a delegated Ark round."</string>
+  <string name="gt_658738d918bd357a">"This removes the local push job report on this device."</string>
   <string name="gt_01d7d06401b5eaad">"This removes the wallet and its recovery phrase from this phone. It can’t be undone."</string>
   <string name="gt_e3475188c78e15ad">"This removes your wallet and recovery phrase from this device. Make sure you have saved your recovery phrase. Type delete to confirm."</string>
   <string name="gt_aec6e79ee5778d46">"This review expired. Review the payment again."</string>
@@ -1377,6 +1404,7 @@
   <string name="gt_fa9699d246ed7062">"This signed transaction expires after two minutes. Review again for a fresh fee rate."</string>
   <string name="gt_d9302348c16e07a5">"This transaction cannot confirm on the current chain: a confirmed different transaction (%1$s) spends one of its inputs."</string>
   <string name="gt_124b7359d4adc8aa">"This transaction may be your payment: %1$s"</string>
+  <string name="gt_9718cc761cfd5810">"Timed out"</string>
   <string name="gt_9dcff98e275f0cb9">"Timeline"</string>
   <string name="gt_e12a2ce4d26b2017">"Timelock"</string>
   <string name="gt_f4b06ef6d3c81436">"To"</string>

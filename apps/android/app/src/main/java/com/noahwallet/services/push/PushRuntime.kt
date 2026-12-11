@@ -96,7 +96,7 @@ class PushRuntime(private val context: Context, private val services: AppService
                 WidgetDataWriter.write(context, summary.balance, extras, services::widgetDisplay, BuildConfig.APP_VARIANT, ticket)
             }
         }, log = log::i,
-    ))
+    ), history = PushJobHistory.shared(context))
 
     suspend fun register(serverRegistrationPending: Boolean = false, onToken: (String) -> Unit = {}): PushRegistration.Outcome {
         PushNotifications.ensureChannels(context)

@@ -140,8 +140,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         _: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
         guard let notification = PushPayload.parse(userInfo) else { return .noData }
-        let jobs = PushJobs(dependencies: .live(.shared))
-        return await Self.completeWithin(.seconds(25)) { try await jobs.handle(notification) }
+        let recordID = PushJobHistory.shared.recordStarted(jobType: PushJobType(notification), transport: .apns)
+        let jobs = PushJobs(dependencies: .live(.shared), history: .shared)
+        let result = await Self.completeWithin(.seconds(25)) {
+            try await jobs.handle(notification, recordID: recordID, transport: .apns)
+        }
+        if result == .failed {
+            PushJobHistory.shared.markTimedOutIfInProgress(id: recordID)
+        }
+        return result
     }
 
     /// Unstructured workers may settle native work after this callback has returned.

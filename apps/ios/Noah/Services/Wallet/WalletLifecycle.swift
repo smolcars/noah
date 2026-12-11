@@ -237,6 +237,7 @@ struct WalletLifecycle: Sendable {
         dependencies.authToken.remove()
         try dependencies.settings.removeAllDurably()
         if let appGroup = dependencies.appGroup { WidgetDataWriter.clear(appGroup: appGroup) }
+        PushJobHistory.shared.clear()
     }
 
     private func authority() -> RecurringAutomationAuthority? {

@@ -651,6 +651,7 @@ struct SettingsPageView: View {
         case .arkServer: ArkInfoView()
         case .esplora: EsploraSettingsScreen()
         case .logs: LogView()
+        case .pushJobs: PushJobsView()
         case .debug: DebugView()
         case .feedback: FeedbackView()
         case .about: NoahStoryView()

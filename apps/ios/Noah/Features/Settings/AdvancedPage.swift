@@ -145,6 +145,7 @@ struct AdvancedPage: View {
     private var diagnostics: some View {
         SettingsGroup(label: "Diagnostics") {
             row("Logs", icon: "doc.text", page: .logs, id: "settings-logs")
+            row("Push jobs", icon: "bell.badge", page: .pushJobs, id: "settings-push-jobs")
             SettingsRow(icon: "arrow.clockwise", title: L10n.text("Reset registration", locale: language), hairline: summary.debug,
                         id: "settings-reset-registration") {
                 haptics.play(.light)

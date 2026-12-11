@@ -4417,6 +4417,42 @@
         }
       }
     },
+    "Backup": {
+      "comment": "GT gt_838557924a5cdfb2; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia de seguridad"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백업"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Säkerhetskopiering"
+          }
+        }
+      }
+    },
     "Backup completed": {
       "comment": "GT gt_5618590eea28d6d7; arguments: none",
       "extractionState": "manual",
@@ -8541,6 +8577,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rensa filter"
+          }
+        }
+      }
+    },
+    "Clear history": {
+      "comment": "GT gt_496121494e4a967a; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear history"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear history"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear history"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear history"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear history"
+          }
+        }
+      }
+    },
+    "Clear push history?": {
+      "comment": "GT gt_179296960ddbdb4b; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear push history?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear push history?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear push history?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear push history?"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear push history?"
           }
         }
       }
@@ -13717,6 +13825,42 @@
         }
       }
     },
+    "Empty hours mean this device received no matching push.": {
+      "comment": "GT gt_2e551b02afd720e8; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty hours mean this device received no matching push."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty hours mean this device received no matching push."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty hours mean this device received no matching push."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty hours mean this device received no matching push."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty hours mean this device received no matching push."
+          }
+        }
+      }
+    },
     "Enable wallet authentication": {
       "comment": "GT gt_1cd009ba27e712a8; arguments: none",
       "extractionState": "manual",
@@ -17125,6 +17269,42 @@
         }
       }
     },
+    "Exported reports never include your phrase, keys or push tokens.": {
+      "comment": "GT gt_061a6e356c53ac30; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exported reports never include your phrase, keys or push tokens."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exported reports never include your phrase, keys or push tokens."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exported reports never include your phrase, keys or push tokens."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exported reports never include your phrase, keys or push tokens."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exported reports never include your phrase, keys or push tokens."
+          }
+        }
+      }
+    },
     "Exporting…": {
       "comment": "GT gt_a2dd9cbb7013bb70; arguments: none",
       "extractionState": "manual",
@@ -19453,6 +19633,42 @@
         }
       }
     },
+    "Heartbeat": {
+      "comment": "GT gt_9df89427a7c806fb; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heartbeat"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heartbeat"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heartbeat"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heartbeat"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heartbeat"
+          }
+        }
+      }
+    },
     "Help": {
       "comment": "GT gt_b79cac926e0b2e34; arguments: none",
       "extractionState": "manual",
@@ -21769,6 +21985,42 @@
         }
       }
     },
+    "Issues": {
+      "comment": "GT gt_666067dd376e5d45; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issues"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issues"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issues"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issues"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issues"
+          }
+        }
+      }
+    },
     "It arrived instantly.": {
       "comment": "GT gt_6ada3d7f67a75b5e; arguments: none",
       "extractionState": "manual",
@@ -23389,6 +23641,42 @@
         }
       }
     },
+    "Lightning claim": {
+      "comment": "GT gt_9c52226e9876c6a0; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning claim"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning claim"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning claim"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning claim"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning claim"
+          }
+        }
+      }
+    },
     "Lightning fee limits use Ark’s published fees, up to 2% or 200 sats, whichever is higher. Payments above the limit need manual approval.": {
       "comment": "GT gt_f2429099ee4d45fe; arguments: none",
       "extractionState": "manual",
@@ -23677,6 +23965,42 @@
         }
       }
     },
+    "Lightning send": {
+      "comment": "GT gt_62fefa2f21d50836; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning send"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning send"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning send"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning send"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning send"
+          }
+        }
+      }
+    },
     "Lightning send delta": {
       "comment": "GT gt_abbfcd250b826648; arguments: none",
       "extractionState": "manual",
@@ -23745,6 +24069,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lightning-medel att lösa in"
+          }
+        }
+      }
+    },
+    "List": {
+      "comment": "GT gt_6f202f54a7b2d8fe; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
           }
         }
       }
@@ -28009,6 +28369,42 @@
         }
       }
     },
+    "No matching push jobs.": {
+      "comment": "GT gt_9c8ceed119fa0297; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching push jobs."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching push jobs."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching push jobs."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching push jobs."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching push jobs."
+          }
+        }
+      }
+    },
     "No more payments will be sent. Payments already sent can't be undone. An in-progress payment may still complete.": {
       "comment": "GT gt_66e0a8d59d77f285; arguments: none",
       "extractionState": "manual",
@@ -28185,6 +28581,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inga platser i vyn"
+          }
+        }
+      }
+    },
+    "No push jobs recorded yet.": {
+      "comment": "GT gt_02caa37142c00d1e; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No push jobs recorded yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No push jobs recorded yet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No push jobs recorded yet."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No push jobs recorded yet."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No push jobs recorded yet."
           }
         }
       }
@@ -35257,6 +35689,42 @@
         }
       }
     },
+    "Push jobs": {
+      "comment": "GT gt_ef7a7a397ba77b23; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push jobs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push jobs"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push jobs"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push jobs"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push jobs"
+          }
+        }
+      }
+    },
     "Push notification registration did not complete.": {
       "comment": "GT gt_aa57b5a7f2eca156; arguments: none",
       "extractionState": "manual",
@@ -35469,6 +35937,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "QR-kod inte tillgänglig. Tryck för att kopiera betalningsuppgifterna."
+          }
+        }
+      }
+    },
+    "Queued": {
+      "comment": "GT gt_661ff40a07e037bb; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued"
+          }
+        }
+      }
+    },
+    "Queued {duration}": {
+      "comment": "GT gt_9742e27403a66695; arguments: duration",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued %1$@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued %1$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued %1$@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued %1$@"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued %1$@"
           }
         }
       }
@@ -37197,6 +37737,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uppdatera betalningsstatus"
+          }
+        }
+      }
+    },
+    "Refresh push jobs": {
+      "comment": "GT gt_e63c3cf115481ded; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh push jobs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh push jobs"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh push jobs"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh push jobs"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh push jobs"
           }
         }
       }
@@ -42037,6 +42613,150 @@
         }
       }
     },
+    "Server report: Delivered": {
+      "comment": "GT gt_8efeb8b01973c98e; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Delivered"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Delivered"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Delivered"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Delivered"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Delivered"
+          }
+        }
+      }
+    },
+    "Server report: Failed": {
+      "comment": "GT gt_30af1aef30c89552; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Failed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Failed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Failed"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Failed"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Failed"
+          }
+        }
+      }
+    },
+    "Server report: Pending": {
+      "comment": "GT gt_58b03dd2ff8caf63; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Pending"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Pending"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Pending"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Pending"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Pending"
+          }
+        }
+      }
+    },
+    "Server report: Skipped": {
+      "comment": "GT gt_649bff563da11921; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Skipped"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Skipped"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Skipped"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Skipped"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server report: Skipped"
+          }
+        }
+      }
+    },
     "Services": {
       "comment": "GT gt_604dce445e326d95; arguments: none",
       "extractionState": "manual",
@@ -42213,6 +42933,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dela plats"
+          }
+        }
+      }
+    },
+    "Share push jobs": {
+      "comment": "GT gt_cbf800ef516387c1; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share push jobs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share push jobs"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share push jobs"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share push jobs"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share push jobs"
           }
         }
       }
@@ -42793,6 +43549,78 @@
         }
       }
     },
+    "Silent pushes from Noah’s server appear here when your device receives them.": {
+      "comment": "GT gt_4c9cf93cc868baa1; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silent pushes from Noah’s server appear here when your device receives them."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silent pushes from Noah’s server appear here when your device receives them."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silent pushes from Noah’s server appear here when your device receives them."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silent pushes from Noah’s server appear here when your device receives them."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silent pushes from Noah’s server appear here when your device receives them."
+          }
+        }
+      }
+    },
+    "Silent pushes received by this device and their outcomes.": {
+      "comment": "GT gt_02c9ce06644b863d; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silent pushes received by this device and their outcomes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silent pushes received by this device and their outcomes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silent pushes received by this device and their outcomes."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silent pushes received by this device and their outcomes."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silent pushes received by this device and their outcomes."
+          }
+        }
+      }
+    },
     "Siri": {
       "comment": "GT gt_7cdcbd87852f9d12; arguments: none",
       "extractionState": "manual",
@@ -42969,6 +43797,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Minsta belopp att flytta"
+          }
+        }
+      }
+    },
+    "Some jobs couldn’t report back to the server.": {
+      "comment": "GT gt_be50efea58d707e4; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some jobs couldn’t report back to the server."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some jobs couldn’t report back to the server."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some jobs couldn’t report back to the server."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some jobs couldn’t report back to the server."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some jobs couldn’t report back to the server."
           }
         }
       }
@@ -43729,6 +44593,42 @@
         }
       }
     },
+    "Still running or interrupted by the system.": {
+      "comment": "GT gt_bccc484059488451; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still running or interrupted by the system."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still running or interrupted by the system."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still running or interrupted by the system."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still running or interrupted by the system."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still running or interrupted by the system."
+          }
+        }
+      }
+    },
     "Still sending {amount}": {
       "comment": "GT gt_52b93ab03323ca98; arguments: amount",
       "extractionState": "manual",
@@ -44049,6 +44949,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delsystem"
+          }
+        }
+      }
+    },
+    "Succeeded": {
+      "comment": "GT gt_6d9a6f97a5fdaf3b; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Succeeded"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Succeeded"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Succeeded"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Succeeded"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Succeeded"
           }
         }
       }
@@ -48433,6 +49369,42 @@
         }
       }
     },
+    "This removes the local push job report on this device.": {
+      "comment": "GT gt_658738d918bd357a; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the local push job report on this device."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the local push job report on this device."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the local push job report on this device."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the local push job report on this device."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the local push job report on this device."
+          }
+        }
+      }
+    },
     "This removes the wallet and its recovery phrase from this phone. It can’t be undone.": {
       "comment": "GT gt_01d7d06401b5eaad; arguments: none",
       "extractionState": "manual",
@@ -48717,6 +49689,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Den här transaktionen kan vara din betalning: %1$@"
+          }
+        }
+      }
+    },
+    "Timed out": {
+      "comment": "GT gt_9718cc761cfd5810; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed out"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed out"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed out"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed out"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timed out"
           }
         }
       }

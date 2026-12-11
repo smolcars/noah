@@ -16,8 +16,12 @@ class NoahFirebaseMessagingService : FirebaseMessagingService() {
         PushNotifications.remote(applicationContext, message)
         val body = message.data["body"] ?: return
         try {
-            PushWork.enqueue(applicationContext, PushPayload.decode(body),
-                expedited = message.priority == RemoteMessage.PRIORITY_HIGH)
+            PushWork.enqueue(
+                applicationContext,
+                PushPayload.decode(body),
+                expedited = message.priority == RemoteMessage.PRIORITY_HIGH,
+                transport = PushJobTransport.fcm,
+            )
             AppLog(this, "push").i("FCM push queued")
         } catch (_: Exception) {
             AppLog(this, "push").w("Rejected invalid FCM push")

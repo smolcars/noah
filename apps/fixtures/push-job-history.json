@@ -1,0 +1,133 @@
+{
+  "durations": [
+    { "ms": 0, "expected": "0ms" },
+    { "ms": 420, "expected": "420ms" },
+    { "ms": 999, "expected": "999ms" },
+    { "ms": 1000, "expected": "1.0s" },
+    { "ms": 2350, "expected": "2.4s" },
+    { "ms": 59949, "expected": "59.9s" },
+    { "ms": 59950, "expected": "1m 0s" },
+    { "ms": 60000, "expected": "1m 0s" },
+    { "ms": 125400, "expected": "2m 5s" },
+    { "ms": -50, "expected": "0ms" }
+  ],
+  "summary": {
+    "records": [
+      {
+        "id": "r1",
+        "jobType": "maintenance",
+        "transport": "apns",
+        "receivedAtMs": 1765450000000,
+        "startedAtMs": 1765450000000,
+        "finishedAtMs": 1765450003200,
+        "status": "succeeded",
+        "serverReport": "reported"
+      },
+      {
+        "id": "r2",
+        "jobType": "backup_trigger",
+        "transport": "apns",
+        "receivedAtMs": 1765453600000,
+        "startedAtMs": 1765453600000,
+        "finishedAtMs": 1765453602100,
+        "status": "succeeded",
+        "serverReport": "failed",
+        "errorMessage": "URLError"
+      },
+      {
+        "id": "r3",
+        "jobType": "maintenance",
+        "transport": "fcm",
+        "receivedAtMs": 1765457200000,
+        "startedAtMs": 1765457215000,
+        "finishedAtMs": 1765457220000,
+        "status": "failed",
+        "serverReport": "reported",
+        "errorMessage": "BarkError: sync failed"
+      },
+      {
+        "id": "r4",
+        "jobType": "heartbeat",
+        "transport": "fcm",
+        "receivedAtMs": 1765460800000,
+        "startedAtMs": 1765460800000,
+        "finishedAtMs": 1765460825000,
+        "status": "timed_out",
+        "serverReport": "skipped"
+      },
+      {
+        "id": "r5",
+        "jobType": "lightning_claim_request",
+        "transport": "unified_push",
+        "receivedAtMs": 1765464400000,
+        "startedAtMs": 1765464400000,
+        "status": "in_progress"
+      },
+      {
+        "id": "r6",
+        "jobType": "recurring_payment_due",
+        "transport": "fcm",
+        "receivedAtMs": 1765468000000,
+        "status": "queued"
+      }
+    ],
+    "expected": {
+      "total": 6,
+      "succeeded": 2,
+      "failed": 1,
+      "incomplete": 3,
+      "reportFailed": 1
+    },
+    "filters": {
+      "all": ["r1", "r2", "r3", "r4", "r5", "r6"],
+      "maintenance": ["r1", "r3"],
+      "backup": ["r2"],
+      "heartbeat": ["r4"],
+      "lightning": ["r5"],
+      "recurring": ["r6"]
+    }
+  },
+  "timeline": {
+    "nowMs": 1765468800000,
+    "records": [
+      {
+        "id": "t1",
+        "jobType": "maintenance",
+        "transport": "apns",
+        "receivedAtMs": 1765454700000,
+        "startedAtMs": 1765454700000,
+        "finishedAtMs": 1765454702000,
+        "status": "succeeded",
+        "serverReport": "reported"
+      },
+      {
+        "id": "t2",
+        "jobType": "backup_trigger",
+        "transport": "apns",
+        "receivedAtMs": 1765455600000,
+        "startedAtMs": 1765455600000,
+        "finishedAtMs": 1765455601500,
+        "status": "failed",
+        "serverReport": "reported",
+        "errorMessage": "Error"
+      },
+      {
+        "id": "t3",
+        "jobType": "heartbeat",
+        "transport": "apns",
+        "receivedAtMs": 1765462000000,
+        "startedAtMs": 1765462000000,
+        "finishedAtMs": 1765462000500,
+        "status": "succeeded",
+        "serverReport": "reported"
+      }
+    ],
+    "expectedUtcHours": [
+      { "hourStartMs": 1765468800000, "ids": [] },
+      { "hourStartMs": 1765465200000, "ids": [] },
+      { "hourStartMs": 1765461600000, "ids": ["t3"] },
+      { "hourStartMs": 1765458000000, "ids": [] },
+      { "hourStartMs": 1765454400000, "ids": ["t1", "t2"] }
+    ]
+  }
+}

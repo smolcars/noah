@@ -19,7 +19,7 @@ struct PushJobs: Sendable {
         var submitInvoice: @Sendable (_ transactionID: String, _ invoice: String) async throws -> Void
         var claimLightning: @Sendable () async throws -> Void
         var backup: @Sendable () async throws -> Void
-        var reportJob: @Sendable (_ report: Report, _ error: Error?, _ k1: String) async -> Void
+        var reportJob: @Sendable (_ report: Report, _ error: Error?, _ k1: String) async throws -> Void
         var heartbeat: @Sendable (_ notificationID: String) async throws -> Void
         var announceReceived: @Sendable (_ sats: Int64, _ usd: String?, _ paymentHash: String) async -> Void
         var refreshWidget: @Sendable () async -> Void
@@ -36,13 +36,24 @@ struct PushJobs: Sendable {
     }
 
     let dependencies: Dependencies
+    var history: PushJobHistory?
     private let log = AppLog("pushJobs")
 
-    func handle(_ notification: NotificationData) async throws {
-        try await dependencies.withWalletAccess { try await handleAction(notification) }
+    func handle(_ notification: NotificationData, recordID: String? = nil, transport: PushJobTransport = .apns) async throws {
+        let id = history?.recordStarted(jobType: PushJobType(notification), transport: transport, id: recordID ?? UUID().uuidString)
+        do {
+            try await dependencies.withWalletAccess { try await handleAction(notification, recordID: id) }
+            if let id { history?.markSucceededIfInProgress(id: id) }
+        } catch is CancellationError {
+            if let id { history?.recordFinished(id: id, status: .timedOut) }
+            throw CancellationError()
+        } catch {
+            if let id { history?.recordFinished(id: id, status: .failed, errorMessage: SafeErrorDescription.of(error)) }
+            throw error
+        }
     }
 
-    private func handleAction(_ notification: NotificationData) async throws {
+    private func handleAction(_ notification: NotificationData, recordID: String?) async throws {
         try BackgroundExecution.checkActive()
         let d = dependencies
         log.i("Handling \(Self.name(notification)) push")
@@ -51,7 +62,7 @@ struct PushJobs: Sendable {
         case .maintenance(let payload):
             let result = await outcome { try await d.ensureWalletOpen(); try BackgroundExecution.checkActive(); try await d.maintenance() }
             try BackgroundExecution.checkActive()
-            await d.reportJob(.maintenance, result, payload.notificationK1)
+            await reportStatus(recordID: recordID) { try await d.reportJob(.maintenance, result, payload.notificationK1) }
             if let result { throw result }
             try BackgroundExecution.checkActive()
             await d.refreshWidget()
@@ -88,15 +99,13 @@ struct PushJobs: Sendable {
             // A backup that settled is reported unless the push has already completed.
             let settled = attempted && !(result.map(BackupCoordinator.isCancellation) ?? false)
             if !settled { try BackgroundExecution.checkActive() }
-            await BackgroundExecution.report { await d.reportJob(.backup, result, payload.notificationK1) }
+            await BackgroundExecution.report {
+                await reportStatus(recordID: recordID) { try await d.reportJob(.backup, result, payload.notificationK1) }
+            }
             if let result { throw result }
 
         case .heartbeat(let payload):
-            do {
-                try await d.heartbeat(payload.notificationId)
-            } catch {
-                log.w("Failed to answer heartbeat")
-            }
+            try await handleHeartbeat(notificationID: payload.notificationId, recordID: recordID)
 
         case .recurringPaymentDue:
             try await d.ensureWalletOpen()
@@ -117,6 +126,34 @@ struct PushJobs: Sendable {
             guard finished else { return }
             try BackgroundExecution.checkActive()
             await d.refreshWidget()
+        }
+    }
+
+    private func handleHeartbeat(notificationID: String, recordID: String?) async throws {
+        do {
+            try await dependencies.heartbeat(notificationID)
+            if let recordID { history?.recordServerReport(id: recordID, report: .reported) }
+        } catch is CancellationError {
+            if let recordID { history?.recordServerReport(id: recordID, report: .skipped) }
+            throw CancellationError()
+        } catch {
+            log.w("Failed to answer heartbeat")
+            if let recordID {
+                let message = SafeErrorDescription.of(error)
+                history?.recordServerReport(id: recordID, report: .failed, errorMessage: message)
+                history?.recordFinished(id: recordID, status: .failed, errorMessage: message)
+            }
+        }
+    }
+
+    private func reportStatus(recordID: String?, _ send: () async throws -> Void) async {
+        do {
+            try await send()
+            if let recordID { history?.recordServerReport(id: recordID, report: .reported) }
+        } catch is CancellationError {
+            if let recordID { history?.recordServerReport(id: recordID, report: .skipped) }
+        } catch {
+            if let recordID { history?.recordServerReport(id: recordID, report: .failed, errorMessage: SafeErrorDescription.of(error)) }
         }
     }
 
@@ -172,7 +209,7 @@ extension PushJobs.Dependencies {
             },
             reportJob: { report, error, k1 in
                 let message = error.map(SafeErrorDescription.of)
-                _ = try? await client.reportJobStatus(body: .json(.init(
+                _ = try await client.reportJobStatus(body: .json(.init(
                     errorMessage: message, notificationK1: k1,
                     reportType: report == .maintenance ? .maintenance : .backup,
                     status: error == nil ? .success : .failure))).ok

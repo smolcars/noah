@@ -242,7 +242,6 @@
     "QR unavailable. Tap to copy payment details.": "parity-gap: Android's tappable exit-deposit QR has its own fallback (a tap copies the address)",
     "Recorded at": "spec (exit.md, Platform choices): Android labels bark's height \"Recorded at\"",
     "Recurring background work stopped.": "parity-gap (shown): Android reports a background run that ran out of time; iOS stops silently",
-    "Recurring payment": "parity-gap (layout): Android's recurring detail page has a title; iOS's has none",
     "Recurring sending is stopped.": "platform: fallback for a Kotlin exception without a message; Swift errors always describe themselves",
     "Refresh app logs": "parity-gap (layout): Android's logs page has a refresh button; iOS's pulls to refresh",
     "Refresh payment status": "parity-gap: only Android offers a manual refresh on a sent payment with a txid",

@@ -19,6 +19,18 @@ final class SharedFile: Sendable, Identifiable {
             } catch { ScratchSpace.shared.discard(folder); throw error }
         }
     }
+
+    /// The redacted push job history as `noah-push-jobs.json`.
+    static func pushJobHistory(appVersion: String) async throws -> SharedFile {
+        try await ScratchSpace.shared.withOperation {
+            let folder = try ScratchSpace.shared.makeFolder("share-push-jobs")
+            do {
+                let url = folder.appending(path: "noah-push-jobs.json")
+                try PushJobHistory.shared.exportJSON(appVersion: appVersion).write(to: url, options: .atomic)
+                return SharedFile(url: url, folder: folder)
+            } catch { ScratchSpace.shared.discard(folder); throw error }
+        }
+    }
 }
 
 struct FileShareSheet: UIViewControllerRepresentable {

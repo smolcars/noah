@@ -344,6 +344,7 @@ internal fun SettingsPageContent(model: AppModel, key: NavKey, nav: SettingsNav,
         SettingsDestination.Ark -> ArkServerPage(model, nav)
         SettingsDestination.Esplora -> EsploraPage(model, nav)
         SettingsDestination.Logs -> LogsPage(model, nav)
+        SettingsDestination.PushJobs -> PushJobsPage(model, nav)
         SettingsDestination.Debug -> if (live.debug) DebugPage(model, nav)
         SettingsDestination.Feedback -> FeedbackPage(model, nav)
         SettingsDestination.About -> AboutPage(model, nav, live)

@@ -8,11 +8,11 @@ import androidx.work.WorkerParameters
 import com.noahwallet.services.storage.syncDirectory
 import java.io.File
 
-/** Only encrypted backups and redacted logs belong here; plaintext stays in ScratchSpace. */
+/** Only encrypted backups, redacted logs and redacted push reports belong here; plaintext stays in ScratchSpace. */
 class SettingsShareFiles(private val root: File, private val revoke: (File) -> Unit = {},
     private val syncDirectory: (File) -> Unit = ::syncDirectory) {
     fun retain(source: File): File {
-        require(source.extension in setOf("noahbackup", "log"))
+        require(source.extension in setOf("noahbackup", "log", "json"))
         check(root.isDirectory || root.mkdirs())
         sweep()
         val file = File.createTempFile("noah_", ".${source.extension}", root)

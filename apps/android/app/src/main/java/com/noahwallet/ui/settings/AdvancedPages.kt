@@ -80,6 +80,8 @@ internal fun AdvancedPage(model: AppModel, nav: SettingsNav, live: SettingsLive,
         SettingsGroup(label = tr("Diagnostics"), rows = listOfNotNull(
             { d -> SettingsRow(tr("Logs"), SettingsIcons.doc, divider = d,
                 modifier = Modifier.testTag("advanced-logs")) { nav.open(SettingsDestination.Logs) } },
+            { d -> SettingsRow(tr("Push jobs"), SettingsIcons.push, divider = d,
+                modifier = Modifier.testTag("advanced-push-jobs")) { nav.open(SettingsDestination.PushJobs) } },
             { d -> SettingsRow(tr("Reset registration"), SettingsIcons.refresh, divider = d, enabled = !model.busy && !model.isWalletSuspended,
                 modifier = Modifier.testTag("advanced-reset")) { sheet = "reset" } },
             // Decision 7: once unlocked, debug can be turned off; five taps on the version turn it back on.
