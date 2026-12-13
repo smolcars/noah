@@ -13,6 +13,7 @@ struct SendView: View {
     @Environment(HistoryModel.self) private var history
     @Environment(\.sendReceiveFixture) private var fixture
     @State private var model: SendModel
+    @State private var thumbnail: (metadata: String, image: UIImage)?
     @State private var clock = SendMotionClock()
     @State private var holdGate = SendHoldGate()
     @State private var window = OnboardingLayout(size: .zero, insets: EdgeInsets())
@@ -55,6 +56,12 @@ struct SendView: View {
         .onboardingWindow($window)
         .onboardingHaptics(haptics)
         .disabled(model.busy && screen != .sending && screen != .review)
+        .task(id: model.matchingRoute?.metadata) {
+            thumbnail = nil
+            guard let metadata = model.matchingRoute?.metadata else { return }
+            let image = await Task.detached(priority: .utility) { LnurlPayImage.decode(metadata) }.value
+            if let image, !Task.isCancelled { thumbnail = (metadata, image) }
+        }
         .task {
             model.fiatCurrency = app.preferredCurrency
             await model.load()
@@ -222,7 +229,7 @@ struct SendView: View {
                 nav(back: model.progress.entry != .amountFirst && model.progress.recipientConfirmed, scan: true, paste: true)
                 // A recipient chosen first (or pasted here) shows above the amount.
                 if model.progress.recipientConfirmed && !model.destination.isEmpty {
-                    recipientLine.frame(maxWidth: .infinity).padding(.top, 6).accessibilityIdentifier("send-amount-recipient")
+                    SendRecipientLine(label: recipientLabel()).frame(maxWidth: .infinity).padding(.top, 6).accessibilityIdentifier("send-amount-recipient")
                 }
                 if wide { Spacer(minLength: 0) }
                 balanceLines(short: short)
@@ -327,7 +334,11 @@ struct SendView: View {
 
 /// Recipient, method, balance, review and sending screens.
 extension SendView {
-    private var recipientLabel: SendRecipientLabel { .of(destination: model.destination, ownDomain: ownDomain) }
+    private func recipientLabel(payment: SendPayment? = nil) -> SendRecipientLabel {
+        var label = SendRecipientLabel.of(destination: model.destination, ownDomain: ownDomain, payment: payment)
+        if let thumbnail, thumbnail.metadata == model.matchingRoute?.metadata { label.image = thumbnail.image }
+        return label
+    }
     private var parsedLive: SendDestination { SendDestination.parse(model.destination) }
 
     private var summaryAmount: String? {
@@ -477,7 +488,7 @@ extension SendView {
         let primary = parsed.error == nil ? asks ?? Self.typeName(parsed.destinationType, destination: typed, ownDomain: ownDomain) : nil
         VStack(spacing: 0) {
             if let primary {
-                resultRow(label: recipientLabel, type: primary, busy: model.busy || model.resolvingRecipient,
+                resultRow(label: recipientLabel(), type: primary, busy: model.busy || model.resolvingRecipient,
                           verified: model.matchingRoute != nil, id: "send-result-primary") { acceptRecipient() }
             }
             ForEach(suggestions, id: \.self) { suggestion in
@@ -572,7 +583,7 @@ extension SendView {
                 Text(verbatim: L10n.text("How to send {amount}", amountForTitle, locale: locale.identifier))
                     .noahText(SendText.big).foregroundStyle(NoahTokens.Colors.foreground)
                     .lineLimit(2).minimumScaleFactor(0.6).padding(.top, 18)
-                recipientLine.padding(.top, 12)
+                SendRecipientLine(label: recipientLabel()).padding(.top, 12)
             }
         } trailing: {
             ScrollView {
@@ -588,15 +599,6 @@ extension SendView {
             .scrollBounceBehavior(.basedOnSize)
         }
         .task(id: "\(model.sats):\(model.destination):\(model.comment.isEmpty)") { await loadRailFees() }
-    }
-
-    private var recipientLine: some View {
-        let label = recipientLabel
-        return HStack(spacing: 10) {
-            SendAvatar(label: label, size: 28)
-            Group { if label.nameIsVerbatim { Text(verbatim: label.name) } else { Text(LocalizedStringKey(label.name)) } }
-                .noahText(NoahTokens.Typography.body).foregroundStyle(NoahTokens.Colors.muted).lineLimit(1).truncationMode(.middle)
-        }
     }
 
     private func railSubtitle(_ rail: SendRail) -> String {
@@ -733,7 +735,7 @@ extension SendView {
                 },
                 btcPrice: model.btcPrice, fiatCurrency: model.fiatCurrency, payment: payment, quote: quote,
                 controller: model.controller, cancel: cancelReview, done: finish, onLeave: onLeave,
-                unit: unit, recipient: .of(destination: model.destination, ownDomain: ownDomain, payment: payment),
+                unit: unit, recipient: recipientLabel(payment: payment),
                 invoiceNote: invoiceNote, wide: wide, sideInsets: (window.insets.leading, window.insets.trailing), clock: clock,
                 gate: holdGate, chainTip: chainTip, backToSend: true)
         } else {
@@ -743,7 +745,7 @@ extension SendView {
                     nav(scan: false)
                     Text(verbatim: L10n.text("Send {amount}", amountForTitle, locale: locale.identifier))
                         .noahText(SendText.big).lineLimit(1).minimumScaleFactor(0.5).padding(.top, 18)
-                    recipientLine.padding(.top, 16)
+                    SendRecipientLine(label: recipientLabel()).padding(.top, 16)
                 }
             } trailing: {
                 VStack {
@@ -758,10 +760,7 @@ extension SendView {
     private var sendingScreen: some View {
         SendOutcomeView(controller: model.controller, btcPrice: model.btcPrice, fiatCurrency: model.fiatCurrency,
                         done: finish, clock: clock, unit: unit,
-                        recipient: (model.controller.attempt?.payment ?? model.payment).map { .of(
-                            destination: model.destination,
-                            ownDomain: ownDomain,
-                            payment: $0) },
+                        recipient: (model.controller.attempt?.payment ?? model.payment).map { recipientLabel(payment: $0) },
                         wide: wide, sideInsets: (window.insets.leading, window.insets.trailing), onLeave: onLeave,
                         reviewed: model.payment, chainTip: chainTip, backToSend: true)
     }

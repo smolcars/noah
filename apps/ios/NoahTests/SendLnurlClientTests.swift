@@ -2,7 +2,7 @@ import Foundation
 @testable import Noah
 import Testing
 
-/// The LNURL client against a loopback server, as Android's: no redirects, and 64 KiB at most, enforced while reading.
+/// The LNURL client against a loopback server: no redirects, bounded discovery and callbacks.
 struct SendLnurlClientTests {
     let payRequest = #"{"tag":"payRequest","callback":"https://example.com/callback","minSendable":1000,"maxSendable":2000}"#
     let lookup = "GET /.well-known/lnurlp/alice HTTP/1.1"
@@ -17,7 +17,7 @@ struct SendLnurlClientTests {
             components.port = Int(server.port)
             var local = request
             local.url = components.url
-            return try await SendRecipientService.fetch(local)
+            return try await SendRecipientService.fetch(local, limit: 256 * 1024)
         }
     }
     func resolve(_ server: LocalEsploraServer) async throws -> SendRecipientRoute {
@@ -36,6 +36,29 @@ struct SendLnurlClientTests {
         let route = try await resolve(server)
         #expect(route.minMsat == 1000 && route.maxMsat == 2000 && route.callback?.absoluteString == "https://example.com/callback")
         #expect(server.requests == [lookup])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func discoveryHasRoomForAnInlineImageAndStillBoundsTheStream() async throws {
+        let limit = 256 * 1024
+        let prefix = String(payRequest.dropLast()) + ",\"metadata\":\""
+        let metadata = String(repeating: "x", count: limit - prefix.utf8.count - 2)
+        let body = prefix + metadata + "\"}"
+        let server = try LocalEsploraServer(.raw("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + body, close: true))
+        defer { server.stop() }
+        #expect(try await resolve(server).metadata == metadata)
+        let over = try LocalEsploraServer(.raw("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + body + " ", close: false))
+        defer { over.stop() }
+        await #expect(throws: SendFailure.invalid) { try await resolve(over) }
+    }
+
+    @Test func malformedOptionalMetadataDoesNotBlockPayment() async throws {
+        let body = Data((String(payRequest.dropLast()) + #","metadata":[]}"#).utf8)
+        let route = try await SendRecipientService.resolve("alice@example.com", session: WalletSession(variant: .regtest)) { request in
+            let url = try #require(request.url)
+            return try (body, #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+        }
+        #expect(route.metadata == nil)
+        #expect(route.acceptedSats == 1...2)
     }
 
     @Test(.timeLimit(.minutes(1))) func aCallbackOnAnOnionHostOrWithUserinfoIsNeverRequested() async throws {

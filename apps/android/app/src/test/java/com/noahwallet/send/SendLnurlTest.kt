@@ -4,6 +4,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.Buffer
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -25,6 +27,29 @@ internal fun decoderInvoice(amount: String = "10u", network: String = "lnbcrt", 
 
 /** Decoder-only invoices; deliberately never submitted to the SDK. */
 class SendLnurlTest {
+    @Test fun onlyDiscoveryAllowsLargerBodiesEvenWithoutContentLength() {
+        for (discovery in listOf(true, false)) {
+            val limit = (if (discovery) 256 else 64) * 1024
+            val exact = "x".repeat(limit)
+            assertEquals(exact, SendRecipientService.readBody(Buffer().writeUtf8(exact).asResponseBody(), discovery))
+            for (length in listOf(-1L, limit + 1L)) {
+                val source = Buffer().writeUtf8(exact + "x")
+                val body = source.asResponseBody(contentLength = length)
+                assertThrows(SendFailure::class.java) { SendRecipientService.readBody(body, discovery) }
+            }
+        }
+    }
+
+    @Test fun malformedOptionalMetadataDoesNotBlockPayment() = runBlocking {
+        val service = SendRecipientService("regtest", fetch = { buildJsonObject {
+            put("tag", "payRequest"); put("callback", "https://example.com/callback")
+            put("minSendable", 1000); put("maxSendable", 2000); putJsonArray("metadata") {}
+        } })
+        val route = service.resolve("alice@example.com")
+        assertNull(route.metadata)
+        assertEquals(1L..2L, route.acceptedSats)
+    }
+
     private fun invoice(amount: String = "10u", network: String = "lnbcrt", timestamp: Long = System.currentTimeMillis() / 1000) =
         decoderInvoice(amount, network, timestamp)
     @Test fun validatesExactAmountNetworkAndExpiryBeforeBOLT11Submission() {

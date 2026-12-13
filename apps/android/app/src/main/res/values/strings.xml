@@ -402,6 +402,7 @@
   <string name="gt_37e1760c4da6d94b">"Endpoint not changed. The wallet is using the previous endpoint."</string>
   <string name="gt_fce7fec2a58c8b49">"Endpoints"</string>
   <string name="gt_e98982c9f2ba3332">"Ends"</string>
+  <string name="gt_fdfc106eec005aef">"Enlarge picture"</string>
   <string name="gt_35b68c138007e28b">"Enter a username"</string>
   <string name="gt_d131e9efe05ef284">"Enter a valid Bitcoin address for this network when the wallet is ready."</string>
   <string name="gt_d7803293f7e51127">"Enter a valid Bitcoin, Lightning, or Ark destination."</string>

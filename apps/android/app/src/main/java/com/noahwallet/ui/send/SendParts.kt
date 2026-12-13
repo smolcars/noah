@@ -199,16 +199,36 @@ private fun Key(key: String?, enabled: Boolean, modifier: Modifier, onClick: () 
     }
 }
 
-/** An avatar: the recipient's initial in Space Grotesk, or a rail glyph. */
+/** The resolved recipient's picture, falling back to their initial or a rail glyph. */
 @Composable
 internal fun WhoAvatar(who: SendWho, size: Dp = 44.dp, textStyle: TextStyle = SendType.initial) {
     val palette = LocalPalette.current
     Box(Modifier.size(size).background(palette.soft, CircleShape), contentAlignment = Alignment.Center) {
         when {
+            who.image != null -> Image(who.image, null, Modifier.fillMaxSize().clip(CircleShape).testTag("send-recipient-image"))
             who.initial != null -> Text(who.initial, style = textStyle, color = palette.foreground)
             who.glyph != null -> Icon(painterResource(SendIcons.of(who.glyph)), null, Modifier.size(size * 20 / 44), tint = palette.foreground)
         }
     }
+}
+
+@Composable
+internal fun ReviewAvatar(who: SendWho) {
+    val image = who.image
+    if (image == null) {
+        WhoAvatar(who, 36.dp, SendType.initial.copy(fontSize = 15.sp))
+        return
+    }
+    var showingPicture by remember(image) { mutableStateOf(false) }
+    val enlarge = tr("Enlarge picture")
+    Box(Modifier.clip(CircleShape).clickable(role = Role.Button) { showingPicture = true }
+        .semantics { contentDescription = enlarge }.testTag("send-enlarge-recipient-image")) {
+        WhoAvatar(who, 36.dp)
+    }
+    if (showingPicture) WalletAlertDialog(onDismissRequest = { showingPicture = false }, confirmButton = {
+        Image(image, who.name, Modifier.sizeIn(maxWidth = 256.dp, maxHeight = 256.dp).aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClickLabel = tr("Close")) { showingPicture = false }.testTag("send-recipient-preview"))
+    })
 }
 
 /** The "To" field: a tonal pill with the label, the text and a Paste chip; the caret is orange. */

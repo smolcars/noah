@@ -402,6 +402,7 @@
   <string name="gt_37e1760c4da6d94b">"엔드포인트가 변경되지 않았습니다. 지갑은 이전 엔드포인트를 사용 중입니다."</string>
   <string name="gt_fce7fec2a58c8b49">"엔드포인트"</string>
   <string name="gt_e98982c9f2ba3332">"종료"</string>
+  <string name="gt_fdfc106eec005aef">"사진 확대"</string>
   <string name="gt_35b68c138007e28b">"사용자 이름을 입력해 주세요"</string>
   <string name="gt_d131e9efe05ef284">"지갑이 준비되면 이 네트워크에서 사용할 수 있는 유효한 Bitcoin 주소를 입력하세요."</string>
   <string name="gt_d7803293f7e51127">"유효한 Bitcoin, Lightning 또는 Ark 수신 정보를 입력하세요."</string>

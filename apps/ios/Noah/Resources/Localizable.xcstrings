@@ -14293,6 +14293,42 @@
         }
       }
     },
+    "Enlarge picture": {
+      "comment": "GT gt_fdfc106eec005aef; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlarge picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ampliar imagen"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像を拡大"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "사진 확대"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Förstora bilden"
+          }
+        }
+      }
+    },
     "Enter a username": {
       "comment": "GT gt_35b68c138007e28b; arguments: none",
       "extractionState": "manual",

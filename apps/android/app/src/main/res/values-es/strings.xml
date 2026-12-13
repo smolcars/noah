@@ -405,6 +405,7 @@
   <string name="gt_37e1760c4da6d94b">"No se ha cambiado el punto de acceso. La billetera sigue usando el anterior."</string>
   <string name="gt_fce7fec2a58c8b49">"Puntos de acceso"</string>
   <string name="gt_e98982c9f2ba3332">"Finaliza"</string>
+  <string name="gt_fdfc106eec005aef">"Ampliar imagen"</string>
   <string name="gt_35b68c138007e28b">"Introduce un nombre de usuario"</string>
   <string name="gt_d131e9efe05ef284">"Introduce una dirección Bitcoin válida para esta red cuando la billetera esté lista."</string>
   <string name="gt_d7803293f7e51127">"Introduce un destino válido de Bitcoin, Lightning o Ark."</string>

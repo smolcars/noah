@@ -1661,6 +1661,7 @@
   "gt_fd5e7812c7b65887": "This operation overlaps an unresolved attempt. Check its status before repeating it.",
   "gt_fd8b3a1321ddc28b": "Canceled {{nativeValue1}}",
   "gt_fdbcd05664b4ce23": "Recipient receives about {{nativeValue1}} sats",
+  "gt_fdfc106eec005aef": "Enlarge picture",
   "gt_fe00b67b6dd1143f": "Confirmed",
   "gt_fe09b8832fc8878e": "Move to on-chain",
   "gt_fe18013d93d22f4f": "Now",

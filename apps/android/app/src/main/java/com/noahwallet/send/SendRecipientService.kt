@@ -10,6 +10,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody
 import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
 
@@ -142,7 +143,7 @@ object LnurlPayerData {
     fun json(shared: Map<String, String>) = buildJsonObject { shared.toSortedMap().forEach { (field, value) -> put(field, value) } }.toString()
 }
 
-class SendRecipientService(private val network: String, private val fetch: suspend (HttpUrl) -> JsonObject = ::fetchJSON,
+class SendRecipientService(private val network: String, private val fetch: (suspend (HttpUrl) -> JsonObject)? = null,
     private val arkServerKey: suspend () -> String? = { null }, private val validateArk: suspend (String) -> Boolean = { false }) {
     suspend fun resolve(destination: String): SendRecipientRoute {
         val value = SendDestination.cleaned(destination).lowercase()
@@ -151,13 +152,14 @@ class SendRecipientService(private val network: String, private val fetch: suspe
         requireSend(SendDestination.allowsLnurl(endpoint))
         val serverKey = runCatching { arkServerKey() }.getOrNull()
         val request = endpoint!!.newBuilder().apply { serverKey?.let { addQueryParameter("ark", it) } }.build()
-        val response = get(request)
+        val response = get(request, discovery = true)
         fun string(key: String) = response[key]?.jsonPrimitive?.contentOrNull
         val callback = string("callback")?.toHttpUrlOrNull()
         val min = response["minSendable"]?.jsonPrimitive?.longOrNull; val max = response["maxSendable"]?.jsonPrimitive?.longOrNull
         requireSend(string("tag") == "payRequest" && SendDestination.allowsLnurl(callback) && min != null && max != null && min >= 0 && min <= max)
         val ark = string("ark")?.takeIf { runCatching { validateArk(it) }.getOrDefault(false) }
-        return SendRecipientRoute(value, min!!, max!!, maxOf(0, response["commentAllowed"]?.jsonPrimitive?.intOrNull ?: 0), ark, callback!!, string("metadata"),
+        val metadata = (response["metadata"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return SendRecipientRoute(value, min!!, max!!, maxOf(0, response["commentAllowed"]?.jsonPrimitive?.intOrNull ?: 0), ark, callback!!, metadata,
             LnurlPayerData.requirements(response["payerData"]), SendArkOption.first(response["paymentOptions"], min, max, serverKey))
     }
     /** The Ark address to pay: discovery's own, or the one a payment option's callback returns, checked as discovery's is.
@@ -193,8 +195,12 @@ class SendRecipientService(private val network: String, private val fetch: suspe
         return invoice
     }
     /** A service may answer either request with LUD-06's `{"status": "ERROR", "reason": …}`: its reason is shown, not ours. */
-    private suspend fun get(url: HttpUrl): JsonObject = fetch(url).also { response -> refusal(response, url.host)?.let { throw it } }
+    private suspend fun get(url: HttpUrl, discovery: Boolean = false): JsonObject =
+        (fetch?.invoke(url) ?: fetchJSON(url, discovery)).also { response -> refusal(response, url.host)?.let { throw it } }
     companion object {
+        // Only discovery carries LUD-06's inline image (up to 136,536 base64 characters).
+        private const val DISCOVERY_LIMIT = 256 * 1024L
+        private const val CALLBACK_LIMIT = 64 * 1024L
         /** Longest reason shown, in code points; a longer one is cut and ends with "…". */
         private const val REASON_LIMIT = 200
         /** The callback with this payment's `amount`, its note as `comment`, LUD-18 `payerdata`, its `paymentOption`
@@ -216,12 +222,17 @@ class SendRecipientService(private val network: String, private val fetch: suspe
         /** A query pair's name as a form decoder reads it; a malformed escape is compared as written. */
         private fun formName(pair: String) = pair.substringBefore('=').let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
         private val http = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).followRedirects(false).build()
-        private suspend fun fetchJSON(url: HttpUrl): JsonObject = withContext(Dispatchers.IO) {
+        private suspend fun fetchJSON(url: HttpUrl, discovery: Boolean): JsonObject = withContext(Dispatchers.IO) {
             http.newCall(Request.Builder().url(url).build()).execute().use { reply ->
-                val source = reply.body.source()
-                source.request(65537); requireSend(source.buffer.size <= 65536)
-                response(reply.code, source.readUtf8(), url.host)
+                response(reply.code, readBody(reply.body, discovery), url.host)
             }
+        }
+        internal fun readBody(body: ResponseBody, discovery: Boolean): String {
+            val limit = if (discovery) DISCOVERY_LIMIT else CALLBACK_LIMIT
+            requireSend(body.contentLength() <= limit)
+            val source = body.source()
+            requireSend(!source.request(limit + 1))
+            return source.readUtf8()
         }
         /** A response's JSON object. Anything but 200 is refused with the service's error when its body is one (LUD-06 allows
          *  either status), and fails otherwise. */

@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -83,6 +84,7 @@ data class SendEnv(
     /** Today's per-rail estimates for the method cards, display only. */
     val estimates: Map<SendRail, Long> = emptyMap(),
     val variant: String = "regtest",
+    val recipientImage: ImageBitmap? = null,
 )
 
 class SendActions(
@@ -229,6 +231,7 @@ private fun AnimatedContentTransitionScope<*>.sendStepTransition(forward: Boolea
 @Composable
 internal fun SendContent(presentation: SendPresentation, env: SendEnv, actions: SendActions) {
     val step = presentation.model.step()
+    val current = env.copy(recipientImage = rememberLnurlPayImage(presentation.model.matchingRoute?.metadata))
     val reduceMotion = LocalReduceMotion.current
     val shift = with(LocalDensity.current) { 30.dp.roundToPx() }
     AnimatedContent(step, Modifier.fillMaxSize(), label = "send-step", transitionSpec = {
@@ -247,12 +250,12 @@ internal fun SendContent(presentation: SendPresentation, env: SendEnv, actions: 
             layout(width, height) { placeable.place(0, 0) }
         }) {
             when (shown) {
-                SendStep.amount -> AmountStep(presentation, env, actions)
-                SendStep.to -> ToStep(presentation, env, actions)
-                SendStep.method -> MethodStep(presentation, env)
+                SendStep.amount -> AmountStep(presentation, current, actions)
+                SendStep.to -> ToStep(presentation, current, actions)
+                SendStep.method -> MethodStep(presentation, current)
                 SendStep.source -> SourceStep(presentation, env)
-                SendStep.review -> ReviewStep(presentation, env)
-                SendStep.sending -> SendingStep(presentation, env, actions)
+                SendStep.review -> ReviewStep(presentation, current)
+                SendStep.sending -> SendingStep(presentation, current, actions)
             }
         }
     }
@@ -537,9 +540,7 @@ private fun AmountNotes(model: SendModel, env: SendEnv) {
         (model.destination.isEmpty() || SendFlow.canMax(model.parsed.destinationType, model.parsed.bip321))
     // Recipient-first (a scan or paste without an amount): who it's for while you type the amount.
     if (model.progress.recipientConfirmed && !model.isMax) {
-        val who = SendWhoRules.of(model.destination, model.parsed.destinationType, env.ownDomain)
-        Text(tr("to {recipient}", tr(who.name)), Modifier.fillMaxWidth().padding(top = 10.dp).testTag("send-amount-recipient"), style = SendType.body,
-            color = palette.muted, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        RecipientLine(model, env, Modifier.fillMaxWidth().padding(top = 10.dp).testTag("send-amount-recipient"))
     }
     Row(Modifier.fillMaxWidth().padding(top = 16.dp).height(32.dp), horizontalArrangement = Arrangement.Center) {
         if (canMax) SendChip(tr("Max"), Modifier.testTag("send-max"), enabled = !model.busy) {
@@ -718,7 +719,7 @@ private fun Results(model: SendModel, env: SendEnv, type: String?, next: () -> U
     if (kind != null) {
         val who = SendWhoRules.of(model.destination, type, env.ownDomain)
         val subtitle = listOfNotNull(tr(kind), if (model.matchingRoute != null) tr("Recipient verified") else null).joinToString(" · ")
-        WhoRow(who.copy(name = tr(who.name)), subtitle, divider = suggestions.isNotEmpty(), enabled = !model.busy,
+        WhoRow(who.copy(name = tr(who.name), image = env.recipientImage), subtitle, divider = suggestions.isNotEmpty(), enabled = !model.busy,
             busy = model.resolvingRecipient || model.busy, modifier = Modifier.testTag("send-result")) { haptics.light(); next() }
     }
     suggestions.forEachIndexed { index, suggestion ->
@@ -768,6 +769,22 @@ private fun railLine(rail: SendRail, fee: Long?, env: SendEnv): String = when (r
 }
 
 @Composable
+private fun RecipientLine(model: SendModel, env: SendEnv, modifier: Modifier) {
+    val who = SendWhoRules.of(model.destination, model.parsed.destinationType, env.ownDomain)
+    val name = tr(who.name)
+    val line = tr("to {recipient}", name)
+    // Keep the picture next to the name, including when "to" follows it in Japanese and Korean.
+    val prefix = if (env.recipientImage != null && line.endsWith(name)) line.dropLast(name.length).trimEnd() else ""
+    val muted = LocalPalette.current.muted
+    Row(modifier.semantics(mergeDescendants = true) { contentDescription = line }, verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+        if (prefix.isNotEmpty()) Text(prefix, style = SendType.body, color = muted, maxLines = 1)
+        if (env.recipientImage != null) WhoAvatar(who.copy(image = env.recipientImage), 28.dp)
+        Text(if (prefix.isEmpty()) line else name, style = SendType.body, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 private fun MethodStep(presentation: SendPresentation, env: SendEnv) {
     val model = presentation.model
     val palette = LocalPalette.current
@@ -779,6 +796,7 @@ private fun MethodStep(presentation: SendPresentation, env: SendEnv) {
     StepPanes(nav = { Back { model.back() }; Title(); Spacer(Modifier.width(40.dp)) }, leadingCentred = false, trailingAt = Alignment.Top, leading = {
         Text(tr("How to send {amount}", formatted(model.sats, env)), Modifier.padding(top = 18.dp).semantics { heading() }, style = SendType.big,
             color = palette.foreground)
+        if (env.recipientImage != null) RecipientLine(model, env, Modifier.padding(top = 12.dp))
         Text(tr("Choose payment method"), Modifier.padding(top = 12.dp), style = SendType.small, color = palette.muted)
     }, trailing = {
         Column(Modifier.padding(top = 22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -886,12 +904,12 @@ private fun ReviewPanes(amount: Long, fiat: String?, destination: String, method
 @Composable
 private fun RecipientBlock(destination: String, method: String?, env: SendEnv, modifier: Modifier = Modifier, payment: SendPayment? = null) {
     val palette = LocalPalette.current
-    val who = SendWhoRules.of(destination, method, env.ownDomain)
+    val who = SendWhoRules.of(destination, method, env.ownDomain).copy(image = env.recipientImage)
     val recipient = SendWhoRules.recipient(destination, method, env.ownDomain, payment)
     Column(modifier.fillMaxWidth().testTag("send-review-recipient")) {
         Text(tr("To"), Modifier.semantics { heading() }, style = SendType.section, color = palette.muted)
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            WhoAvatar(who, 36.dp, SendType.initial.copy(fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp)))
+            ReviewAvatar(who)
             Column(Modifier.weight(1f)) {
                 Text(tr(recipient.title), style = SendType.strong, color = palette.foreground)
                 recipient.detail?.let { Text(it, style = SendType.line, color = palette.muted) }
@@ -1013,7 +1031,7 @@ private fun SendingStep(presentation: SendPresentation, env: SendEnv, actions: S
     val motion = live ?: SendMotion(route, 0, staticMilestones(ending, receipt?.broadcastRetryPending == true))
     MotionHaptics(presentation, live, SendTimeline.started(motion, elapsed, reduceMotion), elapsed)
     val amount = sentAmount(receipt, attempt, payment)
-    val who = sentTo(payment, env)
+    val who = sentTo(payment, env).copy(image = env.recipientImage)
     val confirmedAt = receipt?.chainStatus?.takeIf { it.kind == com.noahwallet.services.wallet.ChainStatus.Kind.confirmed }?.height
     val tip = shownTip(env.tip, confirmedAt)
     // Ark's swap waits for its confirmations; everything else for one.

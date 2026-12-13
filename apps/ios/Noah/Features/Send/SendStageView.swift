@@ -8,6 +8,8 @@ struct SendRecipientLabel: Equatable {
     var name: String
     var nameIsVerbatim: Bool
     var avatar: Avatar
+    /// The active lookup's picture is display-only. Keep the underlying initial or glyph for identity and fallback.
+    var image: UIImage?
 
     var glyph: String? {
         switch avatar {
@@ -449,10 +451,16 @@ struct SendStagePainter {
                 opacity: time.o(0.08, .snappy) * dim,
                 offset: CGSize(width: MotionTime.mix(20, 0, time.p(0.08, .snappy)) + MotionTime.mix(0, 180 - d.x, move) + shake, height: 0),
                 scale: MotionTime.mix(1, 1.5, move)) { canvas in
-                    canvas.fill(canvas.circle(d.x, d.y, 26), canvas.colors.soft)
-                    switch state.recipient.avatar {
-                    case .initial(let letter): canvas.text(letter, d.x, d.y, size: 20, color: canvas.colors.foreground)
-                    default: canvas.symbol(state.recipient.glyph ?? "bolt", d.x, d.y, size: 17, color: canvas.colors.foreground)
+                    let face = canvas.circle(d.x, d.y, 26)
+                    canvas.fill(face, canvas.colors.soft)
+                    if let image = state.recipient.image {
+                        var context = canvas.context
+                        context.clip(to: face)
+                        context.draw(Image(uiImage: image), in: face.boundingRect)
+                    } else if case .initial(let letter) = state.recipient.avatar {
+                        canvas.text(letter, d.x, d.y, size: 20, color: canvas.colors.foreground)
+                    } else {
+                        canvas.symbol(state.recipient.glyph ?? "bolt", d.x, d.y, size: 17, color: canvas.colors.foreground)
                     }
                     // The orange ring draws, then the check pops.
                     let ring = time.reduceMotion ? (t >= finale + 0.26 ? 1 : 0) : min(1, max(0, MotionTime.spring(t - finale - 0.26, .soft)))
