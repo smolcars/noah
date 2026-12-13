@@ -121,6 +121,8 @@
   <string name="gt_f5ae6584d6b94d04">"보내기로 돌아가기"</string>
   <string name="gt_02a2840b598b6b1c">"지금 백업"</string>
   <string name="gt_2f2ccea17e5795d8">"백업됨"</string>
+  <string name="gt_0ec1d8fb869125d1">"Background jobs"</string>
+  <string name="gt_3d63f0594edf825b">"Background refresh"</string>
   <string name="gt_b77fead35a79fc03">"백그라운드 작업 진행 중..."</string>
   <string name="gt_f30a86f86c64f448">"지갑 백업 중"</string>
   <string name="gt_bc51147d52aba178">"백업 중…"</string>
@@ -243,7 +245,7 @@
   <string name="gt_83b12c2216efb4fd">"지우기"</string>
   <string name="gt_ba59e2d4a5e39a42">"필터 지우기"</string>
   <string name="gt_496121494e4a967a">"Clear history"</string>
-  <string name="gt_179296960ddbdb4b">"Clear push history?"</string>
+  <string name="gt_713187aec5850783">"Clear job history?"</string>
   <string name="gt_3b7ea51793e9d906">"검색어 지우기"</string>
   <string name="gt_cea4d2e010b8fd52">"선택 해제"</string>
   <string name="gt_7d9eb7acb13e2462">"닫기"</string>
@@ -389,7 +391,7 @@
   <string name="gt_bdfb1e4f00c73e98">"이메일 인증 완료"</string>
   <string name="gt_b8eea92a324ae5b4">"긴급 출금"</string>
   <string name="gt_4f5556b1b428d358">"긴급 상황에만 쓰세요. Ark 서버 없이 비트코인을 Ark에서 꺼내요."</string>
-  <string name="gt_2e551b02afd720e8">"Empty hours mean this device received no matching push."</string>
+  <string name="gt_72bade7c623a9c9a">"Empty hours mean this device ran no matching background job."</string>
   <string name="gt_1cd009ba27e712a8">"지갑 인증 활성화"</string>
   <string name="gt_3d5044351caf9c70">"이 휴대폰을 떠나기 전에 복구 문구로 암호화됩니다. 복원하려면 휴대폰에서 Noah를 설정할 때 복구 문구를 입력하세요."</string>
   <string name="gt_1e1e7aaa734a1633">"암호화 및 업로드 중"</string>
@@ -787,6 +789,7 @@
   <string name="gt_0a12b92ce7899469">"아직 활동 내역이 없습니다"</string>
   <string name="gt_7190d03c8e934c65">"이 링크를 열 수 있는 앱이 없습니다."</string>
   <string name="gt_4ec7b343f853db36">"이 장소를 공유할 수 있는 앱이 없습니다."</string>
+  <string name="gt_8e4c37b92fd0d078">"No background jobs recorded yet."</string>
   <string name="gt_edcbeb493b14d79f">"백업을 찾을 수 없음"</string>
   <string name="gt_e6de0cc02416ad14">"백업을 찾을 수 없습니다"</string>
   <string name="gt_d42128b50335bf93">"탐색기를 열 수 있는 브라우저가 없습니다."</string>
@@ -802,18 +805,19 @@
   <string name="gt_f7fcff0d8feaf039">"제한 없음"</string>
   <string name="gt_2c131be7e653b5b8">"로그가 없습니다."</string>
   <string name="gt_2df01a03ff43400b">"일치하는 항목 없음"</string>
+  <string name="gt_7dd840c59520f07b">"No matching background jobs."</string>
   <string name="gt_3455233e0fab0c48">"검색 결과에 일치하는 도시나 Bitcoin 사용처가 없습니다"</string>
   <string name="gt_3c1c2555b9fc9398">"아직 내역에 일치하는 결제가 없습니다."</string>
   <string name="gt_169ca55a020a737a">"일치하는 장소 없음 · 다른 검색어나 카테고리를 사용해 보세요"</string>
-  <string name="gt_9c8ceed119fa0297">"No matching push jobs."</string>
   <string name="gt_66e0a8d59d77f285">"더 이상 결제를 전송하지 않습니다. 이미 전송된 결제는 되돌릴 수 없습니다. 진행 중인 결제는 완료될 수 있습니다."</string>
   <string name="gt_0ce1d833039b6004">"확인한 금액으로 새 결제가 이루어지지 않았습니다."</string>
   <string name="gt_aa87648ab2667bd6">"온체인 결제가 없습니다"</string>
   <string name="gt_e36d3c06c3e6c1cd">"제출된 결제가 없습니다."</string>
   <string name="gt_1d62830d5f29977c">"현재 화면에 장소 없음"</string>
-  <string name="gt_02caa37142c00d1e">"No push jobs recorded yet."</string>
   <string name="gt_890f3a3b177e8bca">"정기 결제가 없습니다"</string>
   <string name="gt_459617bcef74ad21">"갱신 라운드가 필요하지 않았습니다."</string>
+  <string name="gt_a89bc8e088c4daf3">"No remote push jobs in over 2 days."</string>
+  <string name="gt_33806ec148d1067f">"No scheduled background jobs in over 2 days."</string>
   <string name="gt_0ce6b8df87b210a5">"화면 잠금 없음"</string>
   <string name="gt_f57ecc027388ea64">"이 복구 문구에 해당하는 사용 가능한 백업을 찾지 못했습니다. 단어를 확인하고 다시 시도하세요."</string>
   <string name="gt_c638d16576dfe156">"유효한 결제 수단을 찾을 수 없습니다"</string>
@@ -1011,7 +1015,6 @@
   <string name="gt_4664827f8e890192">"진행하기"</string>
   <string name="gt_93b6be13bec28482">"출금 진행하기"</string>
   <string name="gt_cca0f88917e1a64a">"결제 증명"</string>
-  <string name="gt_ef7a7a397ba77b23">"Push jobs"</string>
   <string name="gt_aa57b5a7f2eca156">"푸시 알림 등록이 완료되지 않았습니다."</string>
   <string name="gt_4945b348470f72c9">"푸시 알림 권한이 허용되지 않았습니다"</string>
   <string name="gt_cce48536f85a3b10">"푸시 토큰은 실제 기기에서만 사용할 수 있습니다"</string>
@@ -1064,11 +1067,11 @@
   <string name="gt_81efe61214483139">"서버 갱신"</string>
   <string name="gt_4a7fda6546a2ec0b">"활동 새로고침"</string>
   <string name="gt_a6d23a9a6e2f9501">"앱 로그 새로고침"</string>
+  <string name="gt_7ec89ab3165cf050">"Refresh background jobs"</string>
   <string name="gt_5b987d1a4ee6d349">"갱신 수수료"</string>
   <string name="gt_3cf8d66227384dc2">"목록 새로고침"</string>
   <string name="gt_ffc1364cefebd7a2">"네트워크 상태 새로 고침"</string>
   <string name="gt_5dbbba5210b8e6c2">"결제 상태 새로고침"</string>
-  <string name="gt_e63c3cf115481ded">"Refresh push jobs"</string>
   <string name="gt_dea03b1eaff62e66">"위임된 라운드 %1$s에 갱신 요청을 제출했습니다."</string>
   <string name="gt_3de658e662e84920">"환불됨 · 지갑으로 돌아왔어요"</string>
   <string name="gt_bb7234ec12451361">"등록"</string>
@@ -1165,6 +1168,7 @@
   <string name="gt_d8dd0161837b64a0">"비트코인 지갑으로 스캔하세요"</string>
   <string name="gt_65e7b7524e5e833e">"결제 예약"</string>
   <string name="gt_4724f344c1c0e4a1">"예약됨"</string>
+  <string name="gt_f688c9625a699a82">"Scheduled maintenance"</string>
   <string name="gt_2d8df6118a59f471">"화면 캡처(선택 사항)"</string>
   <string name="gt_7b0dbf8127b72ef3">"스크린샷 용량은 5 MB 이하여야 합니다."</string>
   <string name="gt_a451c45fca000d8c">"스크린샷은 JPEG 또는 PNG 이미지여야 합니다."</string>
@@ -1214,8 +1218,8 @@
   <string name="gt_74a883a037bc227f">"설정"</string>
   <string name="gt_29887a5ff9846ccc">"공유"</string>
   <string name="gt_0682d833fd5c9126">"앱 로그 공유"</string>
+  <string name="gt_1f1e026bc9a2f020">"Share background jobs"</string>
   <string name="gt_483ffbdd70c9c49f">"장소 공유"</string>
-  <string name="gt_cbf800ef516387c1">"Share push jobs"</string>
   <string name="gt_959aab0a1caf37f5">"공유되는 로그에는 문구나 키가 포함되지 않습니다."</string>
   <string name="gt_331207ee9863d023">"받는 사람에게도 표시됩니다"</string>
   <string name="gt_ae71ba566c676006">"상점"</string>
@@ -1232,8 +1236,8 @@
   <string name="gt_6e65049bf16d9dc9">"서명된 거래 크기"</string>
   <string name="gt_99eb08cbad43b0c6">"Signet"</string>
   <string name="gt_4f5664161ec4f520">"Ark와 서명 중"</string>
-  <string name="gt_4c9cf93cc868baa1">"Silent pushes from Noah’s server appear here when your device receives them."</string>
-  <string name="gt_02c9ce06644b863d">"Silent pushes received by this device and their outcomes."</string>
+  <string name="gt_0a4b764428bc57d6">"Silent pushes and scheduled background jobs appear here when this device runs them."</string>
+  <string name="gt_8073b9c7644bb727">"Silent pushes and scheduled jobs on this device."</string>
   <string name="gt_7cdcbd87852f9d12">"Siri"</string>
   <string name="gt_efeb70768f0347ae">"Siri 및 검색"</string>
   <string name="gt_28d03596d24eeb4e">"건너뛰기"</string>
@@ -1395,7 +1399,7 @@
   <string name="gt_eed34da3ded00d7c">"받는 사람이 Noah가 공유할 수 없는 정보를 요구합니다."</string>
   <string name="gt_6c1f7c367885f36b">"받는 사람이 회원님의 이름이나 라이트닝 주소를 요구합니다. 설정에서 추가한 후 다시 시도하세요."</string>
   <string name="gt_5d5cfeffe0f4ad97">"위임된 Ark 라운드에서 선택한 VTXO를 갱신합니다."</string>
-  <string name="gt_658738d918bd357a">"This removes the local push job report on this device."</string>
+  <string name="gt_fad3ce2250063ea2">"This removes the local background job report on this device."</string>
   <string name="gt_01d7d06401b5eaad">"이 휴대폰에서 지갑과 복구 문구를 삭제해요. 되돌릴 수 없어요."</string>
   <string name="gt_e3475188c78e15ad">"이 기기에서 지갑과 복구 문구가 삭제됩니다. 복구 문구를 별도로 저장했는지 확인하세요. 계속하려면 delete를 입력하세요."</string>
   <string name="gt_aec6e79ee5778d46">"결제 검토 시간이 만료되었습니다. 결제 내용을 다시 확인하세요."</string>

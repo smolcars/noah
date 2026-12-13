@@ -121,6 +121,8 @@
   <string name="gt_f5ae6584d6b94d04">"送金に戻る"</string>
   <string name="gt_02a2840b598b6b1c">"今すぐバックアップ"</string>
   <string name="gt_2f2ccea17e5795d8">"バックアップしました"</string>
+  <string name="gt_0ec1d8fb869125d1">"Background jobs"</string>
+  <string name="gt_3d63f0594edf825b">"Background refresh"</string>
   <string name="gt_b77fead35a79fc03">"バックグラウンド処理を実行中..."</string>
   <string name="gt_f30a86f86c64f448">"ウォレットをバックアップ中"</string>
   <string name="gt_bc51147d52aba178">"バックアップ中…"</string>
@@ -243,7 +245,7 @@
   <string name="gt_83b12c2216efb4fd">"クリア"</string>
   <string name="gt_ba59e2d4a5e39a42">"絞り込みを解除"</string>
   <string name="gt_496121494e4a967a">"Clear history"</string>
-  <string name="gt_179296960ddbdb4b">"Clear push history?"</string>
+  <string name="gt_713187aec5850783">"Clear job history?"</string>
   <string name="gt_3b7ea51793e9d906">"検索をクリア"</string>
   <string name="gt_cea4d2e010b8fd52">"選択を解除"</string>
   <string name="gt_7d9eb7acb13e2462">"閉じる"</string>
@@ -389,7 +391,7 @@
   <string name="gt_bdfb1e4f00c73e98">"メールアドレスを確認しました"</string>
   <string name="gt_b8eea92a324ae5b4">"緊急出金"</string>
   <string name="gt_4f5556b1b428d358">"緊急時専用です。Arkのサーバーなしで、ビットコインをArkから出金します。"</string>
-  <string name="gt_2e551b02afd720e8">"Empty hours mean this device received no matching push."</string>
+  <string name="gt_72bade7c623a9c9a">"Empty hours mean this device ran no matching background job."</string>
   <string name="gt_1cd009ba27e712a8">"ウォレット認証を有効にする"</string>
   <string name="gt_3d5044351caf9c70">"この端末から送信する前に復元フレーズで暗号化されます。復元するには、端末でNoahを設定するときに復元フレーズを入力してください。"</string>
   <string name="gt_1e1e7aaa734a1633">"暗号化してアップロード中"</string>
@@ -787,6 +789,7 @@
   <string name="gt_0a12b92ce7899469">"まだ取引はありません"</string>
   <string name="gt_7190d03c8e934c65">"このリンクを開けるアプリがありません。"</string>
   <string name="gt_4ec7b343f853db36">"この場所を共有できるアプリがありません。"</string>
+  <string name="gt_8e4c37b92fd0d078">"No background jobs recorded yet."</string>
   <string name="gt_edcbeb493b14d79f">"バックアップが見つかりません"</string>
   <string name="gt_e6de0cc02416ad14">"バックアップが見つかりません"</string>
   <string name="gt_d42128b50335bf93">"エクスプローラーを開くためのブラウザーがありません。"</string>
@@ -802,18 +805,19 @@
   <string name="gt_f7fcff0d8feaf039">"上限なし"</string>
   <string name="gt_2c131be7e653b5b8">"ログが見つかりません。"</string>
   <string name="gt_2df01a03ff43400b">"該当なし"</string>
+  <string name="gt_7dd840c59520f07b">"No matching background jobs."</string>
   <string name="gt_3455233e0fab0c48">"条件に合う都市やビットコインが使える場所が見つかりません"</string>
   <string name="gt_3c1c2555b9fc9398">"該当する支払いはまだ履歴に表示されていません。"</string>
   <string name="gt_169ca55a020a737a">"該当する場所がありません · 別の検索条件やカテゴリをお試しください"</string>
-  <string name="gt_9c8ceed119fa0297">"No matching push jobs."</string>
   <string name="gt_66e0a8d59d77f285">"今後の支払いは送信されません。送信済みの支払いは取り消せません。処理中の支払いは完了する場合があります。"</string>
   <string name="gt_0ce1d833039b6004">"確認した金額での新たな支払いは行われていません。"</string>
   <string name="gt_aa87648ab2667bd6">"オンチェーンの支払いはありません"</string>
   <string name="gt_e36d3c06c3e6c1cd">"支払いは送信されませんでした。"</string>
   <string name="gt_1d62830d5f29977c">"表示範囲内に場所がありません"</string>
-  <string name="gt_02caa37142c00d1e">"No push jobs recorded yet."</string>
   <string name="gt_890f3a3b177e8bca">"定期支払いはありません"</string>
   <string name="gt_459617bcef74ad21">"更新ラウンドは不要でした。"</string>
+  <string name="gt_a89bc8e088c4daf3">"No remote push jobs in over 2 days."</string>
+  <string name="gt_33806ec148d1067f">"No scheduled background jobs in over 2 days."</string>
   <string name="gt_0ce6b8df87b210a5">"画面ロックなし"</string>
   <string name="gt_f57ecc027388ea64">"この復元フレーズで使えるバックアップが見つかりませんでした。単語を確認して、もう一度お試しください。"</string>
   <string name="gt_c638d16576dfe156">"有効な支払い方法が見つかりません"</string>
@@ -1011,7 +1015,6 @@
   <string name="gt_4664827f8e890192">"出金処理を進める"</string>
   <string name="gt_93b6be13bec28482">"出金処理を進める"</string>
   <string name="gt_cca0f88917e1a64a">"支払いの証明"</string>
-  <string name="gt_ef7a7a397ba77b23">"Push jobs"</string>
   <string name="gt_aa57b5a7f2eca156">"プッシュ通知の登録が完了しませんでした。"</string>
   <string name="gt_4945b348470f72c9">"プッシュ通知が許可されていません"</string>
   <string name="gt_cce48536f85a3b10">"プッシュトークンは実機でのみ利用できます"</string>
@@ -1064,11 +1067,11 @@
   <string name="gt_81efe61214483139">"サーバーを更新"</string>
   <string name="gt_4a7fda6546a2ec0b">"アクティビティを更新"</string>
   <string name="gt_a6d23a9a6e2f9501">"アプリのログを更新"</string>
+  <string name="gt_7ec89ab3165cf050">"Refresh background jobs"</string>
   <string name="gt_5b987d1a4ee6d349">"更新手数料"</string>
   <string name="gt_3cf8d66227384dc2">"一覧を更新"</string>
   <string name="gt_ffc1364cefebd7a2">"ネットワーク状況を更新"</string>
   <string name="gt_5dbbba5210b8e6c2">"支払い状況を更新"</string>
-  <string name="gt_e63c3cf115481ded">"Refresh push jobs"</string>
   <string name="gt_dea03b1eaff62e66">"委任ラウンド %1$s への更新を受け付けました。"</string>
   <string name="gt_3de658e662e84920">"返金済み · ウォレットに戻りました"</string>
   <string name="gt_bb7234ec12451361">"登録"</string>
@@ -1165,6 +1168,7 @@
   <string name="gt_d8dd0161837b64a0">"ビットコイン対応ウォレットでスキャン"</string>
   <string name="gt_65e7b7524e5e833e">"支払いを予約"</string>
   <string name="gt_4724f344c1c0e4a1">"スケジュールを設定しました"</string>
+  <string name="gt_f688c9625a699a82">"Scheduled maintenance"</string>
   <string name="gt_2d8df6118a59f471">"スクリーンショット（任意）"</string>
   <string name="gt_7b0dbf8127b72ef3">"スクリーンショットは5 MB以下にしてください。"</string>
   <string name="gt_a451c45fca000d8c">"スクリーンショットはJPEGまたはPNG形式にしてください。"</string>
@@ -1214,8 +1218,8 @@
   <string name="gt_74a883a037bc227f">"設定"</string>
   <string name="gt_29887a5ff9846ccc">"共有"</string>
   <string name="gt_0682d833fd5c9126">"アプリのログを共有"</string>
+  <string name="gt_1f1e026bc9a2f020">"Share background jobs"</string>
   <string name="gt_483ffbdd70c9c49f">"場所を共有"</string>
-  <string name="gt_cbf800ef516387c1">"Share push jobs"</string>
   <string name="gt_959aab0a1caf37f5">"共有するログに復元フレーズや鍵が含まれることはありません。"</string>
   <string name="gt_331207ee9863d023">"受取人に共有されます"</string>
   <string name="gt_ae71ba566c676006">"店舗"</string>
@@ -1232,8 +1236,8 @@
   <string name="gt_6e65049bf16d9dc9">"署名済み取引のサイズ"</string>
   <string name="gt_99eb08cbad43b0c6">"Signet"</string>
   <string name="gt_4f5664161ec4f520">"Arkと署名中"</string>
-  <string name="gt_4c9cf93cc868baa1">"Silent pushes from Noah’s server appear here when your device receives them."</string>
-  <string name="gt_02c9ce06644b863d">"Silent pushes received by this device and their outcomes."</string>
+  <string name="gt_0a4b764428bc57d6">"Silent pushes and scheduled background jobs appear here when this device runs them."</string>
+  <string name="gt_8073b9c7644bb727">"Silent pushes and scheduled jobs on this device."</string>
   <string name="gt_7cdcbd87852f9d12">"Siri"</string>
   <string name="gt_efeb70768f0347ae">"Siriと検索"</string>
   <string name="gt_28d03596d24eeb4e">"スキップ"</string>
@@ -1395,7 +1399,7 @@
   <string name="gt_eed34da3ded00d7c">"この受取人は、Noahでは共有できない情報を求めています。"</string>
   <string name="gt_6c1f7c367885f36b">"この受取人への支払いには、あなたの名前またはライトニングアドレスが必要です。設定で追加してから、もう一度お試しください。"</string>
   <string name="gt_5d5cfeffe0f4ad97">"委任されたArkラウンドで選択したVTXOを更新します。"</string>
-  <string name="gt_658738d918bd357a">"This removes the local push job report on this device."</string>
+  <string name="gt_fad3ce2250063ea2">"This removes the local background job report on this device."</string>
   <string name="gt_01d7d06401b5eaad">"このスマートフォンからウォレットと復元フレーズを削除します。元に戻すことはできません。"</string>
   <string name="gt_e3475188c78e15ad">"この端末からウォレットと復元フレーズを削除します。復元フレーズを保存してあることを確認してください。確認のため delete と入力してください。"</string>
   <string name="gt_aec6e79ee5778d46">"確認内容の有効期限が切れました。支払い内容を再確認してください。"</string>

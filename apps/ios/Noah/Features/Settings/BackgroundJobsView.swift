@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// Advanced → Push jobs: list and hourly timeline of silent push jobs received by this device.
-struct PushJobsView: View {
+/// Advanced → Background jobs: list and hourly timeline of silent pushes and scheduled background jobs.
+struct BackgroundJobsView: View {
     private enum Mode: String, CaseIterable, Identifiable {
         case list, timeline
         var id: Self { self }
     }
 
     private enum Sheet: Identifiable, Equatable {
-        case hour(PushJobReport.TimelineHour)
+        case hour(BackgroundJobReport.TimelineHour)
         case clear
 
         var id: String {
@@ -21,9 +21,9 @@ struct PushJobsView: View {
 
     @Environment(\.locale) private var locale
     @Environment(\.settings) private var settings
-    @State private var records: [PushJobRecord] = []
+    @State private var records: [BackgroundJobRecord] = []
     @State private var mode: Mode = .list
-    @State private var filter: PushJobReport.Filter = .all
+    @State private var filter: BackgroundJobReport.Filter = .all
     @State private var sheet: Sheet?
     @State private var file: SharedFile?
     @State private var sharing = false
@@ -31,11 +31,14 @@ struct PushJobsView: View {
     @State private var haptics = OnboardingHaptics()
 
     private var language: String { locale.identifier }
-    private var filtered: [PushJobRecord] { PushJobReport.filter(records, by: filter) }
-    private var summary: PushJobReport.Summary { PushJobReport.summary(of: filtered) }
+    private var filtered: [BackgroundJobRecord] { BackgroundJobReport.filter(records, by: filter) }
+    private var summary: BackgroundJobReport.Summary { BackgroundJobReport.summary(of: filtered) }
+    private var staleness: BackgroundJobReport.Staleness {
+        BackgroundJobReport.staleness(of: records, nowMs: BackgroundJobHistory.nowMs())
+    }
 
     var body: some View {
-        SettingsScroll(line: L10n.text("Silent pushes received by this device and their outcomes.", locale: language)) {
+        SettingsScroll(line: L10n.text("Silent pushes and scheduled jobs on this device.", locale: language)) {
             if let error { SettingsFine(text: L10n.text(error, locale: language), failure: true) }
             if records.isEmpty {
                 emptyState
@@ -44,7 +47,7 @@ struct PushJobsView: View {
                 modePicker
                 filterRow
                 if filtered.isEmpty {
-                    SettingsFine(text: L10n.text("No matching push jobs.", locale: language))
+                    SettingsFine(text: L10n.text("No matching background jobs.", locale: language))
                 } else if mode == .list {
                     listContent
                 } else {
@@ -53,26 +56,26 @@ struct PushJobsView: View {
                 footerSection
             }
         }
-        .settingsChrome("Push jobs") {
+        .settingsChrome("Background jobs") {
             Button(action: reload) {
                 if settings.wide {
                     ActivityCircleIcon(systemName: "arrow.clockwise")
                 } else {
-                    Label(L10n.text("Refresh push jobs", locale: language), systemImage: "arrow.clockwise")
+                    Label(L10n.text("Refresh background jobs", locale: language), systemImage: "arrow.clockwise")
                 }
             }
-            .accessibilityLabel(Text(verbatim: L10n.text("Refresh push jobs", locale: language)))
-            .accessibilityIdentifier("push-jobs-refresh")
+            .accessibilityLabel(Text(verbatim: L10n.text("Refresh background jobs", locale: language)))
+            .accessibilityIdentifier("background-jobs-refresh")
             if !records.isEmpty {
                 Button(action: share) {
                     if settings.wide {
                         ActivityCircleIcon(systemName: "square.and.arrow.up")
                     } else {
-                        Label(L10n.text("Share push jobs", locale: language), systemImage: "square.and.arrow.up")
+                        Label(L10n.text("Share background jobs", locale: language), systemImage: "square.and.arrow.up")
                     }
                 }
-                .accessibilityLabel(Text(verbatim: L10n.text("Share push jobs", locale: language)))
-                .accessibilityIdentifier("push-jobs-share")
+                .accessibilityLabel(Text(verbatim: L10n.text("Share background jobs", locale: language)))
+                .accessibilityIdentifier("background-jobs-share")
             }
         }
         .onboardingHaptics(haptics)
@@ -103,17 +106,17 @@ struct PushJobsView: View {
             }
         case .clear:
             SettingsSheetBody(
-                title: L10n.text("Clear push history?", locale: language),
-                line: L10n.text("This removes the local push job report on this device.", locale: language)) {
+                title: L10n.text("Clear job history?", locale: language),
+                line: L10n.text("This removes the local background job report on this device.", locale: language)) {
                 EmptyView()
             } actions: {
                 SettingsSheetButtons(
                     cancel: L10n.text("Cancel", locale: language),
                     action: L10n.text("Clear", locale: language),
                     destructive: true,
-                    actionID: "push-jobs-clear-confirm",
+                    actionID: "background-jobs-clear-confirm",
                     onCancel: { sheet = nil }) {
-                    PushJobHistory.shared.clear()
+                    BackgroundJobHistory.shared.clear()
                     records = []
                     sheet = nil
                     haptics.play(.success)
@@ -124,10 +127,10 @@ struct PushJobsView: View {
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: L10n.text("No push jobs recorded yet.", locale: language))
+            Text(verbatim: L10n.text("No background jobs recorded yet.", locale: language))
                 .noahText(SettingsText.value)
                 .foregroundStyle(NoahTokens.Colors.foreground)
-            Text(verbatim: L10n.text("Silent pushes from Noah’s server appear here when your device receives them.", locale: language))
+            Text(verbatim: L10n.text("Silent pushes and scheduled background jobs appear here when this device runs them.", locale: language))
                 .noahText(SettingsText.line)
                 .foregroundStyle(NoahTokens.Colors.muted)
         }
@@ -140,7 +143,7 @@ struct PushJobsView: View {
     private var summaryCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                summaryMetric(L10n.text("Received", locale: language), count: summary.total, color: NoahTokens.Colors.foreground)
+                summaryMetric(L10n.text("Recorded", locale: language), count: summary.total, color: NoahTokens.Colors.foreground)
                 summaryMetric(L10n.text("Succeeded", locale: language), count: summary.succeeded, color: Self.successColor)
                 summaryMetric(
                     L10n.text("Issues", locale: language),
@@ -149,6 +152,16 @@ struct PushJobsView: View {
             }
             if summary.reportFailed > 0 {
                 Text(verbatim: L10n.text("Some jobs couldn’t report back to the server.", locale: language))
+                    .noahText(HomeText.footnote)
+                    .foregroundStyle(NoahTokens.Colors.orangeText)
+            }
+            if staleness.scheduledStale {
+                Text(verbatim: L10n.text("No scheduled background jobs in over 2 days.", locale: language))
+                    .noahText(HomeText.footnote)
+                    .foregroundStyle(NoahTokens.Colors.orangeText)
+            }
+            if staleness.remotePushStale {
+                Text(verbatim: L10n.text("No remote push jobs in over 2 days.", locale: language))
                     .noahText(HomeText.footnote)
                     .foregroundStyle(NoahTokens.Colors.orangeText)
             }
@@ -188,7 +201,7 @@ struct PushJobsView: View {
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("push-jobs-mode-\(item.rawValue)")
+                .accessibilityIdentifier("background-jobs-mode-\(item.rawValue)")
             }
         }
         .padding(4)
@@ -199,7 +212,7 @@ struct PushJobsView: View {
     private var filterRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(PushJobReport.Filter.allCases) { item in
+                ForEach(BackgroundJobReport.Filter.allCases) { item in
                     let selected = filter == item
                     Button {
                         haptics.play(.selection)
@@ -215,7 +228,7 @@ struct PushJobsView: View {
                                 in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("push-jobs-filter-\(item.rawValue)")
+                    .accessibilityIdentifier("background-jobs-filter-\(item.rawValue)")
                 }
             }
             .padding(.vertical, 2)
@@ -233,10 +246,10 @@ struct PushJobsView: View {
     }
 
     private var timelineContent: some View {
-        let hours = PushJobReport.timelineHours(of: filtered, nowMs: PushJobHistory.nowMs())
+        let hours = BackgroundJobReport.timelineHours(of: filtered, nowMs: BackgroundJobHistory.nowMs())
         let days = groupByDay(hours)
         return VStack(alignment: .leading, spacing: 14) {
-            Text(verbatim: L10n.text("Empty hours mean this device received no matching push.", locale: language))
+            Text(verbatim: L10n.text("Empty hours mean this device ran no matching background job.", locale: language))
                 .noahText(HomeText.footnote)
                 .foregroundStyle(NoahTokens.Colors.muted)
                 .padding(.top, 12)
@@ -255,7 +268,7 @@ struct PushJobsView: View {
         }
     }
 
-    private func timelineRow(_ hour: PushJobReport.TimelineHour) -> some View {
+    private func timelineRow(_ hour: BackgroundJobReport.TimelineHour) -> some View {
         let date = Date(timeIntervalSince1970: Double(hour.hourStartMs) / 1_000)
         return Button {
             guard !hour.records.isEmpty else { return }
@@ -274,8 +287,8 @@ struct PushJobsView: View {
                 } else {
                     HStack(spacing: 3) {
                         ForEach(hour.records) { record in
-                            let duration = record.durationMs.map { " " + PushJobReport.formatDuration(ms: $0) } ?? ""
-                            Text(verbatim: "\(record.jobType.shortTitle)\(duration)")
+                            let duration = record.durationMs.map { " " + BackgroundJobReport.formatDuration(ms: $0) } ?? ""
+                            Text(verbatim: "\(jobTitle(record.jobType))\(duration)")
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .lineLimit(1)
@@ -292,7 +305,7 @@ struct PushJobsView: View {
         .disabled(hour.records.isEmpty)
     }
 
-    private func recordCard(_ record: PushJobRecord) -> some View {
+    private func recordCard(_ record: BackgroundJobRecord) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             recordCardHeader(record)
             recordCardMeta(record)
@@ -303,7 +316,7 @@ struct PushJobsView: View {
         .background(NoahTokens.Colors.soft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func recordCardHeader(_ record: PushJobRecord) -> some View {
+    private func recordCardHeader(_ record: BackgroundJobRecord) -> some View {
         HStack(spacing: 8) {
             Circle()
                 .fill(statusColor(record))
@@ -318,22 +331,22 @@ struct PushJobsView: View {
         }
     }
 
-    private func recordCardMeta(_ record: PushJobRecord) -> some View {
+    private func recordCardMeta(_ record: BackgroundJobRecord) -> some View {
         HStack(spacing: 6) {
             Text(verbatim: timestampLabel(record.receivedAtMs))
             Text(verbatim: "·")
-            Text(verbatim: record.durationMs.map { PushJobReport.formatDuration(ms: $0) } ?? "—")
+            Text(verbatim: record.durationMs.map { BackgroundJobReport.formatDuration(ms: $0) } ?? "—")
             Text(verbatim: "·")
-            Text(verbatim: record.transport.label)
+            Text(verbatim: triggerTitle(record.trigger))
         }
         .font(.system(size: 12, design: .monospaced))
         .foregroundStyle(NoahTokens.Colors.muted)
     }
 
     @ViewBuilder
-    private func recordCardDetails(_ record: PushJobRecord) -> some View {
+    private func recordCardDetails(_ record: BackgroundJobRecord) -> some View {
         if let delay = record.queueDelayMs, delay >= 1_000 {
-            Text(verbatim: L10n.text("Queued {duration}", PushJobReport.formatDuration(ms: delay), locale: language))
+            Text(verbatim: L10n.text("Queued {duration}", BackgroundJobReport.formatDuration(ms: delay), locale: language))
                 .noahText(HomeText.footnote)
                 .foregroundStyle(NoahTokens.Colors.orangeText)
         }
@@ -369,20 +382,20 @@ struct PushJobsView: View {
                     .foregroundStyle(NoahTokens.Colors.failure)
             }
             .buttonStyle(.plain)
-            .accessibilityIdentifier("push-jobs-clear")
+            .accessibilityIdentifier("background-jobs-clear")
         }
         .padding(.top, 8)
     }
 
     private func reload() {
         error = nil
-        records = PushJobHistory.shared.records()
+        records = BackgroundJobHistory.shared.records()
     }
 
     private func share() {
         Task {
             do {
-                file = try await SharedFile.pushJobHistory(appVersion: AppServices.shared.appVersion)
+                file = try await SharedFile.backgroundJobHistory(appVersion: AppServices.shared.appVersion)
                 sharing = true
             } catch {
                 self.error = "Couldn't prepare the file for sharing. Please try again."
@@ -393,10 +406,10 @@ struct PushJobsView: View {
     private struct DaySection {
         let dayKey: String
         let title: String
-        let hours: [PushJobReport.TimelineHour]
+        let hours: [BackgroundJobReport.TimelineHour]
     }
 
-    private func groupByDay(_ hours: [PushJobReport.TimelineHour]) -> [DaySection] {
+    private func groupByDay(_ hours: [BackgroundJobReport.TimelineHour]) -> [DaySection] {
         var sections: [DaySection] = []
         let calendar = Calendar.current
         for hour in hours {
@@ -423,7 +436,7 @@ struct PushJobsView: View {
 
     private func hourRangeLabel(_ startMs: Int64) -> String {
         let start = Date(timeIntervalSince1970: Double(startMs) / 1_000)
-        let end = Date(timeIntervalSince1970: Double(startMs + PushJobReport.hourMs) / 1_000)
+        let end = Date(timeIntervalSince1970: Double(startMs + BackgroundJobReport.hourMs) / 1_000)
         return "\(start.formatted(.dateTime.month(.abbreviated).day().locale(locale))), \(hourLabel(start)) – \(hourLabel(end))"
     }
 
@@ -432,10 +445,11 @@ struct PushJobsView: View {
             .formatted(.dateTime.month(.abbreviated).day().hour().minute().second().locale(locale))
     }
 
-    private func filterTitle(_ filter: PushJobReport.Filter) -> String {
+    private func filterTitle(_ filter: BackgroundJobReport.Filter) -> String {
         switch filter {
         case .all: L10n.text("All", locale: language)
         case .maintenance: L10n.text("Maintenance", locale: language)
+        case .scheduled: L10n.text("Scheduled", locale: language)
         case .backup: L10n.text("Backup", locale: language)
         case .heartbeat: L10n.text("Heartbeat", locale: language)
         case .lightning: L10n.text("Lightning", locale: language)
@@ -443,7 +457,7 @@ struct PushJobsView: View {
         }
     }
 
-    private func jobTitle(_ jobType: PushJobType) -> String {
+    private func jobTitle(_ jobType: BackgroundJobType) -> String {
         switch jobType {
         case .maintenance: L10n.text("Maintenance", locale: language)
         case .backupTrigger: L10n.text("Backup", locale: language)
@@ -452,10 +466,19 @@ struct PushJobsView: View {
         case .lightningClaimRequest: L10n.text("Lightning claim", locale: language)
         case .recurringPaymentDue: L10n.text("Recurring payment", locale: language)
         case .lightningSendFinished: L10n.text("Lightning send", locale: language)
+        case .periodicRefresh: L10n.text("Background refresh", locale: language)
+        case .periodicMaintenance: L10n.text("Scheduled maintenance", locale: language)
         }
     }
 
-    private func statusTitle(_ status: PushJobStatus) -> String {
+    private func triggerTitle(_ trigger: BackgroundJobTrigger) -> String {
+        switch trigger {
+        case .scheduled: L10n.text("Scheduled", locale: language)
+        default: trigger.label
+        }
+    }
+
+    private func statusTitle(_ status: BackgroundJobStatus) -> String {
         switch status {
         case .queued: L10n.text("Queued", locale: language)
         case .inProgress: L10n.text("In progress", locale: language)
@@ -465,7 +488,7 @@ struct PushJobsView: View {
         }
     }
 
-    private func serverReportText(_ report: PushJobServerReport?) -> String {
+    private func serverReportText(_ report: BackgroundJobServerReport?) -> String {
         switch report {
         case .reported: L10n.text("Server report: Delivered", locale: language)
         case .failed: L10n.text("Server report: Failed", locale: language)
@@ -474,7 +497,7 @@ struct PushJobsView: View {
         }
     }
 
-    private func statusColor(_ record: PushJobRecord) -> Color {
+    private func statusColor(_ record: BackgroundJobRecord) -> Color {
         switch record.status {
         case .succeeded:
             record.serverReport == .failed ? NoahTokens.Colors.orange : Self.successColor

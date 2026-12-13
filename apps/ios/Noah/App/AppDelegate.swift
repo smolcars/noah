@@ -140,13 +140,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         _: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
         guard let notification = PushPayload.parse(userInfo) else { return .noData }
-        let recordID = PushJobHistory.shared.recordStarted(jobType: PushJobType(notification), transport: .apns)
+        let recordID = BackgroundJobHistory.shared.recordStarted(jobType: BackgroundJobType(notification), trigger: .apns)
         let jobs = PushJobs(dependencies: .live(.shared), history: .shared)
         let result = await Self.completeWithin(.seconds(25)) {
-            try await jobs.handle(notification, recordID: recordID, transport: .apns)
+            try await jobs.handle(notification, recordID: recordID, trigger: .apns)
         }
         if result == .failed {
-            PushJobHistory.shared.markTimedOutIfInProgress(id: recordID)
+            BackgroundJobHistory.shared.markTimedOutIfInProgress(id: recordID)
         }
         return result
     }

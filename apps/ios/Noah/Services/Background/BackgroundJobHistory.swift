@@ -1,7 +1,7 @@
 import Foundation
 
-/// Silent push job kinds handled by `PushJobs`.
-enum PushJobType: String, Codable, CaseIterable, Sendable {
+/// Background job kinds handled by `PushJobs` and scheduled background workers.
+enum BackgroundJobType: String, Codable, CaseIterable, Sendable {
     case maintenance
     case backupTrigger = "backup_trigger"
     case heartbeat
@@ -9,6 +9,8 @@ enum PushJobType: String, Codable, CaseIterable, Sendable {
     case lightningClaimRequest = "lightning_claim_request"
     case recurringPaymentDue = "recurring_payment_due"
     case lightningSendFinished = "lightning_send_finished"
+    case periodicRefresh = "periodic_refresh"
+    case periodicMaintenance = "periodic_maintenance"
 
     init(_ notification: Components.Schemas.NotificationData) {
         switch notification {
@@ -28,88 +30,48 @@ enum PushJobType: String, Codable, CaseIterable, Sendable {
         default: false
         }
     }
-
-    var title: String {
-        switch self {
-        case .maintenance: "Maintenance"
-        case .backupTrigger: "Backup"
-        case .heartbeat: "Heartbeat"
-        case .lightningInvoiceRequest: "Lightning invoice"
-        case .lightningClaimRequest: "Lightning claim"
-        case .recurringPaymentDue: "Recurring payment"
-        case .lightningSendFinished: "Lightning send"
-        }
-    }
-
-    var shortTitle: String {
-        switch self {
-        case .maintenance: "Maint"
-        case .backupTrigger: "Backup"
-        case .heartbeat: "Heart"
-        case .lightningInvoiceRequest: "Invoice"
-        case .lightningClaimRequest: "Claim"
-        case .recurringPaymentDue: "Recur"
-        case .lightningSendFinished: "Send"
-        }
-    }
 }
 
-enum PushJobTransport: String, Codable, Sendable {
+enum BackgroundJobTrigger: String, Codable, Sendable {
     case apns
     case fcm
     case unifiedPush = "unified_push"
+    case scheduled
 
     var label: String {
         switch self {
         case .apns: "APNs"
         case .fcm: "FCM"
         case .unifiedPush: "UnifiedPush"
+        case .scheduled: "Scheduled"
         }
     }
 }
 
-enum PushJobStatus: String, Codable, Sendable {
+enum BackgroundJobStatus: String, Codable, Sendable {
     case queued
     case inProgress = "in_progress"
     case succeeded
     case failed
     case timedOut = "timed_out"
-
-    var title: String {
-        switch self {
-        case .queued: "Queued"
-        case .inProgress: "In progress"
-        case .succeeded: "Succeeded"
-        case .failed: "Failed"
-        case .timedOut: "Timed out"
-        }
-    }
 }
 
-enum PushJobServerReport: String, Codable, Sendable {
+enum BackgroundJobServerReport: String, Codable, Sendable {
     case reported
     case failed
     case skipped
-
-    var title: String {
-        switch self {
-        case .reported: "Delivered"
-        case .failed: "Failed"
-        case .skipped: "Skipped"
-        }
-    }
 }
 
-/// One locally observed push notification job, stored without secrets, correlation k1s or payment hashes.
-struct PushJobRecord: Codable, Equatable, Identifiable, Sendable {
+/// One locally observed background job, stored without secrets, correlation k1s or payment hashes.
+struct BackgroundJobRecord: Codable, Equatable, Identifiable, Sendable {
     let id: String
-    let jobType: PushJobType
-    let transport: PushJobTransport
+    let jobType: BackgroundJobType
+    let trigger: BackgroundJobTrigger
     let receivedAtMs: Int64
     var startedAtMs: Int64?
     var finishedAtMs: Int64?
-    var status: PushJobStatus
-    var serverReport: PushJobServerReport?
+    var status: BackgroundJobStatus
+    var serverReport: BackgroundJobServerReport?
     var errorMessage: String?
 
     var durationMs: Int64? {
@@ -124,36 +86,34 @@ struct PushJobRecord: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// Pure formatting, filtering, summary and hourly timeline rules shared with Android (`apps/fixtures/push-job-history.json`).
-enum PushJobReport {
+/// Pure formatting, filtering, summary and hourly timeline rules shared with Android (`apps/fixtures/background-job-history.json`).
+enum BackgroundJobReport {
     static let hourMs: Int64 = 3_600_000
+    static let staleThresholdMs: Int64 = 48 * hourMs
     static let defaultMaxTimelineHours = 336
 
     enum Filter: String, CaseIterable, Identifiable, Sendable {
-        case all, maintenance, backup, heartbeat, lightning, recurring
+        case all, maintenance, scheduled, backup, heartbeat, lightning, recurring
 
         var id: Self { self }
 
-        var title: String {
-            switch self {
-            case .all: "All"
-            case .maintenance: "Maintenance"
-            case .backup: "Backup"
-            case .heartbeat: "Heartbeat"
-            case .lightning: "Lightning"
-            case .recurring: "Recurring"
-            }
-        }
-
-        func matches(_ jobType: PushJobType) -> Bool {
+        func matches(_ record: BackgroundJobRecord) -> Bool {
             switch self {
             case .all: true
-            case .maintenance: jobType == .maintenance
-            case .backup: jobType == .backupTrigger
-            case .heartbeat: jobType == .heartbeat
+            case .maintenance:
+                record.jobType == .maintenance || record.jobType == .periodicMaintenance
+            case .scheduled:
+                record.trigger == .scheduled
+            case .backup:
+                record.jobType == .backupTrigger
+            case .heartbeat:
+                record.jobType == .heartbeat
             case .lightning:
-                jobType == .lightningInvoiceRequest || jobType == .lightningClaimRequest || jobType == .lightningSendFinished
-            case .recurring: jobType == .recurringPaymentDue
+                record.jobType == .lightningInvoiceRequest ||
+                    record.jobType == .lightningClaimRequest ||
+                    record.jobType == .lightningSendFinished
+            case .recurring:
+                record.jobType == .recurringPaymentDue
             }
         }
     }
@@ -166,9 +126,14 @@ enum PushJobReport {
         let reportFailed: Int
     }
 
+    struct Staleness: Equatable, Sendable {
+        let scheduledStale: Bool
+        let remotePushStale: Bool
+    }
+
     struct TimelineHour: Identifiable, Equatable, Sendable {
         let hourStartMs: Int64
-        let records: [PushJobRecord]
+        let records: [BackgroundJobRecord]
         var id: Int64 { hourStartMs }
     }
 
@@ -183,11 +148,11 @@ enum PushJobReport {
         return "\(totalSeconds / 60)m \(totalSeconds % 60)s"
     }
 
-    static func filter(_ records: [PushJobRecord], by filter: Filter) -> [PushJobRecord] {
-        records.filter { filter.matches($0.jobType) }
+    static func filter(_ records: [BackgroundJobRecord], by filter: Filter) -> [BackgroundJobRecord] {
+        records.filter { filter.matches($0) }
     }
 
-    static func summary(of records: [PushJobRecord]) -> Summary {
+    static func summary(of records: [BackgroundJobRecord]) -> Summary {
         var succeeded = 0
         var failed = 0
         var incomplete = 0
@@ -203,12 +168,31 @@ enum PushJobReport {
         return Summary(total: records.count, succeeded: succeeded, failed: failed, incomplete: incomplete, reportFailed: reportFailed)
     }
 
+    /// Flags when scheduled jobs or remote pushes haven't been observed for at least `thresholdMs` (default 48 h).
+    static func staleness(of records: [BackgroundJobRecord], nowMs: Int64, thresholdMs: Int64 = staleThresholdMs) -> Staleness {
+        guard !records.isEmpty else { return Staleness(scheduledStale: false, remotePushStale: false) }
+        var earliest = Int64.max
+        var lastScheduled: Int64?
+        var lastPush: Int64?
+        for record in records {
+            earliest = min(earliest, record.receivedAtMs)
+            if record.trigger == .scheduled {
+                lastScheduled = max(lastScheduled ?? Int64.min, record.receivedAtMs)
+            } else {
+                lastPush = max(lastPush ?? Int64.min, record.receivedAtMs)
+            }
+        }
+        let scheduledStale = (nowMs - (lastScheduled ?? earliest)) >= thresholdMs
+        let remotePushStale = (nowMs - (lastPush ?? earliest)) >= thresholdMs
+        return Staleness(scheduledStale: scheduledStale, remotePushStale: remotePushStale)
+    }
+
     /// Hourly buckets from the earliest record's hour up to `max(latestRecord, nowMs)`'s hour, newest first.
-    static func timelineHours(of records: [PushJobRecord], nowMs: Int64, maxHours: Int = defaultMaxTimelineHours) -> [TimelineHour] {
+    static func timelineHours(of records: [BackgroundJobRecord], nowMs: Int64, maxHours: Int = defaultMaxTimelineHours) -> [TimelineHour] {
         guard !records.isEmpty, maxHours > 0 else { return [] }
         var earliest = Int64.max
         var latest = nowMs
-        var byHour: [Int64: [PushJobRecord]] = [:]
+        var byHour: [Int64: [BackgroundJobRecord]] = [:]
         for record in records {
             let bucket = floorToHour(record.receivedAtMs)
             earliest = min(earliest, bucket)
@@ -234,16 +218,16 @@ enum PushJobReport {
     }
 }
 
-/// Bounded local history of received silent push jobs, persisted atomically so crashes and OS kills still leave a trace.
-final class PushJobHistory: Sendable {
+/// Bounded local history of background jobs (silent pushes and scheduled tasks), persisted atomically.
+final class BackgroundJobHistory: Sendable {
     static let maxRecords = 200
-    static let shared = PushJobHistory(url: .applicationSupportDirectory.appending(path: "push-job-history.json"))
+    static let shared = BackgroundJobHistory(url: .applicationSupportDirectory.appending(path: "background-job-history.json"))
 
     struct ExportPayload: Codable, Sendable {
         let platform: String
         let appVersion: String
         let exportedAtMs: Int64
-        let records: [PushJobRecord]
+        let records: [BackgroundJobRecord]
     }
 
     private let url: URL
@@ -256,18 +240,18 @@ final class PushJobHistory: Sendable {
     }
 
     @discardableResult
-    func recordStarted(jobType: PushJobType, transport: PushJobTransport = .apns,
-                       id: String = UUID().uuidString, atMs: Int64 = PushJobHistory.nowMs()) -> String {
+    func recordStarted(jobType: BackgroundJobType, trigger: BackgroundJobTrigger = .apns,
+                       id: String = UUID().uuidString, atMs: Int64 = BackgroundJobHistory.nowMs()) -> String {
         lock.withLock {
             var stored = loadUnsafe()
             if let index = stored.firstIndex(where: { $0.id == id }) {
                 stored[index].startedAtMs = stored[index].startedAtMs ?? atMs
                 if stored[index].status == .queued { stored[index].status = .inProgress }
             } else {
-                let record = PushJobRecord(
+                let record = BackgroundJobRecord(
                     id: id,
                     jobType: jobType,
-                    transport: transport,
+                    trigger: trigger,
                     receivedAtMs: atMs,
                     startedAtMs: atMs,
                     finishedAtMs: nil,
@@ -284,7 +268,7 @@ final class PushJobHistory: Sendable {
         }
     }
 
-    func recordServerReport(id: String, report: PushJobServerReport, errorMessage: String? = nil) {
+    func recordServerReport(id: String, report: BackgroundJobServerReport, errorMessage: String? = nil) {
         lock.withLock {
             var stored = loadUnsafe()
             guard let index = stored.firstIndex(where: { $0.id == id }) else { return }
@@ -296,7 +280,7 @@ final class PushJobHistory: Sendable {
         }
     }
 
-    func recordFinished(id: String, status: PushJobStatus, errorMessage: String? = nil, atMs: Int64 = PushJobHistory.nowMs()) {
+    func recordFinished(id: String, status: BackgroundJobStatus, errorMessage: String? = nil, atMs: Int64 = BackgroundJobHistory.nowMs()) {
         lock.withLock {
             var stored = loadUnsafe()
             guard let index = stored.firstIndex(where: { $0.id == id }) else { return }
@@ -312,7 +296,7 @@ final class PushJobHistory: Sendable {
         }
     }
 
-    func markSucceededIfInProgress(id: String, atMs: Int64 = PushJobHistory.nowMs()) {
+    func markSucceededIfInProgress(id: String, atMs: Int64 = BackgroundJobHistory.nowMs()) {
         lock.withLock {
             var stored = loadUnsafe()
             guard let index = stored.firstIndex(where: { $0.id == id }),
@@ -324,7 +308,7 @@ final class PushJobHistory: Sendable {
         }
     }
 
-    func markTimedOutIfInProgress(id: String, atMs: Int64 = PushJobHistory.nowMs()) {
+    func markTimedOutIfInProgress(id: String, atMs: Int64 = BackgroundJobHistory.nowMs()) {
         lock.withLock {
             var stored = loadUnsafe()
             guard let index = stored.firstIndex(where: { $0.id == id }),
@@ -340,13 +324,13 @@ final class PushJobHistory: Sendable {
     }
 
     /// Recorded jobs, newest first.
-    func records() -> [PushJobRecord] {
+    func records() -> [BackgroundJobRecord] {
         lock.withLock {
             loadUnsafe().reversed()
         }
     }
 
-    func exportJSON(appVersion: String, exportedAtMs: Int64 = PushJobHistory.nowMs()) throws -> Data {
+    func exportJSON(appVersion: String, exportedAtMs: Int64 = BackgroundJobHistory.nowMs()) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try encoder.encode(ExportPayload(
@@ -360,11 +344,11 @@ final class PushJobHistory: Sendable {
         lock.withLock { try? FileManager.default.removeItem(at: url) }
     }
 
-    private func loadUnsafe() -> [PushJobRecord] {
-        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([PushJobRecord].self, from: $0) } ?? []
+    private func loadUnsafe() -> [BackgroundJobRecord] {
+        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([BackgroundJobRecord].self, from: $0) } ?? []
     }
 
-    private func saveUnsafe(_ records: [PushJobRecord]) {
+    private func saveUnsafe(_ records: [BackgroundJobRecord]) {
         guard let data = try? JSONEncoder().encode(records) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

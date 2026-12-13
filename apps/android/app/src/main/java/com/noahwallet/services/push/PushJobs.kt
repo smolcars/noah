@@ -1,6 +1,11 @@
 package com.noahwallet.services.push
 
 import com.noahwallet.api.generated.models.*
+import com.noahwallet.services.background.BackgroundJobHistory
+import com.noahwallet.services.background.BackgroundJobServerReport
+import com.noahwallet.services.background.BackgroundJobStatus
+import com.noahwallet.services.background.BackgroundJobTrigger
+import com.noahwallet.services.background.BackgroundJobType
 import com.noahwallet.services.logging.SafeErrorDescription
 import com.noahwallet.services.wallet.WalletExecutionBudget
 import com.noahwallet.services.wallet.checkWalletAdmission
@@ -16,7 +21,7 @@ import kotlin.coroutines.CoroutineContext
 class PushJobs(
     private val dependencies: Dependencies,
     private val reportAllowanceMillis: Long = REPORT_ALLOWANCE_MILLIS,
-    private val history: PushJobHistory? = null,
+    private val history: BackgroundJobHistory? = null,
 ) {
     companion object {
         /** A settled backup's report may run this long, past the budget if need be: room for its 404 backoff (0.25 + 1 + 2 s); push workers get minutes. */
@@ -51,29 +56,29 @@ class PushJobs(
     suspend fun handle(
         notification: NotificationData,
         recordId: String? = null,
-        transport: PushJobTransport = PushJobTransport.fcm,
+        trigger: BackgroundJobTrigger = BackgroundJobTrigger.fcm,
     ) = withContext(
         currentCoroutineContext()[WalletExecutionBudget] ?: WalletExecutionBudget(com.noahwallet.recurring.RecurringBudget.push())
     ) {
         val id = history?.recordStarted(
             id = recordId ?: java.util.UUID.randomUUID().toString(),
-            jobType = PushJobType.from(notification),
-            transport = transport,
+            jobType = BackgroundJobType.from(notification),
+            trigger = trigger,
         )
         try {
             val softFailure = com.noahwallet.services.wallet.WalletBackgroundActivity.exclusive { handleNotification(notification, id) }
             if (id != null) {
                 if (softFailure != null) {
-                    history.recordFinished(id, PushJobStatus.failed, SafeErrorDescription.of(softFailure))
+                    history.recordFinished(id, BackgroundJobStatus.failed, SafeErrorDescription.of(softFailure))
                 } else {
-                    history.recordFinished(id, PushJobStatus.succeeded)
+                    history.recordFinished(id, BackgroundJobStatus.succeeded)
                 }
             }
         } catch (cancelled: CancellationException) {
-            if (id != null) history.recordFinished(id, PushJobStatus.timedOut)
+            if (id != null) history.recordFinished(id, BackgroundJobStatus.timedOut)
             throw cancelled
         } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) { // recorded locally, then rethrown
-            if (id != null) history.recordFinished(id, PushJobStatus.failed, SafeErrorDescription.of(failure))
+            if (id != null) history.recordFinished(id, BackgroundJobStatus.failed, SafeErrorDescription.of(failure))
             throw failure
         }
     }
@@ -97,14 +102,14 @@ class PushJobs(
         currentCoroutineContext().checkWalletAdmission()
         return try {
             dependencies.heartbeat(notification.notificationId)
-            if (recordId != null) history?.recordServerReport(recordId, PushJobServerReport.reported)
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.reported)
             null
         } catch (cancelled: CancellationException) {
-            if (recordId != null) history?.recordServerReport(recordId, PushJobServerReport.skipped)
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.skipped)
             throw cancelled
         } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) { // heartbeat is best-effort; record failure locally
             dependencies.log("Failed to answer heartbeat")
-            if (recordId != null) history?.recordServerReport(recordId, PushJobServerReport.failed, SafeErrorDescription.of(failure))
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.failed, SafeErrorDescription.of(failure))
             failure
         }
     }
@@ -213,16 +218,16 @@ class PushJobs(
         currentCoroutineContext().ensureActive()
         try {
             withTimeout(reportAllowanceMillis) { block() }
-            if (recordId != null) history?.recordServerReport(recordId, PushJobServerReport.reported)
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.reported)
         } catch (timeout: TimeoutCancellationException) {
             dependencies.log(message)
-            if (recordId != null) history?.recordServerReport(recordId, PushJobServerReport.failed, SafeErrorDescription.of(timeout))
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.failed, SafeErrorDescription.of(timeout))
         } catch (cancelled: CancellationException) {
-            if (recordId != null) history?.recordServerReport(recordId, PushJobServerReport.skipped)
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.skipped)
             throw cancelled
         } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) { // report failure is logged and recorded locally
             dependencies.log(message)
-            if (recordId != null) history?.recordServerReport(recordId, PushJobServerReport.failed, SafeErrorDescription.of(failure))
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.failed, SafeErrorDescription.of(failure))
         }
     }
 
@@ -230,13 +235,13 @@ class PushJobs(
         currentCoroutineContext().checkWalletAdmission()
         try {
             block()
-            if (recordId != null) history?.recordServerReport(recordId, PushJobServerReport.reported)
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.reported)
         } catch (cancelled: CancellationException) {
-            if (recordId != null) history?.recordServerReport(recordId, PushJobServerReport.skipped)
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.skipped)
             throw cancelled
         } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) { // report failure is logged and recorded locally
             dependencies.log(message)
-            if (recordId != null) history?.recordServerReport(recordId, PushJobServerReport.failed, SafeErrorDescription.of(failure))
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.failed, SafeErrorDescription.of(failure))
         }
     }
 

@@ -122,6 +122,8 @@
   <string name="gt_f5ae6584d6b94d04">"Volver a Enviar"</string>
   <string name="gt_02a2840b598b6b1c">"Respaldar ahora"</string>
   <string name="gt_2f2ccea17e5795d8">"Copia de seguridad lista"</string>
+  <string name="gt_0ec1d8fb869125d1">"Background jobs"</string>
+  <string name="gt_3d63f0594edf825b">"Background refresh"</string>
   <string name="gt_b77fead35a79fc03">"Tarea en segundo plano en curso..."</string>
   <string name="gt_f30a86f86c64f448">"Creando copia de seguridad de la billetera"</string>
   <string name="gt_bc51147d52aba178">"Haciendo copia de seguridad…"</string>
@@ -245,7 +247,7 @@
   <string name="gt_83b12c2216efb4fd">"Borrar"</string>
   <string name="gt_ba59e2d4a5e39a42">"Quitar filtro"</string>
   <string name="gt_496121494e4a967a">"Clear history"</string>
-  <string name="gt_179296960ddbdb4b">"Clear push history?"</string>
+  <string name="gt_713187aec5850783">"Clear job history?"</string>
   <string name="gt_3b7ea51793e9d906">"Borrar búsqueda"</string>
   <string name="gt_cea4d2e010b8fd52">"Borrar selección"</string>
   <string name="gt_7d9eb7acb13e2462">"Cerrar"</string>
@@ -392,7 +394,7 @@
   <string name="gt_bdfb1e4f00c73e98">"Correo verificado"</string>
   <string name="gt_b8eea92a324ae5b4">"Salida de emergencia"</string>
   <string name="gt_4f5556b1b428d358">"Solo para emergencias. Saca tus bitcoins de Ark sin el servidor de Ark."</string>
-  <string name="gt_2e551b02afd720e8">"Empty hours mean this device received no matching push."</string>
+  <string name="gt_72bade7c623a9c9a">"Empty hours mean this device ran no matching background job."</string>
   <string name="gt_1cd009ba27e712a8">"Activar la autenticación de la billetera"</string>
   <string name="gt_3d5044351caf9c70">"Se cifra con tu frase de recuperación antes de salir de este teléfono. Para restaurar, introduce tu frase de recuperación al configurar Noah en un teléfono."</string>
   <string name="gt_1e1e7aaa734a1633">"Cifrando y subiendo"</string>
@@ -799,6 +801,7 @@
   <string name="gt_0a12b92ce7899469">"Aún no hay actividad"</string>
   <string name="gt_7190d03c8e934c65">"No hay ninguna aplicación disponible para abrir este enlace."</string>
   <string name="gt_4ec7b343f853db36">"No hay ninguna aplicación disponible para compartir este lugar."</string>
+  <string name="gt_8e4c37b92fd0d078">"No background jobs recorded yet."</string>
   <string name="gt_edcbeb493b14d79f">"No se encontró ninguna copia de seguridad"</string>
   <string name="gt_e6de0cc02416ad14">"No se encontraron copias de seguridad"</string>
   <string name="gt_d42128b50335bf93">"No hay ningún navegador disponible para abrir el explorador."</string>
@@ -814,18 +817,19 @@
   <string name="gt_f7fcff0d8feaf039">"Sin límite"</string>
   <string name="gt_2c131be7e653b5b8">"No se encontraron registros."</string>
   <string name="gt_2df01a03ff43400b">"Sin resultados"</string>
+  <string name="gt_7dd840c59520f07b">"No matching background jobs."</string>
   <string name="gt_3455233e0fab0c48">"No se encontraron ciudades ni lugares que acepten Bitcoin que coincidan con la búsqueda"</string>
   <string name="gt_3c1c2555b9fc9398">"Aún no aparece ningún pago coincidente en el historial."</string>
   <string name="gt_169ca55a020a737a">"No se encontraron lugares · prueba otra búsqueda o categoría"</string>
-  <string name="gt_9c8ceed119fa0297">"No matching push jobs."</string>
   <string name="gt_66e0a8d59d77f285">"No se enviarán más pagos. Los pagos ya enviados no se pueden deshacer. Un pago en curso aún podría completarse."</string>
   <string name="gt_0ce1d833039b6004">"No se realizó ningún pago nuevo por el importe que revisaste."</string>
   <string name="gt_aa87648ab2667bd6">"No hay pagos en cadena"</string>
   <string name="gt_e36d3c06c3e6c1cd">"No se envió ningún pago."</string>
   <string name="gt_1d62830d5f29977c">"No hay lugares en la zona visible"</string>
-  <string name="gt_02caa37142c00d1e">"No push jobs recorded yet."</string>
   <string name="gt_890f3a3b177e8bca">"No hay pagos recurrentes"</string>
   <string name="gt_459617bcef74ad21">"No fue necesaria ninguna ronda de renovación."</string>
+  <string name="gt_a89bc8e088c4daf3">"No remote push jobs in over 2 days."</string>
+  <string name="gt_33806ec148d1067f">"No scheduled background jobs in over 2 days."</string>
   <string name="gt_0ce6b8df87b210a5">"Sin bloqueo de pantalla"</string>
   <string name="gt_f57ecc027388ea64">"No se encontró ninguna copia de seguridad válida para esta frase de recuperación. Revisa las palabras e inténtalo de nuevo."</string>
   <string name="gt_c638d16576dfe156">"No se encontraron métodos de pago válidos"</string>
@@ -1025,7 +1029,6 @@
   <string name="gt_4664827f8e890192">"Avanzar"</string>
   <string name="gt_93b6be13bec28482">"Avanzar salidas"</string>
   <string name="gt_cca0f88917e1a64a">"Prueba de pago"</string>
-  <string name="gt_ef7a7a397ba77b23">"Push jobs"</string>
   <string name="gt_aa57b5a7f2eca156">"No se completó el registro de notificaciones push."</string>
   <string name="gt_4945b348470f72c9">"No se ha concedido permiso para las notificaciones push"</string>
   <string name="gt_cce48536f85a3b10">"Los tokens de notificaciones push solo están disponibles en un dispositivo físico"</string>
@@ -1078,11 +1081,11 @@
   <string name="gt_81efe61214483139">"Actualizar servidor"</string>
   <string name="gt_4a7fda6546a2ec0b">"Actualizar actividad"</string>
   <string name="gt_a6d23a9a6e2f9501">"Actualizar registros de la aplicación"</string>
+  <string name="gt_7ec89ab3165cf050">"Refresh background jobs"</string>
   <string name="gt_5b987d1a4ee6d349">"Comisión de renovación"</string>
   <string name="gt_3cf8d66227384dc2">"Actualizar lista"</string>
   <string name="gt_ffc1364cefebd7a2">"Actualizar el estado de la red"</string>
   <string name="gt_5dbbba5210b8e6c2">"Actualizar estado del pago"</string>
-  <string name="gt_e63c3cf115481ded">"Refresh push jobs"</string>
   <string name="gt_dea03b1eaff62e66">"Renovación iniciada en la ronda delegada %1$s."</string>
   <string name="gt_3de658e662e84920">"Reembolsado · de vuelta en tu billetera"</string>
   <string name="gt_bb7234ec12451361">"Registrarse"</string>
@@ -1181,6 +1184,7 @@
   <string name="gt_d8dd0161837b64a0">"Escanea con cualquier billetera bitcoin"</string>
   <string name="gt_65e7b7524e5e833e">"Programar pago"</string>
   <string name="gt_4724f344c1c0e4a1">"Programado"</string>
+  <string name="gt_f688c9625a699a82">"Scheduled maintenance"</string>
   <string name="gt_2d8df6118a59f471">"Captura de pantalla (opcional)"</string>
   <string name="gt_7b0dbf8127b72ef3">"La captura de pantalla no debe superar los 5 MB."</string>
   <string name="gt_a451c45fca000d8c">"La captura de pantalla debe ser una imagen JPEG o PNG."</string>
@@ -1230,8 +1234,8 @@
   <string name="gt_74a883a037bc227f">"Ajustes"</string>
   <string name="gt_29887a5ff9846ccc">"Compartir"</string>
   <string name="gt_0682d833fd5c9126">"Compartir registros de la aplicación"</string>
+  <string name="gt_1f1e026bc9a2f020">"Share background jobs"</string>
   <string name="gt_483ffbdd70c9c49f">"Compartir lugar"</string>
-  <string name="gt_cbf800ef516387c1">"Share push jobs"</string>
   <string name="gt_959aab0a1caf37f5">"Los registros compartidos nunca incluyen tu frase ni tus claves."</string>
   <string name="gt_331207ee9863d023">"Se comparte con el destinatario"</string>
   <string name="gt_ae71ba566c676006">"Tiendas"</string>
@@ -1248,8 +1252,8 @@
   <string name="gt_6e65049bf16d9dc9">"Tamaño de la transacción firmada"</string>
   <string name="gt_99eb08cbad43b0c6">"Signet"</string>
   <string name="gt_4f5664161ec4f520">"Firmando con Ark"</string>
-  <string name="gt_4c9cf93cc868baa1">"Silent pushes from Noah’s server appear here when your device receives them."</string>
-  <string name="gt_02c9ce06644b863d">"Silent pushes received by this device and their outcomes."</string>
+  <string name="gt_0a4b764428bc57d6">"Silent pushes and scheduled background jobs appear here when this device runs them."</string>
+  <string name="gt_8073b9c7644bb727">"Silent pushes and scheduled jobs on this device."</string>
   <string name="gt_7cdcbd87852f9d12">"Siri"</string>
   <string name="gt_efeb70768f0347ae">"Siri y Búsqueda"</string>
   <string name="gt_28d03596d24eeb4e">"Omitir"</string>
@@ -1412,7 +1416,7 @@
   <string name="gt_eed34da3ded00d7c">"Este destinatario necesita datos que Noah no puede compartir."</string>
   <string name="gt_6c1f7c367885f36b">"Este destinatario necesita tu nombre o tu dirección Lightning. Añade esa información en Ajustes y vuelve a intentarlo."</string>
   <string name="gt_5d5cfeffe0f4ad97">"Esta acción renueva los VTXOs seleccionados en una ronda delegada de Ark."</string>
-  <string name="gt_658738d918bd357a">"This removes the local push job report on this device."</string>
+  <string name="gt_fad3ce2250063ea2">"This removes the local background job report on this device."</string>
   <string name="gt_01d7d06401b5eaad">"Esto elimina la billetera y su frase de recuperación de este teléfono. No se puede deshacer."</string>
   <string name="gt_e3475188c78e15ad">"Esto elimina tu billetera y tu frase de recuperación de este dispositivo. Asegúrate de haber guardado tu frase de recuperación. Escribe delete para confirmar."</string>
   <string name="gt_aec6e79ee5778d46">"Esta revisión ha caducado. Vuelve a revisar el pago."</string>

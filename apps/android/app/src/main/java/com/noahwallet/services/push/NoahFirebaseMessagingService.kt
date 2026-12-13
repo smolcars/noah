@@ -20,7 +20,7 @@ class NoahFirebaseMessagingService : FirebaseMessagingService() {
                 applicationContext,
                 PushPayload.decode(body),
                 expedited = message.priority == RemoteMessage.PRIORITY_HIGH,
-                transport = PushJobTransport.fcm,
+                trigger = com.noahwallet.services.background.BackgroundJobTrigger.fcm,
             )
             AppLog(this, "push").i("FCM push queued")
         } catch (_: Exception) {

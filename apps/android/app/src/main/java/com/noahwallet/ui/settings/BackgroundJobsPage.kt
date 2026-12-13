@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.noahwallet.BuildConfig
 import com.noahwallet.localization.tr
-import com.noahwallet.services.push.*
+import com.noahwallet.services.background.*
 import com.noahwallet.ui.AppModel
 import com.noahwallet.ui.activity.BarButton
 import com.noahwallet.ui.home.HomeType
@@ -44,54 +44,55 @@ import java.util.Locale
 
 private val SuccessGreen = Color(0xFF22C55E)
 
-private enum class PushJobsMode { list, timeline }
+private enum class BackgroundJobsMode { list, timeline }
 
-private data class PushDaySection(
+private data class BackgroundDaySection(
     val dayKey: String,
     val title: String,
-    val hours: List<PushJobReport.TimelineHour>,
+    val hours: List<BackgroundJobReport.TimelineHour>,
 )
 
-/** Advanced → Push jobs: list and hourly timeline of silent push jobs received by this device. */
+/** Advanced → Background jobs: list and hourly timeline of silent pushes and scheduled background jobs. */
 @Composable
-internal fun PushJobsPage(model: AppModel, nav: SettingsNav) {
+internal fun BackgroundJobsPage(model: AppModel, nav: SettingsNav) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
     val locale = Locale.forLanguageTag(model.localeIdentifier)
     val scope = rememberCoroutineScope()
-    var records by remember { mutableStateOf<List<PushJobRecord>>(emptyList()) }
-    var mode by rememberSaveable { mutableStateOf(PushJobsMode.list) }
-    var filter by rememberSaveable { mutableStateOf(PushJobReport.Filter.all) }
-    var selectedHour by remember { mutableStateOf<PushJobReport.TimelineHour?>(null) }
+    var records by remember { mutableStateOf<List<BackgroundJobRecord>>(emptyList()) }
+    var mode by rememberSaveable { mutableStateOf(BackgroundJobsMode.list) }
+    var filter by rememberSaveable { mutableStateOf(BackgroundJobReport.Filter.all) }
+    var selectedHour by remember { mutableStateOf<BackgroundJobReport.TimelineHour?>(null) }
     var confirmingClear by remember { mutableStateOf(false) }
 
     suspend fun reload() {
-        records = withContext(Dispatchers.IO) { PushJobHistory.shared(context).records() }
+        records = withContext(Dispatchers.IO) { BackgroundJobHistory.shared(context).records() }
     }
 
     LaunchedEffect(Unit) { reload() }
 
-    val shareReport = rememberPushJobsShare(model)
-    val filtered = remember(records, filter) { PushJobReport.filter(records, filter) }
-    val summary = remember(filtered) { PushJobReport.summary(filtered) }
+    val shareReport = rememberBackgroundJobsShare(model)
+    val filtered = remember(records, filter) { BackgroundJobReport.filter(records, filter) }
+    val summary = remember(filtered) { BackgroundJobReport.summary(filtered) }
+    val staleness = remember(records) { BackgroundJobReport.staleness(records, System.currentTimeMillis()) }
 
     SettingsFrame(
-        tr("Push jobs"),
+        tr("Background jobs"),
         nav.back,
-        line = tr("Silent pushes received by this device and their outcomes."),
+        line = tr("Silent pushes and scheduled jobs on this device."),
         actions = {
-            BarButton(SettingsIcons.refresh, tr("Refresh push jobs"), Modifier.testTag("push-jobs-refresh")) {
+            BarButton(SettingsIcons.refresh, tr("Refresh background jobs"), Modifier.testTag("background-jobs-refresh")) {
                 haptics.light(); scope.launch { reload() }
             }
             if (records.isNotEmpty()) {
-                BarButton(SettingsIcons.share, tr("Share push jobs"), Modifier.testTag("push-jobs-share")) {
+                BarButton(SettingsIcons.share, tr("Share background jobs"), Modifier.testTag("background-jobs-share")) {
                     haptics.light(); shareReport()
                 }
             }
         },
     ) {
-        PushJobsBody(
-            records, filtered, summary, mode, filter, locale,
+        BackgroundJobsBody(
+            records, filtered, summary, staleness, mode, filter, locale,
             onMode = { haptics.selection(); mode = it },
             onFilter = { haptics.selection(); filter = it },
             onHour = { haptics.light(); selectedHour = it },
@@ -99,13 +100,13 @@ internal fun PushJobsPage(model: AppModel, nav: SettingsNav) {
         )
     }
 
-    PushJobsSheets(
+    BackgroundJobsSheets(
         selectedHour, confirmingClear, locale,
         onDismissHour = { selectedHour = null },
         onDismissClear = { confirmingClear = false },
         onConfirmClear = { close ->
             scope.launch {
-                withContext(Dispatchers.IO) { PushJobHistory.shared(context).clear() }
+                withContext(Dispatchers.IO) { BackgroundJobHistory.shared(context).clear() }
                 records = emptyList(); haptics.success(); close()
             }
         },
@@ -113,40 +114,41 @@ internal fun PushJobsPage(model: AppModel, nav: SettingsNav) {
 }
 
 @Composable
-private fun PushJobsBody(
-    records: List<PushJobRecord>,
-    filtered: List<PushJobRecord>,
-    summary: PushJobReport.Summary,
-    mode: PushJobsMode,
-    filter: PushJobReport.Filter,
+private fun BackgroundJobsBody(
+    records: List<BackgroundJobRecord>,
+    filtered: List<BackgroundJobRecord>,
+    summary: BackgroundJobReport.Summary,
+    staleness: BackgroundJobReport.Staleness,
+    mode: BackgroundJobsMode,
+    filter: BackgroundJobReport.Filter,
     locale: Locale,
-    onMode: (PushJobsMode) -> Unit,
-    onFilter: (PushJobReport.Filter) -> Unit,
-    onHour: (PushJobReport.TimelineHour) -> Unit,
+    onMode: (BackgroundJobsMode) -> Unit,
+    onFilter: (BackgroundJobReport.Filter) -> Unit,
+    onHour: (BackgroundJobReport.TimelineHour) -> Unit,
     onClear: () -> Unit,
 ) {
     if (records.isEmpty()) {
-        PushJobsEmptyState()
+        BackgroundJobsEmptyState()
         return
     }
-    PushJobsSummaryCard(summary)
-    PushJobsModePicker(mode, onMode)
-    PushJobsFilterRow(filter, onFilter)
+    BackgroundJobsSummaryCard(summary, staleness)
+    BackgroundJobsModePicker(mode, onMode)
+    BackgroundJobsFilterRow(filter, onFilter)
     if (filtered.isEmpty()) {
-        FinePrint(tr("No matching push jobs."))
-    } else if (mode == PushJobsMode.list) {
+        FinePrint(tr("No matching background jobs."))
+    } else if (mode == BackgroundJobsMode.list) {
         Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            filtered.forEach { record -> PushJobRecordCard(record, locale) }
+            filtered.forEach { record -> BackgroundJobRecordCard(record, locale) }
         }
     } else {
-        PushJobsTimelineContent(filtered, locale, onHour)
+        BackgroundJobsTimelineContent(filtered, locale, onHour)
     }
-    PushJobsFooter(onClear)
+    BackgroundJobsFooter(onClear)
 }
 
 @Composable
-private fun PushJobsSheets(
-    selectedHour: PushJobReport.TimelineHour?,
+private fun BackgroundJobsSheets(
+    selectedHour: BackgroundJobReport.TimelineHour?,
     confirmingClear: Boolean,
     locale: Locale,
     onDismissHour: () -> Unit,
@@ -159,7 +161,7 @@ private fun PushJobsSheets(
                 Modifier.padding(top = 10.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                hour.records.asReversed().forEach { record -> PushJobRecordCard(record, locale) }
+                hour.records.asReversed().forEach { record -> BackgroundJobRecordCard(record, locale) }
             }
             Row(Modifier.fillMaxWidth().padding(top = 18.dp)) {
                 FootPill(tr("Close"), onClick = close)
@@ -170,15 +172,15 @@ private fun PushJobsSheets(
     if (confirmingClear) {
         SettingsSheet(
             onDismissClear,
-            tr("Clear push history?"),
-            tr("This removes the local push job report on this device."),
+            tr("Clear job history?"),
+            tr("This removes the local background job report on this device."),
         ) { close ->
             SheetActions(
                 tr("Cancel"),
                 tr("Clear"),
                 onCancel = close,
                 danger = true,
-                confirmTag = "push-jobs-clear-confirm",
+                confirmTag = "background-jobs-clear-confirm",
                 onConfirm = { onConfirmClear(close) },
             )
         }
@@ -186,16 +188,16 @@ private fun PushJobsSheets(
 }
 
 @Composable
-private fun rememberPushJobsShare(model: AppModel): () -> Unit {
+private fun rememberBackgroundJobsShare(model: AppModel): () -> Unit {
     val context = LocalContext.current
-    val share = rememberFileShare(model, tr("Share push jobs"), "application/json")
+    val share = rememberFileShare(model, tr("Share background jobs"), "application/json")
     return {
         share {
             val scratch = model.services.scratch
-            val folder = scratch.makeFolder("share-push-jobs")
+            val folder = scratch.makeFolder("share-background-jobs")
             runCatching {
-                val content = PushJobHistory.shared(context).exportJson(BuildConfig.VERSION_NAME)
-                val file = File(folder, "noah-push-jobs.json").apply { writeText(content) }
+                val content = BackgroundJobHistory.shared(context).exportJson(BuildConfig.VERSION_NAME)
+                val file = File(folder, "noah-background-jobs.json").apply { writeText(content) }
                 SharedFile(file) { scratch.discard(folder) }
             }.onFailure { scratch.discard(folder) }.getOrThrow()
         }
@@ -203,15 +205,15 @@ private fun rememberPushJobsShare(model: AppModel): () -> Unit {
 }
 
 @Composable
-private fun PushJobsEmptyState() {
+private fun BackgroundJobsEmptyState() {
     val palette = LocalPalette.current
     Column(
         Modifier.padding(top = 16.dp).fillMaxWidth().background(palette.soft, RoundedCornerShape(18.dp)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(tr("No push jobs recorded yet."), style = SettingsType.row, color = palette.foreground)
+        Text(tr("No background jobs recorded yet."), style = SettingsType.row, color = palette.foreground)
         Text(
-            tr("Silent pushes from Noah’s server appear here when your device receives them."),
+            tr("Silent pushes and scheduled background jobs appear here when this device runs them."),
             style = HomeType.line,
             color = palette.muted,
         )
@@ -219,7 +221,7 @@ private fun PushJobsEmptyState() {
 }
 
 @Composable
-private fun PushJobsSummaryCard(summary: PushJobReport.Summary) {
+private fun BackgroundJobsSummaryCard(summary: BackgroundJobReport.Summary, staleness: BackgroundJobReport.Staleness) {
     val palette = LocalPalette.current
     val issues = summary.failed + summary.incomplete
     Column(
@@ -227,7 +229,7 @@ private fun PushJobsSummaryCard(summary: PushJobReport.Summary) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SummaryMetric(tr("Received"), summary.total, palette.foreground, Modifier.weight(1f))
+            SummaryMetric(tr("Recorded"), summary.total, palette.foreground, Modifier.weight(1f))
             SummaryMetric(tr("Succeeded"), summary.succeeded, SuccessGreen, Modifier.weight(1f))
             SummaryMetric(
                 tr("Issues"),
@@ -239,6 +241,20 @@ private fun PushJobsSummaryCard(summary: PushJobReport.Summary) {
         if (summary.reportFailed > 0) {
             Text(
                 tr("Some jobs couldn’t report back to the server."),
+                style = HomeType.small,
+                color = palette.orangeText,
+            )
+        }
+        if (staleness.scheduledStale) {
+            Text(
+                tr("No scheduled background jobs in over 2 days."),
+                style = HomeType.small,
+                color = palette.orangeText,
+            )
+        }
+        if (staleness.remotePushStale) {
+            Text(
+                tr("No remote push jobs in over 2 days."),
                 style = HomeType.small,
                 color = palette.orangeText,
             )
@@ -260,20 +276,20 @@ private fun SummaryMetric(label: String, count: Int, color: Color, modifier: Mod
 }
 
 @Composable
-private fun PushJobsModePicker(mode: PushJobsMode, onSelect: (PushJobsMode) -> Unit) {
+private fun BackgroundJobsModePicker(mode: BackgroundJobsMode, onSelect: (BackgroundJobsMode) -> Unit) {
     val palette = LocalPalette.current
     Row(
         Modifier.padding(top = 14.dp).fillMaxWidth().background(palette.soft, RoundedCornerShape(15.dp)).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        for (item in PushJobsMode.entries) {
+        for (item in BackgroundJobsMode.entries) {
             val selected = mode == item
-            val label = if (item == PushJobsMode.list) tr("List") else tr("Timeline")
+            val label = if (item == BackgroundJobsMode.list) tr("List") else tr("Timeline")
             Box(
                 Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(12.dp))
                     .background(if (selected) palette.foreground else Color.Transparent)
                     .clickable(role = Role.Tab) { onSelect(item) }
-                    .testTag("push-jobs-mode-${item.name}"),
+                    .testTag("background-jobs-mode-${item.name}"),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, style = HomeType.header, color = if (selected) palette.background else palette.foreground)
@@ -283,20 +299,20 @@ private fun PushJobsModePicker(mode: PushJobsMode, onSelect: (PushJobsMode) -> U
 }
 
 @Composable
-private fun PushJobsFilterRow(selected: PushJobReport.Filter, onSelect: (PushJobReport.Filter) -> Unit) {
+private fun BackgroundJobsFilterRow(selected: BackgroundJobReport.Filter, onSelect: (BackgroundJobReport.Filter) -> Unit) {
     val palette = LocalPalette.current
     Row(
         Modifier.padding(top = 12.dp).fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        for (item in PushJobReport.Filter.entries) {
+        for (item in BackgroundJobReport.Filter.entries) {
             val on = selected == item
             Box(
                 Modifier.clip(RoundedCornerShape(50))
                     .background(if (on) palette.foreground else palette.soft)
                     .clickable(role = Role.Button) { onSelect(item) }
                     .padding(horizontal = 12.dp, vertical = 7.dp)
-                    .testTag("push-jobs-filter-${item.name}"),
+                    .testTag("background-jobs-filter-${item.name}"),
             ) {
                 Text(filterTitle(item), style = HomeType.small, color = if (on) palette.background else palette.foreground)
             }
@@ -305,17 +321,17 @@ private fun PushJobsFilterRow(selected: PushJobReport.Filter, onSelect: (PushJob
 }
 
 @Composable
-private fun PushJobsTimelineContent(
-    records: List<PushJobRecord>,
+private fun BackgroundJobsTimelineContent(
+    records: List<BackgroundJobRecord>,
     locale: Locale,
-    onHourClick: (PushJobReport.TimelineHour) -> Unit,
+    onHourClick: (BackgroundJobReport.TimelineHour) -> Unit,
 ) {
     val palette = LocalPalette.current
-    val hours = remember(records) { PushJobReport.timelineHours(records, System.currentTimeMillis()) }
+    val hours = remember(records) { BackgroundJobReport.timelineHours(records, System.currentTimeMillis()) }
     val days = remember(hours, locale) { groupHoursByDay(hours, locale) }
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
-            tr("Empty hours mean this device received no matching push."),
+            tr("Empty hours mean this device ran no matching background job."),
             style = HomeType.small,
             color = palette.muted,
         )
@@ -323,7 +339,7 @@ private fun PushJobsTimelineContent(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(section.title, style = HomeType.header, color = palette.muted)
                 section.hours.forEach { hour ->
-                    PushJobTimelineRow(hour) { onHourClick(hour) }
+                    BackgroundJobTimelineRow(hour) { onHourClick(hour) }
                 }
             }
         }
@@ -331,7 +347,7 @@ private fun PushJobsTimelineContent(
 }
 
 @Composable
-private fun PushJobTimelineRow(hour: PushJobReport.TimelineHour, onClick: () -> Unit) {
+private fun BackgroundJobTimelineRow(hour: BackgroundJobReport.TimelineHour, onClick: () -> Unit) {
     val palette = LocalPalette.current
     val hasRecords = hour.records.isNotEmpty()
     Row(
@@ -351,7 +367,7 @@ private fun PushJobTimelineRow(hour: PushJobReport.TimelineHour, onClick: () -> 
         } else {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 hour.records.forEach { record ->
-                    val duration = record.durationMs?.let { " " + PushJobReport.formatDuration(it) }.orEmpty()
+                    val duration = record.durationMs?.let { " " + BackgroundJobReport.formatDuration(it) }.orEmpty()
                     Box(
                         Modifier.weight(1f).height(22.dp)
                             .background(recordStatusColor(record), RoundedCornerShape(5.dp))
@@ -359,7 +375,7 @@ private fun PushJobTimelineRow(hour: PushJobReport.TimelineHour, onClick: () -> 
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            "${record.jobType.shortTitle}$duration",
+                            "${jobTitle(record.jobType)}$duration",
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
@@ -374,7 +390,7 @@ private fun PushJobTimelineRow(hour: PushJobReport.TimelineHour, onClick: () -> 
 }
 
 @Composable
-private fun PushJobRecordCard(record: PushJobRecord, locale: Locale) {
+private fun BackgroundJobRecordCard(record: BackgroundJobRecord, locale: Locale) {
     val palette = LocalPalette.current
     val statusColor = recordStatusColor(record)
     Column(
@@ -386,21 +402,21 @@ private fun PushJobRecordCard(record: PushJobRecord, locale: Locale) {
             Text(jobTitle(record.jobType), Modifier.weight(1f), style = SettingsType.row, color = palette.foreground)
             Text(statusTitle(record.status), style = HomeType.small, color = statusColor)
         }
-        val duration = record.durationMs?.let(PushJobReport::formatDuration) ?: "—"
+        val duration = record.durationMs?.let(BackgroundJobReport::formatDuration) ?: "—"
         Text(
-            "${formatTimestamp(record.receivedAtMs, locale)} · $duration · ${record.transport.label}",
+            "${formatTimestamp(record.receivedAtMs, locale)} · $duration · ${triggerTitle(record.trigger)}",
             style = SettingsType.log.copy(fontFamily = FontFamily.Monospace),
             color = palette.muted,
         )
         val delay = record.queueDelayMs
         if (delay != null && delay >= 1_000L) {
             Text(
-                tr("Queued {duration}", PushJobReport.formatDuration(delay)),
+                tr("Queued {duration}", BackgroundJobReport.formatDuration(delay)),
                 style = HomeType.small,
                 color = palette.orangeText,
             )
         }
-        if (record.status == PushJobStatus.inProgress) {
+        if (record.status == BackgroundJobStatus.inProgress) {
             Text(
                 tr("Still running or interrupted by the system."),
                 style = HomeType.small,
@@ -408,7 +424,7 @@ private fun PushJobRecordCard(record: PushJobRecord, locale: Locale) {
             )
         }
         if (record.jobType.expectsServerReport) {
-            val reportColor = if (record.serverReport == PushJobServerReport.failed || record.serverReport == PushJobServerReport.skipped) {
+            val reportColor = if (record.serverReport == BackgroundJobServerReport.failed || record.serverReport == BackgroundJobServerReport.skipped) {
                 palette.orangeText
             } else {
                 palette.muted
@@ -425,13 +441,13 @@ private fun PushJobRecordCard(record: PushJobRecord, locale: Locale) {
 }
 
 @Composable
-private fun PushJobsFooter(onClear: () -> Unit) {
+private fun BackgroundJobsFooter(onClear: () -> Unit) {
     val palette = LocalPalette.current
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FinePrint(tr("Exported reports never include your phrase, keys or push tokens."))
         Text(
             tr("Clear history"),
-            Modifier.clickable(role = Role.Button, onClick = onClear).padding(vertical = 4.dp).testTag("push-jobs-clear"),
+            Modifier.clickable(role = Role.Button, onClick = onClear).padding(vertical = 4.dp).testTag("background-jobs-clear"),
             style = HomeType.header,
             color = palette.failure,
         )
@@ -439,55 +455,64 @@ private fun PushJobsFooter(onClear: () -> Unit) {
 }
 
 @Composable
-private fun recordStatusColor(record: PushJobRecord): Color {
+private fun recordStatusColor(record: BackgroundJobRecord): Color {
     val palette = LocalPalette.current
     return when (record.status) {
-        PushJobStatus.succeeded -> if (record.serverReport == PushJobServerReport.failed) palette.orange else SuccessGreen
-        PushJobStatus.failed, PushJobStatus.timedOut -> palette.failure
-        PushJobStatus.queued, PushJobStatus.inProgress -> palette.orange
+        BackgroundJobStatus.succeeded -> if (record.serverReport == BackgroundJobServerReport.failed) palette.orange else SuccessGreen
+        BackgroundJobStatus.failed, BackgroundJobStatus.timedOut -> palette.failure
+        BackgroundJobStatus.queued, BackgroundJobStatus.inProgress -> palette.orange
     }
 }
 
 @Composable
-private fun filterTitle(filter: PushJobReport.Filter): String = when (filter) {
-    PushJobReport.Filter.all -> tr("All")
-    PushJobReport.Filter.maintenance -> tr("Maintenance")
-    PushJobReport.Filter.backup -> tr("Backup")
-    PushJobReport.Filter.heartbeat -> tr("Heartbeat")
-    PushJobReport.Filter.lightning -> tr("Lightning")
-    PushJobReport.Filter.recurring -> tr("Recurring")
+private fun filterTitle(filter: BackgroundJobReport.Filter): String = when (filter) {
+    BackgroundJobReport.Filter.all -> tr("All")
+    BackgroundJobReport.Filter.maintenance -> tr("Maintenance")
+    BackgroundJobReport.Filter.scheduled -> tr("Scheduled")
+    BackgroundJobReport.Filter.backup -> tr("Backup")
+    BackgroundJobReport.Filter.heartbeat -> tr("Heartbeat")
+    BackgroundJobReport.Filter.lightning -> tr("Lightning")
+    BackgroundJobReport.Filter.recurring -> tr("Recurring")
 }
 
 @Composable
-private fun jobTitle(jobType: PushJobType): String = when (jobType) {
-    PushJobType.maintenance -> tr("Maintenance")
-    PushJobType.backupTrigger -> tr("Backup")
-    PushJobType.heartbeat -> tr("Heartbeat")
-    PushJobType.lightningInvoiceRequest -> tr("Lightning invoice")
-    PushJobType.lightningClaimRequest -> tr("Lightning claim")
-    PushJobType.recurringPaymentDue -> tr("Recurring payment")
-    PushJobType.lightningSendFinished -> tr("Lightning send")
+private fun jobTitle(jobType: BackgroundJobType): String = when (jobType) {
+    BackgroundJobType.maintenance -> tr("Maintenance")
+    BackgroundJobType.backupTrigger -> tr("Backup")
+    BackgroundJobType.heartbeat -> tr("Heartbeat")
+    BackgroundJobType.lightningInvoiceRequest -> tr("Lightning invoice")
+    BackgroundJobType.lightningClaimRequest -> tr("Lightning claim")
+    BackgroundJobType.recurringPaymentDue -> tr("Recurring payment")
+    BackgroundJobType.lightningSendFinished -> tr("Lightning send")
+    BackgroundJobType.periodicRefresh -> tr("Background refresh")
+    BackgroundJobType.periodicMaintenance -> tr("Scheduled maintenance")
 }
 
 @Composable
-private fun statusTitle(status: PushJobStatus): String = when (status) {
-    PushJobStatus.queued -> tr("Queued")
-    PushJobStatus.inProgress -> tr("In progress")
-    PushJobStatus.succeeded -> tr("Succeeded")
-    PushJobStatus.failed -> tr("Failed")
-    PushJobStatus.timedOut -> tr("Timed out")
+private fun triggerTitle(trigger: BackgroundJobTrigger): String = when (trigger) {
+    BackgroundJobTrigger.scheduled -> tr("Scheduled")
+    else -> trigger.label
 }
 
 @Composable
-private fun serverReportTitle(report: PushJobServerReport?): String = when (report) {
-    PushJobServerReport.reported -> tr("Server report: Delivered")
-    PushJobServerReport.failed -> tr("Server report: Failed")
-    PushJobServerReport.skipped -> tr("Server report: Skipped")
+private fun statusTitle(status: BackgroundJobStatus): String = when (status) {
+    BackgroundJobStatus.queued -> tr("Queued")
+    BackgroundJobStatus.inProgress -> tr("In progress")
+    BackgroundJobStatus.succeeded -> tr("Succeeded")
+    BackgroundJobStatus.failed -> tr("Failed")
+    BackgroundJobStatus.timedOut -> tr("Timed out")
+}
+
+@Composable
+private fun serverReportTitle(report: BackgroundJobServerReport?): String = when (report) {
+    BackgroundJobServerReport.reported -> tr("Server report: Delivered")
+    BackgroundJobServerReport.failed -> tr("Server report: Failed")
+    BackgroundJobServerReport.skipped -> tr("Server report: Skipped")
     null -> tr("Server report: Pending")
 }
 
-private fun groupHoursByDay(hours: List<PushJobReport.TimelineHour>, locale: Locale): List<PushDaySection> {
-    val sections = mutableListOf<PushDaySection>()
+private fun groupHoursByDay(hours: List<BackgroundJobReport.TimelineHour>, locale: Locale): List<BackgroundDaySection> {
+    val sections = mutableListOf<BackgroundDaySection>()
     val calendar = Calendar.getInstance()
     val dayFormatter = DateFormat.getDateInstance(DateFormat.LONG, locale)
     for (hour in hours) {
@@ -498,7 +523,7 @@ private fun groupHoursByDay(hours: List<PushJobReport.TimelineHour>, locale: Loc
         if (last != null && last.dayKey == key) {
             sections[sections.lastIndex] = last.copy(hours = last.hours + hour)
         } else {
-            sections.add(PushDaySection(key, dayFormatter.format(date), listOf(hour)))
+            sections.add(BackgroundDaySection(key, dayFormatter.format(date), listOf(hour)))
         }
     }
     return sections
@@ -508,7 +533,7 @@ private fun formatHour(ms: Long): String = SimpleDateFormat("HH:00", Locale.US).
 
 private fun formatHourRange(startMs: Long, locale: Locale): String {
     val day = DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(startMs))
-    return "$day, ${formatHour(startMs)} – ${formatHour(startMs + PushJobReport.HOUR_MS)}"
+    return "$day, ${formatHour(startMs)} – ${formatHour(startMs + BackgroundJobReport.HOUR_MS)}"
 }
 
 private fun formatTimestamp(ms: Long, locale: Locale): String =

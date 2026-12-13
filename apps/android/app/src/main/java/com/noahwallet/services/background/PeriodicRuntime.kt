@@ -26,5 +26,5 @@ internal class PeriodicRuntime(context: Context, services: AppServices) {
         widgetExpiry = { extras = services.session.widgetExtras(summary?.balance) },
         publishWidget = { summary?.let { WidgetDataWriter.write(context, it.balance, extras, services::widgetDisplay, BuildConfig.APP_VARIANT, ticket) } },
         progressExits = { services.session.progressPendingExits { AppLog(context, "backgroundTasks").w("Background exit progress failed: $it") } },
-    ))
+    ), history = BackgroundJobHistory.shared(context))
 }

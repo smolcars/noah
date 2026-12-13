@@ -14,7 +14,12 @@ class NoahUnifiedPushService : PushService() {
             // Distributors never display messages, so receipts are shown here, without opening a wallet.
             val visible = PushPayload.visible(content)
             if (visible != null) PushNotifications.visible(this, visible)
-            else PushWork.enqueue(this, PushPayload.decode(content), expedited = false, transport = PushJobTransport.unifiedPush)
+            else PushWork.enqueue(
+                this,
+                PushPayload.decode(content),
+                expedited = false,
+                trigger = com.noahwallet.services.background.BackgroundJobTrigger.unifiedPush,
+            )
         } catch (_: Exception) { AppLog(this, "push").w("Rejected invalid UnifiedPush message") }
     }
 

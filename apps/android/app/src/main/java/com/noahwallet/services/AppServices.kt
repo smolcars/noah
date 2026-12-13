@@ -153,7 +153,7 @@ class AppServices private constructor(private val context: Context) {
         },
         clearWidget = {
             com.noahwallet.services.push.WidgetDataWriter.clear(context, variant)
-            com.noahwallet.services.push.PushJobHistory.shared(context).clear()
+            com.noahwallet.services.background.BackgroundJobHistory.shared(context).clear()
             com.noahwallet.assistant.LauncherShortcuts.clear(context)
         },
         sweepScratch = {

@@ -121,6 +121,8 @@
   <string name="gt_f5ae6584d6b94d04">"Back to Send"</string>
   <string name="gt_02a2840b598b6b1c">"Back up now"</string>
   <string name="gt_2f2ccea17e5795d8">"Backed up"</string>
+  <string name="gt_0ec1d8fb869125d1">"Background jobs"</string>
+  <string name="gt_3d63f0594edf825b">"Background refresh"</string>
   <string name="gt_b77fead35a79fc03">"Background task in progress..."</string>
   <string name="gt_f30a86f86c64f448">"Backing up wallet"</string>
   <string name="gt_bc51147d52aba178">"Backing up…"</string>
@@ -243,7 +245,7 @@
   <string name="gt_83b12c2216efb4fd">"Clear"</string>
   <string name="gt_ba59e2d4a5e39a42">"Clear filter"</string>
   <string name="gt_496121494e4a967a">"Clear history"</string>
-  <string name="gt_179296960ddbdb4b">"Clear push history?"</string>
+  <string name="gt_713187aec5850783">"Clear job history?"</string>
   <string name="gt_3b7ea51793e9d906">"Clear search"</string>
   <string name="gt_cea4d2e010b8fd52">"Clear selection"</string>
   <string name="gt_7d9eb7acb13e2462">"Close"</string>
@@ -389,7 +391,7 @@
   <string name="gt_bdfb1e4f00c73e98">"Email verified"</string>
   <string name="gt_b8eea92a324ae5b4">"Emergency exit"</string>
   <string name="gt_4f5556b1b428d358">"Emergency use only. It takes your bitcoin out of Ark without Ark’s server."</string>
-  <string name="gt_2e551b02afd720e8">"Empty hours mean this device received no matching push."</string>
+  <string name="gt_72bade7c623a9c9a">"Empty hours mean this device ran no matching background job."</string>
   <string name="gt_1cd009ba27e712a8">"Enable wallet authentication"</string>
   <string name="gt_3d5044351caf9c70">"Encrypted with your recovery phrase before it leaves this phone. To restore, enter your recovery phrase when you set up Noah on a phone."</string>
   <string name="gt_1e1e7aaa734a1633">"Encrypting and uploading"</string>
@@ -787,6 +789,7 @@
   <string name="gt_0a12b92ce7899469">"No activity yet"</string>
   <string name="gt_7190d03c8e934c65">"No app is available to open this link."</string>
   <string name="gt_4ec7b343f853db36">"No app is available to share this place."</string>
+  <string name="gt_8e4c37b92fd0d078">"No background jobs recorded yet."</string>
   <string name="gt_edcbeb493b14d79f">"No backup found"</string>
   <string name="gt_e6de0cc02416ad14">"No backups found"</string>
   <string name="gt_d42128b50335bf93">"No browser available to open the explorer."</string>
@@ -802,18 +805,19 @@
   <string name="gt_f7fcff0d8feaf039">"No limit"</string>
   <string name="gt_2c131be7e653b5b8">"No logs found."</string>
   <string name="gt_2df01a03ff43400b">"No matches"</string>
+  <string name="gt_7dd840c59520f07b">"No matching background jobs."</string>
   <string name="gt_3455233e0fab0c48">"No matching cities or Bitcoin places"</string>
   <string name="gt_3c1c2555b9fc9398">"No matching payment is visible in History yet."</string>
   <string name="gt_169ca55a020a737a">"No matching places · try another search or category"</string>
-  <string name="gt_9c8ceed119fa0297">"No matching push jobs."</string>
   <string name="gt_66e0a8d59d77f285">"No more payments will be sent. Payments already sent can\'t be undone. An in-progress payment may still complete."</string>
   <string name="gt_0ce1d833039b6004">"No new payment was made for the amount you reviewed."</string>
   <string name="gt_aa87648ab2667bd6">"No on-chain payments"</string>
   <string name="gt_e36d3c06c3e6c1cd">"No payment was submitted."</string>
   <string name="gt_1d62830d5f29977c">"No places in view"</string>
-  <string name="gt_02caa37142c00d1e">"No push jobs recorded yet."</string>
   <string name="gt_890f3a3b177e8bca">"No recurring payments"</string>
   <string name="gt_459617bcef74ad21">"No refresh round was needed."</string>
+  <string name="gt_a89bc8e088c4daf3">"No remote push jobs in over 2 days."</string>
+  <string name="gt_33806ec148d1067f">"No scheduled background jobs in over 2 days."</string>
   <string name="gt_0ce6b8df87b210a5">"No screen lock"</string>
   <string name="gt_f57ecc027388ea64">"No usable backup was found for this recovery phrase. Check the words and try again."</string>
   <string name="gt_c638d16576dfe156">"No valid payment methods found"</string>
@@ -1011,7 +1015,6 @@
   <string name="gt_4664827f8e890192">"Progress"</string>
   <string name="gt_93b6be13bec28482">"Progress exits"</string>
   <string name="gt_cca0f88917e1a64a">"Proof of payment"</string>
-  <string name="gt_ef7a7a397ba77b23">"Push jobs"</string>
   <string name="gt_aa57b5a7f2eca156">"Push notification registration did not complete."</string>
   <string name="gt_4945b348470f72c9">"Push permission not granted"</string>
   <string name="gt_cce48536f85a3b10">"Push tokens are only available on a physical device"</string>
@@ -1064,11 +1067,11 @@
   <string name="gt_81efe61214483139">"Refresh Server"</string>
   <string name="gt_4a7fda6546a2ec0b">"Refresh activity"</string>
   <string name="gt_a6d23a9a6e2f9501">"Refresh app logs"</string>
+  <string name="gt_7ec89ab3165cf050">"Refresh background jobs"</string>
   <string name="gt_5b987d1a4ee6d349">"Refresh fee"</string>
   <string name="gt_3cf8d66227384dc2">"Refresh list"</string>
   <string name="gt_ffc1364cefebd7a2">"Refresh network status"</string>
   <string name="gt_5dbbba5210b8e6c2">"Refresh payment status"</string>
-  <string name="gt_e63c3cf115481ded">"Refresh push jobs"</string>
   <string name="gt_dea03b1eaff62e66">"Refresh submitted to delegated round %1$s."</string>
   <string name="gt_3de658e662e84920">"Refunded · back in your wallet"</string>
   <string name="gt_bb7234ec12451361">"Register"</string>
@@ -1165,6 +1168,7 @@
   <string name="gt_d8dd0161837b64a0">"Scan with any bitcoin wallet"</string>
   <string name="gt_65e7b7524e5e833e">"Schedule payment"</string>
   <string name="gt_4724f344c1c0e4a1">"Scheduled"</string>
+  <string name="gt_f688c9625a699a82">"Scheduled maintenance"</string>
   <string name="gt_2d8df6118a59f471">"Screenshot (optional)"</string>
   <string name="gt_7b0dbf8127b72ef3">"Screenshot must be 5 MB or smaller."</string>
   <string name="gt_a451c45fca000d8c">"Screenshot must be a JPEG or PNG image."</string>
@@ -1214,8 +1218,8 @@
   <string name="gt_74a883a037bc227f">"Settings"</string>
   <string name="gt_29887a5ff9846ccc">"Share"</string>
   <string name="gt_0682d833fd5c9126">"Share app logs"</string>
+  <string name="gt_1f1e026bc9a2f020">"Share background jobs"</string>
   <string name="gt_483ffbdd70c9c49f">"Share place"</string>
-  <string name="gt_cbf800ef516387c1">"Share push jobs"</string>
   <string name="gt_959aab0a1caf37f5">"Shared logs never include your phrase or keys."</string>
   <string name="gt_331207ee9863d023">"Shared with the recipient"</string>
   <string name="gt_ae71ba566c676006">"Shops"</string>
@@ -1232,8 +1236,8 @@
   <string name="gt_6e65049bf16d9dc9">"Signed transaction size"</string>
   <string name="gt_99eb08cbad43b0c6">"Signet"</string>
   <string name="gt_4f5664161ec4f520">"Signing with Ark"</string>
-  <string name="gt_4c9cf93cc868baa1">"Silent pushes from Noah’s server appear here when your device receives them."</string>
-  <string name="gt_02c9ce06644b863d">"Silent pushes received by this device and their outcomes."</string>
+  <string name="gt_0a4b764428bc57d6">"Silent pushes and scheduled background jobs appear here when this device runs them."</string>
+  <string name="gt_8073b9c7644bb727">"Silent pushes and scheduled jobs on this device."</string>
   <string name="gt_7cdcbd87852f9d12">"Siri"</string>
   <string name="gt_efeb70768f0347ae">"Siri &amp; Search"</string>
   <string name="gt_28d03596d24eeb4e">"Skip"</string>
@@ -1395,7 +1399,7 @@
   <string name="gt_eed34da3ded00d7c">"This recipient requires details Noah can\'t share."</string>
   <string name="gt_6c1f7c367885f36b">"This recipient requires your name or Lightning address. Add it in Settings, then try again."</string>
   <string name="gt_5d5cfeffe0f4ad97">"This refreshes the selected VTXOs in a delegated Ark round."</string>
-  <string name="gt_658738d918bd357a">"This removes the local push job report on this device."</string>
+  <string name="gt_fad3ce2250063ea2">"This removes the local background job report on this device."</string>
   <string name="gt_01d7d06401b5eaad">"This removes the wallet and its recovery phrase from this phone. It can’t be undone."</string>
   <string name="gt_e3475188c78e15ad">"This removes your wallet and recovery phrase from this device. Make sure you have saved your recovery phrase. Type delete to confirm."</string>
   <string name="gt_aec6e79ee5778d46">"This review expired. Review the payment again."</string>

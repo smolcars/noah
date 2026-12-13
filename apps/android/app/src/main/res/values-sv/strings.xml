@@ -121,6 +121,8 @@
   <string name="gt_f5ae6584d6b94d04">"Tillbaka till Skicka"</string>
   <string name="gt_02a2840b598b6b1c">"Säkerhetskopiera nu"</string>
   <string name="gt_2f2ccea17e5795d8">"Säkerhetskopierad"</string>
+  <string name="gt_0ec1d8fb869125d1">"Background jobs"</string>
+  <string name="gt_3d63f0594edf825b">"Background refresh"</string>
   <string name="gt_b77fead35a79fc03">"En bakgrundsuppgift pågår..."</string>
   <string name="gt_f30a86f86c64f448">"Säkerhetskopierar plånboken"</string>
   <string name="gt_bc51147d52aba178">"Säkerhetskopierar…"</string>
@@ -243,7 +245,7 @@
   <string name="gt_83b12c2216efb4fd">"Rensa"</string>
   <string name="gt_ba59e2d4a5e39a42">"Rensa filter"</string>
   <string name="gt_496121494e4a967a">"Clear history"</string>
-  <string name="gt_179296960ddbdb4b">"Clear push history?"</string>
+  <string name="gt_713187aec5850783">"Clear job history?"</string>
   <string name="gt_3b7ea51793e9d906">"Rensa sökning"</string>
   <string name="gt_cea4d2e010b8fd52">"Rensa val"</string>
   <string name="gt_7d9eb7acb13e2462">"Stäng"</string>
@@ -389,7 +391,7 @@
   <string name="gt_bdfb1e4f00c73e98">"E-post verifierad"</string>
   <string name="gt_b8eea92a324ae5b4">"Nöduttag"</string>
   <string name="gt_4f5556b1b428d358">"Endast i nödfall. Det tar ut dina bitcoin ur Ark utan Arks server."</string>
-  <string name="gt_2e551b02afd720e8">"Empty hours mean this device received no matching push."</string>
+  <string name="gt_72bade7c623a9c9a">"Empty hours mean this device ran no matching background job."</string>
   <string name="gt_1cd009ba27e712a8">"Aktivera autentisering för plånboken"</string>
   <string name="gt_3d5044351caf9c70">"Krypteras med din återställningsfras innan den lämnar telefonen. Återställ genom att ange återställningsfrasen när du konfigurerar Noah på en telefon."</string>
   <string name="gt_1e1e7aaa734a1633">"Krypterar och laddar upp"</string>
@@ -787,6 +789,7 @@
   <string name="gt_0a12b92ce7899469">"Ingen aktivitet ännu"</string>
   <string name="gt_7190d03c8e934c65">"Det finns ingen app som kan öppna den här länken."</string>
   <string name="gt_4ec7b343f853db36">"Det finns ingen app som kan dela den här platsen."</string>
+  <string name="gt_8e4c37b92fd0d078">"No background jobs recorded yet."</string>
   <string name="gt_edcbeb493b14d79f">"Ingen säkerhetskopia hittades"</string>
   <string name="gt_e6de0cc02416ad14">"Inga säkerhetskopior hittades"</string>
   <string name="gt_d42128b50335bf93">"Ingen webbläsare är tillgänglig för att öppna blockutforskaren."</string>
@@ -802,18 +805,19 @@
   <string name="gt_f7fcff0d8feaf039">"Ingen gräns"</string>
   <string name="gt_2c131be7e653b5b8">"Inga loggar hittades."</string>
   <string name="gt_2df01a03ff43400b">"Inga träffar"</string>
+  <string name="gt_7dd840c59520f07b">"No matching background jobs."</string>
   <string name="gt_3455233e0fab0c48">"Inga städer eller Bitcoin-platser matchar sökningen"</string>
   <string name="gt_3c1c2555b9fc9398">"Ingen matchande betalning visas i Historik ännu."</string>
   <string name="gt_169ca55a020a737a">"Inga matchande platser · prova en annan sökning eller kategori"</string>
-  <string name="gt_9c8ceed119fa0297">"No matching push jobs."</string>
   <string name="gt_66e0a8d59d77f285">"Inga fler betalningar kommer att skickas. Redan skickade betalningar kan inte ångras. En pågående betalning kan fortfarande slutföras."</string>
   <string name="gt_0ce1d833039b6004">"Ingen ny betalning gjordes för beloppet du granskade."</string>
   <string name="gt_aa87648ab2667bd6">"Inga betalningar på kedjan"</string>
   <string name="gt_e36d3c06c3e6c1cd">"Ingen betalning skickades."</string>
   <string name="gt_1d62830d5f29977c">"Inga platser i vyn"</string>
-  <string name="gt_02caa37142c00d1e">"No push jobs recorded yet."</string>
   <string name="gt_890f3a3b177e8bca">"Inga återkommande betalningar"</string>
   <string name="gt_459617bcef74ad21">"Ingen förnyelseomgång behövdes."</string>
+  <string name="gt_a89bc8e088c4daf3">"No remote push jobs in over 2 days."</string>
+  <string name="gt_33806ec148d1067f">"No scheduled background jobs in over 2 days."</string>
   <string name="gt_0ce6b8df87b210a5">"Inget skärmlås"</string>
   <string name="gt_f57ecc027388ea64">"Ingen användbar säkerhetskopia hittades för den här återställningsfrasen. Kontrollera orden och försök igen."</string>
   <string name="gt_c638d16576dfe156">"Inga giltiga betalningsmetoder hittades"</string>
@@ -1011,7 +1015,6 @@
   <string name="gt_4664827f8e890192">"Gå vidare"</string>
   <string name="gt_93b6be13bec28482">"Gå vidare med nöduttag"</string>
   <string name="gt_cca0f88917e1a64a">"Betalningsbevis"</string>
-  <string name="gt_ef7a7a397ba77b23">"Push jobs"</string>
   <string name="gt_aa57b5a7f2eca156">"Registreringen för pushnotiser slutfördes inte."</string>
   <string name="gt_4945b348470f72c9">"Behörighet för pushaviseringar har inte beviljats"</string>
   <string name="gt_cce48536f85a3b10">"Push-token är bara tillgängliga på en fysisk enhet"</string>
@@ -1064,11 +1067,11 @@
   <string name="gt_81efe61214483139">"Uppdatera server"</string>
   <string name="gt_4a7fda6546a2ec0b">"Uppdatera aktivitet"</string>
   <string name="gt_a6d23a9a6e2f9501">"Uppdatera apploggar"</string>
+  <string name="gt_7ec89ab3165cf050">"Refresh background jobs"</string>
   <string name="gt_5b987d1a4ee6d349">"Förnyelseavgift"</string>
   <string name="gt_3cf8d66227384dc2">"Uppdatera listan"</string>
   <string name="gt_ffc1364cefebd7a2">"Uppdatera nätverksstatus"</string>
   <string name="gt_5dbbba5210b8e6c2">"Uppdatera betalningsstatus"</string>
-  <string name="gt_e63c3cf115481ded">"Refresh push jobs"</string>
   <string name="gt_dea03b1eaff62e66">"Förnyelse inskickad till delegerad omgång %1$s."</string>
   <string name="gt_3de658e662e84920">"Återbetald · tillbaka i din plånbok"</string>
   <string name="gt_bb7234ec12451361">"Registrera"</string>
@@ -1165,6 +1168,7 @@
   <string name="gt_d8dd0161837b64a0">"Skanna med valfri bitcoinplånbok"</string>
   <string name="gt_65e7b7524e5e833e">"Schemalägg betalning"</string>
   <string name="gt_4724f344c1c0e4a1">"Schemalagd"</string>
+  <string name="gt_f688c9625a699a82">"Scheduled maintenance"</string>
   <string name="gt_2d8df6118a59f471">"Skärmbild (valfritt)"</string>
   <string name="gt_7b0dbf8127b72ef3">"Skärmbilden får vara högst 5 MB."</string>
   <string name="gt_a451c45fca000d8c">"Skärmbilden måste vara en JPEG- eller PNG-bild."</string>
@@ -1214,8 +1218,8 @@
   <string name="gt_74a883a037bc227f">"Inställningar"</string>
   <string name="gt_29887a5ff9846ccc">"Dela"</string>
   <string name="gt_0682d833fd5c9126">"Dela apploggar"</string>
+  <string name="gt_1f1e026bc9a2f020">"Share background jobs"</string>
   <string name="gt_483ffbdd70c9c49f">"Dela plats"</string>
-  <string name="gt_cbf800ef516387c1">"Share push jobs"</string>
   <string name="gt_959aab0a1caf37f5">"Delade loggar innehåller aldrig din fras eller dina nycklar."</string>
   <string name="gt_331207ee9863d023">"Delas med mottagaren"</string>
   <string name="gt_ae71ba566c676006">"Butiker"</string>
@@ -1232,8 +1236,8 @@
   <string name="gt_6e65049bf16d9dc9">"Den signerade transaktionens storlek"</string>
   <string name="gt_99eb08cbad43b0c6">"Signet"</string>
   <string name="gt_4f5664161ec4f520">"Signerar med Ark"</string>
-  <string name="gt_4c9cf93cc868baa1">"Silent pushes from Noah’s server appear here when your device receives them."</string>
-  <string name="gt_02c9ce06644b863d">"Silent pushes received by this device and their outcomes."</string>
+  <string name="gt_0a4b764428bc57d6">"Silent pushes and scheduled background jobs appear here when this device runs them."</string>
+  <string name="gt_8073b9c7644bb727">"Silent pushes and scheduled jobs on this device."</string>
   <string name="gt_7cdcbd87852f9d12">"Siri"</string>
   <string name="gt_efeb70768f0347ae">"Siri och sökning"</string>
   <string name="gt_28d03596d24eeb4e">"Hoppa över"</string>
@@ -1395,7 +1399,7 @@
   <string name="gt_eed34da3ded00d7c">"Den här mottagaren kräver uppgifter som Noah inte kan dela."</string>
   <string name="gt_6c1f7c367885f36b">"Den här mottagaren kräver ditt namn eller din Lightning-adress. Lägg till uppgiften i Inställningar och försök igen."</string>
   <string name="gt_5d5cfeffe0f4ad97">"De valda VTXO:erna förnyas i en delegerad Ark-omgång."</string>
-  <string name="gt_658738d918bd357a">"This removes the local push job report on this device."</string>
+  <string name="gt_fad3ce2250063ea2">"This removes the local background job report on this device."</string>
   <string name="gt_01d7d06401b5eaad">"Det här tar bort plånboken och dess återställningsfras från telefonen. Det går inte att ångra."</string>
   <string name="gt_e3475188c78e15ad">"Det här tar bort din plånbok och återställningsfras från den här enheten. Se till att du har sparat din återställningsfras. Skriv delete för att bekräfta."</string>
   <string name="gt_aec6e79ee5778d46">"Den här granskningen är inte längre giltig. Granska betalningen igen."</string>

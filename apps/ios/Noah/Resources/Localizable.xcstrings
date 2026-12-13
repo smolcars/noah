@@ -4273,6 +4273,78 @@
         }
       }
     },
+    "Background jobs": {
+      "comment": "GT gt_0ec1d8fb869125d1; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background jobs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background jobs"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background jobs"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background jobs"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background jobs"
+          }
+        }
+      }
+    },
+    "Background refresh": {
+      "comment": "GT gt_3d63f0594edf825b; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background refresh"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background refresh"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background refresh"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background refresh"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background refresh"
+          }
+        }
+      }
+    },
     "Background task in progress...": {
       "comment": "GT gt_b77fead35a79fc03; arguments: none",
       "extractionState": "manual",
@@ -8617,38 +8689,38 @@
         }
       }
     },
-    "Clear push history?": {
-      "comment": "GT gt_179296960ddbdb4b; arguments: none",
+    "Clear job history?": {
+      "comment": "GT gt_713187aec5850783; arguments: none",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear push history?"
+            "value": "Clear job history?"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear push history?"
+            "value": "Clear job history?"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear push history?"
+            "value": "Clear job history?"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear push history?"
+            "value": "Clear job history?"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear push history?"
+            "value": "Clear job history?"
           }
         }
       }
@@ -13825,38 +13897,38 @@
         }
       }
     },
-    "Empty hours mean this device received no matching push.": {
-      "comment": "GT gt_2e551b02afd720e8; arguments: none",
+    "Empty hours mean this device ran no matching background job.": {
+      "comment": "GT gt_72bade7c623a9c9a; arguments: none",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty hours mean this device received no matching push."
+            "value": "Empty hours mean this device ran no matching background job."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty hours mean this device received no matching push."
+            "value": "Empty hours mean this device ran no matching background job."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty hours mean this device received no matching push."
+            "value": "Empty hours mean this device ran no matching background job."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty hours mean this device received no matching push."
+            "value": "Empty hours mean this device ran no matching background job."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty hours mean this device received no matching push."
+            "value": "Empty hours mean this device ran no matching background job."
           }
         }
       }
@@ -27721,6 +27793,42 @@
         }
       }
     },
+    "No background jobs recorded yet.": {
+      "comment": "GT gt_8e4c37b92fd0d078; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No background jobs recorded yet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No background jobs recorded yet."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No background jobs recorded yet."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No background jobs recorded yet."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No background jobs recorded yet."
+          }
+        }
+      }
+    },
     "No backup found": {
       "comment": "GT gt_edcbeb493b14d79f; arguments: none",
       "extractionState": "manual",
@@ -28261,6 +28369,42 @@
         }
       }
     },
+    "No matching background jobs.": {
+      "comment": "GT gt_7dd840c59520f07b; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching background jobs."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching background jobs."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching background jobs."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching background jobs."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching background jobs."
+          }
+        }
+      }
+    },
     "No matching cities or Bitcoin places": {
       "comment": "GT gt_3455233e0fab0c48; arguments: none",
       "extractionState": "manual",
@@ -28365,42 +28509,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inga matchande platser · prova en annan sökning eller kategori"
-          }
-        }
-      }
-    },
-    "No matching push jobs.": {
-      "comment": "GT gt_9c8ceed119fa0297; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No matching push jobs."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No matching push jobs."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No matching push jobs."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No matching push jobs."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No matching push jobs."
           }
         }
       }
@@ -28585,42 +28693,6 @@
         }
       }
     },
-    "No push jobs recorded yet.": {
-      "comment": "GT gt_02caa37142c00d1e; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No push jobs recorded yet."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No push jobs recorded yet."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No push jobs recorded yet."
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No push jobs recorded yet."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No push jobs recorded yet."
-          }
-        }
-      }
-    },
     "No recurring payments": {
       "comment": "GT gt_890f3a3b177e8bca; arguments: none",
       "extractionState": "manual",
@@ -28689,6 +28761,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ingen förnyelseomgång behövdes."
+          }
+        }
+      }
+    },
+    "No remote push jobs in over 2 days.": {
+      "comment": "GT gt_a89bc8e088c4daf3; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No remote push jobs in over 2 days."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No remote push jobs in over 2 days."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No remote push jobs in over 2 days."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No remote push jobs in over 2 days."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No remote push jobs in over 2 days."
+          }
+        }
+      }
+    },
+    "No scheduled background jobs in over 2 days.": {
+      "comment": "GT gt_33806ec148d1067f; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No scheduled background jobs in over 2 days."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No scheduled background jobs in over 2 days."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No scheduled background jobs in over 2 days."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No scheduled background jobs in over 2 days."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No scheduled background jobs in over 2 days."
           }
         }
       }
@@ -35689,42 +35833,6 @@
         }
       }
     },
-    "Push jobs": {
-      "comment": "GT gt_ef7a7a397ba77b23; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push jobs"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push jobs"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push jobs"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push jobs"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Push jobs"
-          }
-        }
-      }
-    },
     "Push notification registration did not complete.": {
       "comment": "GT gt_aa57b5a7f2eca156; arguments: none",
       "extractionState": "manual",
@@ -37597,6 +37705,42 @@
         }
       }
     },
+    "Refresh background jobs": {
+      "comment": "GT gt_7ec89ab3165cf050; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh background jobs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh background jobs"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh background jobs"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh background jobs"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh background jobs"
+          }
+        }
+      }
+    },
     "Refresh fee": {
       "comment": "GT gt_5b987d1a4ee6d349; arguments: none",
       "extractionState": "manual",
@@ -37737,42 +37881,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uppdatera betalningsstatus"
-          }
-        }
-      }
-    },
-    "Refresh push jobs": {
-      "comment": "GT gt_e63c3cf115481ded; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh push jobs"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh push jobs"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh push jobs"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh push jobs"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh push jobs"
           }
         }
       }
@@ -41137,6 +41245,42 @@
         }
       }
     },
+    "Scheduled maintenance": {
+      "comment": "GT gt_f688c9625a699a82; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled maintenance"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled maintenance"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled maintenance"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled maintenance"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled maintenance"
+          }
+        }
+      }
+    },
     "Screenshot (optional)": {
       "comment": "GT gt_2d8df6118a59f471; arguments: none",
       "extractionState": "manual",
@@ -42901,6 +43045,42 @@
         }
       }
     },
+    "Share background jobs": {
+      "comment": "GT gt_1f1e026bc9a2f020; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share background jobs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share background jobs"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share background jobs"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share background jobs"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share background jobs"
+          }
+        }
+      }
+    },
     "Share place": {
       "comment": "GT gt_483ffbdd70c9c49f; arguments: none",
       "extractionState": "manual",
@@ -42933,42 +43113,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dela plats"
-          }
-        }
-      }
-    },
-    "Share push jobs": {
-      "comment": "GT gt_cbf800ef516387c1; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Share push jobs"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Share push jobs"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Share push jobs"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Share push jobs"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Share push jobs"
           }
         }
       }
@@ -43549,74 +43693,74 @@
         }
       }
     },
-    "Silent pushes from Noah’s server appear here when your device receives them.": {
-      "comment": "GT gt_4c9cf93cc868baa1; arguments: none",
+    "Silent pushes and scheduled background jobs appear here when this device runs them.": {
+      "comment": "GT gt_0a4b764428bc57d6; arguments: none",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes from Noah’s server appear here when your device receives them."
+            "value": "Silent pushes and scheduled background jobs appear here when this device runs them."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes from Noah’s server appear here when your device receives them."
+            "value": "Silent pushes and scheduled background jobs appear here when this device runs them."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes from Noah’s server appear here when your device receives them."
+            "value": "Silent pushes and scheduled background jobs appear here when this device runs them."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes from Noah’s server appear here when your device receives them."
+            "value": "Silent pushes and scheduled background jobs appear here when this device runs them."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes from Noah’s server appear here when your device receives them."
+            "value": "Silent pushes and scheduled background jobs appear here when this device runs them."
           }
         }
       }
     },
-    "Silent pushes received by this device and their outcomes.": {
-      "comment": "GT gt_02c9ce06644b863d; arguments: none",
+    "Silent pushes and scheduled jobs on this device.": {
+      "comment": "GT gt_8073b9c7644bb727; arguments: none",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes received by this device and their outcomes."
+            "value": "Silent pushes and scheduled jobs on this device."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes received by this device and their outcomes."
+            "value": "Silent pushes and scheduled jobs on this device."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes received by this device and their outcomes."
+            "value": "Silent pushes and scheduled jobs on this device."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes received by this device and their outcomes."
+            "value": "Silent pushes and scheduled jobs on this device."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes received by this device and their outcomes."
+            "value": "Silent pushes and scheduled jobs on this device."
           }
         }
       }
@@ -49369,38 +49513,38 @@
         }
       }
     },
-    "This removes the local push job report on this device.": {
-      "comment": "GT gt_658738d918bd357a; arguments: none",
+    "This removes the local background job report on this device.": {
+      "comment": "GT gt_fad3ce2250063ea2; arguments: none",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes the local push job report on this device."
+            "value": "This removes the local background job report on this device."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes the local push job report on this device."
+            "value": "This removes the local background job report on this device."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes the local push job report on this device."
+            "value": "This removes the local background job report on this device."
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes the local push job report on this device."
+            "value": "This removes the local background job report on this device."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes the local push job report on this device."
+            "value": "This removes the local background job report on this device."
           }
         }
       }

@@ -1,4 +1,4 @@
-package com.noahwallet.services.push
+package com.noahwallet.services.background
 
 import android.content.Context
 import com.noahwallet.api.generated.models.*
@@ -9,9 +9,9 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
 
-/** Silent push job kinds handled by [PushJobs]. */
+/** Background job kinds handled by push jobs and scheduled background workers. */
 @Serializable
-enum class PushJobType {
+enum class BackgroundJobType {
     @SerialName("maintenance")
     maintenance,
 
@@ -32,24 +32,19 @@ enum class PushJobType {
 
     @SerialName("lightning_send_finished")
     lightningSendFinished,
+
+    @SerialName("periodic_refresh")
+    periodicRefresh,
+
+    @SerialName("periodic_maintenance")
+    periodicMaintenance,
     ;
 
     val expectsServerReport: Boolean
         get() = this == maintenance || this == backupTrigger || this == heartbeat
 
-    val shortTitle: String
-        get() = when (this) {
-            maintenance -> "Maint"
-            backupTrigger -> "Backup"
-            heartbeat -> "Heart"
-            lightningInvoiceRequest -> "Invoice"
-            lightningClaimRequest -> "Claim"
-            recurringPaymentDue -> "Recur"
-            lightningSendFinished -> "Send"
-        }
-
     companion object {
-        fun from(notification: NotificationData): PushJobType = when (notification) {
+        fun from(notification: NotificationData): BackgroundJobType = when (notification) {
             is NotificationDataMaintenance -> maintenance
             is NotificationDataBackupTrigger -> backupTrigger
             is NotificationDataHeartbeat -> heartbeat
@@ -58,11 +53,16 @@ enum class PushJobType {
             is NotificationDataRecurringPaymentDue -> recurringPaymentDue
             is NotificationDataLightningSendFinished -> lightningSendFinished
         }
+
+        fun from(kind: PeriodicWork.Kind): BackgroundJobType = when (kind) {
+            PeriodicWork.Kind.refresh -> periodicRefresh
+            PeriodicWork.Kind.maintenance -> periodicMaintenance
+        }
     }
 }
 
 @Serializable
-enum class PushJobTransport(val wireName: String, val label: String) {
+enum class BackgroundJobTrigger(val wireName: String, val label: String) {
     @SerialName("apns")
     apns("apns", "APNs"),
 
@@ -71,15 +71,18 @@ enum class PushJobTransport(val wireName: String, val label: String) {
 
     @SerialName("unified_push")
     unifiedPush("unified_push", "UnifiedPush"),
+
+    @SerialName("scheduled")
+    scheduled("scheduled", "Scheduled"),
     ;
 
     companion object {
-        fun fromWire(value: String): PushJobTransport? = entries.firstOrNull { it.wireName == value }
+        fun fromWire(value: String): BackgroundJobTrigger? = entries.firstOrNull { it.wireName == value }
     }
 }
 
 @Serializable
-enum class PushJobStatus {
+enum class BackgroundJobStatus {
     @SerialName("queued")
     queued,
 
@@ -97,7 +100,7 @@ enum class PushJobStatus {
 }
 
 @Serializable
-enum class PushJobServerReport {
+enum class BackgroundJobServerReport {
     @SerialName("reported")
     reported,
 
@@ -108,17 +111,17 @@ enum class PushJobServerReport {
     skipped,
 }
 
-/** One locally observed push notification job, stored without secrets, correlation k1s or payment hashes. */
+/** One locally observed background job, stored without secrets, correlation k1s or payment hashes. */
 @Serializable
-data class PushJobRecord(
+data class BackgroundJobRecord(
     val id: String,
-    val jobType: PushJobType,
-    val transport: PushJobTransport,
+    val jobType: BackgroundJobType,
+    val trigger: BackgroundJobTrigger,
     val receivedAtMs: Long,
     val startedAtMs: Long? = null,
     val finishedAtMs: Long? = null,
-    val status: PushJobStatus,
-    val serverReport: PushJobServerReport? = null,
+    val status: BackgroundJobStatus,
+    val serverReport: BackgroundJobServerReport? = null,
     val errorMessage: String? = null,
 ) {
     val durationMs: Long?
@@ -128,23 +131,25 @@ data class PushJobRecord(
         get() = startedAtMs?.let { (it - receivedAtMs).takeIf { delay -> delay > 0L } }
 }
 
-/** Pure formatting, filtering, summary and hourly timeline rules shared with iOS (`apps/fixtures/push-job-history.json`). */
-object PushJobReport {
+/** Pure formatting, filtering, summary and hourly timeline rules shared with iOS (`apps/fixtures/background-job-history.json`). */
+object BackgroundJobReport {
     const val HOUR_MS = 3_600_000L
+    const val STALE_THRESHOLD_MS = 48L * HOUR_MS
     const val DEFAULT_MAX_TIMELINE_HOURS = 336
 
     enum class Filter {
-        all, maintenance, backup, heartbeat, lightning, recurring;
+        all, maintenance, scheduled, backup, heartbeat, lightning, recurring;
 
-        fun matches(jobType: PushJobType): Boolean = when (this) {
+        fun matches(record: BackgroundJobRecord): Boolean = when (this) {
             all -> true
-            maintenance -> jobType == PushJobType.maintenance
-            backup -> jobType == PushJobType.backupTrigger
-            heartbeat -> jobType == PushJobType.heartbeat
-            lightning -> jobType == PushJobType.lightningInvoiceRequest ||
-                jobType == PushJobType.lightningClaimRequest ||
-                jobType == PushJobType.lightningSendFinished
-            recurring -> jobType == PushJobType.recurringPaymentDue
+            maintenance -> record.jobType == BackgroundJobType.maintenance || record.jobType == BackgroundJobType.periodicMaintenance
+            scheduled -> record.trigger == BackgroundJobTrigger.scheduled
+            backup -> record.jobType == BackgroundJobType.backupTrigger
+            heartbeat -> record.jobType == BackgroundJobType.heartbeat
+            lightning -> record.jobType == BackgroundJobType.lightningInvoiceRequest ||
+                record.jobType == BackgroundJobType.lightningClaimRequest ||
+                record.jobType == BackgroundJobType.lightningSendFinished
+            recurring -> record.jobType == BackgroundJobType.recurringPaymentDue
         }
     }
 
@@ -156,9 +161,14 @@ object PushJobReport {
         val reportFailed: Int,
     )
 
+    data class Staleness(
+        val scheduledStale: Boolean,
+        val remotePushStale: Boolean,
+    )
+
     data class TimelineHour(
         val hourStartMs: Long,
-        val records: List<PushJobRecord>,
+        val records: List<BackgroundJobRecord>,
     )
 
     fun formatDuration(ms: Long): String {
@@ -170,31 +180,51 @@ object PushJobReport {
         return "${totalSeconds / 60L}m ${totalSeconds % 60L}s"
     }
 
-    fun filter(records: List<PushJobRecord>, filter: Filter): List<PushJobRecord> =
-        records.filter { filter.matches(it.jobType) }
+    fun filter(records: List<BackgroundJobRecord>, filter: Filter): List<BackgroundJobRecord> =
+        records.filter { filter.matches(it) }
 
-    fun summary(records: List<PushJobRecord>): Summary {
+    fun summary(records: List<BackgroundJobRecord>): Summary {
         var succeeded = 0
         var failed = 0
         var incomplete = 0
         var reportFailed = 0
         for (record in records) {
             when (record.status) {
-                PushJobStatus.succeeded -> succeeded++
-                PushJobStatus.failed -> failed++
-                PushJobStatus.timedOut, PushJobStatus.inProgress, PushJobStatus.queued -> incomplete++
+                BackgroundJobStatus.succeeded -> succeeded++
+                BackgroundJobStatus.failed -> failed++
+                BackgroundJobStatus.timedOut, BackgroundJobStatus.inProgress, BackgroundJobStatus.queued -> incomplete++
             }
-            if (record.serverReport == PushJobServerReport.failed) reportFailed++
+            if (record.serverReport == BackgroundJobServerReport.failed) reportFailed++
         }
         return Summary(records.size, succeeded, failed, incomplete, reportFailed)
     }
 
+    /** Flags when scheduled jobs or remote pushes haven't been observed for at least [thresholdMs] (default 48 h). */
+    fun staleness(records: List<BackgroundJobRecord>, nowMs: Long, thresholdMs: Long = STALE_THRESHOLD_MS): Staleness {
+        if (records.isEmpty()) return Staleness(scheduledStale = false, remotePushStale = false)
+        var earliest = Long.MAX_VALUE
+        var lastScheduled: Long? = null
+        var lastPush: Long? = null
+        for (record in records) {
+            if (record.receivedAtMs < earliest) earliest = record.receivedAtMs
+            if (record.trigger == BackgroundJobTrigger.scheduled) {
+                lastScheduled = maxOf(lastScheduled ?: Long.MIN_VALUE, record.receivedAtMs)
+            } else {
+                lastPush = maxOf(lastPush ?: Long.MIN_VALUE, record.receivedAtMs)
+            }
+        }
+        return Staleness(
+            scheduledStale = (nowMs - (lastScheduled ?: earliest)) >= thresholdMs,
+            remotePushStale = (nowMs - (lastPush ?: earliest)) >= thresholdMs,
+        )
+    }
+
     /** Hourly buckets from the earliest record's hour up to `max(latestRecord, nowMs)`'s hour, newest first. */
-    fun timelineHours(records: List<PushJobRecord>, nowMs: Long, maxHours: Int = DEFAULT_MAX_TIMELINE_HOURS): List<TimelineHour> {
+    fun timelineHours(records: List<BackgroundJobRecord>, nowMs: Long, maxHours: Int = DEFAULT_MAX_TIMELINE_HOURS): List<TimelineHour> {
         if (records.isEmpty() || maxHours <= 0) return emptyList()
         var earliest = Long.MAX_VALUE
         var latest = nowMs
-        val byHour = mutableMapOf<Long, MutableList<PushJobRecord>>()
+        val byHour = mutableMapOf<Long, MutableList<BackgroundJobRecord>>()
         for (record in records) {
             val bucket = floorToHour(record.receivedAtMs)
             if (bucket < earliest) earliest = bucket
@@ -219,22 +249,22 @@ object PushJobReport {
     }
 }
 
-/** Bounded local history of received silent push jobs, persisted atomically so crashes and OS kills still leave a trace. */
-class PushJobHistory(private val file: File) {
+/** Bounded local history of background jobs (silent pushes and scheduled tasks), persisted atomically. */
+class BackgroundJobHistory(private val file: File) {
     @Serializable
     data class ExportPayload(
         val platform: String,
         val appVersion: String,
         val exportedAtMs: Long,
-        val records: List<PushJobRecord>,
+        val records: List<BackgroundJobRecord>,
     )
 
     private val lock = Any()
     private val activeWorkKeys = mutableMapOf<String, String>()
 
     fun recordQueued(
-        jobType: PushJobType,
-        transport: PushJobTransport,
+        jobType: BackgroundJobType,
+        trigger: BackgroundJobTrigger,
         workKey: String? = null,
         id: String = UUID.randomUUID().toString(),
         atMs: Long = System.currentTimeMillis(),
@@ -245,12 +275,12 @@ class PushJobHistory(private val file: File) {
         }
         val stored = loadUnsafe().toMutableList()
         stored.add(
-            PushJobRecord(
+            BackgroundJobRecord(
                 id = id,
                 jobType = jobType,
-                transport = transport,
+                trigger = trigger,
                 receivedAtMs = atMs,
-                status = PushJobStatus.queued,
+                status = BackgroundJobStatus.queued,
             ),
         )
         val trimmed = if (stored.size > MAX_RECORDS) stored.takeLast(MAX_RECORDS) else stored
@@ -266,8 +296,8 @@ class PushJobHistory(private val file: File) {
 
     fun recordStarted(
         id: String = UUID.randomUUID().toString(),
-        jobType: PushJobType,
-        transport: PushJobTransport = PushJobTransport.fcm,
+        jobType: BackgroundJobType,
+        trigger: BackgroundJobTrigger = BackgroundJobTrigger.fcm,
         atMs: Long = System.currentTimeMillis(),
     ): String = synchronized(lock) {
         val stored = loadUnsafe().toMutableList()
@@ -276,17 +306,17 @@ class PushJobHistory(private val file: File) {
             val current = stored[index]
             stored[index] = current.copy(
                 startedAtMs = current.startedAtMs ?: atMs,
-                status = if (current.status == PushJobStatus.queued) PushJobStatus.inProgress else current.status,
+                status = if (current.status == BackgroundJobStatus.queued) BackgroundJobStatus.inProgress else current.status,
             )
         } else {
             stored.add(
-                PushJobRecord(
+                BackgroundJobRecord(
                     id = id,
                     jobType = jobType,
-                    transport = transport,
+                    trigger = trigger,
                     receivedAtMs = atMs,
                     startedAtMs = atMs,
-                    status = PushJobStatus.inProgress,
+                    status = BackgroundJobStatus.inProgress,
                 ),
             )
         }
@@ -295,7 +325,7 @@ class PushJobHistory(private val file: File) {
         id
     }
 
-    fun recordServerReport(id: String, report: PushJobServerReport, errorMessage: String? = null) = synchronized(lock) {
+    fun recordServerReport(id: String, report: BackgroundJobServerReport, errorMessage: String? = null) = synchronized(lock) {
         val stored = loadUnsafe().toMutableList()
         val index = stored.indexOfFirst { it.id == id }
         if (index < 0) return@synchronized
@@ -309,7 +339,7 @@ class PushJobHistory(private val file: File) {
 
     fun recordFinished(
         id: String,
-        status: PushJobStatus,
+        status: BackgroundJobStatus,
         errorMessage: String? = null,
         atMs: Long = System.currentTimeMillis(),
     ) = synchronized(lock) {
@@ -317,8 +347,8 @@ class PushJobHistory(private val file: File) {
         val index = stored.indexOfFirst { it.id == id }
         if (index < 0) return@synchronized
         val current = stored[index]
-        val finalReport = if (status == PushJobStatus.timedOut && current.jobType.expectsServerReport && current.serverReport == null) {
-            PushJobServerReport.skipped
+        val finalReport = if (status == BackgroundJobStatus.timedOut && current.jobType.expectsServerReport && current.serverReport == null) {
+            BackgroundJobServerReport.skipped
         } else {
             current.serverReport
         }
@@ -332,7 +362,7 @@ class PushJobHistory(private val file: File) {
     }
 
     /** Recorded jobs, newest first. */
-    fun records(): List<PushJobRecord> = synchronized(lock) { loadUnsafe().reversed() }
+    fun records(): List<BackgroundJobRecord> = synchronized(lock) { loadUnsafe().reversed() }
 
     fun exportJson(appVersion: String, exportedAtMs: Long = System.currentTimeMillis()): String =
         prettyJson.encodeToString(
@@ -350,18 +380,18 @@ class PushJobHistory(private val file: File) {
         Unit
     }
 
-    private fun loadUnsafe(): List<PushJobRecord> {
+    private fun loadUnsafe(): List<BackgroundJobRecord> {
         if (!file.exists()) return emptyList()
-        @Suppress("TooGenericExceptionCaught") // corrupted diagnostic file must never fail push handling
+        @Suppress("TooGenericExceptionCaught") // corrupted diagnostic file must never fail background jobs
         return try {
-            compactJson.decodeFromString<List<PushJobRecord>>(file.readText())
+            compactJson.decodeFromString<List<BackgroundJobRecord>>(file.readText())
         } catch (_: Exception) {
             emptyList()
         }
     }
 
-    private fun saveUnsafe(records: List<PushJobRecord>) {
-        @Suppress("TooGenericExceptionCaught") // diagnostic write failure must never fail push handling
+    private fun saveUnsafe(records: List<BackgroundJobRecord>) {
+        @Suppress("TooGenericExceptionCaught") // diagnostic write failure must never fail background jobs
         try {
             file.parentFile?.mkdirs()
             val pending = File(file.path + ".tmp")
@@ -380,10 +410,10 @@ class PushJobHistory(private val file: File) {
         private val compactJson = Json { ignoreUnknownKeys = true }
         private val prettyJson = Json { prettyPrint = true; encodeDefaults = true }
 
-        @Volatile private var instance: PushJobHistory? = null
+        @Volatile private var instance: BackgroundJobHistory? = null
 
-        fun shared(context: Context): PushJobHistory = instance ?: synchronized(this) {
-            instance ?: PushJobHistory(File(context.applicationContext.filesDir, "push-job-history.json")).also { instance = it }
+        fun shared(context: Context): BackgroundJobHistory = instance ?: synchronized(this) {
+            instance ?: BackgroundJobHistory(File(context.applicationContext.filesDir, "background-job-history.json")).also { instance = it }
         }
     }
 }
