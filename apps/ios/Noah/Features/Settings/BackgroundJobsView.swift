@@ -428,7 +428,7 @@ struct BackgroundJobsView: View {
     private func hourLabel(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "HH:00"
+        formatter.dateFormat = "HH:mm"
         return formatter.string(from: date)
     }
 

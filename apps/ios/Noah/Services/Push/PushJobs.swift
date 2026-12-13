@@ -43,7 +43,13 @@ struct PushJobs: Sendable {
         let id = history?.recordStarted(jobType: BackgroundJobType(notification), trigger: trigger, id: recordID ?? UUID().uuidString)
         do {
             try await dependencies.withWalletAccess { try await handleAction(notification, recordID: id) }
-            if let id { history?.markSucceededIfInProgress(id: id) }
+            if let id {
+                if (try? BackgroundExecution.checkActive()) != nil {
+                    history?.markSucceededIfInProgress(id: id)
+                } else {
+                    history?.markTimedOutIfInProgress(id: id)
+                }
+            }
         } catch is CancellationError {
             if let id { history?.recordFinished(id: id, status: .timedOut) }
             throw CancellationError()

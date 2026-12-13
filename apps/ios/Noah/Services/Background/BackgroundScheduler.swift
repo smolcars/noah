@@ -82,7 +82,13 @@ import UIKit
         let history = d.history
         let activeID = ActiveRecordID()
         return BackgroundExecution(completion: { success in
-            if !success, let id = activeID.get() { history?.markTimedOutIfInProgress(id: id) }
+            if let id = activeID.get() {
+                if success {
+                    history?.markSucceededIfInProgress(id: id)
+                } else {
+                    history?.markTimedOutIfInProgress(id: id)
+                }
+            }
             completion(success)
         }) { [d] in
             guard await MainActor.run(body: { !d.isForeground() && d.eligible() }) else { return }
@@ -91,7 +97,6 @@ import UIKit
             do {
                 try BackgroundExecution.checkActive()
                 try await d.perform(kind)
-                if let id { history?.markSucceededIfInProgress(id: id) }
             } catch is CancellationError {
                 if let id { history?.recordFinished(id: id, status: .timedOut) }
                 throw CancellationError()

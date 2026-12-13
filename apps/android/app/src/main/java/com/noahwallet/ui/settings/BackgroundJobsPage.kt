@@ -533,7 +533,7 @@ private fun groupHoursByDay(hours: List<BackgroundJobReport.TimelineHour>, local
     return sections
 }
 
-private fun formatHour(ms: Long): String = SimpleDateFormat("HH:00", Locale.US).format(Date(ms))
+private fun formatHour(ms: Long): String = SimpleDateFormat("HH:mm", Locale.US).format(Date(ms))
 
 private fun formatHourRange(startMs: Long, locale: Locale): String {
     val day = DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date(startMs))
