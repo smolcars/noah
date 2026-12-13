@@ -199,16 +199,36 @@ private fun Key(key: String?, enabled: Boolean, modifier: Modifier, onClick: () 
     }
 }
 
-/** An avatar: the recipient's initial in Space Grotesk, or a rail glyph. */
+/** The resolved recipient's picture, falling back to their initial or a rail glyph. */
 @Composable
-internal fun WhoAvatar(who: SendWho, size: Dp = 44.dp, textStyle: TextStyle = SendType.initial) {
+internal fun WhoAvatar(who: SendWho, size: Dp, textStyle: TextStyle = SendType.initial) {
     val palette = LocalPalette.current
     Box(Modifier.size(size).background(palette.soft, CircleShape), contentAlignment = Alignment.Center) {
         when {
+            who.image != null -> Image(who.image, null, Modifier.fillMaxSize().clip(CircleShape).testTag("send-recipient-image"))
             who.initial != null -> Text(who.initial, style = textStyle, color = palette.foreground)
             who.glyph != null -> Icon(painterResource(SendIcons.of(who.glyph)), null, Modifier.size(size * 20 / 44), tint = palette.foreground)
         }
     }
+}
+
+@Composable
+internal fun ReviewAvatar(who: SendWho, size: Dp) {
+    val image = who.image
+    if (image == null) {
+        WhoAvatar(who, size, SendType.initial.copy(fontSize = 15.sp))
+        return
+    }
+    var showingPicture by remember(image) { mutableStateOf(false) }
+    val enlarge = tr("Enlarge picture")
+    Box(Modifier.clip(CircleShape).clickable(role = Role.Button) { showingPicture = true }
+        .semantics { contentDescription = enlarge }.testTag("send-enlarge-recipient-image")) {
+        WhoAvatar(who, size)
+    }
+    if (showingPicture) WalletAlertDialog(onDismissRequest = { showingPicture = false }, confirmButton = {
+        Image(image, who.name, Modifier.sizeIn(maxWidth = 256.dp, maxHeight = 256.dp).aspectRatio(1f).clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClickLabel = tr("Close")) { showingPicture = false }.testTag("send-recipient-preview"))
+    })
 }
 
 /** The "To" field: a tonal pill with the label, the text and a Paste chip; the caret is orange. */
@@ -239,10 +259,11 @@ internal fun ToField(value: String, onValue: (String) -> Unit, enabled: Boolean,
 internal fun WhoRow(who: SendWho, subtitle: String, divider: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false,
     onClick: () -> Unit) {
     val palette = LocalPalette.current
+    val avatarSize = if (who.image == null) 44.dp else 48.dp
     Row(modifier.fillMaxWidth().height(64.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { }
         .drawBehind { if (divider) drawRect(palette.hairline, Offset(58.dp.toPx(), size.height - 1.dp.toPx()), Size(size.width - 58.dp.toPx(), 1.dp.toPx())) },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        WhoAvatar(who)
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(58.dp - avatarSize)) {
+        WhoAvatar(who, avatarSize)
         Column(Modifier.weight(1f)) {
             Text(who.name, style = SendType.body, color = palette.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = SendType.small, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)

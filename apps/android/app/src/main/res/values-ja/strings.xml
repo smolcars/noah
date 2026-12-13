@@ -402,6 +402,7 @@
   <string name="gt_37e1760c4da6d94b">"エンドポイントは変更されていません。ウォレットは以前のエンドポイントを使用しています。"</string>
   <string name="gt_fce7fec2a58c8b49">"エンドポイント"</string>
   <string name="gt_e98982c9f2ba3332">"終了"</string>
+  <string name="gt_fdfc106eec005aef">"画像を拡大"</string>
   <string name="gt_35b68c138007e28b">"ユーザー名を入力"</string>
   <string name="gt_d131e9efe05ef284">"ウォレットの準備ができたら、このネットワークで有効なBitcoinアドレスを入力してください。"</string>
   <string name="gt_d7803293f7e51127">"有効なBitcoin、ライトニング、またはArkの送金先を入力してください。"</string>

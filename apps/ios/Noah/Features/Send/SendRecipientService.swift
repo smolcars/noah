@@ -231,19 +231,28 @@ private struct AdvertisedPayerDataField: Decodable {
 }
 enum SendRecipientService {
     typealias Fetch = @Sendable (URLRequest) async throws -> (Data, URLResponse)
-    /// LNURL's HTTP client, as Android's: no redirects (a 3xx fails the lookup), nothing cached, 20 s in total, and at most
-    /// 64 KiB read, refused from `Content-Length` before the body or as soon as the stream passes it. Any status is read:
-    /// `response(status:data:host:)` decides, so a service's error reply can say why.
-    static func fetch(_ request: URLRequest) async throws -> (Data, URLResponse) {
+    // Only discovery carries LUD-06's inline image (up to 136,536 base64 characters).
+    private static let discoveryLimit = 256 * 1024
+    private static let callbackLimit = 64 * 1024
+
+    private static func get(_ url: URL, limit: Int, using transport: Fetch?) async throws -> Data {
+        let request = URLRequest(url: url, timeoutInterval: 20)
+        let (data, reply) = if let transport { try await transport(request) } else { try await fetch(request, limit: limit) }
+        guard data.count <= limit else { throw SendFailure.invalid }
+        return try response(status: (reply as? HTTPURLResponse)?.statusCode ?? 0, data: data, host: url.host ?? "")
+    }
+
+    /// No redirects, nothing cached, 20 s in total. Bound both declared and streamed lengths, including error replies.
+    static func fetch(_ request: URLRequest, limit: Int = callbackLimit) async throws -> (Data, URLResponse) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForResource = 20
         let session = URLSession(configuration: configuration, delegate: RefuseRedirects(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         let (bytes, response) = try await session.bytes(for: request)
-        guard response.expectedContentLength <= 65536 else { throw SendFailure.invalid }
+        guard response.expectedContentLength <= limit else { throw SendFailure.invalid }
         var data = Data()
         for try await byte in bytes {
-            guard data.count < 65536 else { throw SendFailure.invalid }
+            guard data.count < limit else { throw SendFailure.invalid }
             data.append(byte)
         }
         return (data, response)
@@ -255,7 +264,7 @@ enum SendRecipientService {
             -> URLRequest? { nil }
     }
     static func resolve(_ destination: String, session: WalletSession = .shared,
-                        fetch: Fetch = fetch) async throws -> SendRecipientRoute {
+                        fetch: Fetch? = nil) async throws -> SendRecipientRoute {
         let value = SendDestination.cleaned(destination).lowercased()
         var endpoint: URLComponents?
         if SendDestination.isLightningAddress(value), let at = value.unicodeScalars.lastIndex(of: "@") {
@@ -277,8 +286,14 @@ enum SendRecipientService {
             endpoint?.queryItems = items + [URLQueryItem(name: "ark", value: key)]
         }
         guard let url = endpoint?.url else { throw SendFailure.invalid }
-        let (data, response) = try await fetch(URLRequest(url: url, timeoutInterval: 20))
-        let body = try Self.response(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data, host: url.host ?? "")
+        let body = try await get(url, limit: discoveryLimit, using: fetch)
+        // A malformed optional metadata field must not invalidate an otherwise usable route.
+        struct Metadata: Decodable {
+            let value: String?
+            init(from decoder: any Decoder) {
+                value = try? decoder.singleValueContainer().decode(String.self)
+            }
+        }
         struct Response: Decodable {
             let tag: String
             let callback: String
@@ -286,11 +301,10 @@ enum SendRecipientService {
             let maxSendable: UInt64
             let commentAllowed: Int?
             let ark: String?
-            let metadata: String?
+            let metadata: Metadata?
             let payerData: LnurlPayerData.Advertised?
             let paymentOptions: SendArkOption.Advertised?
         }
-        guard data.count <= 65536 else { throw SendFailure.invalid }
         let decoded = try JSONDecoder().decode(Response.self, from: body)
         guard decoded.tag == "payRequest", let callback = URL(string: decoded.callback),
               URLComponents(url: callback, resolvingAgainstBaseURL: false).map(SendDestination.allowsLnurl) == true,
@@ -301,7 +315,7 @@ enum SendRecipientService {
         return SendRecipientRoute(
             destination: value, minMsat: decoded.minSendable, maxMsat: decoded.maxSendable,
             commentAllowed: max(0, decoded.commentAllowed ?? 0), arkAddress: ark,
-            callback: callback, metadata: decoded.metadata, payerData: decoded.payerData?.requirements ?? [:],
+            callback: callback, metadata: decoded.metadata?.value, payerData: decoded.payerData?.requirements ?? [:],
             arkOption: SendArkOption.first(decoded.paymentOptions, minMsat: decoded.minSendable, maxMsat: decoded.maxSendable,
                                            serverKey: serverKey))
     }
@@ -310,7 +324,7 @@ enum SendRecipientService {
     /// asks for among `payerData`, and its report URL comes back. Other options get neither: nothing would tie them to the
     /// payment. `validate` checks the returned address; nil checks it with `session`'s wallet.
     static func arkDestination(_ rail: SendArkRail, route: SendRecipientRoute, sats: UInt64, comment: String = "",
-                               payerData: [String: String] = [:], session: WalletSession = .shared, fetch: Fetch = fetch,
+                               payerData: [String: String] = [:], session: WalletSession = .shared, fetch: Fetch? = nil,
                                validate: (@Sendable (String) async throws -> Bool)? = nil) async throws -> SendArkDestination {
         let option: String
         switch rail {
@@ -323,9 +337,7 @@ enum SendRecipientService {
         let shared = try reports ? LnurlPayerData.build(route.payerData, available: payerData) : [:]
         let url = try callbackURL(callback, msat: msat, comment: reports ? comment : "", payerData: shared, paymentOption: option,
                                   reportMethod: reports ? LnurlPayReport.method : nil)
-        let (data, response) = try await fetch(URLRequest(url: url, timeoutInterval: 20))
-        guard data.count <= 65536 else { throw SendFailure.invalid }
-        let body = try Self.response(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data, host: url.host ?? "")
+        let body = try await get(url, limit: callbackLimit, using: fetch)
         let decoded = try JSONDecoder().decode(ArkCallbackResponse.self, from: body)
         // The reply names the option it answers (lnurl/luds#303): one that names another isn't this payment's.
         guard decoded.paymentOption == option else { throw SendFailure.invalid }
@@ -338,16 +350,14 @@ enum SendRecipientService {
     }
     /// Resolve without paying: Bark's payLnurl/payLightningAddress can resume an old checkpoint. Sends only the payer data
     /// the payment carries (what To showed), as far as this lookup still asks for it.
-    static func invoice(_ payment: SendPayment, session: WalletSession = .shared, fetch: Fetch = fetch) async throws -> String {
+    static func invoice(_ payment: SendPayment, session: WalletSession = .shared, fetch: Fetch? = nil) async throws -> String {
         let route = try await resolve(payment.destination, session: session, fetch: fetch)
         let (msat, overflow) = payment.amount.multipliedReportingOverflow(by: 1000)
         guard !overflow, msat >= route.minMsat, msat <= route.maxMsat, let callback = route.callback else { throw SendFailure.invalid }
         let url = try callbackURL(callback, msat: msat, comment: payment.comment,
                                   payerData: LnurlPayerData.build(route.payerData, available: payment.payerData ?? [:]))
-        let (data, response) = try await fetch(URLRequest(url: url, timeoutInterval: 20))
-        let body = try Self.response(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data, host: url.host ?? "")
+        let body = try await get(url, limit: callbackLimit, using: fetch)
         struct Response: Decodable { let pr: String }
-        guard data.count <= 65536 else { throw SendFailure.invalid }
         let invoice = try JSONDecoder().decode(Response.self, from: body).pr
         try validateInvoice(invoice, amount: payment.amount)
         return invoice

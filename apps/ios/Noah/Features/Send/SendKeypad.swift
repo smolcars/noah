@@ -45,20 +45,40 @@ struct SendIconButton: View {
     }
 }
 
-/// A circle on the soft surface: an initial for people and addresses, a rail glyph otherwise.
+struct SendRecipientLine: View {
+    let label: SendRecipientLabel
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        let name = label.nameIsVerbatim ? label.name : L10n.text(label.name, locale: locale.identifier)
+        let line = label.image == nil ? name : L10n.text("to {recipient}", name, locale: locale.identifier)
+        // In Japanese and Korean the equivalent of "to" stays after the name.
+        let prefix = line.hasSuffix(name) ? String(line.dropLast(name.count)).trimmingCharacters(in: .whitespaces) : ""
+        HStack(spacing: label.image == nil ? 10 : 6) {
+            if !prefix.isEmpty { Text(verbatim: prefix).fixedSize() }
+            SendAvatar(label: label, size: 28)
+            Text(verbatim: prefix.isEmpty ? line : name).truncationMode(.middle)
+        }
+        .noahText(NoahTokens.Typography.body).foregroundStyle(NoahTokens.Colors.muted).lineLimit(1)
+        .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: line))
+    }
+}
+
+/// The resolved recipient's picture, falling back to their initial or a rail glyph.
 struct SendAvatar: View {
     let label: SendRecipientLabel
-    var size: CGFloat = 44
+    let size: CGFloat
 
     var body: some View {
         ZStack {
             Circle().fill(NoahTokens.Colors.soft)
-            switch label.avatar {
-            case .initial(let letter):
+            if let image = label.image {
+                Image(uiImage: image).resizable().clipShape(Circle())
+            } else if case .initial(let letter) = label.avatar {
                 Text(verbatim: letter)
                     .noahText(size > 50 ? SendText.recentInitial : SendText.initial)
                     .scaleEffect(size < 40 ? 0.85 : 1)
-            default:
+            } else {
                 Image(systemName: label.glyph ?? "bolt").font(.system(size: size * 0.42, weight: .medium))
             }
         }

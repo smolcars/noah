@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1638,
-  "sourceKeys": 1683,
+  "catalogEntries": 1639,
+  "sourceKeys": 1684,
   "coverage": {
     "ios": {
       "used": [
@@ -365,6 +365,7 @@
         "Endpoint not changed. The wallet is using the previous endpoint.",
         "Endpoints",
         "Ends",
+        "Enlarge picture",
         "Enter a username",
         "Enter a valid Bitcoin address for this network when the wallet is ready.",
         "Enter a valid Bitcoin, Lightning, or Ark destination.",
@@ -1854,6 +1855,7 @@
         "Endpoint not changed. The wallet is using the previous endpoint.",
         "Endpoints",
         "Ends",
+        "Enlarge picture",
         "Enter a username",
         "Enter a valid Bitcoin address for this network when the wallet is ready.",
         "Enter a valid Esplora API URL.",

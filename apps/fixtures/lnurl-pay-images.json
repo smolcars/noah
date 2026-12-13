@@ -1,0 +1,85 @@
+{
+  "description": "LUD-06 metadata strings. Expected is the square thumbnail side in pixels or zero for the existing recipient fallback. Synthetic PNG/JPEG inputs include non-square images, a 512px square and a 4097px strip.",
+  "cases": [
+    {
+      "name": "PNG after structured extension",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"future/data\",{\"id\":123}],[\"text/identifier\",\"alice@example.com\"],[\"image/png;base64\",\"iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEklEQVQI12P8PlmKAQaYGJAAACiLAajHT1aZAAAAAElFTkSuQmCC\"]]",
+      "expected": 2
+    },
+    {
+      "name": "JPEG portrait",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/jpeg;base64\",\"/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAAFAAMDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAG/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AEh6FP//Z\"]]",
+      "expected": 3
+    },
+    {
+      "name": "downsample a large square",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/png;base64\",\"iVBORw0KGgoAAAANSUhEUgAAAgAAAAIAAQAAAADcA+lXAAAANklEQVR42u3BAQEAAACCIP+vbkhAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB8G4IAAAFjdVCkAAAAAElFTkSuQmCC\"]]",
+      "expected": 256
+    },
+    {
+      "name": "no image",
+      "input": "[[\"text/plain\",\"Pay Alice\"]]",
+      "expected": 0
+    },
+    {
+      "name": "plain metadata is malformed",
+      "input": "an invalid metadata string",
+      "expected": 0
+    },
+    {
+      "name": "a URL is never fetched",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/png\",\"https://example.com/picture\"]]",
+      "expected": 0
+    },
+    {
+      "name": "unsupported format",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/webp;base64\",\"iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEklEQVQI12P8PlmKAQaYGJAAACiLAajHT1aZAAAAAElFTkSuQmCC\"]]",
+      "expected": 0
+    },
+    {
+      "name": "non-string image data",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/png;base64\",{\"bytes\":\"iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEklEQVQI12P8PlmKAQaYGJAAACiLAajHT1aZAAAAAElFTkSuQmCC\"}]]",
+      "expected": 0
+    },
+    {
+      "name": "invalid base64",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/png;base64\",\"!!\"]]",
+      "expected": 0
+    },
+    {
+      "name": "non-image bytes",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/png;base64\",\"SGVsbG8=\"]]",
+      "expected": 0
+    },
+    {
+      "name": "PNG advertised as JPEG",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/jpeg;base64\",\"iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEklEQVQI12P8PlmKAQaYGJAAACiLAajHT1aZAAAAAElFTkSuQmCC\"]]",
+      "expected": 2
+    },
+    {
+      "name": "JPEG advertised as PNG as on ZBD",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/png;base64\",\"/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAAFAAMDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAG/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AEh6FP//Z\"]]",
+      "expected": 3
+    },
+    {
+      "name": "GIF advertised as PNG is still rejected",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/png;base64\",\"R0lGODlhBAAEAPAAADQXbwAAACH5BAAAAAAALAAAAAAEAAQAAAIEhI8JBQA7\"]]",
+      "expected": 0
+    },
+    {
+      "name": "extra image of a different type",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/png;base64\",\"iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEklEQVQI12P8PlmKAQaYGJAAACiLAajHT1aZAAAAAElFTkSuQmCC\"],[\"image/jpeg;base64\",\"/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCAAFAAMDAREAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAG/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AEh6FP//Z\"]]",
+      "expected": 0
+    },
+    {
+      "name": "duplicate image",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/png;base64\",\"iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEklEQVQI12P8PlmKAQaYGJAAACiLAajHT1aZAAAAAElFTkSuQmCC\"],[\"image/png;base64\",\"iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEklEQVQI12P8PlmKAQaYGJAAACiLAajHT1aZAAAAAElFTkSuQmCC\"]]",
+      "expected": 0
+    },
+    {
+      "name": "too many pixels on one axis",
+      "input": "[[\"text/plain\",\"Pay Alice\"],[\"image/png;base64\",\"iVBORw0KGgoAAAANSUhEUgAAEAEAAAABCAIAAAA+gZcVAAAAJUlEQVRo3u3BMQEAAAjAIO0fetbwALYaAAAAAAAAAAAAAADgvQPeYwL/lCi1RwAAAABJRU5ErkJggg==\"]]",
+      "expected": 0
+    }
+  ]
+}

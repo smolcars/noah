@@ -4,12 +4,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
@@ -21,6 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import com.noahwallet.ui.design.NoahTokens
 import com.noahwallet.ui.home.SpringCurve
@@ -36,7 +40,7 @@ import com.noahwallet.ui.send.StageArt.padlock
 import kotlin.math.min
 
 /** Who the payment goes to on the stage and in the titles: an initial for people and addresses, a rail glyph otherwise. */
-data class SendWho(val name: String, val initial: String? = null, val glyph: Glyph? = null) {
+data class SendWho(val name: String, val initial: String? = null, val glyph: Glyph? = null, val image: ImageBitmap? = null) {
     enum class Glyph { ark, lightning, chain, request }
 }
 
@@ -144,8 +148,13 @@ private class StageFrame(
         val destScale = StageArt.lerp(1f, 1.5f, finale)
         if (destAlpha > 0f) scale(destScale, destScale, destAt) {
             drawCircle(palette.soft, 26f, destAt, alpha = destAlpha)
-            if (initial != null) drawText(initial, palette.foreground, destAt, destAlpha)
-            else who.glyph?.let { icon(glyphPath(it), destAt, 22f, palette.foreground, alpha = destAlpha) }
+            when {
+                who.image != null -> clipPath(Path().apply { addOval(Rect(destAt, 26f)) }) {
+                    translate(destAt.x - 26f, destAt.y - 26f) { drawImage(who.image, dstSize = IntSize(52, 52), alpha = destAlpha) }
+                }
+                initial != null -> drawText(initial, palette.foreground, destAt, destAlpha)
+                else -> who.glyph?.let { icon(glyphPath(it), destAt, 22f, palette.foreground, alpha = destAlpha) }
+            }
             finaleRing(destAt, destAlpha)
             finaleCheck(Offset(destAt.x + 19, destAt.y - 19), destAlpha)
         }

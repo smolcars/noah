@@ -138,7 +138,7 @@ struct SendConfirmation: View {
     private var rail: SendMotion.Rail { SendMotion.Rail(payment) }
 
     private var recipientBlock: some View {
-        SendToBlock(label: label, payment: payment)
+        SendToBlock(label: label, payment: payment, avatarSize: 40)
             .padding(.bottom, 16)
             .overlay(alignment: .bottom) { Rectangle().fill(NoahTokens.Colors.hairline).frame(height: 1) }
             .accessibilityIdentifier("send-review-recipient")
@@ -215,9 +215,11 @@ struct SendConfirmation: View {
 struct SendToBlock: View {
     let label: SendRecipientLabel
     let payment: SendPayment
+    var avatarSize: CGFloat = 36
     @Environment(\.sendReceiveFixture) private var fixture
     @State private var expanded = false
     @State private var copied = false
+    @State private var showingPicture = false
 
     var body: some View {
         let full = SendConfirmation.fullDestination(payment.destination, shown: label.name)
@@ -225,7 +227,7 @@ struct SendToBlock: View {
             Text("To").noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 12) {
-                SendAvatar(label: label, size: 36)
+                recipientAvatar
                 Group { if label.nameIsVerbatim { Text(verbatim: label.name) } else { Text(LocalizedStringKey(label.identity)) } }
                     .noahText(NoahTokens.Typography.label).foregroundStyle(NoahTokens.Colors.foreground)
                     .lineLimit(2).truncationMode(.middle)
@@ -239,6 +241,33 @@ struct SendToBlock: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
         .onAppear { if fixture?.invoiceExpanded == true { expanded = true } }
+    }
+
+    @ViewBuilder private var recipientAvatar: some View {
+        if let image = label.image {
+            Button { showingPicture = true } label: {
+                SendAvatar(label: label, size: avatarSize).padding(4).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(-4)
+            .accessibilityLabel(Text("Enlarge picture"))
+            .accessibilityIdentifier("send-enlarge-recipient-image")
+            .popover(isPresented: $showingPicture) {
+                Button { showingPicture = false } label: {
+                    Image(uiImage: image).resizable().scaledToFit().frame(width: 256)
+                        .clipShape(RoundedRectangle(cornerRadius: NoahTokens.Radius.m, style: .continuous))
+                        .padding(12).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: label.name))
+                .accessibilityHint(Text("Close"))
+                .accessibilityAction(.escape) { showingPicture = false }
+                .accessibilityIdentifier("send-recipient-preview")
+                .presentationCompactAdaptation(.popover)
+            }
+        } else {
+            SendAvatar(label: label, size: avatarSize)
+        }
     }
 
     /// Addresses are short enough to show whole; an invoice starts collapsed to its first two lines and last
