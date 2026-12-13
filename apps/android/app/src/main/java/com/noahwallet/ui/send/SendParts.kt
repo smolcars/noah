@@ -213,17 +213,17 @@ internal fun WhoAvatar(who: SendWho, size: Dp = 44.dp, textStyle: TextStyle = Se
 }
 
 @Composable
-internal fun ReviewAvatar(who: SendWho) {
+internal fun ReviewAvatar(who: SendWho, size: Dp) {
     val image = who.image
     if (image == null) {
-        WhoAvatar(who, 36.dp, SendType.initial.copy(fontSize = 15.sp))
+        WhoAvatar(who, size, SendType.initial.copy(fontSize = 15.sp))
         return
     }
     var showingPicture by remember(image) { mutableStateOf(false) }
     val enlarge = tr("Enlarge picture")
     Box(Modifier.clip(CircleShape).clickable(role = Role.Button) { showingPicture = true }
         .semantics { contentDescription = enlarge }.testTag("send-enlarge-recipient-image")) {
-        WhoAvatar(who, 36.dp)
+        WhoAvatar(who, size)
     }
     if (showingPicture) WalletAlertDialog(onDismissRequest = { showingPicture = false }, confirmButton = {
         Image(image, who.name, Modifier.sizeIn(maxWidth = 256.dp, maxHeight = 256.dp).aspectRatio(1f).clip(RoundedCornerShape(16.dp))

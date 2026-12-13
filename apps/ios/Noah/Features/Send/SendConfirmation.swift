@@ -138,7 +138,7 @@ struct SendConfirmation: View {
     private var rail: SendMotion.Rail { SendMotion.Rail(payment) }
 
     private var recipientBlock: some View {
-        SendToBlock(label: label, payment: payment)
+        SendToBlock(label: label, payment: payment, avatarSize: 40)
             .padding(.bottom, 16)
             .overlay(alignment: .bottom) { Rectangle().fill(NoahTokens.Colors.hairline).frame(height: 1) }
             .accessibilityIdentifier("send-review-recipient")
@@ -215,6 +215,7 @@ struct SendConfirmation: View {
 struct SendToBlock: View {
     let label: SendRecipientLabel
     let payment: SendPayment
+    var avatarSize: CGFloat = 36
     @Environment(\.sendReceiveFixture) private var fixture
     @State private var expanded = false
     @State private var copied = false
@@ -245,7 +246,7 @@ struct SendToBlock: View {
     @ViewBuilder private var recipientAvatar: some View {
         if let image = label.image {
             Button { showingPicture = true } label: {
-                SendAvatar(label: label, size: 36).padding(4).contentShape(Rectangle())
+                SendAvatar(label: label, size: avatarSize).padding(4).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .padding(-4)
@@ -265,7 +266,7 @@ struct SendToBlock: View {
                 .presentationCompactAdaptation(.popover)
             }
         } else {
-            SendAvatar(label: label, size: 36)
+            SendAvatar(label: label, size: avatarSize)
         }
     }
 

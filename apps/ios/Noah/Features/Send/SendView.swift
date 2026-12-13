@@ -229,7 +229,8 @@ struct SendView: View {
                 nav(back: model.progress.entry != .amountFirst && model.progress.recipientConfirmed, scan: true, paste: true)
                 // A recipient chosen first (or pasted here) shows above the amount.
                 if model.progress.recipientConfirmed && !model.destination.isEmpty {
-                    SendRecipientLine(label: recipientLabel()).frame(maxWidth: .infinity).padding(.top, 6).accessibilityIdentifier("send-amount-recipient")
+                    SendRecipientLine(label: recipientLabel(), avatarSize: 32)
+                        .frame(maxWidth: .infinity).padding(.top, 6).accessibilityIdentifier("send-amount-recipient")
                 }
                 if wide { Spacer(minLength: 0) }
                 balanceLines(short: short)

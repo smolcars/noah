@@ -47,6 +47,7 @@ struct SendIconButton: View {
 
 struct SendRecipientLine: View {
     let label: SendRecipientLabel
+    var avatarSize: CGFloat = 28
     @Environment(\.locale) private var locale
 
     var body: some View {
@@ -56,7 +57,7 @@ struct SendRecipientLine: View {
         let prefix = line.hasSuffix(name) ? String(line.dropLast(name.count)).trimmingCharacters(in: .whitespaces) : ""
         HStack(spacing: label.image == nil ? 10 : 6) {
             if !prefix.isEmpty { Text(verbatim: prefix).fixedSize() }
-            SendAvatar(label: label, size: 28)
+            SendAvatar(label: label, size: avatarSize)
             Text(verbatim: prefix.isEmpty ? line : name).truncationMode(.middle)
         }
         .noahText(NoahTokens.Typography.body).foregroundStyle(NoahTokens.Colors.muted).lineLimit(1)

@@ -540,7 +540,7 @@ private fun AmountNotes(model: SendModel, env: SendEnv) {
         (model.destination.isEmpty() || SendFlow.canMax(model.parsed.destinationType, model.parsed.bip321))
     // Recipient-first (a scan or paste without an amount): who it's for while you type the amount.
     if (model.progress.recipientConfirmed && !model.isMax) {
-        RecipientLine(model, env, Modifier.fillMaxWidth().padding(top = 10.dp).testTag("send-amount-recipient"))
+        RecipientLine(model, env, Modifier.fillMaxWidth().padding(top = 10.dp).testTag("send-amount-recipient"), avatarSize = 32.dp)
     }
     Row(Modifier.fillMaxWidth().padding(top = 16.dp).height(32.dp), horizontalArrangement = Arrangement.Center) {
         if (canMax) SendChip(tr("Max"), Modifier.testTag("send-max"), enabled = !model.busy) {
@@ -769,7 +769,7 @@ private fun railLine(rail: SendRail, fee: Long?, env: SendEnv): String = when (r
 }
 
 @Composable
-private fun RecipientLine(model: SendModel, env: SendEnv, modifier: Modifier) {
+private fun RecipientLine(model: SendModel, env: SendEnv, modifier: Modifier, avatarSize: Dp = 28.dp) {
     val who = SendWhoRules.of(model.destination, model.parsed.destinationType, env.ownDomain)
     val name = tr(who.name)
     val line = tr("to {recipient}", name)
@@ -779,7 +779,7 @@ private fun RecipientLine(model: SendModel, env: SendEnv, modifier: Modifier) {
     Row(modifier.semantics(mergeDescendants = true) { contentDescription = line }, verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
         if (prefix.isNotEmpty()) Text(prefix, style = SendType.body, color = muted, maxLines = 1)
-        if (env.recipientImage != null) WhoAvatar(who.copy(image = env.recipientImage), 28.dp)
+        if (env.recipientImage != null) WhoAvatar(who.copy(image = env.recipientImage), avatarSize)
         Text(if (prefix.isEmpty()) line else name, style = SendType.body, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -886,7 +886,7 @@ private fun ReviewPanes(amount: Long, fiat: String?, destination: String, method
         Text(tr("Send {amount}", formatted(amount, env)), Modifier.padding(top = 18.dp).semantics { heading() }.testTag("send-review-title"),
             style = SendType.big, color = palette.foreground)
         (fiat ?: satsLine(amount, env))?.let { Text(it, Modifier.padding(top = 6.dp), style = SendType.body, color = palette.muted) }
-        RecipientBlock(destination, method, env, Modifier.padding(top = 20.dp), payment)
+        RecipientBlock(destination, method, env, Modifier.padding(top = 20.dp), payment, avatarSize = 40.dp)
         if (tabletop) rows()
     }, trailing = {
         if (!tabletop) rows()
@@ -902,14 +902,15 @@ private fun ReviewPanes(amount: Long, fiat: String?, destination: String, method
  * before sending (and after, on the result). A long invoice shows its first lines and expands in place.
  */
 @Composable
-private fun RecipientBlock(destination: String, method: String?, env: SendEnv, modifier: Modifier = Modifier, payment: SendPayment? = null) {
+private fun RecipientBlock(destination: String, method: String?, env: SendEnv, modifier: Modifier = Modifier, payment: SendPayment? = null,
+    avatarSize: Dp = 36.dp) {
     val palette = LocalPalette.current
     val who = SendWhoRules.of(destination, method, env.ownDomain).copy(image = env.recipientImage)
     val recipient = SendWhoRules.recipient(destination, method, env.ownDomain, payment)
     Column(modifier.fillMaxWidth().testTag("send-review-recipient")) {
         Text(tr("To"), Modifier.semantics { heading() }, style = SendType.section, color = palette.muted)
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            ReviewAvatar(who)
+            ReviewAvatar(who, avatarSize)
             Column(Modifier.weight(1f)) {
                 Text(tr(recipient.title), style = SendType.strong, color = palette.foreground)
                 recipient.detail?.let { Text(it, style = SendType.line, color = palette.muted) }
