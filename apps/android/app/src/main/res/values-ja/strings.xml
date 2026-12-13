@@ -121,8 +121,8 @@
   <string name="gt_f5ae6584d6b94d04">"送金に戻る"</string>
   <string name="gt_02a2840b598b6b1c">"今すぐバックアップ"</string>
   <string name="gt_2f2ccea17e5795d8">"バックアップしました"</string>
-  <string name="gt_0ec1d8fb869125d1">"Background jobs"</string>
-  <string name="gt_3d63f0594edf825b">"Background refresh"</string>
+  <string name="gt_0ec1d8fb869125d1">"バックグラウンドジョブ"</string>
+  <string name="gt_3d63f0594edf825b">"バックグラウンド更新"</string>
   <string name="gt_b77fead35a79fc03">"バックグラウンド処理を実行中..."</string>
   <string name="gt_f30a86f86c64f448">"ウォレットをバックアップ中"</string>
   <string name="gt_bc51147d52aba178">"バックアップ中…"</string>
@@ -244,8 +244,8 @@
   <string name="gt_0075dff6ca828fc1">"受け取り処理中 · ブロック %1$s を待機中"</string>
   <string name="gt_83b12c2216efb4fd">"クリア"</string>
   <string name="gt_ba59e2d4a5e39a42">"絞り込みを解除"</string>
-  <string name="gt_496121494e4a967a">"Clear history"</string>
-  <string name="gt_713187aec5850783">"Clear job history?"</string>
+  <string name="gt_496121494e4a967a">"履歴を消去"</string>
+  <string name="gt_713187aec5850783">"ジョブの履歴を消去しますか？"</string>
   <string name="gt_3b7ea51793e9d906">"検索をクリア"</string>
   <string name="gt_cea4d2e010b8fd52">"選択を解除"</string>
   <string name="gt_7d9eb7acb13e2462">"閉じる"</string>
@@ -391,7 +391,7 @@
   <string name="gt_bdfb1e4f00c73e98">"メールアドレスを確認しました"</string>
   <string name="gt_b8eea92a324ae5b4">"緊急出金"</string>
   <string name="gt_4f5556b1b428d358">"緊急時専用です。Arkのサーバーなしで、ビットコインをArkから出金します。"</string>
-  <string name="gt_72bade7c623a9c9a">"Empty hours mean this device ran no matching background job."</string>
+  <string name="gt_72bade7c623a9c9a">"空欄の時間帯には、この端末で該当するバックグラウンドジョブは実行されていません。"</string>
   <string name="gt_1cd009ba27e712a8">"ウォレット認証を有効にする"</string>
   <string name="gt_3d5044351caf9c70">"この端末から送信する前に復元フレーズで暗号化されます。復元するには、端末でNoahを設定するときに復元フレーズを入力してください。"</string>
   <string name="gt_1e1e7aaa734a1633">"暗号化してアップロード中"</string>
@@ -492,7 +492,7 @@
   <string name="gt_c640fca7c7010571">"取引をエクスポート"</string>
   <string name="gt_1517e5f3d4d648e3">"ウォレットファイルをエクスポート"</string>
   <string name="gt_391065e4dc23592a">"エクスポートしました"</string>
-  <string name="gt_061a6e356c53ac30">"Exported reports never include your phrase, keys or push tokens."</string>
+  <string name="gt_061a6e356c53ac30">"エクスポートしたレポートにフレーズ、鍵、プッシュトークンが含まれることはありません。"</string>
   <string name="gt_a2dd9cbb7013bb70">"エクスポート中…"</string>
   <string name="gt_a3b205a9ee2b931f">"法定通貨"</string>
   <string name="gt_33811c75989f1198">"Face ID"</string>
@@ -559,7 +559,7 @@
   <string name="gt_0c3587820d4cdb77">"Google Play開発者サービスを利用できません。通知を受け取るには、ntfyなどのUnifiedPush配信アプリを使用してください。"</string>
   <string name="gt_5ad3dbd1242a4cea">"わかりました"</string>
   <string name="gt_0a5639302aa6c182">"確認しましたか？"</string>
-  <string name="gt_9df89427a7c806fb">"Heartbeat"</string>
+  <string name="gt_9df89427a7c806fb">"ハートビート"</string>
   <string name="gt_b79cac926e0b2e34">"ヘルプ"</string>
   <string name="gt_90eb91beacd18ab3">"新しいArkアドレスです。"</string>
   <string name="gt_6772bebdaef128b9">"%1$sのライトニング請求書です。"</string>
@@ -627,7 +627,7 @@
   <string name="gt_7aabdd55b1ce8710">"請求書は支払い済みです"</string>
   <string name="gt_cb736bbe0310b99e">"請求金額が1 satoshi未満です。"</string>
   <string name="gt_bfd57e13f17196fe">"請求書には金額が必要です"</string>
-  <string name="gt_666067dd376e5d45">"Issues"</string>
+  <string name="gt_666067dd376e5d45">"問題"</string>
   <string name="gt_6ada3d7f67a75b5e">"すぐに届きました。"</string>
   <string name="gt_047f932e6c3ea4f2">"すぐに届きました。Arkでの送金は無料です。"</string>
   <string name="gt_0d8736a156811f27">"約20分で確認済みになり、履歴に表示されます。"</string>
@@ -673,7 +673,7 @@
   <string name="gt_ffaae16da528bf85">"ライトニングで受け取り"</string>
   <string name="gt_2e657776a316f205">"ライトニングアドレス"</string>
   <string name="gt_fd323c8b42efb171">"ライトニングアドレスを利用できません"</string>
-  <string name="gt_9c52226e9876c6a0">"Lightning claim"</string>
+  <string name="gt_9c52226e9876c6a0">"ライトニング受け取り"</string>
   <string name="gt_f2429099ee4d45fe" formatted="false">"ライトニング手数料はArkの公表手数料に基づき、上限は支払額の2%または200 satsのいずれか高い方です。上限を超える支払いには手動での承認が必要です。"</string>
   <string name="gt_d38ade727afcbfed">"ライトニング請求書"</string>
   <string name="gt_25e852ed4ac97085">"ライトニング請求書 · 受取人名なし"</string>
@@ -682,10 +682,10 @@
   <string name="gt_ca7eb2b925786eb2">"ライトニングオファー"</string>
   <string name="gt_c848258d87407dc8">"ライトニングでの受け取りがキャンセルされました"</string>
   <string name="gt_adca3e632d35cb12">"ライトニングでの受け取りに失敗しました"</string>
-  <string name="gt_62fefa2f21d50836">"Lightning send"</string>
+  <string name="gt_62fefa2f21d50836">"ライトニング送金"</string>
   <string name="gt_abbfcd250b826648">"ライトニング送信の期限差分"</string>
   <string name="gt_767963b7f7359283">"受け取り待ちのライトニング資金"</string>
-  <string name="gt_6f202f54a7b2d8fe">"List"</string>
+  <string name="gt_6f202f54a7b2d8fe">"一覧"</string>
   <string name="gt_de1a03ce5fcc3be8">"最新の詳細情報を取得できません。アプリに含まれる場所情報は引き続きオフラインで利用できます。"</string>
   <string name="gt_2c32f9b6d605e55b">"Lnurl"</string>
   <string name="gt_0acd8adfdd7a6796">"アクティビティを読み込み中"</string>
@@ -789,7 +789,7 @@
   <string name="gt_0a12b92ce7899469">"まだ取引はありません"</string>
   <string name="gt_7190d03c8e934c65">"このリンクを開けるアプリがありません。"</string>
   <string name="gt_4ec7b343f853db36">"この場所を共有できるアプリがありません。"</string>
-  <string name="gt_8e4c37b92fd0d078">"No background jobs recorded yet."</string>
+  <string name="gt_8e4c37b92fd0d078">"バックグラウンドジョブはまだ記録されていません。"</string>
   <string name="gt_edcbeb493b14d79f">"バックアップが見つかりません"</string>
   <string name="gt_e6de0cc02416ad14">"バックアップが見つかりません"</string>
   <string name="gt_d42128b50335bf93">"エクスプローラーを開くためのブラウザーがありません。"</string>
@@ -805,7 +805,7 @@
   <string name="gt_f7fcff0d8feaf039">"上限なし"</string>
   <string name="gt_2c131be7e653b5b8">"ログが見つかりません。"</string>
   <string name="gt_2df01a03ff43400b">"該当なし"</string>
-  <string name="gt_7dd840c59520f07b">"No matching background jobs."</string>
+  <string name="gt_7dd840c59520f07b">"該当するバックグラウンドジョブはありません。"</string>
   <string name="gt_3455233e0fab0c48">"条件に合う都市やビットコインが使える場所が見つかりません"</string>
   <string name="gt_3c1c2555b9fc9398">"該当する支払いはまだ履歴に表示されていません。"</string>
   <string name="gt_169ca55a020a737a">"該当する場所がありません · 別の検索条件やカテゴリをお試しください"</string>
@@ -816,8 +816,8 @@
   <string name="gt_1d62830d5f29977c">"表示範囲内に場所がありません"</string>
   <string name="gt_890f3a3b177e8bca">"定期支払いはありません"</string>
   <string name="gt_459617bcef74ad21">"更新ラウンドは不要でした。"</string>
-  <string name="gt_a89bc8e088c4daf3">"No remote push jobs in over 2 days."</string>
-  <string name="gt_33806ec148d1067f">"No scheduled background jobs in over 2 days."</string>
+  <string name="gt_a89bc8e088c4daf3">"リモートプッシュジョブが2日以上実行されていません。"</string>
+  <string name="gt_33806ec148d1067f">"定期バックグラウンドジョブが2日以上実行されていません。"</string>
   <string name="gt_0ce6b8df87b210a5">"画面ロックなし"</string>
   <string name="gt_f57ecc027388ea64">"この復元フレーズで使えるバックアップが見つかりませんでした。単語を確認して、もう一度お試しください。"</string>
   <string name="gt_c638d16576dfe156">"有効な支払い方法が見つかりません"</string>
@@ -1021,8 +1021,8 @@
   <string name="gt_5a779155eadaaa3b">"QRコード"</string>
   <string name="gt_e0e3f72b2d272077">"QRコードを利用できません。支払いの詳細からリクエストをコピーしてください。"</string>
   <string name="gt_66b1e18e98c4a1d5">"QRコードを表示できません。タップして支払いの詳細をコピーしてください。"</string>
-  <string name="gt_661ff40a07e037bb">"Queued"</string>
-  <string name="gt_9742e27403a66695">"Queued %1$s"</string>
+  <string name="gt_661ff40a07e037bb">"実行待ち"</string>
+  <string name="gt_9742e27403a66695">"実行待ち %1$s"</string>
   <string name="gt_ecf58b0c890a1c76">"生の取引データ"</string>
   <string name="gt_cb1838ea58a69336">"この画面の閲覧や手数料の見積もりだけでは、退出取引はブロードキャストされません。"</string>
   <string name="gt_5fa7aac5375c5815">"完了"</string>
@@ -1067,7 +1067,7 @@
   <string name="gt_81efe61214483139">"サーバーを更新"</string>
   <string name="gt_4a7fda6546a2ec0b">"アクティビティを更新"</string>
   <string name="gt_a6d23a9a6e2f9501">"アプリのログを更新"</string>
-  <string name="gt_7ec89ab3165cf050">"Refresh background jobs"</string>
+  <string name="gt_7ec89ab3165cf050">"バックグラウンドジョブを更新"</string>
   <string name="gt_5b987d1a4ee6d349">"更新手数料"</string>
   <string name="gt_3cf8d66227384dc2">"一覧を更新"</string>
   <string name="gt_ffc1364cefebd7a2">"ネットワーク状況を更新"</string>
@@ -1168,7 +1168,7 @@
   <string name="gt_d8dd0161837b64a0">"ビットコイン対応ウォレットでスキャン"</string>
   <string name="gt_65e7b7524e5e833e">"支払いを予約"</string>
   <string name="gt_4724f344c1c0e4a1">"スケジュールを設定しました"</string>
-  <string name="gt_f688c9625a699a82">"Scheduled maintenance"</string>
+  <string name="gt_f688c9625a699a82">"定期メンテナンス"</string>
   <string name="gt_2d8df6118a59f471">"スクリーンショット（任意）"</string>
   <string name="gt_7b0dbf8127b72ef3">"スクリーンショットは5 MB以下にしてください。"</string>
   <string name="gt_a451c45fca000d8c">"スクリーンショットはJPEGまたはPNG形式にしてください。"</string>
@@ -1210,15 +1210,15 @@
   <string name="gt_7dc2f77d8a0a618e">"%2$sに%1$sを送金しました"</string>
   <string name="gt_c653cd477710322c">"サーバーの鍵"</string>
   <string name="gt_2b93f3e367d004bf">"サーバーを更新しました"</string>
-  <string name="gt_8efeb8b01973c98e">"Server report: Delivered"</string>
-  <string name="gt_30af1aef30c89552">"Server report: Failed"</string>
-  <string name="gt_58b03dd2ff8caf63">"Server report: Pending"</string>
-  <string name="gt_649bff563da11921">"Server report: Skipped"</string>
+  <string name="gt_8efeb8b01973c98e">"サーバーへの報告：配信済み"</string>
+  <string name="gt_30af1aef30c89552">"サーバーへの報告：失敗"</string>
+  <string name="gt_58b03dd2ff8caf63">"サーバーへの報告：保留中"</string>
+  <string name="gt_649bff563da11921">"サーバーへの報告：スキップ"</string>
   <string name="gt_604dce445e326d95">"サービス"</string>
   <string name="gt_74a883a037bc227f">"設定"</string>
   <string name="gt_29887a5ff9846ccc">"共有"</string>
   <string name="gt_0682d833fd5c9126">"アプリのログを共有"</string>
-  <string name="gt_1f1e026bc9a2f020">"Share background jobs"</string>
+  <string name="gt_1f1e026bc9a2f020">"バックグラウンドジョブを共有"</string>
   <string name="gt_483ffbdd70c9c49f">"場所を共有"</string>
   <string name="gt_959aab0a1caf37f5">"共有するログに復元フレーズや鍵が含まれることはありません。"</string>
   <string name="gt_331207ee9863d023">"受取人に共有されます"</string>
@@ -1236,14 +1236,14 @@
   <string name="gt_6e65049bf16d9dc9">"署名済み取引のサイズ"</string>
   <string name="gt_99eb08cbad43b0c6">"Signet"</string>
   <string name="gt_4f5664161ec4f520">"Arkと署名中"</string>
-  <string name="gt_0a4b764428bc57d6">"Silent pushes and scheduled background jobs appear here when this device runs them."</string>
-  <string name="gt_8073b9c7644bb727">"Silent pushes and scheduled jobs on this device."</string>
+  <string name="gt_0a4b764428bc57d6">"この端末でサイレントプッシュや定期バックグラウンドジョブが実行されると、ここに表示されます。"</string>
+  <string name="gt_8073b9c7644bb727">"この端末で実行されるサイレントプッシュと定期ジョブ。"</string>
   <string name="gt_7cdcbd87852f9d12">"Siri"</string>
   <string name="gt_efeb70768f0347ae">"Siriと検索"</string>
   <string name="gt_28d03596d24eeb4e">"スキップ"</string>
   <string name="gt_12698ce1ea5cd4ab">"スキップ済み"</string>
   <string name="gt_44d27a286f01669e">"最小移動額"</string>
-  <string name="gt_be50efea58d707e4">"Some jobs couldn’t report back to the server."</string>
+  <string name="gt_be50efea58d707e4">"一部のジョブはサーバーに結果を報告できませんでした。"</string>
   <string name="gt_1babea06fa547caf">"同じラウンドから出金している別の人が、自分の手数料でこれをすでに送信しました。あなたの支払いはありません。"</string>
   <string name="gt_bf046c7395cb38ee">"ソースコード"</string>
   <string name="gt_83d21eddee267cd8">"近くでビットコインを使う"</string>
@@ -1265,7 +1265,7 @@
   <string name="gt_08b950ead9bd3efa">"状況が確定しました。処理記録を確認してください。"</string>
   <string name="gt_08fd1de4b04df4a2">"宿泊施設"</string>
   <string name="gt_127c180ccbd3ec94">"支払い中です。数分かかることがあります。"</string>
-  <string name="gt_bccc484059488451">"Still running or interrupted by the system."</string>
+  <string name="gt_bccc484059488451">"まだ実行中か、システムによって中断されています。"</string>
   <string name="gt_52b93ab03323ca98">"%1$s を送金中です"</string>
   <string name="gt_e81118e09c525b38">"まだ処理中です…1分ほどかかる場合があります。"</string>
   <string name="gt_f8276fb5b67f85bb">"道路地図は利用できません · 場所や都市の検索は引き続き利用できます"</string>
@@ -1275,7 +1275,7 @@
   <string name="gt_b50137cc6d52c59c">"受付済みで、ブロードキャスト待ちです。Noahはブロードキャストを引き続き試みます。この支払いを再送信しないでください。"</string>
   <string name="gt_8b60ea61b803ead4">"受け付けました。更新してネットワークの状態を確認してください。この支払いを再送しないでください。"</string>
   <string name="gt_63734ae10b7e46e9">"サブシステム"</string>
-  <string name="gt_6d9a6f97a5fdaf3b">"Succeeded"</string>
+  <string name="gt_6d9a6f97a5fdaf3b">"成功"</string>
   <string name="gt_f3686bb328c6d408">"成功"</string>
   <string name="gt_479b9ae48026aec9">"サポートコード：SEED_INVALID。保存された復元フレーズを検証できませんでした。このアプリを削除せず、github.com/smolcars/noah からNoahサポートにお問い合わせください。復元フレーズ、秘密鍵、ウォレットのデータベースは絶対に誰にも送らないでください。"</string>
   <string name="gt_2dd46d7515a9b8c0">"サポートコード：WALLET_CONFLICT。Noahで、安全に照合できないウォレットの記録が見つかりました。このアプリを削除せず、github.com/smolcars/noah からNoahサポートにお問い合わせください。復元フレーズ、秘密鍵、ウォレットのデータベースは絶対に誰にも送らないでください。"</string>
@@ -1399,7 +1399,7 @@
   <string name="gt_eed34da3ded00d7c">"この受取人は、Noahでは共有できない情報を求めています。"</string>
   <string name="gt_6c1f7c367885f36b">"この受取人への支払いには、あなたの名前またはライトニングアドレスが必要です。設定で追加してから、もう一度お試しください。"</string>
   <string name="gt_5d5cfeffe0f4ad97">"委任されたArkラウンドで選択したVTXOを更新します。"</string>
-  <string name="gt_fad3ce2250063ea2">"This removes the local background job report on this device."</string>
+  <string name="gt_fad3ce2250063ea2">"この端末に保存されているバックグラウンドジョブのレポートを削除します。"</string>
   <string name="gt_01d7d06401b5eaad">"このスマートフォンからウォレットと復元フレーズを削除します。元に戻すことはできません。"</string>
   <string name="gt_e3475188c78e15ad">"この端末からウォレットと復元フレーズを削除します。復元フレーズを保存してあることを確認してください。確認のため delete と入力してください。"</string>
   <string name="gt_aec6e79ee5778d46">"確認内容の有効期限が切れました。支払い内容を再確認してください。"</string>
@@ -1408,7 +1408,7 @@
   <string name="gt_fa9699d246ed7062">"この署名済み取引は2分後に有効期限が切れます。最新の手数料率を取得するには、もう一度内容を確認してください。"</string>
   <string name="gt_d9302348c16e07a5">"このトランザクションは現在のチェーンでは確認済みになりません。入力の1つが、確認済みの別のトランザクション（%1$s）ですでに使用されています。"</string>
   <string name="gt_124b7359d4adc8aa">"この取引は、ご自身の支払いに該当する可能性があります：%1$s"</string>
-  <string name="gt_9718cc761cfd5810">"Timed out"</string>
+  <string name="gt_9718cc761cfd5810">"タイムアウト"</string>
   <string name="gt_9dcff98e275f0cb9">"経過"</string>
   <string name="gt_e12a2ce4d26b2017">"タイムロック"</string>
   <string name="gt_f4b06ef6d3c81436">"送信先"</string>

@@ -4286,25 +4286,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background jobs"
+            "value": "Tareas en segundo plano"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background jobs"
+            "value": "バックグラウンドジョブ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background jobs"
+            "value": "백그라운드 작업"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background jobs"
+            "value": "Bakgrundsjobb"
           }
         }
       }
@@ -4322,25 +4322,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background refresh"
+            "value": "Actualización en segundo plano"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background refresh"
+            "value": "バックグラウンド更新"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background refresh"
+            "value": "백그라운드 새로고침"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background refresh"
+            "value": "Bakgrundsuppdatering"
           }
         }
       }
@@ -8666,25 +8666,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear history"
+            "value": "Borrar historial"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear history"
+            "value": "履歴を消去"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear history"
+            "value": "기록 지우기"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear history"
+            "value": "Rensa historik"
           }
         }
       }
@@ -8702,25 +8702,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear job history?"
+            "value": "¿Borrar el historial de tareas?"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear job history?"
+            "value": "ジョブの履歴を消去しますか？"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear job history?"
+            "value": "작업 기록을 지울까요?"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear job history?"
+            "value": "Rensa jobbhistoriken?"
           }
         }
       }
@@ -13910,25 +13910,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty hours mean this device ran no matching background job."
+            "value": "Las horas sin actividad indican que este dispositivo no ejecutó ninguna tarea en segundo plano que coincida con los filtros."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty hours mean this device ran no matching background job."
+            "value": "空欄の時間帯には、この端末で該当するバックグラウンドジョブは実行されていません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty hours mean this device ran no matching background job."
+            "value": "빈 시간대는 이 기기에서 조건에 맞는 백그라운드 작업이 실행되지 않은 시간입니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty hours mean this device ran no matching background job."
+            "value": "Timmar utan poster innebär att enheten inte körde något matchande bakgrundsjobb."
           }
         }
       }
@@ -17354,25 +17354,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Exported reports never include your phrase, keys or push tokens."
+            "value": "Los informes exportados nunca incluyen tu frase de recuperación, tus claves ni tus tokens de notificaciones push."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Exported reports never include your phrase, keys or push tokens."
+            "value": "エクスポートしたレポートにフレーズ、鍵、プッシュトークンが含まれることはありません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Exported reports never include your phrase, keys or push tokens."
+            "value": "내보낸 보고서에는 복구 문구, 키 또는 푸시 토큰이 절대 포함되지 않습니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Exported reports never include your phrase, keys or push tokens."
+            "value": "Exporterade rapporter innehåller aldrig din återställningsfras, dina nycklar eller dina push-token."
           }
         }
       }
@@ -19718,25 +19718,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Heartbeat"
+            "value": "Señal de actividad"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Heartbeat"
+            "value": "ハートビート"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Heartbeat"
+            "value": "연결 상태 확인"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Heartbeat"
+            "value": "Livstecken"
           }
         }
       }
@@ -22070,25 +22070,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Issues"
+            "value": "Problemas"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Issues"
+            "value": "問題"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Issues"
+            "value": "문제"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Issues"
+            "value": "Problem"
           }
         }
       }
@@ -23726,25 +23726,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning claim"
+            "value": "Reclamación de fondos por Lightning"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning claim"
+            "value": "ライトニング受け取り"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning claim"
+            "value": "Lightning 수령"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning claim"
+            "value": "Inlösen via Lightning"
           }
         }
       }
@@ -24050,25 +24050,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning send"
+            "value": "Envío por Lightning"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning send"
+            "value": "ライトニング送金"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning send"
+            "value": "Lightning 송금"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning send"
+            "value": "Sändning via Lightning"
           }
         }
       }
@@ -24158,25 +24158,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "List"
+            "value": "Lista"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "List"
+            "value": "一覧"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "List"
+            "value": "목록"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "List"
+            "value": "Lista"
           }
         }
       }
@@ -27806,25 +27806,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No background jobs recorded yet."
+            "value": "Aún no se han registrado tareas en segundo plano."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "No background jobs recorded yet."
+            "value": "バックグラウンドジョブはまだ記録されていません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "No background jobs recorded yet."
+            "value": "아직 기록된 백그라운드 작업이 없습니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "No background jobs recorded yet."
+            "value": "Inga bakgrundsjobb har registrerats ännu."
           }
         }
       }
@@ -28382,25 +28382,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No matching background jobs."
+            "value": "No hay tareas en segundo plano que coincidan con los filtros."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "No matching background jobs."
+            "value": "該当するバックグラウンドジョブはありません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "No matching background jobs."
+            "value": "조건에 맞는 백그라운드 작업이 없습니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "No matching background jobs."
+            "value": "Inga matchande bakgrundsjobb."
           }
         }
       }
@@ -28778,25 +28778,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No remote push jobs in over 2 days."
+            "value": "No se han ejecutado tareas de notificaciones push remotas desde hace más de 2 días."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "No remote push jobs in over 2 days."
+            "value": "リモートプッシュジョブが2日以上実行されていません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "No remote push jobs in over 2 days."
+            "value": "2일 넘게 원격 푸시 작업이 실행되지 않았습니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "No remote push jobs in over 2 days."
+            "value": "Inga fjärrutlösta pushjobb på över 2 dagar."
           }
         }
       }
@@ -28814,25 +28814,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No scheduled background jobs in over 2 days."
+            "value": "No se han ejecutado tareas programadas en segundo plano desde hace más de 2 días."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "No scheduled background jobs in over 2 days."
+            "value": "定期バックグラウンドジョブが2日以上実行されていません。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "No scheduled background jobs in over 2 days."
+            "value": "2일 넘게 예약된 백그라운드 작업이 실행되지 않았습니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "No scheduled background jobs in over 2 days."
+            "value": "Inga schemalagda bakgrundsjobb på över 2 dagar."
           }
         }
       }
@@ -36062,25 +36062,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Queued"
+            "value": "En cola"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Queued"
+            "value": "実行待ち"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Queued"
+            "value": "대기 중"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Queued"
+            "value": "I kö"
           }
         }
       }
@@ -36098,25 +36098,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Queued %1$@"
+            "value": "En cola durante %1$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Queued %1$@"
+            "value": "実行待ち %1$@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Queued %1$@"
+            "value": "%1$@ 동안 대기 중"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Queued %1$@"
+            "value": "I kö i %1$@"
           }
         }
       }
@@ -37718,25 +37718,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refresh background jobs"
+            "value": "Actualizar tareas en segundo plano"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refresh background jobs"
+            "value": "バックグラウンドジョブを更新"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refresh background jobs"
+            "value": "백그라운드 작업 새로고침"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refresh background jobs"
+            "value": "Uppdatera bakgrundsjobb"
           }
         }
       }
@@ -41258,25 +41258,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scheduled maintenance"
+            "value": "Mantenimiento programado"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scheduled maintenance"
+            "value": "定期メンテナンス"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scheduled maintenance"
+            "value": "예약된 유지 관리"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scheduled maintenance"
+            "value": "Schemalagt underhåll"
           }
         }
       }
@@ -42770,25 +42770,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Delivered"
+            "value": "Informe al servidor: entregado"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Delivered"
+            "value": "サーバーへの報告：配信済み"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Delivered"
+            "value": "서버 보고: 전달됨"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Delivered"
+            "value": "Serverrapport: Levererad"
           }
         }
       }
@@ -42806,25 +42806,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Failed"
+            "value": "Informe al servidor: fallido"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Failed"
+            "value": "サーバーへの報告：失敗"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Failed"
+            "value": "서버 보고: 실패"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Failed"
+            "value": "Serverrapport: Misslyckad"
           }
         }
       }
@@ -42842,25 +42842,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Pending"
+            "value": "Informe al servidor: pendiente"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Pending"
+            "value": "サーバーへの報告：保留中"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Pending"
+            "value": "서버 보고: 대기 중"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Pending"
+            "value": "Serverrapport: Väntar"
           }
         }
       }
@@ -42878,25 +42878,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Skipped"
+            "value": "Informe al servidor: omitido"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Skipped"
+            "value": "サーバーへの報告：スキップ"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Skipped"
+            "value": "서버 보고: 건너뜀"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server report: Skipped"
+            "value": "Serverrapport: Överhoppad"
           }
         }
       }
@@ -43058,25 +43058,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share background jobs"
+            "value": "Compartir tareas en segundo plano"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share background jobs"
+            "value": "バックグラウンドジョブを共有"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share background jobs"
+            "value": "백그라운드 작업 공유"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share background jobs"
+            "value": "Dela bakgrundsjobb"
           }
         }
       }
@@ -43706,25 +43706,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes and scheduled background jobs appear here when this device runs them."
+            "value": "Las notificaciones push silenciosas y las tareas programadas en segundo plano aparecen aquí cuando este dispositivo las ejecuta."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes and scheduled background jobs appear here when this device runs them."
+            "value": "この端末でサイレントプッシュや定期バックグラウンドジョブが実行されると、ここに表示されます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes and scheduled background jobs appear here when this device runs them."
+            "value": "이 기기에서 무음 푸시나 예약된 백그라운드 작업이 실행되면 여기에 표시됩니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes and scheduled background jobs appear here when this device runs them."
+            "value": "Tysta pushnotiser och schemalagda bakgrundsjobb visas här när de körs på den här enheten."
           }
         }
       }
@@ -43742,25 +43742,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes and scheduled jobs on this device."
+            "value": "Notificaciones push silenciosas y tareas programadas en este dispositivo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes and scheduled jobs on this device."
+            "value": "この端末で実行されるサイレントプッシュと定期ジョブ。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes and scheduled jobs on this device."
+            "value": "이 기기의 무음 푸시 및 예약된 작업입니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Silent pushes and scheduled jobs on this device."
+            "value": "Tysta pushnotiser och schemalagda jobb på den här enheten."
           }
         }
       }
@@ -43958,25 +43958,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Some jobs couldn’t report back to the server."
+            "value": "Algunas tareas no pudieron enviar su informe al servidor."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Some jobs couldn’t report back to the server."
+            "value": "一部のジョブはサーバーに結果を報告できませんでした。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Some jobs couldn’t report back to the server."
+            "value": "일부 작업이 서버에 결과를 보고하지 못했습니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Some jobs couldn’t report back to the server."
+            "value": "Vissa jobb kunde inte rapportera tillbaka till servern."
           }
         }
       }
@@ -44750,25 +44750,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Still running or interrupted by the system."
+            "value": "Sigue en ejecución o el sistema la ha interrumpido."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Still running or interrupted by the system."
+            "value": "まだ実行中か、システムによって中断されています。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Still running or interrupted by the system."
+            "value": "아직 실행 중이거나 시스템에 의해 중단되었습니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Still running or interrupted by the system."
+            "value": "Körs fortfarande eller har avbrutits av systemet."
           }
         }
       }
@@ -45110,25 +45110,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Succeeded"
+            "value": "Completado correctamente"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Succeeded"
+            "value": "成功"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Succeeded"
+            "value": "성공"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Succeeded"
+            "value": "Lyckades"
           }
         }
       }
@@ -49526,25 +49526,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes the local background job report on this device."
+            "value": "Esto elimina el informe local de tareas en segundo plano de este dispositivo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes the local background job report on this device."
+            "value": "この端末に保存されているバックグラウンドジョブのレポートを削除します。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes the local background job report on this device."
+            "value": "이 기기에 저장된 백그라운드 작업 보고서가 삭제됩니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "This removes the local background job report on this device."
+            "value": "Det här tar bort den lokala rapporten över bakgrundsjobb på den här enheten."
           }
         }
       }
@@ -49850,25 +49850,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Timed out"
+            "value": "Tiempo de espera agotado"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Timed out"
+            "value": "タイムアウト"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Timed out"
+            "value": "시간 초과"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Timed out"
+            "value": "Tidsgränsen överskreds"
           }
         }
       }
