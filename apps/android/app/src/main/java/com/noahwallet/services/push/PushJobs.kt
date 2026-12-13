@@ -1,6 +1,12 @@
 package com.noahwallet.services.push
 
 import com.noahwallet.api.generated.models.*
+import com.noahwallet.services.background.BackgroundJobHistory
+import com.noahwallet.services.background.BackgroundJobServerReport
+import com.noahwallet.services.background.BackgroundJobStatus
+import com.noahwallet.services.background.BackgroundJobTrigger
+import com.noahwallet.services.background.BackgroundJobType
+import com.noahwallet.services.logging.SafeErrorDescription
 import com.noahwallet.services.wallet.WalletExecutionBudget
 import com.noahwallet.services.wallet.checkWalletAdmission
 import kotlinx.coroutines.CancellationException
@@ -12,7 +18,11 @@ import kotlinx.coroutines.withTimeout
 import kotlin.coroutines.CoroutineContext
 
 /** The two transports share routing, including status reporting when wallet open fails. */
-class PushJobs(private val dependencies: Dependencies, private val reportAllowanceMillis: Long = REPORT_ALLOWANCE_MILLIS) {
+class PushJobs(
+    private val dependencies: Dependencies,
+    private val reportAllowanceMillis: Long = REPORT_ALLOWANCE_MILLIS,
+    private val history: BackgroundJobHistory? = null,
+) {
     companion object {
         /** A settled backup's report may run this long, past the budget if need be: room for its 404 backoff (0.25 + 1 + 2 s); push workers get minutes. */
         const val REPORT_ALLOWANCE_MILLIS = 5_000L
@@ -43,36 +53,75 @@ class PushJobs(private val dependencies: Dependencies, private val reportAllowan
         val showLightningSend: () -> Unit = {},
     )
 
-    suspend fun handle(notification: NotificationData) = withContext(
+    suspend fun handle(
+        notification: NotificationData,
+        recordId: String? = null,
+        trigger: BackgroundJobTrigger = BackgroundJobTrigger.fcm,
+    ) = withContext(
         currentCoroutineContext()[WalletExecutionBudget] ?: WalletExecutionBudget(com.noahwallet.recurring.RecurringBudget.push())
     ) {
-        com.noahwallet.services.wallet.WalletBackgroundActivity.exclusive { handleNotification(notification) }
-    }
-
-    private suspend fun handleNotification(notification: NotificationData) {
-        val caller = currentCoroutineContext()
-        caller.checkWalletAdmission()
-        when (notification) {
-            is NotificationDataMaintenance -> maintenance(caller, notification)
-            is NotificationDataLightningInvoiceRequest -> invoiceRequest(caller, notification)
-            is NotificationDataLightningClaimRequest -> claimRequest(caller, notification)
-            is NotificationDataHeartbeat -> bestEffort("Failed to answer heartbeat") {
-                dependencies.heartbeat(notification.notificationId)
+        val id = history?.recordStarted(
+            id = recordId ?: java.util.UUID.randomUUID().toString(),
+            jobType = BackgroundJobType.from(notification),
+            trigger = trigger,
+        )
+        try {
+            val softFailure = com.noahwallet.services.wallet.WalletBackgroundActivity.exclusive { handleNotification(notification, id) }
+            if (id != null) {
+                if (softFailure != null) {
+                    history.recordFinished(id, BackgroundJobStatus.failed, SafeErrorDescription.of(softFailure))
+                } else {
+                    history.recordFinished(id, BackgroundJobStatus.succeeded)
+                }
             }
-            is NotificationDataBackupTrigger -> backupTrigger(caller, notification)
-            is NotificationDataRecurringPaymentDue -> recurringDue(caller)
-            is NotificationDataLightningSendFinished -> lightningSendFinished(caller)
+        } catch (cancelled: CancellationException) {
+            if (id != null) history.recordFinished(id, BackgroundJobStatus.timedOut)
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) { // recorded locally, then rethrown
+            if (id != null) history.recordFinished(id, BackgroundJobStatus.failed, SafeErrorDescription.of(failure))
+            throw failure
         }
     }
 
-    private suspend fun maintenance(caller: CoroutineContext, notification: NotificationDataMaintenance) {
+    private suspend fun handleNotification(notification: NotificationData, recordId: String?): Exception? {
+        val caller = currentCoroutineContext()
+        caller.checkWalletAdmission()
+        when (notification) {
+            is NotificationDataMaintenance -> maintenance(caller, notification, recordId)
+            is NotificationDataLightningInvoiceRequest -> invoiceRequest(caller, notification)
+            is NotificationDataLightningClaimRequest -> claimRequest(caller, notification)
+            is NotificationDataHeartbeat -> return heartbeat(notification, recordId)
+            is NotificationDataBackupTrigger -> backupTrigger(caller, notification, recordId)
+            is NotificationDataRecurringPaymentDue -> recurringDue(caller)
+            is NotificationDataLightningSendFinished -> lightningSendFinished(caller)
+        }
+        return null
+    }
+
+    private suspend fun heartbeat(notification: NotificationDataHeartbeat, recordId: String?): Exception? {
+        currentCoroutineContext().checkWalletAdmission()
+        return try {
+            dependencies.heartbeat(notification.notificationId)
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.reported)
+            null
+        } catch (cancelled: CancellationException) {
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.skipped)
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) { // heartbeat is best-effort; record failure locally
+            dependencies.log("Failed to answer heartbeat")
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.failed, SafeErrorDescription.of(failure))
+            failure
+        }
+    }
+
+    private suspend fun maintenance(caller: CoroutineContext, notification: NotificationDataMaintenance, recordId: String?) {
         val d = dependencies
         val failure = failureOf {
             d.ensureWalletOpen()
             caller.checkWalletAdmission()
             d.maintenance()
         }
-        bestEffort("Failed to report maintenance status") {
+        reportBestEffort("Failed to report maintenance status", recordId) {
             d.reportMaintenance(notification.notificationK1, failure == null)
         }
         if (failure != null) throw failure
@@ -104,7 +153,7 @@ class PushJobs(private val dependencies: Dependencies, private val reportAllowan
         bestEffort("Failed to refresh widget") { d.refreshWidget { caller.checkWalletAdmission() } }
     }
 
-    private suspend fun backupTrigger(caller: CoroutineContext, notification: NotificationDataBackupTrigger) {
+    private suspend fun backupTrigger(caller: CoroutineContext, notification: NotificationDataBackupTrigger, recordId: String?) {
         val d = dependencies
         var attempted = false
         val failure = failureOf {
@@ -115,7 +164,7 @@ class PushJobs(private val dependencies: Dependencies, private val reportAllowan
         }
         // A backup that settled is reported even after the budget; only its report gets the allowance.
         if (!attempted) caller.checkWalletAdmission()
-        withReportAllowance("Failed to report backup status") { d.reportBackup(notification.notificationK1, failure == null) }
+        withReportAllowance("Failed to report backup status", recordId) { d.reportBackup(notification.notificationK1, failure == null) }
         if (failure != null) throw failure
     }
 
@@ -165,18 +214,41 @@ class PushJobs(private val dependencies: Dependencies, private val reportAllowan
     }
 
     /** Bounded by its own timeout instead of the push budget; caller cancellation still stops it. */
-    private suspend fun withReportAllowance(message: String, block: suspend () -> Unit) {
+    private suspend fun withReportAllowance(message: String, recordId: String?, block: suspend () -> Unit) {
         currentCoroutineContext().ensureActive()
-        try { withTimeout(reportAllowanceMillis) { block() } }
-        catch (_: TimeoutCancellationException) { dependencies.log(message) }
-        catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { dependencies.log(message) }
+        try {
+            withTimeout(reportAllowanceMillis) { block() }
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.reported)
+        } catch (timeout: TimeoutCancellationException) {
+            dependencies.log(message)
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.failed, SafeErrorDescription.of(timeout))
+        } catch (cancelled: CancellationException) {
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.skipped)
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) { // report failure is logged and recorded locally
+            dependencies.log(message)
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.failed, SafeErrorDescription.of(failure))
+        }
+    }
+
+    private suspend fun reportBestEffort(message: String, recordId: String?, block: suspend () -> Unit) {
+        currentCoroutineContext().checkWalletAdmission()
+        try {
+            block()
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.reported)
+        } catch (cancelled: CancellationException) {
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.skipped)
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) { // report failure is logged and recorded locally
+            dependencies.log(message)
+            if (recordId != null) history?.recordServerReport(recordId, BackgroundJobServerReport.failed, SafeErrorDescription.of(failure))
+        }
     }
 
     private suspend fun bestEffort(message: String, block: suspend () -> Unit) {
         currentCoroutineContext().checkWalletAdmission()
         try { block() }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { dependencies.log(message) }
+        catch (@Suppress("TooGenericExceptionCaught") _: Exception) { dependencies.log(message) }
     }
 }

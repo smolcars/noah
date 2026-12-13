@@ -1,0 +1,203 @@
+{
+  "durations": [
+    { "ms": 0, "expected": "0ms" },
+    { "ms": 420, "expected": "420ms" },
+    { "ms": 999, "expected": "999ms" },
+    { "ms": 1000, "expected": "1.0s" },
+    { "ms": 2350, "expected": "2.4s" },
+    { "ms": 59949, "expected": "59.9s" },
+    { "ms": 59950, "expected": "1m 0s" },
+    { "ms": 60000, "expected": "1m 0s" },
+    { "ms": 125400, "expected": "2m 5s" },
+    { "ms": -50, "expected": "0ms" }
+  ],
+  "summary": {
+    "records": [
+      {
+        "id": "r1",
+        "jobType": "maintenance",
+        "trigger": "apns",
+        "receivedAtMs": 1765450000000,
+        "startedAtMs": 1765450000000,
+        "finishedAtMs": 1765450003200,
+        "status": "succeeded",
+        "serverReport": "reported"
+      },
+      {
+        "id": "r2",
+        "jobType": "backup_trigger",
+        "trigger": "apns",
+        "receivedAtMs": 1765453600000,
+        "startedAtMs": 1765453600000,
+        "finishedAtMs": 1765453602100,
+        "status": "succeeded",
+        "serverReport": "failed",
+        "errorMessage": "URLError"
+      },
+      {
+        "id": "r3",
+        "jobType": "maintenance",
+        "trigger": "fcm",
+        "receivedAtMs": 1765457200000,
+        "startedAtMs": 1765457215000,
+        "finishedAtMs": 1765457220000,
+        "status": "failed",
+        "serverReport": "reported",
+        "errorMessage": "BarkError: sync failed"
+      },
+      {
+        "id": "r4",
+        "jobType": "heartbeat",
+        "trigger": "fcm",
+        "receivedAtMs": 1765460800000,
+        "startedAtMs": 1765460800000,
+        "finishedAtMs": 1765460825000,
+        "status": "timed_out",
+        "serverReport": "skipped"
+      },
+      {
+        "id": "r5",
+        "jobType": "lightning_claim_request",
+        "trigger": "unified_push",
+        "receivedAtMs": 1765464400000,
+        "startedAtMs": 1765464400000,
+        "status": "in_progress"
+      },
+      {
+        "id": "r6",
+        "jobType": "recurring_payment_due",
+        "trigger": "fcm",
+        "receivedAtMs": 1765468000000,
+        "status": "queued"
+      },
+      {
+        "id": "r7",
+        "jobType": "periodic_refresh",
+        "trigger": "scheduled",
+        "receivedAtMs": 1765471600000,
+        "startedAtMs": 1765471600000,
+        "finishedAtMs": 1765471601800,
+        "status": "succeeded"
+      },
+      {
+        "id": "r8",
+        "jobType": "periodic_maintenance",
+        "trigger": "scheduled",
+        "receivedAtMs": 1765475200000,
+        "startedAtMs": 1765475200000,
+        "finishedAtMs": 1765475205400,
+        "status": "succeeded"
+      }
+    ],
+    "expected": {
+      "total": 8,
+      "succeeded": 4,
+      "failed": 1,
+      "incomplete": 3,
+      "reportFailed": 1
+    },
+    "filters": {
+      "all": ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"],
+      "maintenance": ["r1", "r3", "r8"],
+      "scheduled": ["r7", "r8"],
+      "backup": ["r2"],
+      "heartbeat": ["r4"],
+      "lightning": ["r5"],
+      "recurring": ["r6"]
+    }
+  },
+  "timeline": {
+    "nowMs": 1765468800000,
+    "records": [
+      {
+        "id": "t1",
+        "jobType": "maintenance",
+        "trigger": "apns",
+        "receivedAtMs": 1765454700000,
+        "startedAtMs": 1765454700000,
+        "finishedAtMs": 1765454702000,
+        "status": "succeeded",
+        "serverReport": "reported"
+      },
+      {
+        "id": "t2",
+        "jobType": "backup_trigger",
+        "trigger": "apns",
+        "receivedAtMs": 1765455600000,
+        "startedAtMs": 1765455600000,
+        "finishedAtMs": 1765455601500,
+        "status": "failed",
+        "serverReport": "reported",
+        "errorMessage": "Error"
+      },
+      {
+        "id": "t3",
+        "jobType": "periodic_refresh",
+        "trigger": "scheduled",
+        "receivedAtMs": 1765462000000,
+        "startedAtMs": 1765462000000,
+        "finishedAtMs": 1765462000500,
+        "status": "succeeded"
+      }
+    ],
+    "expectedUtcHours": [
+      { "hourStartMs": 1765468800000, "ids": [] },
+      { "hourStartMs": 1765465200000, "ids": [] },
+      { "hourStartMs": 1765461600000, "ids": ["t3"] },
+      { "hourStartMs": 1765458000000, "ids": [] },
+      { "hourStartMs": 1765454400000, "ids": ["t1", "t2"] }
+    ]
+  },
+  "staleness": [
+    {
+      "name": "empty",
+      "nowMs": 1765641600000,
+      "records": [],
+      "expected": { "scheduledStale": false, "remotePushStale": false }
+    },
+    {
+      "name": "recent_push_only_under_2d",
+      "nowMs": 1765468800000,
+      "records": [
+        { "id": "s1", "jobType": "maintenance", "trigger": "fcm", "receivedAtMs": 1765454400000, "status": "succeeded" }
+      ],
+      "expected": { "scheduledStale": false, "remotePushStale": false }
+    },
+    {
+      "name": "push_running_scheduled_missing_over_2d",
+      "nowMs": 1765641600000,
+      "records": [
+        { "id": "s1", "jobType": "maintenance", "trigger": "fcm", "receivedAtMs": 1765454400000, "status": "succeeded" },
+        { "id": "s2", "jobType": "maintenance", "trigger": "fcm", "receivedAtMs": 1765638000000, "status": "succeeded" }
+      ],
+      "expected": { "scheduledStale": true, "remotePushStale": false }
+    },
+    {
+      "name": "scheduled_running_push_stale_over_2d",
+      "nowMs": 1765641600000,
+      "records": [
+        { "id": "s1", "jobType": "maintenance", "trigger": "apns", "receivedAtMs": 1765454400000, "status": "succeeded" },
+        { "id": "s2", "jobType": "periodic_refresh", "trigger": "scheduled", "receivedAtMs": 1765638000000, "status": "succeeded" }
+      ],
+      "expected": { "scheduledStale": false, "remotePushStale": true }
+    },
+    {
+      "name": "both_recent",
+      "nowMs": 1765641600000,
+      "records": [
+        { "id": "s1", "jobType": "maintenance", "trigger": "apns", "receivedAtMs": 1765634400000, "status": "succeeded" },
+        { "id": "s2", "jobType": "periodic_refresh", "trigger": "scheduled", "receivedAtMs": 1765638000000, "status": "succeeded" }
+      ],
+      "expected": { "scheduledStale": false, "remotePushStale": false }
+    },
+    {
+      "name": "both_stale_over_2d",
+      "nowMs": 1765641600000,
+      "records": [
+        { "id": "s1", "jobType": "maintenance", "trigger": "fcm", "receivedAtMs": 1765454400000, "status": "succeeded" },
+        { "id": "s2", "jobType": "periodic_refresh", "trigger": "scheduled", "receivedAtMs": 1765458000000, "status": "succeeded" }
+      ],
+      "expected": { "scheduledStale": true, "remotePushStale": true }
+    }
+  ]
+}

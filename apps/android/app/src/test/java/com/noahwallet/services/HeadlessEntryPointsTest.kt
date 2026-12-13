@@ -33,7 +33,7 @@ class HeadlessEntryPointsTest {
         assertTrue(source("services/push/NoahUnifiedPushService").contains("PushWork.enqueue")); walletGate()
     }
     @Test fun pushWorkerUsesTheGatedRuntime() {
-        assertTrue(source("services/push/PushWork").contains(".jobs.handle(PushPayload.decode(payload))")); walletGate()
+        assertTrue(source("services/push/PushWork").contains(".jobs.handle(PushPayload.decode(payload)")); walletGate()
     }
     @Test fun registrationWorkerRequiresOnboardingWithoutOpeningAWallet() {
         assertTrue(source("services/push/PushWork").contains(".register()"))

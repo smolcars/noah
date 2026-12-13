@@ -19,6 +19,7 @@ import UIKit
         var isForeground: @MainActor () -> Bool
         var perform: @Sendable (Kind) async throws -> Void
         var now: @MainActor () -> Date = { Date() }
+        var history: BackgroundJobHistory?
     }
 
     static let shared = BackgroundScheduler(dependencies: .live())
@@ -69,11 +70,40 @@ import UIKit
         Task { await schedule() }
     }
 
+    private final class ActiveRecordID: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: String?
+        func set(_ id: String?) { lock.withLock { value = id } }
+        func get() -> String? { lock.withLock { value } }
+    }
+
     func start(_ kind: Kind, completion: @escaping (Bool) -> Void) -> BackgroundExecution {
-        BackgroundExecution(completion: completion) { [d] in
+        let jobType: BackgroundJobType = kind == .refresh ? .periodicRefresh : .periodicMaintenance
+        let history = d.history
+        let activeID = ActiveRecordID()
+        return BackgroundExecution(completion: { success in
+            if let id = activeID.get() {
+                if success {
+                    history?.markSucceededIfInProgress(id: id)
+                } else {
+                    history?.markTimedOutIfInProgress(id: id)
+                }
+            }
+            completion(success)
+        }) { [d] in
             guard await MainActor.run(body: { !d.isForeground() && d.eligible() }) else { return }
-            try BackgroundExecution.checkActive()
-            try await d.perform(kind)
+            let id = history?.recordStarted(jobType: jobType, trigger: .scheduled)
+            activeID.set(id)
+            do {
+                try BackgroundExecution.checkActive()
+                try await d.perform(kind)
+            } catch is CancellationError {
+                if let id { history?.recordFinished(id: id, status: .timedOut) }
+                throw CancellationError()
+            } catch {
+                if let id { history?.recordFinished(id: id, status: .failed, errorMessage: SafeErrorDescription.of(error)) }
+                throw error
+            }
         }
     }
 }
@@ -116,7 +146,8 @@ extension BackgroundScheduler.Dependencies {
                              await services.session.progressPendingExits { AppLog("backgroundTasks").w("Background exit progress failed: \($0)") }
                          }))
                  }
-             })
+             },
+             history: .shared)
     }
 }
 
