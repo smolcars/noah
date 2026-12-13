@@ -540,7 +540,7 @@ private fun AmountNotes(model: SendModel, env: SendEnv) {
         (model.destination.isEmpty() || SendFlow.canMax(model.parsed.destinationType, model.parsed.bip321))
     // Recipient-first (a scan or paste without an amount): who it's for while you type the amount.
     if (model.progress.recipientConfirmed && !model.isMax) {
-        RecipientLine(model, env, Modifier.fillMaxWidth().padding(top = 10.dp).testTag("send-amount-recipient"), avatarSize = 32.dp)
+        RecipientLine(model, env, Modifier.fillMaxWidth().padding(top = 10.dp).testTag("send-amount-recipient"))
     }
     Row(Modifier.fillMaxWidth().padding(top = 16.dp).height(32.dp), horizontalArrangement = Arrangement.Center) {
         if (canMax) SendChip(tr("Max"), Modifier.testTag("send-max"), enabled = !model.busy) {
@@ -769,7 +769,7 @@ private fun railLine(rail: SendRail, fee: Long?, env: SendEnv): String = when (r
 }
 
 @Composable
-private fun RecipientLine(model: SendModel, env: SendEnv, modifier: Modifier, avatarSize: Dp = 28.dp) {
+private fun RecipientLine(model: SendModel, env: SendEnv, modifier: Modifier) {
     val who = SendWhoRules.of(model.destination, model.parsed.destinationType, env.ownDomain)
     val name = tr(who.name)
     val line = tr("to {recipient}", name)
@@ -779,7 +779,7 @@ private fun RecipientLine(model: SendModel, env: SendEnv, modifier: Modifier, av
     Row(modifier.semantics(mergeDescendants = true) { contentDescription = line }, verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
         if (prefix.isNotEmpty()) Text(prefix, style = SendType.body, color = muted, maxLines = 1)
-        if (env.recipientImage != null) WhoAvatar(who.copy(image = env.recipientImage), avatarSize)
+        if (env.recipientImage != null) WhoAvatar(who.copy(image = env.recipientImage), 28.dp)
         Text(if (prefix.isEmpty()) line else name, style = SendType.body, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

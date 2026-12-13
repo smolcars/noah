@@ -229,8 +229,7 @@ struct SendView: View {
                 nav(back: model.progress.entry != .amountFirst && model.progress.recipientConfirmed, scan: true, paste: true)
                 // A recipient chosen first (or pasted here) shows above the amount.
                 if model.progress.recipientConfirmed && !model.destination.isEmpty {
-                    SendRecipientLine(label: recipientLabel(), avatarSize: 32)
-                        .frame(maxWidth: .infinity).padding(.top, 6).accessibilityIdentifier("send-amount-recipient")
+                    SendRecipientLine(label: recipientLabel()).frame(maxWidth: .infinity).padding(.top, 6).accessibilityIdentifier("send-amount-recipient")
                 }
                 if wide { Spacer(minLength: 0) }
                 balanceLines(short: short)
@@ -520,8 +519,9 @@ extension SendView {
             focus = nil
             action()
         } label: {
-            HStack(spacing: 14) {
-                SendAvatar(label: label)
+            let avatarSize: CGFloat = label.image == nil ? 44 : 48
+            HStack(spacing: 58 - avatarSize) {
+                SendAvatar(label: label, size: avatarSize)
                 VStack(alignment: .leading, spacing: 0) {
                     Group { if label.nameIsVerbatim { Text(verbatim: label.name) } else { Text(LocalizedStringKey(label.name)) } }
                         .noahText(NoahTokens.Typography.body).foregroundStyle(NoahTokens.Colors.foreground)

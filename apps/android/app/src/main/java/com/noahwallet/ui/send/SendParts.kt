@@ -201,7 +201,7 @@ private fun Key(key: String?, enabled: Boolean, modifier: Modifier, onClick: () 
 
 /** The resolved recipient's picture, falling back to their initial or a rail glyph. */
 @Composable
-internal fun WhoAvatar(who: SendWho, size: Dp = 44.dp, textStyle: TextStyle = SendType.initial) {
+internal fun WhoAvatar(who: SendWho, size: Dp, textStyle: TextStyle = SendType.initial) {
     val palette = LocalPalette.current
     Box(Modifier.size(size).background(palette.soft, CircleShape), contentAlignment = Alignment.Center) {
         when {
@@ -259,10 +259,11 @@ internal fun ToField(value: String, onValue: (String) -> Unit, enabled: Boolean,
 internal fun WhoRow(who: SendWho, subtitle: String, divider: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false,
     onClick: () -> Unit) {
     val palette = LocalPalette.current
+    val avatarSize = if (who.image == null) 44.dp else 48.dp
     Row(modifier.fillMaxWidth().height(64.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { }
         .drawBehind { if (divider) drawRect(palette.hairline, Offset(58.dp.toPx(), size.height - 1.dp.toPx()), Size(size.width - 58.dp.toPx(), 1.dp.toPx())) },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        WhoAvatar(who)
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(58.dp - avatarSize)) {
+        WhoAvatar(who, avatarSize)
         Column(Modifier.weight(1f)) {
             Text(who.name, style = SendType.body, color = palette.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = SendType.small, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
