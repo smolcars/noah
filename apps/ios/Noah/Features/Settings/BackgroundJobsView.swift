@@ -22,6 +22,7 @@ struct BackgroundJobsView: View {
     @Environment(\.locale) private var locale
     @Environment(\.settings) private var settings
     @State private var records: [BackgroundJobRecord] = []
+    @State private var refreshedAtMs = BackgroundJobHistory.nowMs()
     @State private var mode: Mode = .list
     @State private var filter: BackgroundJobReport.Filter = .all
     @State private var sheet: Sheet?
@@ -34,7 +35,7 @@ struct BackgroundJobsView: View {
     private var filtered: [BackgroundJobRecord] { BackgroundJobReport.filter(records, by: filter) }
     private var summary: BackgroundJobReport.Summary { BackgroundJobReport.summary(of: filtered) }
     private var staleness: BackgroundJobReport.Staleness {
-        BackgroundJobReport.staleness(of: records, nowMs: BackgroundJobHistory.nowMs())
+        BackgroundJobReport.staleness(of: records, nowMs: refreshedAtMs)
     }
 
     var body: some View {
@@ -105,19 +106,15 @@ struct BackgroundJobsView: View {
                     .buttonStyle(SettingsActionStyle())
             }
         case .clear:
-            SettingsSheetBody(
-                title: L10n.text("Clear job history?", locale: language),
-                line: L10n.text("This removes the local background job report on this device.", locale: language)) {
+            SettingsSheetBody(title: L10n.text("Clear job history?", locale: language),
+                              line: L10n.text("This removes the local background job report on this device.", locale: language)) {
                 EmptyView()
             } actions: {
-                SettingsSheetButtons(
-                    cancel: L10n.text("Cancel", locale: language),
-                    action: L10n.text("Clear", locale: language),
-                    destructive: true,
-                    actionID: "background-jobs-clear-confirm",
-                    onCancel: { sheet = nil }) {
+                SettingsSheetButtons(cancel: L10n.text("Cancel", locale: language), action: L10n.text("Clear", locale: language),
+                                     destructive: true, actionID: "background-jobs-clear-confirm", onCancel: { sheet = nil }) {
                     BackgroundJobHistory.shared.clear()
                     records = []
+                    refreshedAtMs = BackgroundJobHistory.nowMs()
                     sheet = nil
                     haptics.play(.success)
                 }
@@ -246,7 +243,7 @@ struct BackgroundJobsView: View {
     }
 
     private var timelineContent: some View {
-        let hours = BackgroundJobReport.timelineHours(of: filtered, nowMs: BackgroundJobHistory.nowMs())
+        let hours = BackgroundJobReport.timelineHours(of: filtered, nowMs: refreshedAtMs)
         let days = groupByDay(hours)
         return VStack(alignment: .leading, spacing: 14) {
             Text(verbatim: L10n.text("Empty hours mean this device ran no matching background job.", locale: language))
@@ -390,6 +387,7 @@ struct BackgroundJobsView: View {
     private func reload() {
         error = nil
         records = BackgroundJobHistory.shared.records()
+        refreshedAtMs = BackgroundJobHistory.nowMs()
     }
 
     private func share() {

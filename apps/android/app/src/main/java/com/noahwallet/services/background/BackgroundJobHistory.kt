@@ -123,6 +123,7 @@ data class BackgroundJobRecord(
     val status: BackgroundJobStatus,
     val serverReport: BackgroundJobServerReport? = null,
     val errorMessage: String? = null,
+    val workKey: String? = null,
 ) {
     val durationMs: Long?
         get() = finishedAtMs?.let { (it - (startedAtMs ?: receivedAtMs)).coerceAtLeast(0L) }
@@ -260,7 +261,6 @@ class BackgroundJobHistory(private val file: File) {
     )
 
     private val lock = Any()
-    private val activeWorkKeys = mutableMapOf<String, String>()
 
     fun recordQueued(
         jobType: BackgroundJobType,
@@ -269,11 +269,13 @@ class BackgroundJobHistory(private val file: File) {
         id: String = UUID.randomUUID().toString(),
         atMs: Long = System.currentTimeMillis(),
     ): String = synchronized(lock) {
-        if (workKey != null) {
-            val existing = activeWorkKeys[workKey]
-            if (existing != null) return existing
-        }
         val stored = loadUnsafe().toMutableList()
+        if (workKey != null) {
+            val existing = stored.lastOrNull {
+                it.workKey == workKey && (it.status == BackgroundJobStatus.queued || it.status == BackgroundJobStatus.inProgress)
+            }
+            if (existing != null) return existing.id
+        }
         stored.add(
             BackgroundJobRecord(
                 id = id,
@@ -281,17 +283,24 @@ class BackgroundJobHistory(private val file: File) {
                 trigger = trigger,
                 receivedAtMs = atMs,
                 status = BackgroundJobStatus.queued,
+                workKey = workKey,
             ),
         )
         val trimmed = if (stored.size > MAX_RECORDS) stored.takeLast(MAX_RECORDS) else stored
         saveUnsafe(trimmed)
-        if (workKey != null) activeWorkKeys[workKey] = id
         id
     }
 
     fun releaseWorkKey(workKey: String) = synchronized(lock) {
-        activeWorkKeys.remove(workKey)
-        Unit
+        val stored = loadUnsafe().toMutableList()
+        var changed = false
+        for (index in stored.indices) {
+            if (stored[index].workKey == workKey) {
+                stored[index] = stored[index].copy(workKey = null)
+                changed = true
+            }
+        }
+        if (changed) saveUnsafe(stored)
     }
 
     fun recordStarted(
@@ -357,6 +366,7 @@ class BackgroundJobHistory(private val file: File) {
             finishedAtMs = atMs,
             serverReport = finalReport,
             errorMessage = errorMessage?.let(LogFile::redact) ?: current.errorMessage,
+            workKey = null,
         )
         saveUnsafe(stored)
     }
@@ -370,12 +380,11 @@ class BackgroundJobHistory(private val file: File) {
                 platform = "android",
                 appVersion = appVersion,
                 exportedAtMs = exportedAtMs,
-                records = records(),
+                records = records().map { it.copy(workKey = null) },
             ),
         )
 
     fun clear() = synchronized(lock) {
-        activeWorkKeys.clear()
         file.delete()
         Unit
     }

@@ -56,11 +56,7 @@ class PushWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
             val payload = inputData.getString(PushWork.PAYLOAD) ?: return Result.failure()
             val recordId = inputData.getString(PushWork.RECORD_ID)
             val trigger = inputData.getString(PushWork.TRIGGER)?.let(BackgroundJobTrigger::fromWire) ?: BackgroundJobTrigger.fcm
-            PushRuntime(applicationContext, AppServices.shared(applicationContext)).jobs.handle(
-                PushPayload.decode(payload),
-                recordId = recordId,
-                trigger = trigger,
-            )
+            PushRuntime(applicationContext, AppServices.shared(applicationContext)).jobs.handle(PushPayload.decode(payload), recordId, trigger)
             log.i("Push job finished")
             Result.success()
         } catch (cancelled: CancellationException) { throw cancelled }

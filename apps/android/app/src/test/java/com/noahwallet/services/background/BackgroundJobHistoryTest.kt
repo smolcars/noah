@@ -104,12 +104,15 @@ class BackgroundJobHistoryTest {
     @Test fun historyTracksQueueDelayDeduplicatesWorkKeysAndPrunes() {
         val folder = kotlin.io.path.createTempDirectory("bg-history-").toFile()
         try {
-            val history = BackgroundJobHistory(File(folder, "background-job-history.json"))
+            val file = File(folder, "background-job-history.json")
+            val history = BackgroundJobHistory(file)
             val firstId = history.recordQueued(BackgroundJobType.maintenance, BackgroundJobTrigger.fcm, workKey = "push-a", id = "q1", atMs = 1_000L)
-            val duplicateId = history.recordQueued(BackgroundJobType.maintenance, BackgroundJobTrigger.fcm, workKey = "push-a", id = "q2", atMs = 1_500L)
+            // Simulate a process restart (new instance reading the persisted history) receiving a duplicate delivery while still queued.
+            val restarted = BackgroundJobHistory(file)
+            val duplicateId = restarted.recordQueued(BackgroundJobType.maintenance, BackgroundJobTrigger.fcm, workKey = "push-a", id = "q2", atMs = 1_500L)
             assertEquals(firstId, duplicateId)
-            assertEquals(1, history.records().size)
-            assertEquals(BackgroundJobStatus.queued, history.records().first().status)
+            assertEquals(1, restarted.records().size)
+            assertEquals(BackgroundJobStatus.queued, restarted.records().first().status)
 
             history.recordStarted(id = firstId, jobType = BackgroundJobType.maintenance, trigger = BackgroundJobTrigger.fcm, atMs = 13_000L)
             history.recordServerReport(firstId, BackgroundJobServerReport.reported)

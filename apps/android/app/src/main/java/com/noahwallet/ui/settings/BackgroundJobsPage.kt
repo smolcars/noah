@@ -60,6 +60,7 @@ internal fun BackgroundJobsPage(model: AppModel, nav: SettingsNav) {
     val locale = Locale.forLanguageTag(model.localeIdentifier)
     val scope = rememberCoroutineScope()
     var records by remember { mutableStateOf<List<BackgroundJobRecord>>(emptyList()) }
+    var refreshedAtMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var mode by rememberSaveable { mutableStateOf(BackgroundJobsMode.list) }
     var filter by rememberSaveable { mutableStateOf(BackgroundJobReport.Filter.all) }
     var selectedHour by remember { mutableStateOf<BackgroundJobReport.TimelineHour?>(null) }
@@ -67,6 +68,7 @@ internal fun BackgroundJobsPage(model: AppModel, nav: SettingsNav) {
 
     suspend fun reload() {
         records = withContext(Dispatchers.IO) { BackgroundJobHistory.shared(context).records() }
+        refreshedAtMs = System.currentTimeMillis()
     }
 
     LaunchedEffect(Unit) { reload() }
@@ -74,7 +76,7 @@ internal fun BackgroundJobsPage(model: AppModel, nav: SettingsNav) {
     val shareReport = rememberBackgroundJobsShare(model)
     val filtered = remember(records, filter) { BackgroundJobReport.filter(records, filter) }
     val summary = remember(filtered) { BackgroundJobReport.summary(filtered) }
-    val staleness = remember(records) { BackgroundJobReport.staleness(records, System.currentTimeMillis()) }
+    val staleness = remember(records, refreshedAtMs) { BackgroundJobReport.staleness(records, refreshedAtMs) }
 
     SettingsFrame(
         tr("Background jobs"),
@@ -92,7 +94,7 @@ internal fun BackgroundJobsPage(model: AppModel, nav: SettingsNav) {
         },
     ) {
         BackgroundJobsBody(
-            records, filtered, summary, staleness, mode, filter, locale,
+            records, filtered, summary, staleness, refreshedAtMs, mode, filter, locale,
             onMode = { haptics.selection(); mode = it },
             onFilter = { haptics.selection(); filter = it },
             onHour = { haptics.light(); selectedHour = it },
@@ -107,7 +109,7 @@ internal fun BackgroundJobsPage(model: AppModel, nav: SettingsNav) {
         onConfirmClear = { close ->
             scope.launch {
                 withContext(Dispatchers.IO) { BackgroundJobHistory.shared(context).clear() }
-                records = emptyList(); haptics.success(); close()
+                records = emptyList(); refreshedAtMs = System.currentTimeMillis(); haptics.success(); close()
             }
         },
     )
@@ -119,6 +121,7 @@ private fun BackgroundJobsBody(
     filtered: List<BackgroundJobRecord>,
     summary: BackgroundJobReport.Summary,
     staleness: BackgroundJobReport.Staleness,
+    refreshedAtMs: Long,
     mode: BackgroundJobsMode,
     filter: BackgroundJobReport.Filter,
     locale: Locale,
@@ -141,7 +144,7 @@ private fun BackgroundJobsBody(
             filtered.forEach { record -> BackgroundJobRecordCard(record, locale) }
         }
     } else {
-        BackgroundJobsTimelineContent(filtered, locale, onHour)
+        BackgroundJobsTimelineContent(filtered, refreshedAtMs, locale, onHour)
     }
     BackgroundJobsFooter(onClear)
 }
@@ -323,11 +326,12 @@ private fun BackgroundJobsFilterRow(selected: BackgroundJobReport.Filter, onSele
 @Composable
 private fun BackgroundJobsTimelineContent(
     records: List<BackgroundJobRecord>,
+    nowMs: Long,
     locale: Locale,
     onHourClick: (BackgroundJobReport.TimelineHour) -> Unit,
 ) {
     val palette = LocalPalette.current
-    val hours = remember(records) { BackgroundJobReport.timelineHours(records, System.currentTimeMillis()) }
+    val hours = remember(records, nowMs) { BackgroundJobReport.timelineHours(records, nowMs) }
     val days = remember(hours, locale) { groupHoursByDay(hours, locale) }
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
