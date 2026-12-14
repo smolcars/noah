@@ -16,6 +16,10 @@
     <issue id="InvalidPackage">
         <ignore regexp="ktor-utils-jvm" />
     </issue>
+    <!-- Both apps load these same PNGs. iOS bundles them as named images. -->
+    <issue id="ConvertToWebp">
+        <ignore regexp="assets/appearance/drawable-nodpi/appearance_(dark|light|thumb)\.png$" />
+    </issue>
     <!-- Generated, machine-translated values-*/ resources. -->
     <issue id="UnusedQuantity">
         <ignore path="src/main/res/values-*/strings.xml" />

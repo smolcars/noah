@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1639,
-  "sourceKeys": 1684,
+  "catalogEntries": 1638,
+  "sourceKeys": 1683,
   "coverage": {
     "ios": {
       "used": [
@@ -474,7 +474,6 @@
         "Finish the current payment before scanning another request.",
         "Finished",
         "First payment",
-        "Follow your phone, or keep Noah light or dark.",
         "Food & drink",
         "For developers. Some actions change your wallet.",
         "For prices next to your bitcoin.",
@@ -1958,7 +1957,6 @@
         "Finish the current payment before opening another payment request.",
         "Finished",
         "First payment",
-        "Follow your phone, or keep Noah light or dark.",
         "Food & drink",
         "For developers. Some actions change your wallet.",
         "For prices next to your bitcoin.",

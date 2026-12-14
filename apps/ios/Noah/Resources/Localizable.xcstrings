@@ -18673,42 +18673,6 @@
         }
       }
     },
-    "Follow your phone, or keep Noah light or dark.": {
-      "comment": "GT gt_afdb8f0bbfa20232; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Follow your phone, or keep Noah light or dark."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usa el modo de tu teléfono o mantén Noah en modo claro u oscuro."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "端末の設定に合わせるか、Noahをライトモードまたはダークモードに固定できます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "휴대전화 설정을 따르거나 Noah 화면을 항상 밝게 또는 어둡게 유지하세요."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Följ telefonens inställning eller använd alltid ljust eller mörkt läge i Noah."
-          }
-        }
-      }
-    },
     "Food & drink": {
       "comment": "GT gt_48f1e8beb4c38745; arguments: none",
       "extractionState": "manual",

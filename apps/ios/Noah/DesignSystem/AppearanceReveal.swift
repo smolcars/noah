@@ -1,7 +1,7 @@
 import UIKit
 
 /// The Appearance sheet's circle reveal (appearance.md, Picking): a frozen snapshot of the window goes over
-/// everything, the app re-themes underneath, and a hole in the snapshot grows from the tapped tile until the
+/// everything, the app re-themes underneath, and a hole in the snapshot grows from the switch until the
 /// new appearance covers the window. The live UI stays interactive below it. Reduce Motion cross-fades instead.
 @MainActor
 enum AppearanceReveal {
