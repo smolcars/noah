@@ -79,6 +79,12 @@ targets:
       # Siri's App Shortcut phrases, hand-translated (AppShortcutPhraseTests keeps them in step).
       - path: Noah/Resources/AppShortcuts.xcstrings
         buildPhase: resources
+      - path: ../assets/appearance/drawable-nodpi/appearance_dark.png
+        buildPhase: resources
+      - path: ../assets/appearance/drawable-nodpi/appearance_light.png
+        buildPhase: resources
+      - path: ../assets/appearance/drawable-nodpi/appearance_thumb.png
+        buildPhase: resources
       - path: ../assets/btcmap/places.btcmap
         buildPhase: resources
       - path: ../assets/geonames/cities.geonames

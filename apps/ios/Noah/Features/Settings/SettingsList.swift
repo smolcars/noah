@@ -446,7 +446,7 @@ struct SettingsRootSheetView: View {
         case .unit: SettingsUnitSheet(close: close)
         case .currency: SettingsCurrencySheet(close: close)
         case .language: SettingsLanguageSheet(close: close)
-        case .appearance: SettingsAppearanceSheet()
+        case .appearance: SettingsAppearanceSheet(close: close)
         case .delete: DeleteWalletSheet(deletion: deletion, close: close)
         }
     }

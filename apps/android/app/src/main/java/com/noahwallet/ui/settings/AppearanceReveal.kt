@@ -33,7 +33,7 @@ import kotlin.math.hypot
 /**
  * The Appearance sheet's circle reveal (appearance.md, Picking). A picture of Noah as it is (the activity's window and
  * the sheet's window above it) covers the screen, the theme changes underneath, and once the new theme shows, a circle
- * growing from the tile uncovers it. The picture is a view overlay on the sheet's own layout (an overlay on its window's
+ * growing from the switch uncovers it. The picture is a view overlay on the sheet's own layout (an overlay on its window's
  * decor would draw under that elevated layout), so it takes no touches and the app underneath stays usable. One reveal
  * at a time; a pick while one runs is ignored.
  */

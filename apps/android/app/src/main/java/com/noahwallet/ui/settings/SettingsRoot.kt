@@ -144,7 +144,7 @@ internal fun SettingsRoot(model: AppModel, live: SettingsLive, nav: SettingsNav,
         "unit" -> UnitSheet(model) { state.sheet = null }
         "currency" -> CurrencySheet(model) { state.sheet = null }
         "language" -> LanguageSheet(model) { state.sheet = null }
-        "appearance" -> AppearanceSheet(model, address?.take(1) ?: (name ?: tr("Profile")).take(1)) { state.sheet = null }
+        "appearance" -> AppearanceSheet(model) { state.sheet = null }
         "delete" -> DeleteWalletSheet(model, live, state, onRecovery = { state.sheet = null; open(SettingsDestination.Seed) }) { state.sheet = null }
     }
 }
