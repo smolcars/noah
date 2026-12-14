@@ -37,6 +37,22 @@ struct HistoryModelTests {
         #expect(model.transactions.first?.btcPrice == 85000)
     }
 
+    @Test func refreshKeepsConfirmedRowsInPlaceBeforeEnrichment() async throws {
+        let rows = try Fixtures.decode("history-refresh", as: [HistoryTransaction].self)
+        let block = Date(timeIntervalSince1970: 1_790_000_000)
+        var dependencies = dependencies(rows)
+        dependencies.blockTime = { _ in block }
+        let model = HistoryModel(dependencies: dependencies)
+        await model.refresh(currency: "USD"); await model.awaitEnrichment()
+        #expect(model.transactions.first?.id == "onchain-wallet-aa")
+
+        await model.refresh(currency: "EUR")
+        #expect(model.transactions.first?.id == "onchain-wallet-aa")
+        #expect(model.transactions.first?.timestamp == block)
+        #expect(model.transactions.first?.dateLabel == nil)
+        await model.awaitEnrichment()
+    }
+
     /// The block times History reads from Esplora reach the widgets' wave; one it can't read doesn't.
     @Test func blockTimesReachTheWidgetsDates() async {
         final class Reads: @unchecked Sendable { var value: [String: Date] = [:] }

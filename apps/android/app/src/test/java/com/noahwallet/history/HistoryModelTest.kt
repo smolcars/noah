@@ -1,10 +1,13 @@
 package com.noahwallet.history
 
+import com.noahwallet.fixtures.SharedFixtures
 import com.noahwallet.services.AppServices
 import com.noahwallet.services.wallet.WalletSession
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.Date
@@ -118,6 +121,20 @@ class HistoryModelTest {
         withTimeout(2000) { assertEquals(1, opened.receive()); assertEquals(2, opened.receive()) }
         observation.cancelAndJoin()
     }
+    @Test fun refreshKeepsConfirmedRowsInPlaceBeforeEnrichment() = runBlocking {
+        val rows = Json.decodeFromJsonElement<List<HistoryTransaction>>(SharedFixtures.document("history-refresh"))
+        val block = Date(1790000000000)
+        val model = HistoryModel(dependencies(rows).copy(blockTime = { block }))
+        model.refresh("USD"); model.awaitEnrichment()
+        assertEquals("onchain-wallet-aa", model.transactions.first().id)
+
+        model.refresh("EUR")
+        assertEquals("onchain-wallet-aa", model.transactions.first().id)
+        assertEquals(block, model.transactions.first().timestamp)
+        assertNull(model.transactions.first().dateLabel)
+        model.awaitEnrichment()
+    }
+
     @Test fun confirmedBlockTimeAndFiatAreEnrichedBeforeMerging() = runBlocking {
         val movement = row().copy(movementKind = "onboard", txid = "tx", date = "1970-01-01T00:00:00.000Z")
         val chain = row("chain").copy(source = "onchain-wallet", txid = "tx", hasConfirmation = true,

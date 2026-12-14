@@ -88,7 +88,8 @@ final class HistoryModel {
     /// Counts completed history reads, so an open detail re-reads its chain status with them (no polling).
     private(set) var revision = 0
     private let dependencies: Dependencies
-    private var blockTimes: [String: Date] = [:]
+    private struct BlockTime { let hash: String?; let date: String; let timestamp: Double }
+    private var blockTimes: [String: BlockTime] = [:]
     private var prices: [String: Double] = [:]
     private var priceKeys: [String] = []
     private var generation = UUID()
@@ -166,9 +167,10 @@ final class HistoryModel {
         }
         do {
             if sync { try await dependencies.sync() }
-            let latest = HistoryMapping.joinRecurring(try await dependencies.load(), links: recurringLinks)
+            let rows = HistoryMapping.joinRecurring(try await dependencies.load(), links: recurringLinks)
             guard self.generation == generation, !Task.isCancelled else { return }
-            // Publish wallet data before optional network enrichment finishes.
+            // Restore known dates before the first sort so a refresh never moves rows back to 1970.
+            let latest = rows.map(withCachedBlockTime)
             transactions = Self.unified(latest)
             isLoading = false
             error = nil
@@ -201,13 +203,14 @@ final class HistoryModel {
         dependencies.indexRows(rows, tip)
     }
 
-    /// The cached block time, or a fetch after publishing what's ready (a miss can stall the single worker).
-    private func blockTime(_ txid: String, publishFirst publish: () async -> Void) async -> Date? {
-        if let cached = blockTimes[txid] { return cached }
-        await publish()
-        let time = try? await dependencies.blockTime(txid)
-        if let time { dependencies.blockTimeRead(txid, time) }
-        return time
+    private func withCachedBlockTime(_ row: HistoryTransaction) -> HistoryTransaction {
+        guard row.source == "onchain-wallet", row.hasConfirmation == true, let txid = row.txid,
+              let cached = blockTimes[txid], cached.hash == row.confirmationHash else { return row }
+        var dated = row
+        dated.date = cached.date
+        dated.dateLabel = nil
+        dated.sortTimestamp = cached.timestamp
+        return dated
     }
 
     private func enrich(_ rows: [HistoryTransaction], currency: String, generation: UUID) async {
@@ -230,14 +233,15 @@ final class HistoryModel {
         for index in latest.indices {
             if Task.isCancelled || self.generation != generation { return }
             if latest[index].source == "onchain-wallet", latest[index].hasConfirmation == true,
-               let txid = latest[index].txid {
-                let time = await blockTime(txid, publishFirst: publish)
+               latest[index].sortTimestamp == nil, let txid = latest[index].txid {
+                await publish()
+                let time = try? await dependencies.blockTime(txid)
                 guard !Task.isCancelled, self.generation == generation else { return }
                 if let time {
-                    blockTimes[txid] = time
-                    latest[index].date = HistoryRules.isoDate(time)
-                    latest[index].dateLabel = nil
-                    latest[index].sortTimestamp = time.timeIntervalSince1970 * 1000
+                    dependencies.blockTimeRead(txid, time)
+                    blockTimes[txid] = BlockTime(hash: latest[index].confirmationHash, date: HistoryRules.isoDate(time),
+                                                 timestamp: time.timeIntervalSince1970 * 1000)
+                    latest[index] = withCachedBlockTime(latest[index])
                     dirty = true
                 }
             }
