@@ -31,9 +31,9 @@ struct EclipseSwitch: View {
     }
 
     private func slide(scale: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 0)
+        DragGesture(minimumDistance: 5)
             .updating($drag) { value, progress, _ in
-                guard !reduceMotion, abs(value.translation.width) > 5 else { return }
+                guard !reduceMotion else { return }
                 // Invert the thumb's quadratic travel so it stays under the finger.
                 let x = min(1, max(-1, (light ? -1 : 1) + value.translation.width / (60 * scale)))
                 progress = (1 - copysign(sqrt(abs(x)), x)) / 2
@@ -41,10 +41,11 @@ struct EclipseSwitch: View {
             .onEnded { value in
                 let delta = value.translation.width
                 guard abs(value.translation.height) <= max(10, abs(delta)) else { return }
-                if abs(delta) <= 5 || (light ? delta : -delta) >= 60 * scale {
+                if (light ? delta : -delta) >= 60 * scale {
                     pick(light ? .dark : .light)
                 }
             }
+            .exclusively(before: TapGesture().onEnded { pick(light ? .dark : .light) })
     }
 }
 

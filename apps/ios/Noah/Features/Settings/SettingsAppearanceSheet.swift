@@ -14,13 +14,13 @@ extension AppAppearance {
 
 struct SettingsAppearanceSheet: View {
     let close: () -> Void
+    @Binding var manual: AppAppearance?
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var haptics = OnboardingHaptics()
     @State private var anchor = SwitchAnchor.Box()
-    @State private var manual: AppAppearance?
 
     private var language: String { locale.identifier }
     private var automatic: Bool { app.appearance == .automatic }

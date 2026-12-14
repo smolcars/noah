@@ -439,6 +439,7 @@ extension WalletLock {
 struct SettingsRootSheetView: View {
     let sheet: SettingsRootSheet
     @Binding var current: SettingsRootSheet?
+    @Binding var manualAppearance: AppAppearance?
     let deletion: WalletDeletion
 
     var body: some View {
@@ -446,7 +447,7 @@ struct SettingsRootSheetView: View {
         case .unit: SettingsUnitSheet(close: close)
         case .currency: SettingsCurrencySheet(close: close)
         case .language: SettingsLanguageSheet(close: close)
-        case .appearance: SettingsAppearanceSheet(close: close)
+        case .appearance: SettingsAppearanceSheet(close: close, manual: $manualAppearance)
         case .delete: DeleteWalletSheet(deletion: deletion, close: close)
         }
     }

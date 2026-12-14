@@ -135,6 +135,8 @@ struct SettingsHost: View {
     @Environment(\.dismiss) private var dismiss
     /// Display's pickers and Delete wallet, opened from the list; wide windows show them in the trailing pane.
     @State private var sheet: SettingsRootSheet?
+    /// A fold replaces the system sheet with a pane. Keep Automatic's previous choice across that move.
+    @State private var manualAppearance: AppAppearance?
     /// A delete in progress stays locked through pose changes.
     @State private var deletion = WalletDeletion()
     /// The list's scroll position, kept as it moves between the phone's page and the wide leading pane.
@@ -162,7 +164,7 @@ struct SettingsHost: View {
                 .modifier(SettingsPaneEntrance(wide: settings.wide))
                 .frame(maxWidth: .infinity)
                 .settingsSheet(item: $sheet, locked: deletion.deleting) { item in
-                    SettingsRootSheetView(sheet: item, current: $sheet, deletion: deletion)
+                    SettingsRootSheetView(sheet: item, current: $sheet, manualAppearance: $manualAppearance, deletion: deletion)
                 }
         }
         .background(NoahTokens.Colors.background.ignoresSafeArea())
@@ -170,6 +172,7 @@ struct SettingsHost: View {
         .environment(\.settings, settings)
         .navigationDestination(item: $standalonePage) { Self(page: $0) }
         .navigationDestination(isPresented: $standaloneMyCode) { QRHubView(isActive: true, mode: .myCode, onScan: scanPayment.callAsFunction) }
+        .onChange(of: sheet) { if sheet != .appearance { manualAppearance = nil } }
         .task { if page == nil, let open = fixture?.sheet { sheet = open } }
         .foregroundStyle(NoahTokens.Colors.foreground)
         .tint(NoahTokens.Colors.foreground)
