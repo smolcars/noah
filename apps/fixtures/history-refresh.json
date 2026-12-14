@@ -1,0 +1,11 @@
+[
+  {
+    "id": "movement-1", "source": "ark", "type": "Arkoor", "amount": 2100,
+    "direction": "incoming", "date": "2026-07-15T12:00:00.000Z"
+  },
+  {
+    "id": "onchain-wallet-aa", "source": "onchain-wallet", "type": "Onchain", "amount": 4200,
+    "direction": "incoming", "date": "1970-01-01T00:00:00.000Z", "dateLabel": "Confirmed at block 42",
+    "txid": "aa", "hasConfirmation": true, "confirmationHeight": 42, "confirmationHash": "block-a", "sortHeight": 42
+  }
+]

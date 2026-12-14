@@ -95,7 +95,8 @@ class HistoryModel(private val dependencies: Dependencies) {
     var error by mutableStateOf<String?>(null); private set
     /** Counts completed reads of the wallet's history (wallet events, pull to refresh, resume), even when nothing changed. */
     var revision by mutableLongStateOf(0L); private set
-    private val blockTimes = mutableMapOf<String, Date>()
+    private data class BlockTime(val hash: String?, val date: String, val timestamp: Double)
+    private val blockTimes = mutableMapOf<String, BlockTime>()
     private val prices = linkedMapOf<String, Double>()
     private var generation = 0L
     private var enrichment: Job? = null
@@ -147,9 +148,11 @@ class HistoryModel(private val dependencies: Dependencies) {
         try {
             if (sync) dependencies.sync()
             // A recurring journal that can't be read just leaves its payments as ordinary sends.
-            val latest = HistoryMapping.joinRecurring(dependencies.load(), optional { dependencies.recurring() } ?: emptyList())
+            val rows = HistoryMapping.joinRecurring(dependencies.load(), optional { dependencies.recurring() } ?: emptyList())
             currentCoroutineContext().ensureActive()
             if (request != generation) return
+            // Restore known dates before the first sort so a refresh never moves rows back to 1970.
+            val latest = rows.map(::withCachedBlockTime)
             transactions = HistoryRules.unified(latest); isLoading = false; error = null; revision++
             dependencies.rowsShown(transactions.size)
             // One worker bounds optional requests; it never blocks the wallet event consumer.
@@ -170,6 +173,12 @@ class HistoryModel(private val dependencies: Dependencies) {
     private fun unavailable(request: Long, message: String) {
         if (request != generation) return
         transactions = emptyList(); error = message
+    }
+
+    private fun withCachedBlockTime(row: HistoryTransaction): HistoryTransaction {
+        if (row.source != "onchain-wallet" || row.hasConfirmation != true) return row
+        val cached = blockTimes[row.txid]?.takeIf { it.hash == row.confirmationHash } ?: return row
+        return row.copy(date = cached.date, dateLabel = null, sortTimestamp = cached.timestamp)
     }
 
     private suspend fun enrich(rows: List<HistoryTransaction>, currency: String, request: Long) {
@@ -204,14 +213,15 @@ class HistoryModel(private val dependencies: Dependencies) {
 
         /** A confirmed on-chain [row] with its block's time; null once a newer request has taken over. */
         suspend fun dated(index: Int, row: HistoryTransaction): HistoryTransaction? {
-            val txid = row.txid
-            if (row.source != "onchain-wallet" || row.hasConfirmation != true || txid == null) return row
-            val time = blockTimes[txid] ?: run { publish(); optional { dependencies.blockTime(txid) } }
+            val txid = row.txid ?: return row
+            if (row.source != "onchain-wallet" || row.hasConfirmation != true || row.sortTimestamp != null) return row
+            publish()
+            val time = optional { dependencies.blockTime(txid) }
             currentCoroutineContext().ensureActive()
             if (request != generation) return null
             if (time == null) return row
-            blockTimes[txid] = time
-            return row.copy(date = HistoryRules.isoDate(time), dateLabel = null, sortTimestamp = time.time.toDouble()).also { store(index, it) }
+            blockTimes[txid] = BlockTime(row.confirmationHash, HistoryRules.isoDate(time), time.time.toDouble())
+            return withCachedBlockTime(row).also { store(index, it) }
         }
 
         /** [row] with its price on its day (cached), else today's; null once a newer request has taken over. */
