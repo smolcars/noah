@@ -5,23 +5,37 @@ struct EclipseSwitch: View {
     let pick: (AppAppearance) -> Void
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @GestureState private var drag: CGFloat?
+    @State private var progress: CGFloat
+
+    init(light: Bool, pick: @escaping (AppAppearance) -> Void) {
+        self.light = light
+        self.pick = pick
+        _progress = State(initialValue: light ? 1 : 0)
+    }
 
     var body: some View {
         Color.clear.aspectRatio(396 / 249, contentMode: .fit)
             .overlay {
                 GeometryReader { proxy in
                     let scale = proxy.size.width / 396
-                    EclipseScene(progress: drag ?? (light ? 1 : 0))
+                    EclipseScene(progress: progress)
                         .frame(width: 396, height: 249)
+                        .mask {
+                            if proxy.size.width >= 480 {
+                                LinearGradient(colors: [.clear, .white, .white, .white, .white, .white, .clear], startPoint: .leading, endPoint: .trailing)
+                            } else {
+                                Color.white
+                            }
+                        }
                         .scaleEffect(scale)
                         .frame(width: 248 * scale, height: 107 * scale)
                         .contentShape(Capsule())
-                        .gesture(slide(scale: scale))
+                        .gesture(HorizontalSlide { slide($0, scale: scale) })
+                        .onTapGesture { pick(light ? .dark : .light) }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .animation(reduceMotion ? nil : .linear(duration: 1.15), value: light)
                 }
             }
+            .onChange(of: light) { settle() }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: L10n.text("Appearance", locale: locale.identifier)))
             .accessibilityValue(Text(verbatim: L10n.text(light ? "Light" : "Dark", locale: locale.identifier)))
@@ -30,23 +44,48 @@ struct EclipseSwitch: View {
             .accessibilityIdentifier("preference-appearance-switch")
     }
 
-    private func slide(scale: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 5)
-            .updating($drag) { value, progress, _ in
-                guard !reduceMotion else { return }
-                // Invert the thumb's quadratic travel so it stays under the finger.
-                let x = min(1, max(-1, (light ? -1 : 1) + value.translation.width / (60 * scale)))
-                progress = (1 - copysign(sqrt(abs(x)), x)) / 2
-            }
-            .onEnded { value in
-                let delta = value.translation.width
-                guard abs(value.translation.height) <= max(10, abs(delta)) else { return }
-                if (light ? delta : -delta) >= 60 * scale {
-                    pick(light ? .dark : .light)
-                }
-            }
-            .exclusively(before: TapGesture().onEnded { pick(light ? .dark : .light) })
+    private func slide(_ pan: UIPanGestureRecognizer, scale: CGFloat) {
+        let translation = pan.translation(in: pan.view)
+        let delta = translation.x / (60 * scale)
+        if pan.state == .changed || pan.state == .began {
+            guard !reduceMotion, !AppearanceReveal.running else { return }
+            // Invert the thumb's quadratic travel so it stays under the finger.
+            let x = min(1, max(-1, (light ? -1 : 1) + delta))
+            progress = (1 - copysign(sqrt(abs(x)), x)) / 2
+            return
+        }
+        let commit = pan.state == .ended && !AppearanceReveal.running && (light ? delta : -delta) >= 1
+        if commit { pick(light ? .dark : .light) } else { settle() }
     }
+
+    private func settle() {
+        let target: CGFloat = light ? 1 : 0
+        let duration = 1.15 * abs(progress - target)
+        withAnimation(reduceMotion ? nil : .linear(duration: duration)) { progress = target }
+    }
+}
+
+/// Let the containing scroll view and the sheet's dismissal gesture take vertical pans.
+private struct HorizontalSlide: UIGestureRecognizerRepresentable {
+    let handle: (UIPanGestureRecognizer) -> Void
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer, !AppearanceReveal.running else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return abs(velocity.x) > abs(velocity.y)
+        }
+    }
+
+    func makeCoordinator(converter _: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        return pan
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context _: Context) { handle(recognizer) }
 }
 
 /// A single reversible timeline, dark to light. The glass slows down during totality.
@@ -103,13 +142,15 @@ private struct EclipseScene: View, Animatable {
         return ZStack {
             Circle().fill(.orange).frame(width: 40, height: 40).blur(radius: 12).opacity(glow * 0.65)
             // The upper-right cutout grows to cover the full moon. Its dark disc becomes the sun.
-            ZStack {
-                Circle().fill(.white)
-                Circle().fill(.black).frame(width: 26 + 4 * cover, height: 26 + 4 * cover)
-                    .offset(x: 7.5 * (1 - cover), y: -7.5 * (1 - cover))
-                    .blendMode(.destinationOut)
+            if cover < 1 {
+                ZStack {
+                    Circle().fill(.white)
+                    Circle().fill(.black).frame(width: 26 + 4 * cover, height: 26 + 4 * cover)
+                        .offset(x: 7.5 * (1 - cover), y: -7.5 * (1 - cover))
+                        .blendMode(.destinationOut)
+                }
+                .frame(width: 30, height: 30).compositingGroup()
             }
-            .frame(width: 30, height: 30).compositingGroup()
             Circle().fill(core).opacity(cover)
                 .offset(x: 7.5 * (1 - cover), y: -7.5 * (1 - cover))
                 .clipShape(Circle())
