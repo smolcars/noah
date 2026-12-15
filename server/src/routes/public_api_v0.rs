@@ -1258,6 +1258,16 @@ pub async fn register(
     {
         return Err(ApiError::InvalidArgument(e.to_string()));
     }
+    // LNURL-pay only serves addresses on our domain.
+    if payload
+        .ln_address
+        .as_deref()
+        .is_some_and(|address| !address.ends_with(&format!("@{}", state.lnurl_domain)))
+    {
+        return Err(ApiError::InvalidArgument(
+            "Invalid lightning address".to_string(),
+        ));
+    }
 
     let user_repo = UserRepository::new(&state.db_pool);
 
@@ -1289,17 +1299,7 @@ pub async fn register(
             tx.commit().await?;
         }
 
-        return Ok(Json(RegisterResponse {
-            status: "OK".to_string(),
-            event: None,
-            reason: Some("User already registered".to_string()),
-            lightning_address: user.lightning_address,
-            nostr_pubkey: user.nostr_pubkey,
-            display_name: user.display_name,
-            email: user.email,
-            is_email_verified: user.is_email_verified,
-            user_status: user.status,
-        }));
+        return Ok(already_registered(user));
     }
 
     let ln_address = payload.ln_address.unwrap_or_else(|| {
@@ -1344,6 +1344,15 @@ pub async fn register(
         }
         return Err(e.into());
     }
+    if let Ok(false) = result {
+        // Another first registration of this key got in between the lookup and the insert.
+        tx.rollback().await?;
+        let user = user_repo
+            .find_by_pubkey(&auth_payload.key)
+            .await?
+            .ok_or(ApiError::UserNotFound)?;
+        return Ok(already_registered(user));
+    }
 
     if let Some(device_info) = payload.device_info {
         DeviceRepository::upsert(&mut tx, &auth_payload.key, &device_info).await?;
@@ -1362,6 +1371,20 @@ pub async fn register(
         is_email_verified: false,
         user_status: UserStatus::Active,
     }))
+}
+
+fn already_registered(user: crate::db::user_repo::User) -> Json<RegisterResponse> {
+    Json(RegisterResponse {
+        status: "OK".to_string(),
+        event: None,
+        reason: Some("User already registered".to_string()),
+        lightning_address: user.lightning_address,
+        nostr_pubkey: user.nostr_pubkey,
+        display_name: user.display_name,
+        email: user.email,
+        is_email_verified: user.is_email_verified,
+        user_status: user.status,
+    })
 }
 
 #[utoipa::path(
