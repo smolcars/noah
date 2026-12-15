@@ -170,6 +170,11 @@ pub async fn check_and_deregister_inactive_users(app_state: AppState) -> anyhow:
         // Use a transaction to ensure all or nothing is deleted
         let mut tx = app_state.db_pool.begin().await?;
 
+        if let Err(e) = UserRepository::lock_tx(&mut tx, &pubkey).await {
+            tracing::error!(job = "deregister_inactive", pubkey = %pubkey, step = "user_lock", error = %e, "lock failed");
+            continue;
+        }
+
         if let Err(e) =
             UserRepository::set_status_tx(&mut tx, &pubkey, UserStatus::Deregistered).await
         {

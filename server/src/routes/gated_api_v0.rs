@@ -129,8 +129,8 @@ pub async fn register_push_token(
 
     validate_push_token(&payload.push_token, payload.provider).await?;
 
-    // One transaction holding the user's row, so a deregistration running at the same time
-    // can't leave the user deregistered with this token.
+    // One transaction holding the user's row, as deregistration does, so the two can't leave
+    // the user deregistered with this token, or active without it.
     let mut tx = app_state.db_pool.begin().await?;
     UserRepository::lock_tx(&mut tx, &auth_payload.key).await?;
     PushTokenRepository::upsert_with_provider_tx(
@@ -1179,6 +1179,7 @@ pub async fn deregister(
     // Use a transaction to ensure all or nothing is deleted
     let mut tx = state.db_pool.begin().await?;
 
+    UserRepository::lock_tx(&mut tx, &pubkey).await?;
     UserRepository::set_status_tx(&mut tx, &pubkey, UserStatus::Deregistered).await?;
     PushTokenRepository::delete_by_pubkey(&mut tx, &pubkey).await?;
     MailboxAuthorizationRepository::delete_by_pubkey(&mut tx, &pubkey).await?;

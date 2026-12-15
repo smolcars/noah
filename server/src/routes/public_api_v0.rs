@@ -1299,10 +1299,20 @@ pub async fn register(
             tx.commit().await?;
         }
 
-        return Ok(already_registered(user));
+        return Ok(Json(RegisterResponse {
+            status: "OK".to_string(),
+            event: None,
+            reason: Some("User already registered".to_string()),
+            lightning_address: user.lightning_address,
+            nostr_pubkey: user.nostr_pubkey,
+            display_name: user.display_name,
+            email: user.email,
+            is_email_verified: user.is_email_verified,
+            user_status: user.status,
+        }));
     }
 
-    let ln_address = payload.ln_address.unwrap_or_else(|| {
+    let ln_address = payload.ln_address.clone().unwrap_or_else(|| {
         let number = rand::rng().random_range(0..100);
         let random_word = random_word::get(random_word::Lang::En);
         format!("{}{}@{}", random_word, number, state.lnurl_domain)
@@ -1332,6 +1342,18 @@ pub async fn register(
     .await;
 
     if let Err(e) = result {
+        tx.rollback().await?;
+        // Another first registration of this key got in between the lookup and the insert, so
+        // the user exists now: start over and answer as for a registered user.
+        if user_repo.exists_by_pubkey(&auth_payload.key).await? {
+            return Box::pin(register(
+                State(state),
+                Extension(auth_payload),
+                event,
+                Json(payload),
+            ))
+            .await;
+        }
         if e.is::<crate::db::user_repo::LightningAddressTakenError>() {
             return Err(ApiError::InvalidArgument(
                 "Lightning address already taken".to_string(),
@@ -1343,15 +1365,6 @@ pub async fn register(
             ));
         }
         return Err(e.into());
-    }
-    if let Ok(false) = result {
-        // Another first registration of this key got in between the lookup and the insert.
-        tx.rollback().await?;
-        let user = user_repo
-            .find_by_pubkey(&auth_payload.key)
-            .await?
-            .ok_or(ApiError::UserNotFound)?;
-        return Ok(already_registered(user));
     }
 
     if let Some(device_info) = payload.device_info {
@@ -1371,20 +1384,6 @@ pub async fn register(
         is_email_verified: false,
         user_status: UserStatus::Active,
     }))
-}
-
-fn already_registered(user: crate::db::user_repo::User) -> Json<RegisterResponse> {
-    Json(RegisterResponse {
-        status: "OK".to_string(),
-        event: None,
-        reason: Some("User already registered".to_string()),
-        lightning_address: user.lightning_address,
-        nostr_pubkey: user.nostr_pubkey,
-        display_name: user.display_name,
-        email: user.email,
-        is_email_verified: user.is_email_verified,
-        user_status: user.status,
-    })
 }
 
 #[utoipa::path(

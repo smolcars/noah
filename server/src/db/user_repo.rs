@@ -206,16 +206,14 @@ impl<'a> UserRepository<'a> {
 
     /// Creates a new user within a transaction. This is a static method because
     // it operates on a transaction, not a connection owned by the repository instance.
-    /// `false` when the pubkey is already registered, as when two first registrations overlap.
     pub async fn create(
         tx: &mut Transaction<'_, Postgres>,
         pubkey: &str,
         ln_address: &str,
         ark_address: Option<&str>,
-    ) -> Result<bool> {
+    ) -> Result<()> {
         match sqlx::query(
-            "INSERT INTO users (pubkey, lightning_address, ark_address) VALUES ($1, $2, $3)
-             ON CONFLICT (pubkey) DO NOTHING",
+            "INSERT INTO users (pubkey, lightning_address, ark_address) VALUES ($1, $2, $3)",
         )
         .bind(pubkey)
         .bind(ln_address)
@@ -223,7 +221,7 @@ impl<'a> UserRepository<'a> {
         .execute(&mut **tx)
         .await
         {
-            Ok(done) => Ok(done.rows_affected() == 1),
+            Ok(_) => Ok(()),
             Err(e) => {
                 if is_lightning_address_conflict(&e) {
                     return Err(LightningAddressTakenError.into());
@@ -236,10 +234,10 @@ impl<'a> UserRepository<'a> {
         }
     }
 
-    /// Locks the user's row until the transaction ends. Deregistration updates that row first,
-    /// so the two run one after the other.
+    /// Locks the user's row until the transaction ends, so the transactions that take it for
+    /// one user run one after the other. Inserts that reference the user are not held up.
     pub async fn lock_tx(tx: &mut Transaction<'_, Postgres>, pubkey: &str) -> Result<()> {
-        sqlx::query("SELECT 1 FROM users WHERE pubkey = $1 FOR UPDATE")
+        sqlx::query("SELECT 1 FROM users WHERE pubkey = $1 FOR NO KEY UPDATE")
             .bind(pubkey)
             .execute(&mut **tx)
             .await?;

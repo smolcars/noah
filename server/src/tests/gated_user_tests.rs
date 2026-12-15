@@ -1593,9 +1593,11 @@ async fn test_overlapping_first_registrations_both_succeed() {
     let (app, app_state, _guard) = setup_test_app().await;
     let access_token = TestUser::new().access_token(&app_state);
 
+    // As the apps register: both calls carry the wallet's Ark address.
+    let body = json!({ "ark_address": "tark1overlap1234567890abcdefghijklmnopqrstuvwxyzabcd" });
     let (first, second) = tokio::join!(
-        register(&app, &access_token, json!({})),
-        register(&app, &access_token, json!({})),
+        register(&app, &access_token, body.clone()),
+        register(&app, &access_token, body),
     );
     assert_eq!((first, second), (StatusCode::OK, StatusCode::OK));
 }
