@@ -250,3 +250,28 @@ async fn test_deregister_removes_recurring_payment_schedules() {
     let repo = RecurringPaymentRepository::new(&app_state.db_pool);
     assert!(repo.list_for_pubkey(&pubkey).await.unwrap().is_empty());
 }
+
+#[tracing_test::traced_test]
+#[tokio::test]
+async fn test_overlapping_syncs_leave_one_of_the_sets() {
+    let (app, app_state, _guard) = setup_test_app().await;
+    let user = TestUser::new();
+    create_test_user(&app_state, &user, None).await;
+    let at = Utc::now().timestamp() + 3600;
+    let set = |id: &str| json!({ "schedules": [{ "schedule_id": id, "next_run_at": at }] });
+
+    // The race doesn't show every time.
+    for _ in 0..10 {
+        let (first, second) = tokio::join!(
+            sync(&app, &app_state, &user, set("rent")),
+            sync(&app, &app_state, &user, set("donation")),
+        );
+        assert_eq!((first, second), (StatusCode::OK, StatusCode::OK));
+
+        let stored = RecurringPaymentRepository::new(&app_state.db_pool)
+            .list_for_pubkey(&user.pubkey().to_string())
+            .await
+            .unwrap();
+        assert_eq!(stored.len(), 1, "each sync replaces the whole set");
+    }
+}

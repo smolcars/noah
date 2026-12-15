@@ -234,6 +234,16 @@ impl<'a> UserRepository<'a> {
         }
     }
 
+    /// Locks the user's row until the transaction ends, so the transactions that take it for
+    /// one user run one after the other. Inserts that reference the user are not held up.
+    pub async fn lock_tx(tx: &mut Transaction<'_, Postgres>, pubkey: &str) -> Result<()> {
+        sqlx::query("SELECT 1 FROM users WHERE pubkey = $1 FOR NO KEY UPDATE")
+            .bind(pubkey)
+            .execute(&mut **tx)
+            .await?;
+        Ok(())
+    }
+
     /// Atomically updates the hosted Lightning address and its NIP-05 public key.
     pub async fn update_lightning_identity(
         &self,

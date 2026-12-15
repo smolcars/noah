@@ -1567,3 +1567,56 @@ async fn test_register_push_token_stores_the_provider_and_replaces_it() {
         }
     }
 }
+
+async fn register(app: &axum::Router, access_token: &str, body: serde_json::Value) -> StatusCode {
+    app.clone()
+        .oneshot(
+            Request::builder()
+                .method(http::Method::POST)
+                .uri("/v0/register")
+                .header(http::header::CONTENT_TYPE, "application/json")
+                .header(
+                    http::header::AUTHORIZATION,
+                    format!("Bearer {access_token}"),
+                )
+                .body(Body::from(serde_json::to_vec(&body).unwrap()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .status()
+}
+
+#[tracing_test::traced_test]
+#[tokio::test]
+async fn test_overlapping_first_registrations_both_succeed() {
+    let (app, app_state, _guard) = setup_test_app().await;
+    let access_token = TestUser::new().access_token(&app_state);
+
+    // As the apps register: both calls carry the wallet's Ark address.
+    let body = json!({ "ark_address": "tark1overlap1234567890abcdefghijklmnopqrstuvwxyzabcd" });
+    let (first, second) = tokio::join!(
+        register(&app, &access_token, body.clone()),
+        register(&app, &access_token, body),
+    );
+    assert_eq!((first, second), (StatusCode::OK, StatusCode::OK));
+}
+
+#[tracing_test::traced_test]
+#[tokio::test]
+async fn test_register_rejects_address_on_another_domain() {
+    let (app, app_state, _guard) = setup_test_app().await;
+    let access_token = TestUser::new().access_token(&app_state);
+
+    for address in ["alice@other.example", "alice@Localhost"] {
+        let status = register(&app, &access_token, json!({ "ln_address": address })).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{address}");
+    }
+    let status = register(
+        &app,
+        &access_token,
+        json!({ "ln_address": "alice@localhost" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}

@@ -57,6 +57,20 @@ impl<'a> PushTokenRepository<'a> {
         provider: Option<PushProvider>,
         apns_sandbox: bool,
     ) -> Result<()> {
+        let mut tx = self.pool.begin().await?;
+        Self::upsert_with_provider_tx(&mut tx, pubkey, push_token, provider, apns_sandbox).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// `upsert_with_provider` within a transaction.
+    pub async fn upsert_with_provider_tx(
+        tx: &mut Transaction<'_, Postgres>,
+        pubkey: &str,
+        push_token: &str,
+        provider: Option<PushProvider>,
+        apns_sandbox: bool,
+    ) -> Result<()> {
         sqlx::query(
             "INSERT INTO push_tokens (pubkey, push_token, provider, apns_sandbox)
              VALUES ($1, $2, $3, $4)
@@ -70,7 +84,7 @@ impl<'a> PushTokenRepository<'a> {
         .bind(push_token)
         .bind(provider.map(PushProvider::as_str))
         .bind(apns_sandbox)
-        .execute(self.pool)
+        .execute(&mut **tx)
         .await?;
         Ok(())
     }

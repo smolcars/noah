@@ -129,20 +129,20 @@ pub async fn register_push_token(
 
     validate_push_token(&payload.push_token, payload.provider).await?;
 
-    let push_token_repo = PushTokenRepository::new(&app_state.db_pool);
-    push_token_repo
-        .upsert_with_provider(
-            &auth_payload.key,
-            &payload.push_token,
-            payload.provider,
-            payload.provider == Some(PushProvider::Apns) && payload.apns_sandbox == Some(true),
-        )
-        .await?;
-
-    let user_repo = UserRepository::new(&app_state.db_pool);
-    user_repo
-        .set_status(&auth_payload.key, UserStatus::Active)
-        .await?;
+    // One transaction holding the user's row, as deregistration does, so the two can't leave
+    // the user deregistered with this token, or active without it.
+    let mut tx = app_state.db_pool.begin().await?;
+    UserRepository::lock_tx(&mut tx, &auth_payload.key).await?;
+    PushTokenRepository::upsert_with_provider_tx(
+        &mut tx,
+        &auth_payload.key,
+        &payload.push_token,
+        payload.provider,
+        payload.provider == Some(PushProvider::Apns) && payload.apns_sandbox == Some(true),
+    )
+    .await?;
+    UserRepository::set_status_tx(&mut tx, &auth_payload.key, UserStatus::Active).await?;
+    tx.commit().await?;
 
     // TODO: Implement logic to send notification only once.
     // let app_state_clone = app_state.clone();
@@ -1179,6 +1179,7 @@ pub async fn deregister(
     // Use a transaction to ensure all or nothing is deleted
     let mut tx = state.db_pool.begin().await?;
 
+    UserRepository::lock_tx(&mut tx, &pubkey).await?;
     UserRepository::set_status_tx(&mut tx, &pubkey, UserStatus::Deregistered).await?;
     PushTokenRepository::delete_by_pubkey(&mut tx, &pubkey).await?;
     MailboxAuthorizationRepository::delete_by_pubkey(&mut tx, &pubkey).await?;
@@ -1342,6 +1343,8 @@ pub async fn sync_recurring_payments(
     }
 
     let mut tx = state.db_pool.begin().await?;
+    // Two overlapping syncs would otherwise leave the union of their sets.
+    UserRepository::lock_tx(&mut tx, &auth_payload.key).await?;
     RecurringPaymentRepository::replace_for_pubkey(&mut tx, &auth_payload.key, &schedules).await?;
     tx.commit().await?;
 

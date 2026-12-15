@@ -1258,6 +1258,16 @@ pub async fn register(
     {
         return Err(ApiError::InvalidArgument(e.to_string()));
     }
+    // LNURL-pay only serves addresses on our domain.
+    if payload
+        .ln_address
+        .as_deref()
+        .is_some_and(|address| !address.ends_with(&format!("@{}", state.lnurl_domain)))
+    {
+        return Err(ApiError::InvalidArgument(
+            "Invalid lightning address".to_string(),
+        ));
+    }
 
     let user_repo = UserRepository::new(&state.db_pool);
 
@@ -1302,7 +1312,7 @@ pub async fn register(
         }));
     }
 
-    let ln_address = payload.ln_address.unwrap_or_else(|| {
+    let ln_address = payload.ln_address.clone().unwrap_or_else(|| {
         let number = rand::rng().random_range(0..100);
         let random_word = random_word::get(random_word::Lang::En);
         format!("{}{}@{}", random_word, number, state.lnurl_domain)
@@ -1332,6 +1342,18 @@ pub async fn register(
     .await;
 
     if let Err(e) = result {
+        tx.rollback().await?;
+        // Another first registration of this key got in between the lookup and the insert, so
+        // the user exists now: start over and answer as for a registered user.
+        if user_repo.exists_by_pubkey(&auth_payload.key).await? {
+            return Box::pin(register(
+                State(state),
+                Extension(auth_payload),
+                event,
+                Json(payload),
+            ))
+            .await;
+        }
         if e.is::<crate::db::user_repo::LightningAddressTakenError>() {
             return Err(ApiError::InvalidArgument(
                 "Lightning address already taken".to_string(),
