@@ -73,7 +73,8 @@ class VtxoRulesTest {
             val seen = mutableSetOf<String>()
             for (dot in plot.dots) {
                 var selected: String? = null
-                for (coin in dot.coins) {
+                for (output in dot.outputs) {
+                    val coin = output.coin
                     selected = plot.closest(dot.point, selected)
                     assertEquals(coin.id, selected)
                     seen.add(coin.id)
@@ -82,6 +83,14 @@ class VtxoRulesTest {
             }
             assertEquals(coins.map { it.id }.toSet(), seen)
         }
+    }
+
+    @Test fun sharedMarkerPreservesTheLaterOutputTime() {
+        val coins = (0 until 4).map { vtxo(it.toString(), 220) } + vtxo("later", 228)
+        val plot = TidePlot(coins, TideScale(144, 128, 12), hidden = false, width = 320f)
+        val marker = plot.dots.single { it.outputs.size > 1 }
+        assertEquals(250f, marker.point.x, .001f)
+        assertEquals(265f, marker.outputs.single { it.coin.id == "later" }.axisX, .001f)
     }
 
     @Test fun expiringVtxoQueuedInPendingRoundIsNotDueOrExpiring() {

@@ -97,7 +97,8 @@ struct VtxoListTests {
             var seen = Set<String>()
             for dot in plot.dots {
                 var selected: String?
-                for coin in dot.coins {
+                for output in dot.outputs {
+                    let coin = output.coin
                     selected = plot.closest(dot.point, after: selected)
                     #expect(coin.id == selected)
                     seen.insert(coin.id)
@@ -106,6 +107,16 @@ struct VtxoListTests {
             }
             #expect(seen == Set(coins.map(\.id)))
         }
+    }
+
+    @Test func sharedMarkerPreservesTheLaterOutputTime() throws {
+        let coins = (0..<4).map { Self.vtxo(String($0), 1000, expiry: 1120) }
+            + [Self.vtxo("later", 1000, expiry: 1128)]
+        let scale = TideScale(lifetime: 144, longest: 128, threshold: 12)
+        let plot = TidePlot(coins: coins, scale: scale, hidden: false, width: 320)
+        let marker = try #require(plot.dots.first { $0.outputs.count > 1 })
+        #expect(marker.point.x == 250)
+        #expect(marker.outputs.first { $0.coin.id == "later" }?.axisX == 265)
     }
 
     @Test func expiringVtxoQueuedInPendingRoundIsNotDueOrExpiring() {

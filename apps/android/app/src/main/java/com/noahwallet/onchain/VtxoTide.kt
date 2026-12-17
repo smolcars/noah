@@ -35,7 +35,8 @@ internal fun tideColor() = if (LocalPalette.current === NoahTokens.Dark) Color(0
 private const val LEFT = 25f
 private const val BASE = 151f
 
-internal class TideDot(val coins: MutableList<VtxoModel>, val point: Offset, val radius: Float)
+internal class TideOutput(val coin: VtxoModel, val axisX: Float)
+internal class TideDot(val outputs: MutableList<TideOutput>, val point: Offset, val radius: Float)
 
 /** Keep the time coordinate fixed. Separate close markers vertically and sample their envelope once per layout. */
 internal class TidePlot(coins: List<VtxoModel>, scale: TideScale, hidden: Boolean, val width: Float) {
@@ -48,16 +49,17 @@ internal class TidePlot(coins: List<VtxoModel>, scale: TideScale, hidden: Boolea
         for (coin in coins.sortedBy { it.expiry }) {
             val weight = if (hidden) .5f else sqrt(coin.amount.toFloat() / largest)
             val x = LEFT + (width - 2 * LEFT) * scale.fraction(coin)
+            val output = TideOutput(coin, x)
             val radius = 3.5f + 6.5f * weight
             val ideal = 116 - weight * 87
             val nearby = dots.asReversed().asSequence().takeWhile { x - it.point.x < 26 }.toList()
             val y = position(ideal, x, radius, nearby)
             if (y == null) {
                 // A full column shares its nearest marker. Taps step through all its outputs.
-                nearby.minBy { hypot(x - it.point.x, ideal - it.point.y) }.coins.add(coin)
+                nearby.minBy { hypot(x - it.point.x, ideal - it.point.y) }.outputs.add(output)
                 continue
             }
-            dots.add(TideDot(mutableListOf(coin), Offset(x, y), radius))
+            dots.add(TideDot(mutableListOf(output), Offset(x, y), radius))
             val spread = 17 + 24 * weight
             for (index in samples.indices) {
                 val distance = (index * 2 - x) / spread
@@ -83,7 +85,7 @@ internal class TidePlot(coins: List<VtxoModel>, scale: TideScale, hidden: Boolea
 
     fun closest(point: Offset, after: String? = null): String? {
         val dot = dots.minBy { hypot(point.x - it.point.x, (point.y - it.point.y) * .55f) }
-        return dot.coins.getOrNull(dot.coins.indexOfFirst { it.id == after } + 1)?.id
+        return dot.outputs.getOrNull(dot.outputs.indexOfFirst { it.coin.id == after } + 1)?.coin?.id
     }
 }
 
@@ -190,7 +192,8 @@ private fun DrawScope.waves(plot: TidePlot, time: Float, dark: Boolean, tint: Co
 }
 
 private fun DrawScope.marker(dot: TideDot, focus: String?, tint: Color, palette: NoahTokens.Palette, dark: Boolean) {
-    val coin = dot.coins.firstOrNull { it.id == focus } ?: dot.coins.first()
+    val output = dot.outputs.firstOrNull { it.coin.id == focus } ?: dot.outputs.first()
+    val coin = output.coin
     val selected = focus == coin.id
     val alpha = if (selected || focus == null) 1f else .44f
     val point = dot.point
@@ -198,9 +201,9 @@ private fun DrawScope.marker(dot: TideDot, focus: String?, tint: Color, palette:
     val locked = coin.state == "Locked"
     val due = VtxoRules.group(coin) == VtxoRules.Group.expiring
     val ink = if (due) palette.orange else tint
-    drawLine(ink, point, Offset(point.x, BASE + 9), if (selected) 2f else 1f, alpha = .65f * alpha)
+    drawLine(ink, point, Offset(output.axisX, BASE + 9), if (selected) 2f else 1f, alpha = .65f * alpha)
     if (locked) drawCircle(palette.background, radius, point, alpha) else pearl(point, radius, ink, alpha, dark)
-    if (dot.coins.size > 1) plus(point, radius, if (locked) ink else palette.background, alpha)
+    if (dot.outputs.size > 1) plus(point, radius, if (locked) ink else palette.background, alpha)
     outline(dot, coin, radius, ink.copy(alpha = alpha), selected || due)
 }
 

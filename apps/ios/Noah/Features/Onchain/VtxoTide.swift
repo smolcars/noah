@@ -29,8 +29,13 @@ extension Color {
 /// The time coordinate never moves. Give nearby dots separate vertical slots, then sample
 /// their smooth envelope once per layout. Animation only moves the strands beneath them.
 struct TidePlot {
+    struct Output {
+        let coin: VtxoModel
+        let axisX: CGFloat
+    }
+
     struct Dot {
-        var coins: [VtxoModel]
+        var outputs: [Output]
         let point: CGPoint
         let radius: CGFloat
     }
@@ -51,16 +56,17 @@ struct TidePlot {
         for coin in coins.sorted(by: { $0.expiry < $1.expiry }) {
             let weight = hidden ? 0.5 : sqrt(Double(coin.amount) / Double(largest))
             let x = Self.left + (width - 2 * Self.left) * scale.fraction(coin)
+            let output = Output(coin: coin, axisX: x)
             let radius = 3.5 + 6.5 * weight
             let ideal = 116 - weight * 87
             let nearby = dots.indices.reversed().prefix { x - dots[$0].point.x < 26 }
             guard let y = Self.position(ideal, x: x, radius: radius, nearby: nearby.map { dots[$0] }) else {
                 // A full column shares its nearest marker. Taps step through all its outputs.
                 func distance(_ index: Int) -> Double { hypot(x - dots[index].point.x, ideal - dots[index].point.y) }
-                if let index = nearby.min(by: { distance($0) < distance($1) }) { dots[index].coins.append(coin) }
+                if let index = nearby.min(by: { distance($0) < distance($1) }) { dots[index].outputs.append(output) }
                 continue
             }
-            dots.append(Dot(coins: [coin], point: CGPoint(x: x, y: y), radius: radius))
+            dots.append(Dot(outputs: [output], point: CGPoint(x: x, y: y), radius: radius))
             let spread = 17 + 24 * weight
             for index in heights.indices {
                 let distance = (Double(index * 2) - x) / spread
@@ -91,8 +97,8 @@ struct TidePlot {
             hypot(location.x - dot.point.x, (location.y - dot.point.y) * 0.55)
         }
         guard let dot = dots.min(by: { distance($0) < distance($1) }) else { return nil }
-        let next = (dot.coins.firstIndex { $0.id == focus } ?? -1) + 1
-        return dot.coins.indices.contains(next) ? dot.coins[next].id : nil
+        let next = (dot.outputs.firstIndex { $0.coin.id == focus } ?? -1) + 1
+        return dot.outputs.indices.contains(next) ? dot.outputs[next].coin.id : nil
     }
 }
 
@@ -205,7 +211,8 @@ struct VtxoTide: View {
     }
 
     private func marker(_ context: inout GraphicsContext, dot: TidePlot.Dot) {
-        let coin = dot.coins.first { $0.id == focus } ?? dot.coins[0]
+        let output = dot.outputs.first { $0.coin.id == focus } ?? dot.outputs[0]
+        let coin = output.coin
         let selected = coin.id == focus, point = dot.point, radius = dot.radius + (selected ? 1.5 : 0)
         let locked = coin.state == "Locked", due = VtxoList.isDue(coin)
         let ink = due ? NoahTokens.Colors.orange : Color.tide(scheme)
@@ -213,8 +220,10 @@ struct VtxoTide: View {
             Path(ellipseIn: CGRect(x: point.x - r, y: point.y - r, width: r * 2, height: r * 2))
         }
         context.opacity = focus == nil || selected ? 1 : 0.44
-        let stem = CGRect(x: point.x - 0.5, y: point.y, width: selected ? 2 : 1, height: TidePlot.base + 9 - point.y)
-        context.fill(Path(stem), with: .color(ink.opacity(0.65)))
+        var stem = Path()
+        stem.move(to: point)
+        stem.addLine(to: CGPoint(x: output.axisX, y: TidePlot.base + 9))
+        context.stroke(stem, with: .color(ink.opacity(0.65)), lineWidth: selected ? 2 : 1)
         if !locked {
             let glow = min(4 * radius, point.y)
             context.fill(circle(glow), with: .radialGradient(Gradient(colors: [ink.opacity(scheme == .dark ? 0.73 : 0.35), ink.opacity(0)]),
@@ -223,7 +232,7 @@ struct VtxoTide: View {
         let pearl = Gradient(colors: [scheme == .dark ? .white : ink, scheme == .dark ? ink : ink.opacity(0.68)])
         context.fill(circle(radius), with: locked ? .color(NoahTokens.Colors.background) :
             .radialGradient(pearl, center: point, startRadius: radius * 0.4, endRadius: radius))
-        if dot.coins.count > 1 {
+        if dot.outputs.count > 1 {
             let color = locked ? ink : NoahTokens.Colors.background
             let length = radius * 1.2
             context.fill(Path(CGRect(x: point.x - length / 2, y: point.y - 0.7, width: length, height: 1.4)), with: .color(color))
