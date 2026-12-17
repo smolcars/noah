@@ -35,11 +35,11 @@ internal fun tideColor() = if (LocalPalette.current === NoahTokens.Dark) Color(0
 private const val LEFT = 25f
 private const val BASE = 151f
 
-private data class Dot(val coin: VtxoModel, val point: Offset, val radius: Float)
+internal class TideDot(val coins: MutableList<VtxoModel>, val point: Offset, val radius: Float)
 
 /** Keep the time coordinate fixed. Separate close markers vertically and sample their envelope once per layout. */
-private class TidePlot(coins: List<VtxoModel>, scale: TideScale, hidden: Boolean, val width: Float) {
-    val dots = mutableListOf<Dot>()
+internal class TidePlot(coins: List<VtxoModel>, scale: TideScale, hidden: Boolean, val width: Float) {
+    val dots = mutableListOf<TideDot>()
     val heights: FloatArray
 
     init {
@@ -49,8 +49,15 @@ private class TidePlot(coins: List<VtxoModel>, scale: TideScale, hidden: Boolean
             val weight = if (hidden) .5f else sqrt(coin.amount.toFloat() / largest)
             val x = LEFT + (width - 2 * LEFT) * scale.fraction(coin)
             val radius = 3.5f + 6.5f * weight
-            val y = position(116 - weight * 87, x, radius)
-            dots.add(Dot(coin, Offset(x, y), radius))
+            val ideal = 116 - weight * 87
+            val nearby = dots.asReversed().asSequence().takeWhile { x - it.point.x < 26 }.toList()
+            val y = position(ideal, x, radius, nearby)
+            if (y == null) {
+                // A full column shares its nearest marker. Taps step through all its outputs.
+                nearby.minBy { hypot(x - it.point.x, ideal - it.point.y) }.coins.add(coin)
+                continue
+            }
+            dots.add(TideDot(mutableListOf(coin), Offset(x, y), radius))
             val spread = 17 + 24 * weight
             for (index in samples.indices) {
                 val distance = (index * 2 - x) / spread
@@ -66,16 +73,18 @@ private class TidePlot(coins: List<VtxoModel>, scale: TideScale, hidden: Boolean
         }
     }
 
-    private fun position(ideal: Float, x: Float, radius: Float): Float {
-        val nearby = dots.asReversed().asSequence().take(32).takeWhile { x - it.point.x < 26 }
+    private fun position(ideal: Float, x: Float, radius: Float, nearby: List<TideDot>): Float? {
         for (step in 0..38) {
             val y = ideal + (if (step % 2 == 0) step else -step) * 3
             if (y in 18f..130f && nearby.none { hypot(x - it.point.x, y - it.point.y) < radius + it.radius + 6 }) return y
         }
-        return ideal
+        return null
     }
 
-    fun closest(point: Offset) = dots.minBy { hypot(point.x - it.point.x, (point.y - it.point.y) * .55f) }.coin.id
+    fun closest(point: Offset, after: String? = null): String? {
+        val dot = dots.minBy { hypot(point.x - it.point.x, (point.y - it.point.y) * .55f) }
+        return dot.coins.getOrNull(dot.coins.indexOfFirst { it.id == after } + 1)?.id
+    }
 }
 
 @Composable
@@ -107,6 +116,7 @@ internal fun VtxoTide(coins: List<VtxoModel>, scale: TideScale, hidden: Boolean,
             infiniteRepeatable(tween(62832, easing = LinearEasing)))
     }
     val currentFocus by rememberUpdatedState(focus)
+    val updateFocus by rememberUpdatedState(onFocus)
     BoxWithConstraints(Modifier.fillMaxWidth().height(198.dp).layout { measurable, constraints ->
         val edge = 24.dp.roundToPx()
         val child = measurable.measure(constraints.offset(horizontal = edge * 2))
@@ -121,9 +131,9 @@ internal fun VtxoTide(coins: List<VtxoModel>, scale: TideScale, hidden: Boolean,
     }) {
         val plot = remember(coins, scale, hidden, maxWidth) { TidePlot(coins, scale, hidden, maxWidth.value.coerceAtLeast(51f)) }
         val gesture = if (selecting) Modifier else Modifier.pointerInput(plot) {
-            detectTapGestures { at -> onFocus(plot.closest(at / density).takeUnless { it == currentFocus }) }
+            detectTapGestures { at -> updateFocus(plot.closest(at / density, currentFocus)) }
         }.pointerInput(plot) {
-            detectHorizontalDragGestures { change, _ -> onFocus(plot.closest(change.position / density)) }
+            detectHorizontalDragGestures { change, _ -> updateFocus(plot.closest(change.position / density)) }
         }
         Canvas(Modifier.fillMaxSize().then(gesture)) {
             scale(density, pivot = Offset.Zero) {
@@ -179,20 +189,34 @@ private fun DrawScope.waves(plot: TidePlot, time: Float, dark: Boolean, tint: Co
     }
 }
 
-private fun DrawScope.marker(dot: Dot, focus: String?, tint: Color, palette: NoahTokens.Palette, dark: Boolean) {
-    val selected = focus == dot.coin.id
+private fun DrawScope.marker(dot: TideDot, focus: String?, tint: Color, palette: NoahTokens.Palette, dark: Boolean) {
+    val coin = dot.coins.firstOrNull { it.id == focus } ?: dot.coins.first()
+    val selected = focus == coin.id
     val alpha = if (selected || focus == null) 1f else .44f
     val point = dot.point
     val radius = dot.radius + if (selected) 1.5f else 0f
-    val locked = dot.coin.state == "Locked"
-    val due = VtxoRules.group(dot.coin) == VtxoRules.Group.expiring
+    val locked = coin.state == "Locked"
+    val due = VtxoRules.group(coin) == VtxoRules.Group.expiring
     val ink = if (due) palette.orange else tint
     drawLine(ink, point, Offset(point.x, BASE + 9), if (selected) 2f else 1f, alpha = .65f * alpha)
     if (locked) drawCircle(palette.background, radius, point, alpha) else pearl(point, radius, ink, alpha, dark)
-    val dashed = locked || dot.coin.inPendingRound
-    if (dashed || selected || due) {
+    if (dot.coins.size > 1) plus(point, radius, if (locked) ink else palette.background, alpha)
+    outline(dot, coin, radius, ink.copy(alpha = alpha), selected || due)
+}
+
+private fun DrawScope.plus(point: Offset, radius: Float, ink: Color, alpha: Float) {
+    val horizontal = Offset(radius * .6f, 0f)
+    val vertical = Offset(0f, radius * .6f)
+    drawLine(ink, point - horizontal, point + horizontal, 1.4f, alpha = alpha)
+    drawLine(ink, point - vertical, point + vertical, 1.4f, alpha = alpha)
+}
+
+private fun DrawScope.outline(dot: TideDot, coin: VtxoModel, radius: Float, ink: Color, highlighted: Boolean) {
+    val locked = coin.state == "Locked"
+    val dashed = locked || coin.inPendingRound
+    if (dashed || highlighted) {
         val dash = if (dashed) PathEffect.dashPathEffect(floatArrayOf(3f, 2f)) else null
-        drawCircle(ink, if (locked) radius else radius + 4, point, alpha, Stroke(1.6f, pathEffect = dash))
+        drawCircle(ink, if (locked) radius else radius + 4, dot.point, style = Stroke(1.6f, pathEffect = dash))
     }
 }
 

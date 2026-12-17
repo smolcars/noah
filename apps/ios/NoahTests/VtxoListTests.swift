@@ -89,6 +89,25 @@ struct VtxoListTests {
         }
     }
 
+    @Test func everyOutputSharingAnExpiryCanBeInspected() {
+        let coins = (0..<12).map { Self.vtxo(String($0), 1000, expiry: 1120) }
+        let scale = TideScale(lifetime: 144, longest: 120, threshold: 12)
+        for hidden in [true, false] {
+            let plot = TidePlot(coins: coins, scale: scale, hidden: hidden, width: 320)
+            var seen = Set<String>()
+            for dot in plot.dots {
+                var selected: String?
+                for coin in dot.coins {
+                    selected = plot.closest(dot.point, after: selected)
+                    #expect(coin.id == selected)
+                    seen.insert(coin.id)
+                }
+                #expect(plot.closest(dot.point, after: selected) == nil)
+            }
+            #expect(seen == Set(coins.map(\.id)))
+        }
+    }
+
     @Test func expiringVtxoQueuedInPendingRoundIsNotDueOrExpiring() {
         let queued = Self.vtxo("queued", 1_500, expiry: 1_126, expiring: true, inPendingRound: true)
         #expect(!queued.refreshable)

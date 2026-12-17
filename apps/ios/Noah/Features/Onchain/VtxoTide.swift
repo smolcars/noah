@@ -28,9 +28,9 @@ extension Color {
 
 /// The time coordinate never moves. Give nearby dots separate vertical slots, then sample
 /// their smooth envelope once per layout. Animation only moves the strands beneath them.
-private struct TidePlot {
+struct TidePlot {
     struct Dot {
-        let coin: VtxoModel
+        var coins: [VtxoModel]
         let point: CGPoint
         let radius: CGFloat
     }
@@ -53,9 +53,14 @@ private struct TidePlot {
             let x = Self.left + (width - 2 * Self.left) * scale.fraction(coin)
             let radius = 3.5 + 6.5 * weight
             let ideal = 116 - weight * 87
-            let nearby = dots.reversed().prefix(32).prefix { x - $0.point.x < 26 }
-            let y = Self.position(ideal, x: x, radius: radius, nearby: nearby)
-            dots.append(Dot(coin: coin, point: CGPoint(x: x, y: y), radius: radius))
+            let nearby = dots.indices.reversed().prefix { x - dots[$0].point.x < 26 }
+            guard let y = Self.position(ideal, x: x, radius: radius, nearby: nearby.map { dots[$0] }) else {
+                // A full column shares its nearest marker. Taps step through all its outputs.
+                func distance(_ index: Int) -> Double { hypot(x - dots[index].point.x, ideal - dots[index].point.y) }
+                if let index = nearby.min(by: { distance($0) < distance($1) }) { dots[index].coins.append(coin) }
+                continue
+            }
+            dots.append(Dot(coins: [coin], point: CGPoint(x: x, y: y), radius: radius))
             let spread = 17 + 24 * weight
             for index in heights.indices {
                 let distance = (Double(index * 2) - x) / spread
@@ -71,21 +76,23 @@ private struct TidePlot {
         }
     }
 
-    private static func position(_ ideal: Double, x: Double, radius: Double, nearby: some Sequence<Dot>) -> Double {
+    private static func position(_ ideal: Double, x: Double, radius: Double, nearby: [Dot]) -> Double? {
         for step in 0...38 {
             let y = ideal + Double(step.isMultiple(of: 2) ? step : -step) * 3
             if (18...130).contains(y), !nearby.contains(where: {
                 hypot(x - $0.point.x, y - $0.point.y) < radius + $0.radius + 6
             }) { return y }
         }
-        return ideal
+        return nil
     }
 
-    func closest(_ location: CGPoint) -> String? {
+    func closest(_ location: CGPoint, after focus: String? = nil) -> String? {
         func distance(_ dot: Dot) -> Double {
             hypot(location.x - dot.point.x, (location.y - dot.point.y) * 0.55)
         }
-        return dots.min { distance($0) < distance($1) }?.coin.id
+        guard let dot = dots.min(by: { distance($0) < distance($1) }) else { return nil }
+        let next = (dot.coins.firstIndex { $0.id == focus } ?? -1) + 1
+        return dot.coins.indices.contains(next) ? dot.coins[next].id : nil
     }
 }
 
@@ -115,8 +122,7 @@ struct VtxoTide: View {
             .accessibilityAddTraits(.isButton)
             .contentShape(Rectangle())
             .onTapGesture { at in
-                let id = plot.closest(at)
-                focus = id == focus ? nil : id
+                focus = plot.closest(at, after: focus)
             }
             .simultaneousGesture(DragGesture(minimumDistance: 8).onChanged { drag in
                 if abs(drag.translation.width) > abs(drag.translation.height) { focus = plot.closest(drag.location) }
@@ -199,8 +205,9 @@ struct VtxoTide: View {
     }
 
     private func marker(_ context: inout GraphicsContext, dot: TidePlot.Dot) {
-        let selected = dot.coin.id == focus, point = dot.point, radius = dot.radius + (selected ? 1.5 : 0)
-        let locked = dot.coin.state == "Locked", due = VtxoList.isDue(dot.coin)
+        let coin = dot.coins.first { $0.id == focus } ?? dot.coins[0]
+        let selected = coin.id == focus, point = dot.point, radius = dot.radius + (selected ? 1.5 : 0)
+        let locked = coin.state == "Locked", due = VtxoList.isDue(coin)
         let ink = due ? NoahTokens.Colors.orange : Color.tide(scheme)
         func circle(_ r: CGFloat) -> Path {
             Path(ellipseIn: CGRect(x: point.x - r, y: point.y - r, width: r * 2, height: r * 2))
@@ -216,9 +223,15 @@ struct VtxoTide: View {
         let pearl = Gradient(colors: [scheme == .dark ? .white : ink, scheme == .dark ? ink : ink.opacity(0.68)])
         context.fill(circle(radius), with: locked ? .color(NoahTokens.Colors.background) :
             .radialGradient(pearl, center: point, startRadius: radius * 0.4, endRadius: radius))
-        if locked || dot.coin.inPendingRound || selected || due {
+        if dot.coins.count > 1 {
+            let color = locked ? ink : NoahTokens.Colors.background
+            let length = radius * 1.2
+            context.fill(Path(CGRect(x: point.x - length / 2, y: point.y - 0.7, width: length, height: 1.4)), with: .color(color))
+            context.fill(Path(CGRect(x: point.x - 0.7, y: point.y - length / 2, width: 1.4, height: length)), with: .color(color))
+        }
+        if locked || coin.inPendingRound || selected || due {
             context.stroke(circle(locked ? radius : radius + 4), with: .color(ink),
-                           style: StrokeStyle(lineWidth: 1.6, dash: locked || dot.coin.inPendingRound ? [3, 2] : []))
+                           style: StrokeStyle(lineWidth: 1.6, dash: locked || coin.inPendingRound ? [3, 2] : []))
         }
     }
 }

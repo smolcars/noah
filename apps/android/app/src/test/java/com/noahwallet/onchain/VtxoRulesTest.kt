@@ -66,6 +66,24 @@ class VtxoRulesTest {
         }
     }
 
+    @Test fun everyOutputSharingAnExpiryCanBeInspected() {
+        val coins = (0 until 12).map { vtxo(it.toString(), 220) }
+        for (hidden in listOf(true, false)) {
+            val plot = TidePlot(coins, TideScale(144, 120, 12), hidden, 320f)
+            val seen = mutableSetOf<String>()
+            for (dot in plot.dots) {
+                var selected: String? = null
+                for (coin in dot.coins) {
+                    selected = plot.closest(dot.point, selected)
+                    assertEquals(coin.id, selected)
+                    seen.add(coin.id)
+                }
+                assertNull(plot.closest(dot.point, selected))
+            }
+            assertEquals(coins.map { it.id }.toSet(), seen)
+        }
+    }
+
     @Test fun expiringVtxoQueuedInPendingRoundIsNotDueOrExpiring() {
         val queued = vtxo("queued", 150, expiring = true).copy(inPendingRound = true)
         assertFalse(queued.refreshable)
