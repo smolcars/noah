@@ -103,7 +103,8 @@ struct VtxosView: View {
                 ?? L10n.plural("In {n} VTXOs", count: vtxos.count, locale: language))
             .noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted).padding(.top, 3)
         if !visible.isEmpty {
-            VtxoTide(coins: visible, scale: scale, hidden: app.isBalanceHidden, focus: $focusedID)
+            VtxoTide(coins: visible, scale: scale, hidden: app.isBalanceHidden,
+                     focus: Binding(get: { focused?.id }, set: { focusedID = $0 }))
                 .allowsHitTesting(!selecting).accessibilityHidden(selecting).padding(.top, 6)
         } else {
             SettingsFine(text: L10n.text("No VTXOs in this view.", locale: language))
