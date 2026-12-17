@@ -139,8 +139,8 @@ enum VtxoList {
     static func expiresIn(_ blocks: Int64, locale: String) -> String {
         if blocks <= 0 { return L10n.text("Expired", locale: locale) }
         if blocks < 6 { return L10n.text("Expires in under an hour", locale: locale) }
-        if blocks < 144 { return L10n.plural("Expires in {n} hours", count: Int(blocks / 6), locale: locale) }
-        return L10n.plural("Expires in {n} days", count: Int(blocks / 144), locale: locale)
+        if blocks < 144 { return L10n.plural("Expires in {n} hours", count: Int((Double(blocks) / 6).rounded()), locale: locale) }
+        return L10n.plural("Expires in {n} days", count: Int((Double(blocks) / 144).rounded()), locale: locale)
     }
 }
 

@@ -16,8 +16,10 @@ extension WalletSession {
                 pendingTotal: try await handles.wallet.pendingExitsTotalSats(),
                 claimableHeight: try await handles.wallet.allExitsClaimableAtHeight(),
                 utxos: Self.localUtxos(try await handles.onchain.utxos()))
-            // What the exit screens add; optional, so a failed read never hides the exits themselves.
-            overview.exitDelta = try? await handles.wallet.arkInfo()?.vtxoExitDelta
+            // A failed server-info read must not hide the VTXOs or exits.
+            let info = try? await handles.wallet.arkInfo()
+            overview.exitDelta = info?.vtxoExitDelta
+            overview.vtxoLifetime = info?.vtxoLifetime
             overview.claimRecords = ExitClaimRecord.Store(key: ExitClaimRecord.key).load(walletID: overview.walletID) ?? [:]
             overview.exitProgressSince = await self.exitProgressSince
             let check = await self.exitChecks[overview.walletID]

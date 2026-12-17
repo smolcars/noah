@@ -779,7 +779,7 @@
   <string name="gt_5977ded363b21808">"新しい請求"</string>
   <string name="gt_1ff57a29d7c9d11b">"次へ"</string>
   <string name="gt_8e0856e3b40da050">"次のブロック"</string>
-  <string name="gt_bd26eee14731169d">"次の期限切れまで%1$s · 自動で更新されます"</string>
+  <string name="gt_ecaba72ddb234522">"次の期限切れまで%1$s"</string>
   <string name="gt_1ea442a134b2a184">"いいえ"</string>
   <string name="gt_5d770afa42d9782f">"Arkの支払いはありません"</string>
   <string name="gt_e2dc88570af2145a">"この端末にはGoogle Playがないため、別のアプリが通知を届けます。"</string>
@@ -856,6 +856,7 @@
   <string name="gt_f590e31a6eb944e2">"Noahでバックアップ処理が続いています。少し待ってからもう一度お試しください。"</string>
   <string name="gt_338e68cc4323f294">"Noahの通知"</string>
   <string name="gt_08b28eee5b5a6d39">"Noahがこのウォレットをサーバーに再登録します。ウォレットはそのまま残ります。"</string>
+  <string name="gt_66d83386e06a076e">"NoahがVTXOを自動で更新します"</string>
   <string name="gt_29775aae70149c47">"Noahはバックアップからウォレットを復元します。バックアップがなくても、残高は取り戻せます。"</string>
   <string name="gt_9e1ac2f586e28294">"Noahは退出に必要なトランザクションの送信と手数料の引き上げを自動で行います。システムが許可する場合は、バックグラウンドでも処理を続けます。手数料は見積額です。"</string>
   <string name="gt_286c0deecb39be99">"NoahがArk残高からこの支払いを自動で行います。支払いは指定された受取人と金額に限られ、いつでも一時停止やキャンセルができます。"</string>
@@ -1692,10 +1693,6 @@
   <plurals name="gt_2c0c259cf0ba0ee3">
     <item quantity="one">"%1$s個のVTXO"</item>
     <item quantity="other">"%1$s個のVTXO"</item>
-  </plurals>
-  <plurals name="gt_f7957bd8d410be30">
-    <item quantity="one">"%1$s個のVTXOが1日以内に期限切れになります"</item>
-    <item quantity="other">"%1$s個のVTXOが1日以内に期限切れになります"</item>
   </plurals>
   <string name="gt_f4d60c7d0545f547">"%1$s件が有効"</string>
   <plurals name="gt_00f904d64507e53f">

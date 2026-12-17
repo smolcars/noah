@@ -1,0 +1,34 @@
+{
+  "cases": [
+    {
+      "name": "mainnet lifetime remains four weeks even when only a day is left",
+      "input": { "lifetime": 4032, "longest": 144, "threshold": 144 },
+      "expected": { "span": 4032, "ticks": [0, 1008, 2016, 3024, 4032] }
+    },
+    {
+      "name": "signet uses six-hour intervals",
+      "input": { "lifetime": 144, "longest": 127, "threshold": 12 },
+      "expected": { "span": 144, "ticks": [0, 36, 72, 108, 144] }
+    },
+    {
+      "name": "short custom lifetime",
+      "input": { "lifetime": 24, "longest": 17, "threshold": 12 },
+      "expected": { "span": 24, "ticks": [0, 6, 12, 18, 24] }
+    },
+    {
+      "name": "earlier outputs can outlive a new server setting",
+      "input": { "lifetime": 144, "longest": 500, "threshold": 12 },
+      "expected": { "span": 500, "ticks": [0, 144, 288, 432] }
+    },
+    {
+      "name": "offline with a nearly expired output",
+      "input": { "lifetime": null, "longest": 4, "threshold": 12 },
+      "expected": { "span": 48, "ticks": [0, 12, 24, 36, 48] }
+    },
+    {
+      "name": "zero lifetime still covers all outputs",
+      "input": { "lifetime": 0, "longest": 3600, "threshold": 144 },
+      "expected": { "span": 3600, "ticks": [0, 1008, 2016, 3024] }
+    }
+  ]
+}

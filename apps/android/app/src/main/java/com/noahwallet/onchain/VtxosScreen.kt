@@ -34,10 +34,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.noahwallet.BuildConfig
+import com.noahwallet.R
 import com.noahwallet.formatting.BitcoinAmount
 import com.noahwallet.formatting.BitcoinAmountUnit
 import com.noahwallet.localization.tr
 import com.noahwallet.localization.trPlural
+import com.noahwallet.services.wallet.WalletConfiguration
 import com.noahwallet.ui.AppModel
 import com.noahwallet.ui.activity.*
 import com.noahwallet.ui.design.NoahTokens
@@ -70,7 +72,7 @@ else BitcoinAmount.format(sats, app.amountUnit, Locale.forLanguageTag(app.locale
 
 /** The VTXO lifetime the server gives new VTXOs (blocks), for the expiry line and the lifetime bar. */
 @Composable
-private fun rememberLifetime(app: AppModel): Long? = produceState<Long?>(null) {
+private fun rememberLifetime(app: AppModel, tip: Long? = null): Long? = produceState<Long?>(null, app, tip) {
     value = try { withContext(Dispatchers.IO) { app.session.arkInfo()?.vtxoLifetime?.toLong() } }
     catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null }
 }.value
@@ -82,23 +84,23 @@ private fun rememberLifetime(app: AppModel): Long? = produceState<Long?>(null) {
  */
 @Composable
 internal fun VtxosPage(app: AppModel, nav: SettingsNav) {
-    val palette = LocalPalette.current
     val haptics = rememberHaptics()
     val model = rememberOnchainModel(app)
     var filter by rememberSaveable { mutableStateOf(VtxoRules.Filter.all) }
     var selecting by rememberSaveable { mutableStateOf(false) }
     var selected by rememberSaveable { mutableStateOf(listOf<String>()) }
     val scope = rememberCoroutineScope()
-    val lifetime = rememberLifetime(app)
+    val lifetime = rememberLifetime(app, model.overview?.tip)
     OnchainEffects(app, model, reloadOnChange = true)
     RenewReview(model, take = { takeRenewal(app) }, due = { ids -> renewableIDs(app, ids) },
         onStart = { ids -> selecting = true; selected = ids })
     val vtxos = model.overview?.vtxos.orEmpty()
+    var focusedID by remember(filter, selecting) { mutableStateOf<String?>(null) }
     val chosen = OnchainDisplay.currentSelection(vtxos, selected.toSet())
     val visible = VtxoRules.visible(vtxos, filter)
     fun renew(ids: List<String>) { scope.launch { model.review(OnchainAction.refresh, ids) } }
     val idle = !model.busy && !app.isWalletSuspended
-    SettingsFrame(tr("VTXOs"), nav.back, line = tr("VTXOs are your bitcoin on Ark. Renew them before they expire to keep them safe."),
+    SettingsFrame(tr("VTXOs"), nav.back, inlineTitle = true,
         chip = filterChip(filter) { filter = VtxoRules.Filter.all }, actions = {
             VtxoMenu(filter, enabled = !model.busy, onFilter = {
                 if (it != filter) haptics.selection()
@@ -115,10 +117,16 @@ internal fun VtxosPage(app: AppModel, nav: SettingsNav) {
             model.overview == null -> FinePrint(if (model.loading) tr("Loading…") else tr("Couldn't read wallet status. Pull to refresh."))
             vtxos.isEmpty() -> EmptyVtxos()
             else -> {
-                VtxoSummary(app, vtxos, lifetime)
-                DueLine(app, vtxos, offer = !selecting, enabled = idle) { due -> haptics.light(); renew(due) }
+                val scale = remember(lifetime, vtxos) {
+                    TideScale(lifetime, vtxos.maxOf { it.expiry - it.tip },
+                        WalletConfiguration.base(BuildConfig.APP_VARIANT).vtxoRefreshExpiryThreshold.toLong())
+                }
+                val focused = visible.firstOrNull { it.id == focusedID }
+                VtxoSummary(app, vtxos, focused)
                 if (visible.isEmpty()) FinePrint(tr("No VTXOs in this view."))
-                VtxoGroups(app, visible, selecting, selected, enabled = !model.busy) { vtxo ->
+                else VtxoTide(visible, scale, app.hidden, focused?.id, selecting) { focusedID = it }
+                DueLine(app, vtxos, focused, clear = { focusedID = null }, offer = !selecting, enabled = idle) { due -> haptics.light(); renew(due) }
+                VtxoGroups(app, visible, selecting, selected, scale, focused, enabled = !model.busy) { vtxo ->
                     if (selecting) { haptics.selection(); selected = VtxoRules.toggle(selected.toSet(), vtxo).toList() }
                     else nav.open(com.noahwallet.ui.settings.VtxoPage(vtxo.id))
                 }
@@ -138,9 +146,17 @@ private suspend fun renewableIDs(app: AppModel, ids: Collection<String>) =
     app.session.onchainOverview().vtxos.filter { it.id in ids && it.renewable }.map { it.id }
 
 @Composable
-private fun VtxoSummary(app: AppModel, vtxos: List<VtxoModel>, lifetime: Long?) {
-    BigTotal(money(app, vtxos.sumOf { it.amount }), trPlural("In {n} VTXOs", vtxos.size))
-    ExpiryLine(vtxos, lifetime ?: vtxos.maxOf { it.expiry - it.tip }.coerceAtLeast(144))
+private fun VtxoSummary(app: AppModel, vtxos: List<VtxoModel>, focused: VtxoModel?) {
+    val palette = LocalPalette.current
+    val amount = money(app, focused?.amount ?: vtxos.sumOf { it.amount })
+    val caption = if (focused == null) trPlural("In {n} VTXOs", vtxos.size) else {
+        val number = java.text.NumberFormat.getIntegerInstance(Locale.forLanguageTag(app.localeIdentifier))
+        tr("Block {height} · {id}", number.format(focused.expiry), focused.id.take(6) + "…")
+    }
+    androidx.compose.foundation.text.BasicText(amount, Modifier.padding(top = 12.dp).testTag("vtxos-total"),
+        style = SettingsType.total.copy(color = palette.foreground), maxLines = 1,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = SettingsType.total.fontSize))
+    Text(caption, Modifier.padding(top = 3.dp, bottom = 6.dp), style = HomeType.line, color = palette.muted)
 }
 
 @Composable
@@ -150,36 +166,68 @@ private fun RowScope.RenewFoot(count: Int, enabled: Boolean, loading: Boolean, c
         enabled = enabled, loading = loading, onClick = renew)
 }
 
-/** The VTXOs due within a day, with Renew when [offer]; else when the next one expires. */
 @Composable
-private fun DueLine(app: AppModel, vtxos: List<VtxoModel>, offer: Boolean, enabled: Boolean, renew: (List<String>) -> Unit) {
-    val palette = LocalPalette.current
+private fun DueLine(app: AppModel, vtxos: List<VtxoModel>, focused: VtxoModel?, clear: () -> Unit, offer: Boolean, enabled: Boolean,
+    renew: (List<String>) -> Unit) {
+    var showInfo by remember { mutableStateOf(false) }
     val due = VtxoRules.due(vtxos)
-    if (due.isNotEmpty()) {
-        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(8.dp).background(palette.orange, CircleShape))
-            Text(trPlural("{n} VTXOs expire within a day", due.size), style = HomeType.line.copy(fontWeight = FontWeight.Medium),
-                color = palette.foreground)
+    val coin = focused ?: vtxos.filter { it.refreshable }.minByOrNull { it.expiry } ?: vtxos.firstOrNull { it.inPendingRound }
+    if (coin != null) ExpiryStatus(coin, focused != null) { if (focused == null) showInfo = true else clear() }
+    if (showInfo) AlertDialog(onDismissRequest = { showInfo = false }, title = { Text(tr("VTXOs")) },
+        text = { Text(tr("VTXOs are your bitcoin on Ark. Renew them before they expire to keep them safe.")) },
+        confirmButton = { TextButton(onClick = { showInfo = false }) { Text(tr("OK")) } })
+    if (offer && due.isNotEmpty()) SendPill(tr("Renew {amount}", money(app, due.sumOf { it.amount })),
+        Modifier.padding(top = 4.dp).testTag("vtxos-renew-due"), outlined = true, height = 40.dp, enabled = enabled) { renew(due.map { it.id }) }
+}
+
+@Composable
+private fun ExpiryStatus(coin: VtxoModel, focused: Boolean, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    val left = coin.expiry - coin.tip
+    val urgent = VtxoRules.group(coin) == VtxoRules.Group.expiring
+    val normal = !focused && !urgent && !coin.inPendingRound
+    val tint = if (urgent) palette.orangeText else tideColor()
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(42.dp).background(tint.copy(alpha = .12f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(if (normal) SettingsIcons.refresh else SettingsIcons.clock), null, Modifier.size(22.dp), tint = tint)
         }
-        if (offer) SendPill(tr("Renew {amount}", money(app, due.sumOf { it.amount })),
-            Modifier.padding(top = 14.dp).testTag("vtxos-renew-due"),
-            outlined = true, height = 40.dp, enabled = enabled) { renew(due.map { it.id }) }
-    } else vtxos.filter { it.state == "Spendable" }.minOfOrNull { it.expiry - it.tip }?.let { soonest ->
-        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(painterResource(SettingsIcons.clock), null, Modifier.size(17.dp), tint = palette.muted)
-            Text(tr("Next expiry in {time} · renews automatically", timeLeft(soonest)), style = HomeType.line, color = palette.muted)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(if (normal) tr("Next expiry in {time}", timeLeft(left)) else expiresText(coin),
+                style = HomeType.qrName, color = if (urgent) tint else palette.foreground)
+            val sub = when {
+                normal -> tr("Noah renews VTXOs automatically")
+                coin.inPendingRound -> tr("Pending In Round")
+                left > 0 -> trPlural("{n} blocks", left.toInt())
+                else -> null
+            }
+            if (sub != null) Text(sub, style = HomeType.small, color = palette.muted)
         }
+        if (!focused) Text("ⓘ", style = HomeType.qrName, color = palette.muted)
+        else Icon(painterResource(R.drawable.ic_home_close), tr("Close"), Modifier.size(16.dp), tint = palette.muted)
     }
 }
 
-/** The visible VTXOs by group; checkboxes while [selecting]. */
 @Composable
-private fun VtxoGroups(app: AppModel, visible: List<VtxoModel>, selecting: Boolean, selected: List<String>, enabled: Boolean, tap: (VtxoModel) -> Unit) {
+private fun VtxoGroups(app: AppModel, visible: List<VtxoModel>, selecting: Boolean, selected: List<String>, scale: TideScale, focused: VtxoModel?,
+    enabled: Boolean, tap: (VtxoModel) -> Unit) {
     val palette = LocalPalette.current
-    for ((group, list) in VtxoRules.groups(visible)) {
-        Text(groupName(group), Modifier.padding(top = 18.dp, bottom = 2.dp).semantics { heading() }, style = HomeType.header, color = palette.muted)
-        list.forEachIndexed { index, vtxo ->
-            VtxoRow(app, vtxo, selecting, vtxo.id in selected, divider = index < list.lastIndex, enabled = enabled) { tap(vtxo) }
+    var byAmount by rememberSaveable { mutableStateOf(false) }
+    val groups = VtxoRules.groups(visible)
+    for ((group, list) in groups) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(groupName(group), Modifier.weight(1f).semantics { heading() }, style = HomeType.qrName, color = palette.foreground)
+            if (group == groups.first().first && !app.hidden && visible.size > 1) {
+                Row(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { byAmount = !byAmount }, verticalAlignment = Alignment.CenterVertically) {
+                    Text("↑↓ ", color = palette.muted, style = HomeType.small)
+                    Text(if (byAmount) tr("Amount") else tr("Expires"), color = palette.muted, style = HomeType.small)
+                }
+            }
+        }
+        val rows = if (byAmount && !app.hidden) list.sortedByDescending { it.amount } else list
+        rows.forEachIndexed { index, vtxo ->
+            VtxoRow(app, vtxo, selecting, vtxo.id in selected, divider = index < rows.lastIndex, enabled = enabled,
+                fraction = scale.fraction(vtxo), focused = vtxo.id == focused?.id) { tap(vtxo) }
         }
     }
 }
@@ -187,17 +235,6 @@ private fun VtxoGroups(app: AppModel, visible: List<VtxoModel>, selecting: Boole
 /** The active filter as a chip that clears it; none for All. */
 private fun filterChip(filter: VtxoRules.Filter, clear: () -> Unit): (@Composable () -> Unit)? =
     if (filter == VtxoRules.Filter.all) null else ({ FilterChip(filterName(filter), onClear = clear) })
-
-@Composable
-private fun expiryLabel(blocks: Long, step: Long, unit: String): String {
-    val n = (blocks / if (unit == "h") 6 else step * 1).toString()
-    return when {
-        blocks == 0L -> tr("Now")
-        unit == "w" -> tr("{n} wk", n)
-        unit == "d" -> tr("{n} d", n)
-        else -> tr("{n} h", n)
-    }
-}
 
 @Composable
 private fun filterName(filter: VtxoRules.Filter) = when (filter) {
@@ -246,31 +283,51 @@ private fun VtxoMenu(filter: VtxoRules.Filter, enabled: Boolean, onFilter: (Vtxo
 
 /** One VTXO (prototype `coinRow`): ₿ (or a lock), its expiry, block and ID, and the amount; a checkbox while selecting. */
 @Composable
-private fun VtxoRow(app: AppModel, vtxo: VtxoModel, selecting: Boolean, checked: Boolean, divider: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun VtxoRow(app: AppModel, vtxo: VtxoModel, selecting: Boolean, checked: Boolean, divider: Boolean, enabled: Boolean,
+    fraction: Float, focused: Boolean, onClick: () -> Unit) {
     val palette = LocalPalette.current
     val locale = Locale.forLanguageTag(app.localeIdentifier)
     val locked = vtxo.state == "Locked"
     val selectable = VtxoRules.selectable(vtxo)
-    val status = expiresText(vtxo)
+    val status = if (vtxo.inPendingRound) tr("Pending In Round") else expiresText(vtxo)
     val amount = money(app, vtxo.amount)
-    Row(Modifier.fillMaxWidth().height(66.dp)
+    val ink = tideColor()
+    Row(Modifier.fillMaxWidth().heightIn(min = 66.dp)
+        .then(if (focused) Modifier.background(ink.copy(alpha = .12f), RoundedCornerShape(12.dp)) else Modifier)
         .drawBehind { if (divider) drawRect(palette.hairline, Offset(56.dp.toPx(), size.height - 1.dp.toPx()), Size(size.width - 56.dp.toPx(), 1.dp.toPx())) }
         .clickable(enabled = enabled && (!selecting || selectable), role = if (selecting) Role.Checkbox else Role.Button, onClick = onClick)
         .semantics(mergeDescendants = true) { if (selecting) toggleableState = androidx.compose.ui.state.ToggleableState(checked) }
         .graphicsLayer { alpha = if (selecting && !selectable) .4f else 1f }.testTag("vtxo-row-${vtxo.id.take(12)}"),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (selecting) Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
-            Checkbox(checked, null, enabled = selectable,
-                colors = CheckboxDefaults.colors(checkedColor = palette.foreground, checkmarkColor = palette.background,
-                    uncheckedColor = palette.muted, disabledUncheckedColor = palette.hairline))
-        } else VtxoAvatar(42.dp, glyphAvatar = !locked, unit = app.amountUnit, icon = if (locked) SettingsIcons.lock else null, due = vtxo.renewable)
-        Column(Modifier.weight(1f)) {
-            Text(status, style = HomeType.rowTitle, color = if (vtxo.expired && !locked) palette.failure else palette.foreground, maxLines = 1,
-                overflow = TextOverflow.Ellipsis)
-            Text(tr("Block {height} · {id}", java.text.NumberFormat.getIntegerInstance(locale).format(vtxo.expiry), vtxo.id.take(6) + "…"),
-                style = HomeType.small, color = palette.muted, maxLines = 1)
+        RowAvatar(vtxo, app.amountUnit, fraction, selecting, checked)
+        val label = tr("Block {height}", java.text.NumberFormat.getIntegerInstance(locale).format(vtxo.expiry))
+        FlowRow(Modifier.weight(1f).padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(3.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.padding(end = 8.dp)) {
+                Text(status, style = HomeType.rowTitle, color = if (vtxo.expired && !locked) palette.failure else palette.foreground)
+                Text(label, style = HomeType.small, color = palette.muted)
+            }
+            Text(amount, style = HomeType.amount, color = if (locked) palette.muted else palette.foreground)
         }
-        Text(amount, style = HomeType.amount, color = if (locked) palette.muted else palette.foreground, maxLines = 1)
+        if (!selecting) Icon(painterResource(R.drawable.ic_home_chevron), null, Modifier.size(14.dp), tint = palette.muted)
+    }
+}
+
+@Composable
+private fun RowAvatar(vtxo: VtxoModel, unit: BitcoinAmountUnit, fraction: Float, selecting: Boolean, checked: Boolean) {
+    val palette = LocalPalette.current
+    val ink = tideColor()
+    val locked = vtxo.state == "Locked"
+    if (selecting) Box(Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+        Checkbox(checked, null, enabled = VtxoRules.selectable(vtxo),
+            colors = CheckboxDefaults.colors(checkedColor = palette.foreground, checkmarkColor = palette.background,
+                uncheckedColor = palette.muted, disabledUncheckedColor = palette.hairline))
+    } else Box {
+        VtxoAvatar(42.dp, glyphAvatar = !locked, unit = unit, icon = if (locked) SettingsIcons.lock else null, due = vtxo.renewable)
+        if (!locked) Canvas(Modifier.matchParentSize().padding(1.5.dp)) {
+            drawArc(if (vtxo.renewable || vtxo.expired) palette.orange else ink, -90f, fraction * 360, false,
+                style = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
     }
 }
 
@@ -290,112 +347,6 @@ private fun EmptyVtxos() {
         Text(tr("No VTXOs yet"), Modifier.padding(top = 20.dp, bottom = 6.dp), style = HomeType.listTitle, color = palette.foreground)
         Text(tr("Bitcoin you receive shows up here as VTXOs."), Modifier.widthIn(max = 280.dp), style = HomeType.line, color = palette.muted,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    }
-}
-
-/**
- * Where the expiry line's dots go (iOS's `VtxoTimelineStack` matches it), in dp: largest first, each resting on the baseline
- * and, while it touches one placed before it, rising in 1.5 dp steps (60 at most) until it clears it by 1.5 dp. The line is
- * as tall as its highest ring needs, never under 80 dp; the extra height goes above the baseline, so the axis and its labels
- * stay put.
- */
-internal object ExpiryLineStack {
-    /** [index] is its VTXO's in the amounts placed; [lift] is the centre's height above the baseline. */
-    data class Dot(val index: Int, val x: Double, val radius: Double, val lift: Double)
-
-    /** [dots] in the order they're placed and drawn: largest first, ties in list order. */
-    data class Placement(val dots: List<Dot>, val height: Double)
-
-    /** The line's height before stacking needed more. */
-    const val MINIMUM_HEIGHT = 80.0
-
-    /** Baseline to the bottom edge: the axis, its ticks and labels. */
-    const val BELOW = 30.0
-
-    /** Clear space above the highest ring, as the due band's inset from the top. */
-    const val MARGIN = 6.0
-
-    /** How far a due VTXO's orange ring reaches past its dot: 2.5 out, plus half its 2 dp stroke. */
-    const val RING = 3.5
-
-    /** 3 to 10 by the square root of its share of the largest. */
-    fun radius(amount: Long, largest: Long) = 3 + 7 * kotlin.math.sqrt(amount.toDouble() / largest.coerceAtLeast(1))
-
-    /** [x] places a dot of that radius by its VTXO's index; stacking only ever moves dots up. */
-    fun place(amounts: List<Long>, x: (index: Int, radius: Double) -> Double): Placement {
-        val largest = amounts.maxOrNull() ?: 1
-        val dots = mutableListOf<Dot>()
-        for (index in amounts.indices.sortedWith(compareByDescending<Int> { amounts[it] }.thenBy { it })) {
-            val radius = radius(amounts[index], largest)
-            val at = x(index, radius)
-            var lift = radius
-            var tries = 0
-            while (tries++ < 60 && dots.any { kotlin.math.hypot(it.x - at, it.lift - lift) < it.radius + radius + 1.5 }) lift += 1.5
-            dots += Dot(index, at, radius, lift)
-        }
-        val top = dots.maxOfOrNull { it.lift + it.radius + RING } ?: 0.0
-        return Placement(dots, maxOf(MINIMUM_HEIGHT, BELOW + top + MARGIN))
-    }
-}
-
-/**
- * The expiry line (prototype `timeline`): every VTXO placed by when it expires, sized by amount, stacked where they meet,
- * and tall enough for the stack. Orange rings and the tinted band mark those within the renew threshold; locked ones are dashed.
- */
-@Composable
-private fun ExpiryLine(vtxos: List<VtxoModel>, lifetime: Long) {
-    val palette = LocalPalette.current
-    val measurer = rememberTextMeasurer()
-    val threshold = com.noahwallet.services.wallet.WalletConfiguration.base(BuildConfig.APP_VARIANT).vtxoRefreshExpiryThreshold.toLong()
-    // Weeks across a long lifetime, days or hours across shorter ones (regtest, signet).
-    val (step, unit) = expiryStep(lifetime)
-    val labels = (0..7).map { it * step }.filter { it <= lifetime }.take(5).map { blocks -> blocks to expiryLabel(blocks, step, unit) }
-    val style = TextStyle(fontFamily = NoahTokens.Display, fontWeight = FontWeight.Medium, fontSize = 11.sp)
-    val description = tr("When your VTXOs expire")
-    BoxWithConstraints(Modifier.padding(top = 20.dp).fillMaxWidth()) {
-        // The dots in dp at this width, by blocks left as the line places them.
-        val width = maxWidth.value.toDouble()
-        val stack = ExpiryLineStack.place(vtxos.map { it.amount }) { index, _ ->
-            6 + (width - 12) * ((vtxos[index].expiry - vtxos[index].tip).coerceIn(0, lifetime).toDouble() / lifetime)
-        }
-        Canvas(Modifier.fillMaxWidth().height(stack.height.dp).semantics { contentDescription = description }.testTag("vtxos-expiry-line")) {
-            val x0 = 6.dp.toPx(); val x1 = size.width - 6.dp.toPx(); val base = size.height - ExpiryLineStack.BELOW.dp.toPx()
-            fun x(blocks: Long) = x0 + (x1 - x0) * (blocks.coerceIn(0, lifetime).toFloat() / lifetime)
-            if (vtxos.any { it.state != "Locked" && !it.inPendingRound && (it.expiry - it.tip) <= threshold }) {
-                drawRoundRect(palette.orangeTint, Offset(x0, 6.dp.toPx()), Size(x(threshold) - x0 + 4.dp.toPx(), base - 6.dp.toPx()),
-                    CornerRadius(4.dp.toPx()))
-            }
-            drawLine(palette.hairline, Offset(x0, base + 6.dp.toPx()), Offset(x1, base + 6.dp.toPx()), 1.dp.toPx())
-            labels.forEachIndexed { i, (blocks, label) ->
-                val x = x(blocks)
-                drawLine(palette.muted, Offset(x, base + 3.dp.toPx()), Offset(x, base + 9.dp.toPx()), 1.dp.toPx())
-                val text = measurer.measure(label, style.copy(color = palette.muted))
-                val left = if (i == 0) x else (x - text.size.width / 2f).coerceAtMost(size.width - text.size.width)
-                drawText(text, topLeft = Offset(left, base + 13.dp.toPx()))
-            }
-            for (dot in stack.dots) {
-                val vtxo = vtxos[dot.index]
-                val locked = vtxo.state == "Locked"
-                expiryCoin(Offset(dot.x.toFloat() * density, base - dot.lift.toFloat() * density), dot.radius.toFloat() * density, locked,
-                    due = !locked && !vtxo.inPendingRound && vtxo.expiry - vtxo.tip <= threshold, palette)
-            }
-        }
-    }
-}
-
-private fun expiryStep(lifetime: Long) = when {
-    lifetime >= 1008 -> 1008L to "w"
-    lifetime >= 144 -> 144L to "d"
-    else -> maxOf(6L, lifetime / 30 * 6) to "h"
-}
-
-/** One VTXO on the expiry line: dashed when locked, ringed in orange when due. */
-private fun DrawScope.expiryCoin(center: Offset, r: Float, locked: Boolean, due: Boolean, palette: NoahTokens.Palette) {
-    if (locked) drawCircle(palette.foreground, r, center,
-        style = Stroke(1.4.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.5.dp.toPx(), 2.dp.toPx()))))
-    else {
-        drawCircle(palette.foreground.copy(alpha = if (due) 1f else .85f), r, center)
-        if (due) drawCircle(palette.orange, r + 2.5.dp.toPx(), center, style = Stroke(2.dp.toPx()))
     }
 }
 

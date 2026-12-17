@@ -1,5 +1,7 @@
 package com.noahwallet.onchain
 
+import com.noahwallet.fixtures.SharedFixtures
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -51,6 +53,17 @@ class VtxoRulesTest {
         assertEquals(VtxoRules.Left.Hours(24), VtxoRules.left(143))
         assertEquals(VtxoRules.Left.Days(1), VtxoRules.left(144))
         assertEquals(VtxoRules.Left.Days(29), VtxoRules.left(4_176))
+    }
+
+    @Test fun expiryAxisFollowsTheServerAndOutstandingOutputs() {
+        for (example in SharedFixtures.load("vtxo-tide")) {
+            val input = example.input.jsonObject
+            val expected = example.expected.jsonObject
+            val scale = TideScale(input.getValue("lifetime").jsonPrimitive.longOrNull, input.getValue("longest").jsonPrimitive.long,
+                input.getValue("threshold").jsonPrimitive.long)
+            assertEquals(example.name, expected.getValue("span").jsonPrimitive.long, scale.span)
+            assertEquals(example.name, expected.getValue("ticks").jsonArray.map { it.jsonPrimitive.long }, scale.ticks())
+        }
     }
 
     @Test fun expiringVtxoQueuedInPendingRoundIsNotDueOrExpiring() {
