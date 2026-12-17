@@ -325,7 +325,7 @@ private fun RowAvatar(vtxo: VtxoModel, unit: BitcoinAmountUnit, fraction: Float,
     } else Box {
         VtxoAvatar(42.dp, glyphAvatar = !locked, unit = unit, icon = if (locked) SettingsIcons.lock else null, due = vtxo.renewable)
         if (!locked) Canvas(Modifier.matchParentSize().padding(1.5.dp)) {
-            drawArc(if (vtxo.renewable || vtxo.expired) palette.orange else ink, -90f, fraction * 360, false,
+            drawArc(if (VtxoRules.group(vtxo) == VtxoRules.Group.expiring) palette.orange else ink, -90f, fraction * 360, false,
                 style = Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
         }
     }

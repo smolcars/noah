@@ -119,7 +119,13 @@ struct VtxoTide: View {
                     for dot in plot.dots { marker(&context, dot: dot) }
                 }
             }
+            .accessibilityElement()
             .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(Text("When your VTXOs expire"))
+            .accessibilityAction {
+                let next = (coins.firstIndex { $0.id == focus } ?? -1) + 1
+                focus = coins.indices.contains(next) ? coins[next].id : nil
+            }
             .contentShape(Rectangle())
             .onTapGesture { at in
                 focus = plot.closest(at, after: focus)
@@ -131,12 +137,6 @@ struct VtxoTide: View {
         .frame(height: 198)
         .padding(.horizontal, -24)
         .onScrollVisibilityChange { visible = $0 }
-        .accessibilityElement()
-        .accessibilityLabel(Text("When your VTXOs expire"))
-        .accessibilityAction {
-            let next = (coins.firstIndex { $0.id == focus } ?? -1) + 1
-            focus = coins.indices.contains(next) ? coins[next].id : nil
-        }
     }
 
     private func waves(_ context: inout GraphicsContext, plot: TidePlot, time: Double) {
