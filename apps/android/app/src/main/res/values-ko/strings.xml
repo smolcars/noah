@@ -779,7 +779,7 @@
   <string name="gt_5977ded363b21808">"새 요청"</string>
   <string name="gt_1ff57a29d7c9d11b">"다음"</string>
   <string name="gt_8e0856e3b40da050">"다음 블록"</string>
-  <string name="gt_bd26eee14731169d">"다음 만료까지 %1$s · 자동으로 갱신돼요"</string>
+  <string name="gt_ecaba72ddb234522">"다음 만료까지 %1$s"</string>
   <string name="gt_1ea442a134b2a184">"아니요"</string>
   <string name="gt_5d770afa42d9782f">"Ark 결제가 없습니다"</string>
   <string name="gt_e2dc88570af2145a">"이 기기에는 Google Play가 없어 다른 앱이 알림을 전달합니다."</string>
@@ -856,6 +856,7 @@
   <string name="gt_f590e31a6eb944e2">"Noah에서 백업을 마무리하는 중입니다. 잠시 후 다시 시도하세요."</string>
   <string name="gt_338e68cc4323f294">"Noah 알림"</string>
   <string name="gt_08b28eee5b5a6d39">"Noah가 이 지갑을 서버에 다시 등록해요. 지갑은 그대로 유지돼요."</string>
+  <string name="gt_66d83386e06a076e">"Noah가 VTXO를 자동으로 갱신해요"</string>
   <string name="gt_29775aae70149c47">"Noah는 백업에서 지갑을 복원합니다. 백업이 없어도 잔액은 복구할 수 있습니다."</string>
   <string name="gt_9e1ac2f586e28294">"Noah는 출금 거래를 자동으로 전송하고 수수료를 인상합니다. 시스템이 허용하는 경우 백그라운드에서도 처리합니다. 수수료는 예상 금액입니다."</string>
   <string name="gt_286c0deecb39be99">"Noah가 Ark 잔액에서 자동으로 결제합니다. 지정된 받는 사람에게 정해진 금액만 결제되며, 언제든지 일시 중지하거나 취소할 수 있습니다."</string>
@@ -1692,10 +1693,6 @@
   <plurals name="gt_2c0c259cf0ba0ee3">
     <item quantity="one">"VTXO %1$s개"</item>
     <item quantity="other">"VTXO %1$s개"</item>
-  </plurals>
-  <plurals name="gt_f7957bd8d410be30">
-    <item quantity="one">"VTXO %1$s개가 하루 안에 만료돼요"</item>
-    <item quantity="other">"VTXO %1$s개가 하루 안에 만료돼요"</item>
   </plurals>
   <string name="gt_f4d60c7d0545f547">"%1$s개 활성"</string>
   <plurals name="gt_00f904d64507e53f">

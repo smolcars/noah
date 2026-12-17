@@ -128,7 +128,7 @@ private val navHeight = 56.dp
 internal fun SettingsFrame(title: String, back: (() -> Unit)?, modifier: Modifier = Modifier, line: String? = null, hero: Boolean = false,
     chip: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {},
     foot: (@Composable RowScope.() -> Unit)? = null, scroll: ScrollState? = rememberScrollState(),
-    bare: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    bare: Boolean = false, inlineTitle: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val palette = LocalPalette.current
     val pane = LocalSettingsPane.current
     val wide = pane != SettingsPane.compact
@@ -141,7 +141,7 @@ internal fun SettingsFrame(title: String, back: (() -> Unit)?, modifier: Modifie
         with(LocalDensity.current) { footHeight.toDp() } + 12.dp) else if (wide) 110.dp else 56.dp
     Box(modifier.fillMaxSize().background(palette.background)) {
         val body: @Composable ColumnScope.() -> Unit = {
-            FrameHeading(title, line, large = !wide && !hero, content = chip)
+            FrameHeading(title, line, large = !wide && !hero, inlineTitle = inlineTitle, content = chip)
             content()
         }
         val padding = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = start, end = end, top = navHeight + if (wide) 6.dp else 0.dp,
@@ -155,7 +155,7 @@ internal fun SettingsFrame(title: String, back: (() -> Unit)?, modifier: Modifie
                 Column(padding.weight(1f).padding(bottom = 0.dp), content = body)
             }
         }
-        FrameBar(title, back, chip, actions, scroll, bare, hero, start)
+        FrameBar(title, back, chip, actions, scroll, bare, hero, start, inlineTitle)
         foot?.let { FrameFoot(start, end, { height -> footHeight = height }, it) }
         HomeToast(LocalSettingsToasts.current.current, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
     }
@@ -163,9 +163,10 @@ internal fun SettingsFrame(title: String, back: (() -> Unit)?, modifier: Modifie
 
 /** The page's large title (compact pages that draw no hero) with its chip, then its line. */
 @Composable
-private fun FrameHeading(title: String, line: String?, large: Boolean, content: (@Composable () -> Unit)?) {
+private fun FrameHeading(title: String, line: String?, large: Boolean, inlineTitle: Boolean, content: (@Composable () -> Unit)?) {
     val palette = LocalPalette.current
-    if (large) Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically,
+    if (large && inlineTitle) content?.invoke()
+    else if (large) Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, Modifier.semantics { heading() }, style = ActivityType.large, color = palette.foreground)
         content?.invoke()
@@ -176,11 +177,12 @@ private fun FrameHeading(title: String, line: String?, large: Boolean, content: 
 /** The bar over the page: Back, then the title (always in a split pane; tucked in once the page scrolls), then [actions]. */
 @Composable
 private fun FrameBar(title: String, back: (() -> Unit)?, chip: (@Composable () -> Unit)?, actions: @Composable RowScope.() -> Unit,
-    scroll: ScrollState?, bare: Boolean, hero: Boolean, start: Dp) {
+    scroll: ScrollState?, bare: Boolean, hero: Boolean, start: Dp, inlineTitle: Boolean) {
     val palette = LocalPalette.current
     val haptics = rememberHaptics()
     val wide = LocalSettingsPane.current != SettingsPane.compact
-    val scrolled = (scroll?.value ?: 0) > 2
+    val offset = scroll?.value ?: 0
+    val scrolled = offset > 2
     val edge by animateFloatAsState(if (wide || scrolled || bare) 1f else 0f, tween(200), label = "edge")
     Box(Modifier.fillMaxWidth().height(navHeight).graphicsLayer { alpha = edge }
         .background(Brush.verticalGradient(0f to palette.background, .78f to palette.background, 1f to palette.background.copy(alpha = 0f))))
@@ -190,7 +192,10 @@ private fun FrameBar(title: String, back: (() -> Unit)?, chip: (@Composable () -
         if (wide) {
             if (!hero) BarTitle(title, back != null, chip)
             Spacer(Modifier.weight(1f))
-        } else TuckedTitle(title, bare || (scroll?.value ?: 0) > with(LocalDensity.current) { (if (hero) 120 else 40).dp.toPx() })
+        } else if (inlineTitle) {
+            Text(title, Modifier.weight(1f).semantics { heading() }, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                style = ActivityType.mini, color = palette.foreground, maxLines = 1)
+        } else TuckedTitle(title, bare || offset > with(LocalDensity.current) { (if (hero) 120 else 40).dp.toPx() })
         actions()
     }
 }

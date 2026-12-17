@@ -77,6 +77,7 @@ struct OnchainOverview: Sendable {
     var utxos: [OnchainUtxoModel] = []
     /// The server's `vtxo_exit_delta`: blocks an exit waits after its last transaction confirms.
     var exitDelta: UInt32?
+    var vtxoLifetime: UInt32?
     /// Fees this wallet paid for its exits, by fee-child txid.
     var childFees: [String: UInt64] = [:]
     /// What this wallet received, by claim txid (claims to this phone).

@@ -779,7 +779,7 @@
   <string name="gt_5977ded363b21808">"Ny begäran"</string>
   <string name="gt_1ff57a29d7c9d11b">"Nästa"</string>
   <string name="gt_8e0856e3b40da050">"Nästa block"</string>
-  <string name="gt_bd26eee14731169d">"Nästa utgång om %1$s · förnyas automatiskt"</string>
+  <string name="gt_ecaba72ddb234522">"Nästa utgång om %1$s"</string>
   <string name="gt_1ea442a134b2a184">"Nej"</string>
   <string name="gt_5d770afa42d9782f">"Inga Ark-betalningar"</string>
   <string name="gt_e2dc88570af2145a">"Det finns inget Google Play här, så en annan app levererar aviseringar."</string>
@@ -856,6 +856,7 @@
   <string name="gt_f590e31a6eb944e2">"Noah håller fortfarande på att slutföra en säkerhetskopiering. Försök igen om en stund."</string>
   <string name="gt_338e68cc4323f294">"Aviseringar från Noah"</string>
   <string name="gt_08b28eee5b5a6d39">"Noah registrerar plånboken hos servern igen. Din plånbok finns kvar."</string>
+  <string name="gt_66d83386e06a076e">"Noah förnyar VTXO:er automatiskt"</string>
   <string name="gt_29775aae70149c47">"Noah återställer din plånbok från dess säkerhetskopia. Utan en kan Noah ändå återställa ditt saldo."</string>
   <string name="gt_9e1ac2f586e28294">"Noah skickar nöduttagets transaktioner och höjer deras avgifter automatiskt, även i bakgrunden när systemet tillåter det. Avgifterna är uppskattningar."</string>
   <string name="gt_286c0deecb39be99">"Noah skickar den här betalningen automatiskt från ditt Ark-saldo. Betalningen får bara skickas till den här mottagaren och med det här beloppet. Du kan pausa eller avsluta den när som helst."</string>
@@ -1692,10 +1693,6 @@
   <plurals name="gt_2c0c259cf0ba0ee3">
     <item quantity="one">"%1$s VTXO"</item>
     <item quantity="other">"%1$s VTXO:er"</item>
-  </plurals>
-  <plurals name="gt_f7957bd8d410be30">
-    <item quantity="one">"%1$s VTXO löper ut inom ett dygn"</item>
-    <item quantity="other">"%1$s VTXO:er löper ut inom ett dygn"</item>
   </plurals>
   <string name="gt_f4d60c7d0545f547">"Aktiva: %1$s"</string>
   <plurals name="gt_00f904d64507e53f">

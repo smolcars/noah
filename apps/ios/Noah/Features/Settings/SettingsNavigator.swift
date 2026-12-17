@@ -211,13 +211,14 @@ extension View {
     /// The page's bar. Phones: the system bar with a large title (inline and empty for pages
     /// with their own header). Wide: the pane's own bar. Modifiers don't branch on the layout,
     /// so the page keeps its identity and state through a pose change.
-    func settingsChrome(_ title: LocalizedStringKey?, @ViewBuilder trailing: () -> some View = { EmptyView() }) -> some View {
-        modifier(SettingsChrome(title: title, trailing: trailing()))
+    func settingsChrome(_ title: LocalizedStringKey?, inlineTitle: Bool = false, @ViewBuilder trailing: () -> some View = { EmptyView() }) -> some View {
+        modifier(SettingsChrome(title: title, inlineTitle: inlineTitle, trailing: trailing()))
     }
 }
 
 private struct SettingsChrome<Trailing: View>: ViewModifier {
     let title: LocalizedStringKey?
+    let inlineTitle: Bool
     let trailing: Trailing
     @Environment(\.settings) private var settings
     @Environment(\.settingsSubpage) private var subpage
@@ -225,7 +226,7 @@ private struct SettingsChrome<Trailing: View>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .navigationTitle(title ?? "")
-            .navigationBarTitleDisplayMode(title == nil || settings.wide ? .inline : .large)
+            .navigationBarTitleDisplayMode(inlineTitle || title == nil || settings.wide ? .inline : .large)
             .toolbar {
                 if !settings.wide {
                     ToolbarItem(placement: .topBarTrailing) { trailing }

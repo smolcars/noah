@@ -51,3 +51,22 @@ internal object VtxoRules {
         else -> Left.Days(Math.round(blocks / 144.0).toInt())
     }
 }
+
+/** Older outputs can outlive the lifetime the server gives new ones. */
+internal data class TideScale(val span: Long) {
+    constructor(lifetime: Long?, longest: Long, threshold: Long) :
+        this(maxOf(6, longest, lifetime?.takeIf { it > 0 } ?: (4 * threshold)))
+
+    val unit = when {
+        span >= 2016 -> 1008L
+        span >= 288 -> 144L
+        else -> 6L
+    }
+
+    fun ticks(): List<Long> {
+        val step = maxOf(1, (span + 2 * unit) / (4 * unit)) * unit
+        return (0..4).map { it * step }.filter { it <= span }
+    }
+
+    fun fraction(coin: VtxoModel) = (coin.expiry - coin.tip).coerceAtLeast(0).toFloat() / span
+}

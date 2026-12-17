@@ -8,6 +8,11 @@ struct VtxosView: View {
     @State private var model: OnchainModel
     @State private var filter = VtxoList.Filter.all
     @State private var selecting = false
+    @State private var focusedID: String?
+    @State private var byAmount = false
+    @State private var showInfo = false
+    @Environment(\.settingsFixture) private var fixture
+    @Environment(\.colorScheme) private var scheme
     @State private var selected = Set<String>()
     @State private var haptics = OnboardingHaptics()
     @Environment(AppModel.self) private var app
@@ -22,8 +27,14 @@ struct VtxosView: View {
     private var vtxos: [VtxoModel] { model.overview?.vtxos ?? [] }
     private var due: [VtxoModel] { VtxoList.due(vtxos) }
 
+    private var scale: TideScale {
+        TideScale(lifetime: (fixture?.vtxoLifetime ?? model.overview?.vtxoLifetime).map(Int64.init),
+                  longest: vtxos.map { Int64($0.expiry) - Int64($0.tip) }.max() ?? 0,
+                  threshold: Int64(WalletConfiguration.base(for: .current).vtxoRefreshExpiryThreshold))
+    }
+
     var body: some View {
-        SettingsScroll(line: L10n.text("VTXOs are your bitcoin on Ark. Renew them before they expire to keep them safe.", locale: language)) {
+        SettingsScroll {
             if filter != .all {
                 VtxoFilterChip(title: L10n.text(filter.title, locale: language)) {
                     haptics.play(.selection)
@@ -37,24 +48,18 @@ struct VtxosView: View {
             } else if vtxos.isEmpty {
                 empty
             } else {
-                header
-                if selecting { selectionControls.padding(.top, 14) }
-                ForEach(VtxoList.groups(vtxos, filter: filter)) { section in
-                    let rows = section.rows
-                    Text(L10n.text(section.group.title, locale: language))
-                        .noahText(HomeText.section).foregroundStyle(NoahTokens.Colors.muted)
-                        .padding(.top, 18).padding(.bottom, 2)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { index, vtxo in
-                        VtxoRow(vtxo: vtxo, selecting: selecting, selected: selected.contains(vtxo.id), hairline: index < rows.count - 1) {
-                            tap(vtxo)
-                        }
-                    }
-                }
+                list(scale: scale)
             }
             OnchainStatusSection(model: model).settingsReceipts().padding(.top, 18)
         }
-        .settingsChrome("VTXOs") { menu }
+        .settingsChrome("VTXOs", inlineTitle: true) { menu }
+        .alert("VTXOs", isPresented: $showInfo) {
+            Button("OK") {}
+        } message: {
+            Text("VTXOs are your bitcoin on Ark. Renew them before they expire to keep them safe.")
+        }
+        .onChange(of: selecting) { focusedID = nil }
+        .onChange(of: filter) { focusedID = nil }
         .settingsFooter {
             if selecting {
                 Button(L10n.text("Cancel", locale: language)) { endSelecting() }
@@ -86,37 +91,91 @@ struct VtxosView: View {
 
     // MARK: Header
 
-    @ViewBuilder private var header: some View {
+    @ViewBuilder private func list(scale: TideScale) -> some View {
+        let groups = VtxoList.groups(vtxos, filter: filter)
+        let visible = groups.flatMap(\.rows)
+        let focused = visible.first { $0.id == focusedID }
         let total = vtxos.reduce(0) { $0 + $1.amount }
-        Text(verbatim: money(total)).noahText(SettingsText.big).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-            .padding(.top, 6)
-            .accessibilityIdentifier("vtxos-total")
-        Text(verbatim: L10n.plural("In {n} VTXOs", count: vtxos.count, locale: language))
+        Text(verbatim: money(focused?.amount ?? total)).noahText(SettingsText.big).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+            .padding(.top, 12).accessibilityIdentifier("vtxos-total")
+        Text(verbatim: focused.map { L10n.text("Block {height} · {id}", $0.expiry.formatted(.number.locale(locale)),
+                                               String($0.id.prefix(6)) + "…", locale: language) }
+                ?? L10n.plural("In {n} VTXOs", count: vtxos.count, locale: language))
             .noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted).padding(.top, 3)
-        VtxoTimeline(vtxos: vtxos, threshold: UInt32(WalletConfiguration.base(for: .current).vtxoRefreshExpiryThreshold))
-            .padding(.top, 20)
-        if !due.isEmpty {
-            HStack(spacing: 8) {
-                Circle().fill(NoahTokens.Colors.orange).frame(width: 8, height: 8)
-                Text(verbatim: L10n.plural("{n} VTXOs expire within a day", count: due.count, locale: language))
+        if !visible.isEmpty {
+            VtxoTide(coins: visible, scale: scale, hidden: app.isBalanceHidden,
+                     focus: Binding(get: { focused?.id }, set: { focusedID = $0 }))
+                .allowsHitTesting(!selecting).accessibilityHidden(selecting).padding(.top, 6)
+        } else {
+            SettingsFine(text: L10n.text("No VTXOs in this view.", locale: language))
+        }
+        status(focused: focused)
+        if selecting { selectionControls.padding(.top, 14) }
+        ForEach(groups) { section in
+            let rows = byAmount && !app.isBalanceHidden ? section.rows.sorted { $0.amount > $1.amount } : section.rows
+            HStack {
+                Text(L10n.text(section.group.title, locale: language))
+                    .noahText(SettingsText.current).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if section.id == groups.first?.id, !app.isBalanceHidden, visible.count > 1 {
+                    Button {
+                        haptics.play(.selection)
+                        withAnimation(NoahTokens.Motion.travel(reduceMotion)) { byAmount.toggle() }
+                    } label: {
+                        Label(byAmount ? L10n.text("Amount", locale: language) : L10n.text("Expires", locale: language),
+                              systemImage: "arrow.up.arrow.down")
+                            .noahText(NoahTokens.Typography.caption).foregroundStyle(NoahTokens.Colors.muted).frame(minHeight: 44)
+                    }.buttonStyle(.plain)
+                }
+            }.frame(minHeight: 44).padding(.top, 10)
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, vtxo in
+                VtxoRow(vtxo: vtxo, selecting: selecting, selected: selected.contains(vtxo.id),
+                        hairline: index < rows.count - 1, fraction: scale.fraction(vtxo), focused: focused?.id == vtxo.id) {
+                    tap(vtxo)
+                }
             }
-            .noahText(NoahTokens.Typography.control)
-            .padding(.top, 6)
+        }
+    }
+
+    @ViewBuilder private func status(focused: VtxoModel?) -> some View {
+        let next = vtxos.filter(\.refreshable).min { $0.expiry < $1.expiry }
+        if let coin = focused ?? next ?? vtxos.first(where: \.inPendingRound) {
+            let left = Int64(coin.expiry) - Int64(coin.tip)
+            let urgent = VtxoList.isDue(coin)
+            let color = urgent ? NoahTokens.Colors.orangeText : Color.tide(scheme)
+            let normal = focused == nil && !urgent && !coin.inPendingRound
+            Button {
+                if focused != nil { focusedID = nil } else { showInfo = true }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: normal ? "arrow.triangle.2.circlepath" : "clock").accessibilityHidden(true)
+                        .foregroundStyle(color).frame(width: 42, height: 42).background(color.opacity(0.12), in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: normal ? L10n.text("Next expiry in {time}", VtxoList.timeLeft(left, locale: language), locale: language)
+                            : VtxoList.status(coin, locale: language))
+                            .noahText(NoahTokens.Typography.label).foregroundStyle(urgent ? color : NoahTokens.Colors.foreground)
+                        if normal {
+                            Text("Noah renews VTXOs automatically")
+                        } else if coin.inPendingRound {
+                            Text("Pending In Round")
+                        } else if left > 0 {
+                            Text(verbatim: L10n.plural("{n} blocks", count: Int(left), locale: language))
+                        }
+                    }.noahText(HomeText.footnote).foregroundStyle(NoahTokens.Colors.muted)
+                    Spacer(minLength: 0)
+                    Image(systemName: focused == nil ? "info.circle" : "xmark").foregroundStyle(NoahTokens.Colors.muted)
+                        .accessibilityLabel(focused == nil ? Text("VTXOs") : Text("Close"))
+                }.multilineTextAlignment(.leading).contentShape(Rectangle())
+            }.buttonStyle(.plain).padding(.vertical, 10)
+        }
+        if !due.isEmpty, !selecting {
             Button(L10n.text("Renew {amount}", money(due.reduce(0) { $0 + $1.amount }), locale: language)) {
                 haptics.play(.light)
                 Task { await model.review(.refresh, ids: due.map(\.id)) }
             }
             .buttonStyle(HomePillStyle(prominent: false, height: 40, font: HomeText.strong))
             .disabled(model.locked)
-            .padding(.top, 14)
             .accessibilityIdentifier("vtxos-renew-due")
-        } else if let soonest = vtxos.filter({ $0.state == "Spendable" }).map({ Int64($0.expiry) - Int64($0.tip) }).min() {
-            HStack(spacing: 8) {
-                Image(systemName: "clock").accessibilityHidden(true).font(.system(size: 15))
-                Text(verbatim: L10n.text("Next expiry in {time} · renews automatically", VtxoList.timeLeft(soonest, locale: language), locale: language))
-            }
-            .noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted)
-            .padding(.top, 6)
         }
     }
 
@@ -216,17 +275,11 @@ struct VtxosView: View {
 
 extension VtxoList {
     /// A short span for the expiry line's ticks and the next-expiry line: "6 h", "3 d", "2 wk".
-    static func span(_ blocks: Int64, locale: String) -> String {
+    static func span(_ blocks: Int64, span: Int64, locale: String) -> String {
         if blocks < 6 { return L10n.text("under an hour", locale: locale) }
-        if blocks < 144 { return L10n.text("{n} h", blocks / 6, locale: locale) }
-        if blocks < 1_008 { return L10n.text("{n} d", blocks / 144, locale: locale) }
+        if span < 288 || blocks < 144 { return L10n.text("{n} h", blocks / 6, locale: locale) }
+        if span < 2016 || blocks < 1_008 { return L10n.text("{n} d", blocks / 144, locale: locale) }
         return L10n.text("{n} wk", blocks / 1_008, locale: locale)
-    }
-
-    /// The expiry line's ticks: whole weeks, days or hours (as Android steps them), at most five, none past [span].
-    static func ticks(_ span: Int64) -> [Int64] {
-        let step: Int64 = span >= 1_008 ? 1_008 : span >= 144 ? 144 : max(6, span / 30 * 6)
-        return (0...4).map { $0 * step }.filter { $0 <= span }
     }
 
     /// The next-expiry line's span, as Android words it: "under an hour", "6 hours", "3 days".
@@ -271,38 +324,61 @@ struct VtxoRow: View {
     var selecting = false
     var selected = false
     var hairline = true
+    let fraction: Double
+    let focused: Bool
+    @Environment(\.colorScheme) private var scheme
     let action: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
 
+    @ViewBuilder private var avatar: some View {
+        if selecting {
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)
+                .font(.system(size: 24))
+                .foregroundStyle(vtxo.refreshable ? NoahTokens.Colors.foreground : NoahTokens.Colors.hairline)
+                .frame(width: 42, height: 42)
+        } else {
+            VtxoAvatar(vtxo: vtxo, unit: app.amountUnit, size: 42)
+                .overlay {
+                    if vtxo.state != "Locked" {
+                        Circle().trim(from: 0, to: fraction).stroke(VtxoList.isDue(vtxo) ? NoahTokens.Colors.orange : Color.tide(scheme),
+                                                                    style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                            .rotationEffect(.degrees(-90)).padding(1.5)
+                    }
+                }
+        }
+    }
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                if selecting {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)
-                        .font(.system(size: 24))
-                        .foregroundStyle(vtxo.refreshable ? NoahTokens.Colors.foreground : NoahTokens.Colors.hairline)
-                        .frame(width: 42, height: 42)
-                } else {
-                    VtxoAvatar(vtxo: vtxo, unit: app.amountUnit, size: 42)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: VtxoList.status(vtxo, locale: locale.identifier)).noahText(SettingsText.value)
+                avatar
+                let label = VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: vtxo.inPendingRound ? L10n.text("Pending In Round", locale: locale.identifier)
+                        : VtxoList.status(vtxo, locale: locale.identifier)).noahText(SettingsText.value)
+                        .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(vtxo.expired && vtxo.state != "Locked" ? NoahTokens.Colors.failure : NoahTokens.Colors.foreground)
-                    Text(verbatim: L10n.text(
-                        "Block {height} · {id}",
-                        vtxo.expiry.formatted(.number.locale(locale)),
-                        String(vtxo.id.prefix(6)) + "…",
-                        locale: locale.identifier))
+                    Text(verbatim: L10n.text("Block {height}", vtxo.expiry.formatted(.number.locale(locale)), locale: locale.identifier))
                         .noahText(HomeText.footnote).foregroundStyle(NoahTokens.Colors.muted)
                 }
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Text(verbatim: app.isBalanceHidden ? "••••" : BitcoinAmount.format(sats: Int64(clamping: vtxo.amount), unit: app.amountUnit, locale: locale))
+                let amount = Text(verbatim: app.isBalanceHidden ? "••••" : BitcoinAmount.format(
+                    sats: Int64(clamping: vtxo.amount),
+                    unit: app.amountUnit,
+                    locale: locale))
                     .noahText(HomeText.amount).monospacedDigit()
                     .foregroundStyle(vtxo.state == "Locked" ? NoahTokens.Colors.muted : NoahTokens.Colors.foreground)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { label; Spacer(minLength: 0); amount }
+                    VStack(alignment: .leading, spacing: 3) { label; amount }.padding(.vertical, 8)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !selecting {
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        .foregroundStyle(NoahTokens.Colors.muted).accessibilityHidden(true)
+                }
             }
-            .frame(height: 66)
+            .frame(minHeight: 66)
+            .background(focused ? Color.tide(scheme).opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) { if hairline { HomeHairline().padding(.leading, 56) } }
         }
@@ -336,142 +412,6 @@ struct VtxoAvatar: View {
             }
         }
         .accessibilityHidden(true)
-    }
-}
-
-/// Where the expiry line's dots go (Android's `ExpiryLineStack` matches it): largest first, each
-/// resting on the baseline and, while it touches one placed before it, rising in 1.5 pt steps (60 at
-/// most) until it clears it by 1.5 pt. The line is as tall as its highest ring needs, never under 80 pt;
-/// the extra height goes above the baseline, so the axis and its labels stay put.
-enum VtxoTimelineStack {
-    struct Dot: Equatable {
-        /// Its VTXO's index in the amounts placed.
-        let index: Int
-        let x: Double
-        let radius: Double
-        /// The centre's height above the baseline.
-        let lift: Double
-    }
-
-    struct Placement: Equatable {
-        /// In the order they're placed and drawn: largest first, ties in list order.
-        let dots: [Dot]
-        let height: Double
-    }
-
-    /// The line's height before stacking needed more.
-    static let minimumHeight = 80.0
-    /// Baseline to the bottom edge: the axis, its ticks and labels.
-    static let below = 30.0
-    /// Clear space above the highest ring, as the due band's inset from the top.
-    static let margin = 6.0
-    /// How far a due VTXO's orange ring reaches past its dot: 2.5 out, plus half its 2 pt stroke.
-    static let ring = 3.5
-
-    /// 3 to 10 by the square root of its share of the largest.
-    static func radius(_ amount: UInt64, largest: UInt64) -> Double {
-        3 + 7 * (Double(amount) / Double(max(largest, 1))).squareRoot()
-    }
-
-    /// `x` places a dot of that radius by its VTXO's index; stacking only ever moves dots up.
-    static func place(amounts: [UInt64], x: (_ index: Int, _ radius: Double) -> Double) -> Placement {
-        let largest = amounts.max() ?? 1
-        let order = amounts.indices.sorted { amounts[$0] == amounts[$1] ? $0 < $1 : amounts[$0] > amounts[$1] }
-        var dots: [Dot] = []
-        for index in order {
-            let radius = Self.radius(amounts[index], largest: largest), at = x(index, radius)
-            var lift = radius
-            for _ in 0..<60 where dots.contains(where: { hypot($0.x - at, $0.lift - lift) < $0.radius + radius + 1.5 }) {
-                lift += 1.5
-            }
-            dots.append(Dot(index: index, x: at, radius: radius, lift: lift))
-        }
-        let top = dots.map { $0.lift + $0.radius + ring }.max() ?? 0
-        return Placement(dots: dots, height: max(minimumHeight, below + top + margin))
-    }
-}
-
-/// Every VTXO placed by blocks left, sized by amount; the expiring ones ringed in orange inside
-/// the shaded refresh window, locked ones dashed. Tall enough for its stacked dots.
-private struct VtxoTimeline: View {
-    let vtxos: [VtxoModel]
-    let threshold: UInt32
-    @Environment(\.locale) private var locale
-
-    var body: some View {
-        let lefts = vtxos.map { max(0, Int64($0.expiry) - Int64($0.tip)) }
-        let span = max(lefts.max() ?? 0, Int64(threshold) * 4, 24)
-        VtxoTimelineFrame(amounts: vtxos.map(\.amount), lefts: lefts, span: span) {
-            Canvas { context, size in
-                draw(context, size: size, lefts: lefts, span: span)
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel(Text(L10n.text("When your VTXOs expire", locale: locale.identifier)))
-    }
-
-    private func draw(_ context: GraphicsContext, size: CGSize, lefts: [Int64], span: Int64) {
-        let x0: CGFloat = 6, x1 = size.width - 6, base = size.height - VtxoTimelineStack.below
-        func x(_ blocks: Int64) -> CGFloat { VtxoTimelineFrame.x(blocks, span: span, width: size.width) }
-        if vtxos.contains(where: VtxoList.isDue) {
-            context.fill(Path(roundedRect: CGRect(x: x0, y: 6, width: x(Int64(threshold)) - x0 + 4, height: base - 6), cornerRadius: 4),
-                         with: .color(NoahTokens.Colors.orangeTint))
-        }
-        context.fill(Path(CGRect(x: x0, y: base + 6, width: x1 - x0, height: 1)), with: .color(NoahTokens.Colors.hairline))
-        for blocks in VtxoList.ticks(span) {
-            let at = x(blocks)
-            context.fill(Path(CGRect(x: at - 0.5, y: base + 3, width: 1, height: 6)), with: .color(NoahTokens.Colors.muted))
-            let label = blocks == 0 ? L10n.text("Now", locale: locale.identifier) : VtxoList.span(blocks, locale: locale.identifier)
-            let text = context.resolve(Text(verbatim: label).font(NoahTokens.Typography.caption.font(size: 11)).foregroundStyle(NoahTokens.Colors.muted))
-            let width = text.measure(in: size).width
-            context.draw(text, at: CGPoint(x: blocks == 0 ? at : min(at - width / 2, size.width - width), y: base + 22), anchor: .leading)
-        }
-        for placed in VtxoTimelineFrame.stack(amounts: vtxos.map(\.amount), lefts: lefts, span: span, width: size.width).dots {
-            let vtxo = vtxos[placed.index], radius = CGFloat(placed.radius)
-            let center = CGPoint(x: placed.x, y: base - placed.lift)
-            let dot = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-            if vtxo.state == "Locked" {
-                context.stroke(dot, with: .color(NoahTokens.Colors.foreground), style: StrokeStyle(lineWidth: 1.4, dash: [2.5, 2]))
-            } else {
-                let due = VtxoList.isDue(vtxo)
-                context.fill(dot, with: .color(NoahTokens.Colors.foreground.opacity(due ? 1 : 0.85)))
-                if due {
-                    let ring = radius + 2.5
-                    context.stroke(Path(ellipseIn: CGRect(x: center.x - ring, y: center.y - ring, width: ring * 2, height: ring * 2)),
-                                   with: .color(NoahTokens.Colors.orange), lineWidth: 2)
-                }
-            }
-        }
-    }
-}
-
-/// Gives the expiry line the height its dots need at the width it's offered.
-private struct VtxoTimelineFrame: Layout {
-    let amounts: [UInt64]
-    let lefts: [Int64]
-    let span: Int64
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews _: Subviews, cache _: inout ()) -> CGSize {
-        let width = proposal.replacingUnspecifiedDimensions().width
-        guard width.isFinite else { return CGSize(width: width, height: VtxoTimelineStack.minimumHeight) }
-        return CGSize(width: width, height: Self.stack(amounts: amounts, lefts: lefts, span: span, width: width).height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
-        for subview in subviews { subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
-    }
-
-    /// A VTXO's place on the line by blocks left.
-    static func x(_ blocks: Int64, span: Int64, width: CGFloat) -> CGFloat {
-        let x0: CGFloat = 6, x1 = width - 6
-        return x0 + (x1 - x0) * CGFloat(min(blocks, span)) / CGFloat(span)
-    }
-
-    /// The dots at this width, each kept clear of the ends.
-    static func stack(amounts: [UInt64], lefts: [Int64], span: Int64, width: CGFloat) -> VtxoTimelineStack.Placement {
-        VtxoTimelineStack.place(amounts: amounts) { index, radius in
-            Double(min(max(x(lefts[index], span: span, width: width), 6 + radius), width - 6 - radius))
-        }
     }
 }
 

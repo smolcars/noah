@@ -1,5 +1,7 @@
 package com.noahwallet.onchain
 
+import com.noahwallet.fixtures.SharedFixtures
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -51,6 +53,44 @@ class VtxoRulesTest {
         assertEquals(VtxoRules.Left.Hours(24), VtxoRules.left(143))
         assertEquals(VtxoRules.Left.Days(1), VtxoRules.left(144))
         assertEquals(VtxoRules.Left.Days(29), VtxoRules.left(4_176))
+    }
+
+    @Test fun expiryAxisFollowsTheServerAndOutstandingOutputs() {
+        for (example in SharedFixtures.load("vtxo-tide")) {
+            val input = example.input.jsonObject
+            val expected = example.expected.jsonObject
+            val scale = TideScale(input.getValue("lifetime").jsonPrimitive.longOrNull, input.getValue("longest").jsonPrimitive.long,
+                input.getValue("threshold").jsonPrimitive.long)
+            assertEquals(example.name, expected.getValue("span").jsonPrimitive.long, scale.span)
+            assertEquals(example.name, expected.getValue("ticks").jsonArray.map { it.jsonPrimitive.long }, scale.ticks())
+        }
+    }
+
+    @Test fun everyOutputSharingAnExpiryCanBeInspected() {
+        val coins = (0 until 12).map { vtxo(it.toString(), 220) }
+        for (hidden in listOf(true, false)) {
+            val plot = TidePlot(coins, TideScale(144, 120, 12), hidden, 320f)
+            val seen = mutableSetOf<String>()
+            for (dot in plot.dots) {
+                var selected: String? = null
+                for (output in dot.outputs) {
+                    val coin = output.coin
+                    selected = plot.closest(dot.point, selected)
+                    assertEquals(coin.id, selected)
+                    seen.add(coin.id)
+                }
+                assertNull(plot.closest(dot.point, selected))
+            }
+            assertEquals(coins.map { it.id }.toSet(), seen)
+        }
+    }
+
+    @Test fun sharedMarkerPreservesTheLaterOutputTime() {
+        val coins = (0 until 4).map { vtxo(it.toString(), 220) } + vtxo("later", 228)
+        val plot = TidePlot(coins, TideScale(144, 128, 12), hidden = false, width = 320f)
+        val marker = plot.dots.single { it.outputs.size > 1 }
+        assertEquals(250f, marker.point.x, .001f)
+        assertEquals(265f, marker.outputs.single { it.coin.id == "later" }.axisX, .001f)
     }
 
     @Test fun expiringVtxoQueuedInPendingRoundIsNotDueOrExpiring() {

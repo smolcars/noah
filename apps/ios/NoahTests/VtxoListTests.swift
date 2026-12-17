@@ -65,10 +65,58 @@ struct VtxoListTests {
         #expect(VtxoList.expiresIn(120, locale: "en") == "Expires in 20 hours")
         #expect(VtxoList.expiresIn(6, locale: "en") == "Expires in 1 hour")
         #expect(VtxoList.expiresIn(4_176, locale: "en") == "Expires in 29 days")
-        #expect(VtxoList.span(1_008, locale: "en") == "1 wk")
-        #expect(VtxoList.ticks(3_600) == [0, 1_008, 2_016, 3_024], "25 days: whole weeks, not quarters")
-        #expect(VtxoList.ticks(500) == [0, 144, 288, 432])
-        #expect(VtxoList.ticks(24) == [0, 6, 12, 18, 24])
+        #expect(VtxoList.span(1_008, span: 4032, locale: "en") == "1 wk")
+        #expect(VtxoList.span(144, span: 144, locale: "en") == "24 h")
+        #expect(VtxoList.expiresIn(1395, locale: "en") == "Expires in 10 days")
+        #expect(VtxoList.timeLeft(1395, locale: "en") == "10 days")
+    }
+
+    @Test func expiryAxisFollowsTheServerAndOutstandingOutputs() throws {
+        struct Input: Decodable {
+            let lifetime: Int64?
+            let longest: Int64
+            let threshold: Int64
+        }
+        struct Expected: Decodable {
+            let span: Int64
+            let ticks: [Int64]
+        }
+        for example in try Fixtures.load("vtxo-tide", input: Input.self, expected: Expected.self) {
+            let input = example.input
+            let scale = TideScale(lifetime: input.lifetime, longest: input.longest, threshold: input.threshold)
+            #expect(scale.span == example.expected.span)
+            #expect(TideScale.ticks(scale.span) == example.expected.ticks)
+        }
+    }
+
+    @Test func everyOutputSharingAnExpiryCanBeInspected() {
+        let coins = (0..<12).map { Self.vtxo(String($0), 1000, expiry: 1120) }
+        let scale = TideScale(lifetime: 144, longest: 120, threshold: 12)
+        for hidden in [true, false] {
+            let plot = TidePlot(coins: coins, scale: scale, hidden: hidden, width: 320)
+            var seen = Set<String>()
+            for dot in plot.dots {
+                var selected: String?
+                for output in dot.outputs {
+                    let coin = output.coin
+                    selected = plot.closest(dot.point, after: selected)
+                    #expect(coin.id == selected)
+                    seen.insert(coin.id)
+                }
+                #expect(plot.closest(dot.point, after: selected) == nil)
+            }
+            #expect(seen == Set(coins.map(\.id)))
+        }
+    }
+
+    @Test func sharedMarkerPreservesTheLaterOutputTime() throws {
+        let coins = (0..<4).map { Self.vtxo(String($0), 1000, expiry: 1120) }
+            + [Self.vtxo("later", 1000, expiry: 1128)]
+        let scale = TideScale(lifetime: 144, longest: 128, threshold: 12)
+        let plot = TidePlot(coins: coins, scale: scale, hidden: false, width: 320)
+        let marker = try #require(plot.dots.first { $0.outputs.count > 1 })
+        #expect(marker.point.x == 250)
+        #expect(marker.outputs.first { $0.coin.id == "later" }?.axisX == 265)
     }
 
     @Test func expiringVtxoQueuedInPendingRoundIsNotDueOrExpiring() {
