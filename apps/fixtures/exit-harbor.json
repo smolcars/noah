@@ -1,0 +1,39 @@
+{
+  "cases": [
+    {
+      "name": "return to a long wait after 68 new blocks",
+      "input": { "start": 947000, "target": 947144, "tip": 947101, "previous": 947033 },
+      "expected": { "elapsed": 101, "left": 43, "added": 68 }
+    },
+    {
+      "name": "short network wait with no change",
+      "input": { "start": 501, "target": 513, "tip": 512, "previous": 512 },
+      "expected": { "elapsed": 11, "left": 1 }
+    },
+    {
+      "name": "tip alone cannot open the bridge even after the target",
+      "input": { "start": 101, "target": 102, "tip": 105 },
+      "expected": { "elapsed": 1, "left": 0 }
+    },
+    {
+      "name": "a reorg winds the meter back without reporting a gain",
+      "input": { "start": 100, "target": 117, "tip": 104, "previous": 111 },
+      "expected": { "elapsed": 4, "left": 13 }
+    },
+    {
+      "name": "a tip behind the exit cannot measure progress",
+      "input": { "start": 200, "target": 212, "tip": 199 },
+      "expected": {}
+    },
+    {
+      "name": "unknown start does not assume a default lifetime",
+      "input": { "target": 386, "tip": 381 },
+      "expected": {}
+    },
+    {
+      "name": "zero length lock is not a measurable wait",
+      "input": { "start": 370, "target": 370, "tip": 370 },
+      "expected": {}
+    }
+  ]
+}

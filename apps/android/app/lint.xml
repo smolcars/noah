@@ -18,6 +18,7 @@
     </issue>
     <!-- Both apps load these same PNGs. iOS bundles them as named images. -->
     <issue id="ConvertToWebp">
+        <ignore regexp="assets/harbor/drawable-nodpi/harbor_(dark|light)\.png$" />
         <ignore regexp="assets/appearance/drawable-nodpi/appearance_(dark|light|thumb)\.png$" />
     </issue>
     <!-- Generated, machine-translated values-*/ resources. -->

@@ -448,6 +448,7 @@
   <string name="gt_d17d84a604994b72">"출금"</string>
   <string name="gt_3a43bf4b2c39d1e6">"출금이 취소됐어요"</string>
   <string name="gt_b17b4e5b1642d246">"출금이 취소되었습니다. VTXO는 계속 사용할 수 있습니다."</string>
+  <string name="gt_4b3cf44a4c697b3d">"출금 거래 확인됨"</string>
   <string name="gt_1efedf4f4378da10">"출금 대기 블록 수"</string>
   <string name="gt_22b3b7a335275593">"출금 깊이"</string>
   <string name="gt_37566aa4ce592457">"출금 상세 정보"</string>
@@ -1294,7 +1295,6 @@
   <string name="gt_8a046cc90ab0a981">"동기화 중…"</string>
   <string name="gt_28c83220eb3316b6">"시스템 설정"</string>
   <string name="gt_c76e6790bc5b4018">"사용 중"</string>
-  <string name="gt_857736cb0056f6bc">"하루 이상 걸려요"</string>
   <string name="gt_acdd1e734125f341">"Telegram"</string>
   <string name="gt_be8494fb38fef6d7">"테스트 후 저장"</string>
   <string name="gt_e806a291cfc3e61f">"테스트 중"</string>
@@ -1349,10 +1349,10 @@
   <string name="gt_fd04d8103140aa83">"지갑 상태나 수수료가 변경되었거나 견적이 만료되었습니다. 확정하기 전에 다시 검토하세요."</string>
   <string name="gt_be11c0d9d86f778e">"지갑을 복원하는 단어예요."</string>
   <string name="gt_d05e4b12e63fdf63">"상대의 영수증으로 잠금 해제"</string>
-  <string name="gt_cd0b2d8136476cb0">"그다음 청구하기까지 하루쯤 기다려요."</string>
   <string name="gt_a8788032dbf14dad">"그다음 청구하기까지 %1$s블록을 기다려요."</string>
   <string name="gt_9cc11d41c56f8fed">"결제 금액과 수수료를 충당할 확정된 온체인 자금이 부족합니다. 금액을 줄이거나 확정을 기다리세요."</string>
   <string name="gt_2f536a74d5111f93">"이번 입금에 사용되는 소액 코인이 너무 많습니다. 더 적은 금액으로 시도해 주세요."</string>
+  <string name="gt_5c31b026d880b0dd">"청구하기 전에 대기 기간이 있습니다."</string>
   <string name="gt_e05786d8bf8e865c">"이 코인은 사용할 수 없거나 검토 중인 다른 결제에 사용하도록 예약되어 있습니다. 해당 결제의 검토 화면을 닫고 다시 시도하세요."</string>
   <string name="gt_7689ea8bed273cfe">"이 정기 결제들은 이전 지갑에 속합니다. 내역은 보존되어 있지만 실행할 수는 없습니다. 해당 결제를 취소하고 이 지갑에서 새 일정을 만드세요."</string>
   <string name="gt_2f1c3676c41f927f">"이 단어들은 올바른 문구가 아닙니다."</string>
@@ -1504,6 +1504,7 @@
   <string name="gt_5c5fe5dc2e3dc1d5">"regtest에서 Bitcoin 잔액 확인"</string>
   <string name="gt_b39c9deaef6ea38e">"signet에서 Bitcoin 잔액 확인"</string>
   <string name="gt_26407c9ad240b551">"시드 문구 보기"</string>
+  <string name="gt_116bee0da9c17d35">"블록 확인 대기"</string>
   <string name="gt_0c6da2b7449f5e54">"현재 지갑 작업이 완료된 후 엔드포인트를 변경하세요."</string>
   <string name="gt_99c1ee35d68e7feb">"지갑이 준비될 때까지 기다린 후 새로고침하세요."</string>
   <string name="gt_6e293a8c009e0011">"대기 중"</string>
@@ -1515,6 +1516,7 @@
   <string name="gt_14c805ec3e8cb07b">"보안 저장소 대기 중"</string>
   <string name="gt_d99bd370a6d72213">"보안 저장소에 접근할 수 있을 때까지 기다리는 중입니다. 기기 잠금을 해제하고 다시 시도하세요."</string>
   <string name="gt_706eee3cfecc480a">"타임락 대기 중"</string>
+  <string name="gt_fc9dedf76b1f8060">"청구 대기 중"</string>
   <plurals name="gt_985fc1ec623fd8b3">
     <item quantity="one">"대기 중 · %1$s블록 · %2$s"</item>
     <item quantity="other">"대기 중 · %1$s블록 · %2$s"</item>
@@ -1623,7 +1625,6 @@
   <string name="gt_f195f8e226312c3a">"모든 준비가 끝났어요"</string>
   <string name="gt_bbeebd879e1dff69">"Z"</string>
   <string name="gt_dd08cc2f66a96442">"이것 없이 블록이 나옴"</string>
-  <string name="gt_fe453fd2b1186bf1">"약 하루"</string>
   <string name="gt_424efd5bb8022cc0">"약 %1$s"</string>
   <string name="gt_be1b2b66aa641023">"온체인에 %1$s 추가"</string>
   <string name="gt_fad1a84d93219308">"이미 비트코인에 있음"</string>
@@ -1699,6 +1700,10 @@
     <item quantity="one">"%1$s블록"</item>
     <item quantity="other">"%1$s블록"</item>
   </plurals>
+  <plurals name="gt_d227abc7f868c6e5">
+    <item quantity="one">"%1$s블록 남음"</item>
+    <item quantity="other">"%1$s블록 남음"</item>
+  </plurals>
   <plurals name="gt_ea278da1c77f8803">
     <item quantity="one">"이것 없이 %1$s블록"</item>
     <item quantity="other">"이것 없이 %1$s블록"</item>
@@ -1730,7 +1735,12 @@
     <item quantity="other">"보낼 트랜잭션 %1$s개 남음"</item>
   </plurals>
   <string name="gt_76c569f37720fa3d">"%1$s번 더 누르면 디버그가 켜져요"</string>
+  <plurals name="gt_73eac48485b92c18">
+    <item quantity="one">"마지막 확인 이후 %1$s블록 추가"</item>
+    <item quantity="other">"마지막 확인 이후 %1$s블록 추가"</item>
+  </plurals>
   <string name="gt_3612e1cd7501afab">"%1$s/%2$s"</string>
+  <string name="gt_36e4fac74425f83f">"총 %2$s블록 중 %1$s블록"</string>
   <string name="gt_9253a82d313a4ac7">"%2$s개 중 %1$s개 블록에 포함"</string>
   <plurals name="gt_cbc409d6a950d6e9">
     <item quantity="one">"온체인 결제 %1$s건을 CSV 파일로 내보냅니다."</item>

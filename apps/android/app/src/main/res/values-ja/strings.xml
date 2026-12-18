@@ -448,6 +448,7 @@
   <string name="gt_d17d84a604994b72">"出金"</string>
   <string name="gt_3a43bf4b2c39d1e6">"出金をキャンセルしました"</string>
   <string name="gt_b17b4e5b1642d246">"退出をキャンセルしました。VTXOは引き続き使用できます。"</string>
+  <string name="gt_4b3cf44a4c697b3d">"退出が承認されました"</string>
   <string name="gt_1efedf4f4378da10">"出金待機ブロック数"</string>
   <string name="gt_22b3b7a335275593">"退出の深度"</string>
   <string name="gt_37566aa4ce592457">"出金の詳細"</string>
@@ -1294,7 +1295,6 @@
   <string name="gt_8a046cc90ab0a981">"同期中…"</string>
   <string name="gt_28c83220eb3316b6">"システム設定"</string>
   <string name="gt_c76e6790bc5b4018">"使用済み"</string>
-  <string name="gt_857736cb0056f6bc">"1日以上かかります"</string>
   <string name="gt_acdd1e734125f341">"Telegram"</string>
   <string name="gt_be8494fb38fef6d7">"テストして保存"</string>
   <string name="gt_e806a291cfc3e61f">"テスト中"</string>
@@ -1349,10 +1349,10 @@
   <string name="gt_fd04d8103140aa83">"ウォレットや手数料が変更されたか、見積もりの有効期限が切れました。確定する前に、もう一度確認してください。"</string>
   <string name="gt_be11c0d9d86f778e">"ウォレットを復元するための単語です。"</string>
   <string name="gt_d05e4b12e63fdf63">"相手の受領証明でロック解除"</string>
-  <string name="gt_cd0b2d8136476cb0">"その後、受け取れるまで約1日待ちます。"</string>
   <string name="gt_a8788032dbf14dad">"その後、受け取れるまで%1$sブロック待ちます。"</string>
   <string name="gt_9cc11d41c56f8fed">"この金額と手数料を賄うだけの確認済みのオンチェーン資金がありません。金額を減らすか、確認をお待ちください。"</string>
   <string name="gt_2f536a74d5111f93">"今回のArkへの入金には少額のコインが多すぎます。金額を減らしてお試しください。"</string>
+  <string name="gt_5c31b026d880b0dd">"受け取るまでに待機期間があります。"</string>
   <string name="gt_e05786d8bf8e865c">"これらのコインは利用できないか、確認中の別の支払いで確保されています。その確認画面を閉じてから、もう一度お試しください。"</string>
   <string name="gt_7689ea8bed273cfe">"これらの定期支払いは以前のウォレットのものです。保存されていますが、実行できません。これらをキャンセルし、このウォレット用に新しい支払いスケジュールを作成してください。"</string>
   <string name="gt_2f1c3676c41f927f">"これらの単語は有効なフレーズになりません。"</string>
@@ -1504,6 +1504,7 @@
   <string name="gt_5c5fe5dc2e3dc1d5">"regtestのBitcoin残高を確認"</string>
   <string name="gt_b39c9deaef6ea38e">"signetのBitcoin残高を確認"</string>
   <string name="gt_26407c9ad240b551">"シードフレーズを表示"</string>
+  <string name="gt_116bee0da9c17d35">"承認を待つ"</string>
   <string name="gt_0c6da2b7449f5e54">"現在のウォレット操作が完了してからエンドポイントを変更してください。"</string>
   <string name="gt_99c1ee35d68e7feb">"ウォレットの準備ができるまで待ってから更新してください。"</string>
   <string name="gt_6e293a8c009e0011">"待機中"</string>
@@ -1515,6 +1516,7 @@
   <string name="gt_14c805ec3e8cb07b">"安全な保存領域が利用可能になるのを待っています"</string>
   <string name="gt_d99bd370a6d72213">"安全な保存領域へのアクセスを待っています。端末のロックを解除して、もう一度お試しください。"</string>
   <string name="gt_706eee3cfecc480a">"タイムロック待ち"</string>
+  <string name="gt_fc9dedf76b1f8060">"受け取り待ち"</string>
   <plurals name="gt_985fc1ec623fd8b3">
     <item quantity="one">"待機中 · %1$sブロック · %2$s"</item>
     <item quantity="other">"待機中 · %1$sブロック · %2$s"</item>
@@ -1623,7 +1625,6 @@
   <string name="gt_f195f8e226312c3a">"準備が整いました"</string>
   <string name="gt_bbeebd879e1dff69">"Z"</string>
   <string name="gt_dd08cc2f66a96442">"これを含まないブロックが来ました"</string>
-  <string name="gt_fe453fd2b1186bf1">"約1日"</string>
   <string name="gt_424efd5bb8022cc0">"約%1$s"</string>
   <string name="gt_be1b2b66aa641023">"オンチェーンに%1$sを追加"</string>
   <string name="gt_fad1a84d93219308">"すでにビットコイン上"</string>
@@ -1699,6 +1700,10 @@
     <item quantity="one">"%1$sブロック"</item>
     <item quantity="other">"%1$sブロック"</item>
   </plurals>
+  <plurals name="gt_d227abc7f868c6e5">
+    <item quantity="one">"残り%1$sブロック"</item>
+    <item quantity="other">"残り%1$sブロック"</item>
+  </plurals>
   <plurals name="gt_ea278da1c77f8803">
     <item quantity="one">"これを含まない%1$sブロック"</item>
     <item quantity="other">"これを含まない%1$sブロック"</item>
@@ -1730,7 +1735,12 @@
     <item quantity="other">"あと%1$s件送信"</item>
   </plurals>
   <string name="gt_76c569f37720fa3d">"あと%1$s回でデバッグを有効化"</string>
+  <plurals name="gt_73eac48485b92c18">
+    <item quantity="one">"前回の表示から%1$sブロック進みました"</item>
+    <item quantity="other">"前回の表示から%1$sブロック進みました"</item>
+  </plurals>
   <string name="gt_3612e1cd7501afab">"%1$s/%2$s"</string>
+  <string name="gt_36e4fac74425f83f">"%2$sブロック中%1$sブロック"</string>
   <string name="gt_9253a82d313a4ac7">"%2$s件中%1$s件がブロック内"</string>
   <plurals name="gt_cbc409d6a950d6e9">
     <item quantity="one">"%1$s件のオンチェーン支払いをCSVファイルで書き出します。"</item>

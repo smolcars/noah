@@ -448,6 +448,7 @@
   <string name="gt_d17d84a604994b72">"Uttag"</string>
   <string name="gt_3a43bf4b2c39d1e6">"Uttaget avbröts"</string>
   <string name="gt_b17b4e5b1642d246">"Nöduttaget avbröts. VTXO:n kan fortfarande användas."</string>
+  <string name="gt_4b3cf44a4c697b3d">"Utträdet har bekräftats"</string>
   <string name="gt_1efedf4f4378da10">"Nöduttagsdelta"</string>
   <string name="gt_22b3b7a335275593">"Nöduttagets djup"</string>
   <string name="gt_37566aa4ce592457">"Detaljer om nöduttaget"</string>
@@ -1294,7 +1295,6 @@
   <string name="gt_8a046cc90ab0a981">"Synkroniserar…"</string>
   <string name="gt_28c83220eb3316b6">"Systeminställningar"</string>
   <string name="gt_c76e6790bc5b4018">"Upptaget"</string>
-  <string name="gt_857736cb0056f6bc">"Tar en dag eller mer"</string>
   <string name="gt_acdd1e734125f341">"Telegram"</string>
   <string name="gt_be8494fb38fef6d7">"Testa och spara"</string>
   <string name="gt_e806a291cfc3e61f">"Testar"</string>
@@ -1349,10 +1349,10 @@
   <string name="gt_fd04d8103140aa83">"Plånboken eller avgifterna har ändrats, eller så har prisuppgiften upphört att gälla. Granska uppgifterna igen innan du bekräftar."</string>
   <string name="gt_be11c0d9d86f778e">"Orden som återställer din plånbok."</string>
   <string name="gt_d05e4b12e63fdf63">"Deras kvitto låser upp den"</string>
-  <string name="gt_cd0b2d8136476cb0">"Sedan en väntan på ungefär en dag innan du kan lösa in."</string>
   <string name="gt_a8788032dbf14dad">"Sedan en väntan på %1$s block innan du kan lösa in."</string>
   <string name="gt_9cc11d41c56f8fed">"Det finns inte tillräckligt med bekräftade medel på blockkedjan för beloppet och avgifterna. Minska beloppet eller vänta på bekräftelse."</string>
   <string name="gt_2f536a74d5111f93">"Det finns för många små mynt för den här insättningen. Försök med ett mindre belopp."</string>
+  <string name="gt_5c31b026d880b0dd">"Du behöver vänta innan du kan lösa in."</string>
   <string name="gt_e05786d8bf8e865c">"De här medlen är inte tillgängliga eller är reserverade för en annan betalning som granskas. Stäng den granskningen och försök sedan igen."</string>
   <string name="gt_7689ea8bed273cfe">"De här återkommande betalningarna tillhör en tidigare plånbok. De är sparade men kan inte genomföras. Avbryt dem och skapa nya scheman för den här plånboken."</string>
   <string name="gt_2f1c3676c41f927f">"Orden bildar ingen giltig fras."</string>
@@ -1504,6 +1504,7 @@
   <string name="gt_5c5fe5dc2e3dc1d5">"Visa ditt Bitcoin-saldo på regtest"</string>
   <string name="gt_b39c9deaef6ea38e">"Visa ditt Bitcoin-saldo på signet"</string>
   <string name="gt_26407c9ad240b551">"Visa din återställningsfras"</string>
+  <string name="gt_116bee0da9c17d35">"Vänta på bekräftelser"</string>
   <string name="gt_0c6da2b7449f5e54">"Vänta tills den pågående plånboksåtgärden är klar innan du ändrar slutpunkten."</string>
   <string name="gt_99c1ee35d68e7feb">"Vänta tills plånboken är redo och uppdatera sedan."</string>
   <string name="gt_6e293a8c009e0011">"Väntar"</string>
@@ -1515,6 +1516,7 @@
   <string name="gt_14c805ec3e8cb07b">"Väntar på säker lagring"</string>
   <string name="gt_d99bd370a6d72213">"Väntar på åtkomst till säker lagring. Lås upp enheten och försök igen."</string>
   <string name="gt_706eee3cfecc480a">"Väntar på tidslåset"</string>
+  <string name="gt_fc9dedf76b1f8060">"Väntar på inlösen"</string>
   <plurals name="gt_985fc1ec623fd8b3">
     <item quantity="one">"Väntar · %1$s block · %2$s"</item>
     <item quantity="other">"Väntar · %1$s block · %2$s"</item>
@@ -1623,7 +1625,6 @@
   <string name="gt_f195f8e226312c3a">"Allt är klart"</string>
   <string name="gt_bbeebd879e1dff69">"Z"</string>
   <string name="gt_dd08cc2f66a96442">"ett block kom utan den"</string>
-  <string name="gt_fe453fd2b1186bf1">"ungefär en dag"</string>
   <string name="gt_424efd5bb8022cc0">"ungefär %1$s"</string>
   <string name="gt_be1b2b66aa641023">"lägg till %1$s på blockkedjan"</string>
   <string name="gt_fad1a84d93219308">"redan på Bitcoin"</string>
@@ -1699,6 +1700,10 @@
     <item quantity="one">"%1$s block"</item>
     <item quantity="other">"%1$s block"</item>
   </plurals>
+  <plurals name="gt_d227abc7f868c6e5">
+    <item quantity="one">"%1$s block kvar"</item>
+    <item quantity="other">"%1$s block kvar"</item>
+  </plurals>
   <plurals name="gt_ea278da1c77f8803">
     <item quantity="one">"%1$s block utan den"</item>
     <item quantity="other">"%1$s block utan den"</item>
@@ -1730,7 +1735,12 @@
     <item quantity="other">"%1$s kvar att skicka"</item>
   </plurals>
   <string name="gt_76c569f37720fa3d">"%1$s till för att slå på felsökning"</string>
+  <plurals name="gt_73eac48485b92c18">
+    <item quantity="one">"%1$s nytt block sedan ditt senaste besök"</item>
+    <item quantity="other">"%1$s nya block sedan ditt senaste besök"</item>
+  </plurals>
   <string name="gt_3612e1cd7501afab">"%1$s av %2$s"</string>
+  <string name="gt_36e4fac74425f83f">"%1$s av %2$s block"</string>
   <string name="gt_9253a82d313a4ac7">"%1$s av %2$s i block"</string>
   <plurals name="gt_cbc409d6a950d6e9">
     <item quantity="one">"%1$s betalning på kedjan som CSV-fil."</item>

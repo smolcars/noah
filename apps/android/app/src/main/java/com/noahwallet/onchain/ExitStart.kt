@@ -36,6 +36,9 @@ internal fun ExitStartPage(app: AppModel, nav: SettingsNav, ids: List<String>) {
     ExitStartScreen(model, nav, ids, app.isWalletSuspended, rememberExitDelta(app), { money(app, it) }) { OnchainStatus(app, model) }
 }
 
+/** Each output keeps its issuance terms. For the whole batch, show the longest lock. */
+internal fun reviewDelta(outputs: List<VtxoModel>, fallback: Long?) = outputs.maxOfOrNull { it.exitDelta } ?: fallback
+
 /** The start page on [model] (its review, the hold and where it leaves to), apart from [AppModel] so a device test drives it. */
 @Composable
 internal fun ExitStartScreen(model: OnchainModel, nav: SettingsNav, ids: List<String>, suspended: Boolean, delta: Long?, money: (Long) -> String,
@@ -50,8 +53,9 @@ internal fun ExitStartScreen(model: OnchainModel, nav: SettingsNav, ids: List<St
         val live = model.overview?.exits.orEmpty().filter { it.id in ids && it.state !in ExitTimeline.terminal }
         if (!started && !model.busy && live.size == ids.size) nav.replace(if (ids.size == 1) ExitPage(ids.single()) else ExitsPage)
     }
-    ExitStartContent(model.quote, model.estimateFallback, model.overview?.confirmed, model.busy, suspended, delta,
-        money, nav.back, depth = model.overview?.vtxos.orEmpty().filter { it.id in ids }.maxOfOrNull { it.exitDepth.toInt() },
+    val selected = model.overview?.vtxos.orEmpty().filter { it.id in ids }
+    ExitStartContent(model.quote, model.estimateFallback, model.overview?.confirmed, model.busy, suspended, reviewDelta(selected, delta),
+        money, nav.back, depth = selected.maxOfOrNull { it.exitDepth.toInt() },
         reviewAgain = { scope.launch { model.review(OnchainAction.startExit, ids) } },
         withoutEstimate = model::continueWithoutEstimate,
         start = {
@@ -107,12 +111,12 @@ private fun ColumnScope.StartLeading(review: OnchainQuote?, known: OnchainQuote?
     ExitBig(review?.let { tr("Exit {amount}", money(it.amount)) } ?: tr("Exit"), Modifier.padding(top = 6.dp).testTag("exit-start-amount"))
     review?.let { r ->
         val count = trPlural("{n} VTXOs", r.ids.size)
-        Text(listOfNotNull(count, known?.transactions?.let { trPlural("{n} transactions", it) }, tr("about a day")).joinToString(" · "),
+        Text(listOfNotNull(count, known?.transactions?.let { trPlural("{n} transactions", it) }, delta?.let { exitAbout(it) }).joinToString(" · "),
             Modifier.padding(top = 3.dp), style = HomeType.line, color = palette.muted)
     }
     // One branch, the deepest selected VTXO's (a batch's total isn't one path); a round's usual four until it's known.
     val path = depth ?: known?.transactions?.takeIf { review?.ids?.size == 1 }?.toInt() ?: 4
-    if (wide) ExitPicture(ExitScene.sample(path), tr("Your VTXO’s path to the chain"), exitPicture().padding(top = 14.dp))
+    if (wide) HarborPicture(ExitHarbor(ExitHarbor.Scene.anchor, total = path), tr("Your VTXO’s path to the chain"), exitPicture().padding(top = 14.dp))
     // Without an estimate the rail stays but its captions go, so the unknowns and the cancel line stay above the hold.
     else if (review != null) ExitPath(path, review.ids.size > 1, known?.transactions?.toInt(), delta, captions = !review.feesUnknown)
 }
@@ -186,7 +190,7 @@ private fun ExitPath(path: Int, batch: Boolean, count: Int?, delta: Long?, capti
             }
             treeLink(Offset(px, y), Offset(cx - 17, y), 0f, 1f, palette.hairline, 1.5f, 1f, floatArrayOf(3f, 3f), horizontal = true)
             drawCircle(palette.hairline, 13f, Offset(cx, y), style = Stroke(2f))
-            exitPathTicks(cx, y, delta ?: 144, palette.muted)
+            if (delta != null) exitPathTicks(cx, y, delta, palette.muted)
             treePadlock(Offset(cx, y - 1), 12f, 0f, 1f, palette.foreground, palette.background)
             treeLink(Offset(cx + 21, y), Offset(x1 - 36, y), 0f, 1f, palette.hairline, 1.5f, 1f, floatArrayOf(3f, 3f), horizontal = true)
             exitWalletBadge(Offset(x1 - 20, y), palette)
@@ -211,7 +215,7 @@ private fun ExitPathCaptions(count: Int?, batch: Boolean, delta: Long?) {
     // Three columns, one per third of the path; at large text they stack, each caption whole.
     val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.5f
     val captions = listOf(count?.let { trPlural("{n} transactions", it) } to if (batch) tr("shared ones once") else tr("one block each"),
-        delta?.let { trPlural("{n} blocks", it) } to tr("about a day"), tr("Claim") to tr("to another wallet"))
+        delta?.let { trPlural("{n} blocks", it) } to (delta?.let { exitAbout(it) } ?: tr("Timelock")), tr("Claim") to tr("to another wallet"))
     @Composable fun caption(title: String?, line: String, align: androidx.compose.ui.text.style.TextAlign, modifier: Modifier) = Column(modifier) {
         title?.let { Text(it, Modifier.fillMaxWidth(), style = HomeType.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
             color = palette.foreground, textAlign = align) }

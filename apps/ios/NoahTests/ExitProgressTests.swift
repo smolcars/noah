@@ -7,6 +7,87 @@ import Testing
 /// phases and pictures, the inferred needs-funds state, the per-VTXO fee rule and which exits
 /// share a path.
 struct ExitProgressTests {
+    @Test func harborFollowsBarkAcrossVisits() throws {
+        struct Input: Decodable {
+            let start: UInt32?
+            let target: UInt32
+            let tip: UInt32
+            let previous: UInt32?
+        }
+        struct Expected: Decodable {
+            let elapsed: UInt32?
+            let left: UInt32?
+            let added: UInt32?
+        }
+        for test in try Fixtures.load("exit-harbor", input: Input.self, expected: Expected.self) {
+            let input = test.input
+            var progress = ExitProgress(phase: .waiting)
+            progress.claimableHeight = input.target
+            let state = try #require(ExitHarbor.of(progress, start: input.start, tip: input.tip))
+            #expect(state.scene == .bridge)
+            #expect(state.wait?.elapsed == test.expected.elapsed)
+            #expect(state.wait.map { $0.span - $0.elapsed } == test.expected.left)
+            #expect(state.wait?.added(since: input.previous) == test.expected.added)
+        }
+    }
+
+    @Test func reviewUsesSelectedExitDeltas() throws {
+        struct Input: Decodable {
+            let deltas: [UInt32]
+            let fallback: UInt32
+        }
+        struct Expected: Decodable {
+            let review: UInt32
+            let warning: UInt32?
+        }
+        for test in try Fixtures.load("exit-review-delta", input: Input.self, expected: Expected.self) {
+            let coins = test.input.deltas.enumerated().map { index, delta in
+                var coin = Self.vtxo(String(index), 5000)
+                coin.exitDelta = delta
+                return coin
+            }
+            #expect(ExitReviewView.reviewDelta(coins, fallback: test.input.fallback) == test.expected.review)
+            #expect(UnilateralExitView.warningDelta(coins, fallback: test.input.fallback) == test.expected.warning)
+        }
+    }
+
+    @Test func harborKeepsRecentVisitsAcrossReorgs() {
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let visits = HarborVisits(file: file)
+        for index in 0..<64 { visits.record("exit-\(index)", tip: 120) }
+        visits.record("exit-0", tip: 120)
+        visits.record("new", tip: 119)
+        #expect(visits.record("new", tip: 120) == 119)
+        #expect(visits.record("exit-0", tip: 120) == 120)
+        #expect(visits.record("exit-1", tip: 120) == nil)
+        // A file cannot contain another file. An unwritable cache is a first visit.
+        let unavailable = HarborVisits(file: file.appending(path: "unavailable"))
+        #expect(unavailable.record("new", tip: 121) == nil)
+    }
+
+    @Test func harborDropsTheOldLeafWhenProcessingResumes() {
+        var progress = ExitProgress(phase: .mempool)
+        progress.confirmed = 1
+        progress.heights = [100, nil]
+        let harbor = ExitHarbor.of(progress, start: 110, tip: 104)
+        #expect(harbor?.height == 100)
+        #expect(harbor?.wait == nil)
+    }
+
+    @Test func harborOnlySnapsOnceAndOpensOnUnlock() {
+        let pending = ExitHarbor(scene: .pull)
+        let first = ExitHarbor(scene: .pull, confirmed: 1)
+        let second = ExitHarbor(scene: .pull, confirmed: 2)
+        #expect(first.transition(from: pending))
+        #expect(!second.transition(from: first))
+        let locked = ExitHarbor(scene: .bridge)
+        let dock = ExitHarbor(scene: .dock)
+        #expect(dock.transition(from: locked))
+        #expect(!locked.transition(from: dock))
+        #expect(!dock.transition(from: pending))
+    }
+
     static func tx(_ id: String, _ kind: String, height: UInt32? = nil, child: String? = nil, origin: String? = nil) -> ExitDetails.Transaction {
         .init(txid: id, status: .init(kind: kind, child_txid: child, block: height.map { .init(height: $0, hash: "h\($0)") }, origin: origin))
     }

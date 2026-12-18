@@ -1,5 +1,7 @@
 package com.noahwallet.onchain
 
+import com.noahwallet.fixtures.SharedFixtures
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 import com.noahwallet.onchain.ExitActions.Action as a
@@ -7,6 +9,66 @@ import com.noahwallet.onchain.ExitScene.Mark as m
 
 /** exit.md, Testing: bark's states map to phases, the inferred rules, and what the list and Settings show. */
 class ExitStagesTest {
+    @Test fun harborFollowsBarkAcrossVisits() {
+        for (test in SharedFixtures.load("exit-harbor")) {
+            val input = test.input.jsonObject
+            val expected = test.expected.jsonObject
+            val stage = ExitStage(ExitStage.Phase.wait, lockedFrom = input["start"]?.jsonPrimitive?.long,
+                claimableHeight = input.getValue("target").jsonPrimitive.long)
+            val state = requireNotNull(ExitHarbor.of(stage, input.getValue("tip").jsonPrimitive.long))
+            assertEquals(ExitHarbor.Scene.bridge, state.scene)
+            assertEquals(expected["elapsed"]?.jsonPrimitive?.long, state.wait?.elapsed)
+            assertEquals(expected["left"]?.jsonPrimitive?.long, state.wait?.let { it.span - it.elapsed })
+            assertEquals(expected["added"]?.jsonPrimitive?.long, state.wait?.added(input["previous"]?.jsonPrimitive?.long))
+        }
+    }
+
+    @Test fun reviewUsesSelectedExitDeltas() {
+        for (test in SharedFixtures.load("exit-review-delta")) {
+            val input = test.input.jsonObject
+            val coins = input.getValue("deltas").jsonArray.mapIndexed { index, delta ->
+                vtxo(index.toString(), 5_000).copy(exitDelta = delta.jsonPrimitive.long)
+            }
+            val fallback = input.getValue("fallback").jsonPrimitive.long
+            val expected = test.expected.jsonObject
+            assertEquals(expected.getValue("review").jsonPrimitive.long, reviewDelta(coins, fallback))
+            assertEquals(expected["warning"]?.jsonPrimitive?.long, warningDelta(coins, fallback))
+        }
+    }
+
+    @Test fun failedHistoryWritesLeaveTheLastVisitReadable() {
+        var saved: String? = null
+        val visits = HarborVisits({ saved }, { saved = it })
+        visits.record("exit", 100)
+        val readOnly = HarborVisits({ saved }, { throw java.io.IOException("Disk full") })
+        readOnly.record("exit", 105)
+        assertEquals(100L, visits.record("exit", 106))
+    }
+
+    @Test fun harborKeepsRecentVisitsAcrossReorgs() {
+        var saved: String? = null
+        val visits = HarborVisits({ saved }, { saved = it })
+        repeat(64) { visits.record("exit-$it", 120) }
+        visits.record("exit-0", 120)
+        visits.record("new", 119)
+        assertEquals(119L, visits.record("new", 120))
+        assertEquals(120L, visits.record("exit-0", 120))
+        assertNull(visits.record("exit-1", 120))
+    }
+
+    @Test fun harborOnlySnapsOnceAndOpensOnUnlock() {
+        val pending = ExitHarbor(ExitHarbor.Scene.pull)
+        val first = pending.copy(confirmed = 1)
+        val second = pending.copy(confirmed = 2)
+        assertTrue(first.transition(pending))
+        assertFalse(second.transition(first))
+        val locked = ExitHarbor(ExitHarbor.Scene.bridge)
+        val dock = ExitHarbor(ExitHarbor.Scene.dock)
+        assertTrue(dock.transition(locked))
+        assertFalse(locked.transition(dock))
+        assertFalse(dock.transition(pending))
+    }
+
     private fun tx(id: String, kind: String, child: String? = null, block: Long? = null, origin: String? = null) =
         ExitDetails.Transaction(id, ExitDetails.Status(kind, child, block?.let { ExitDetails.Block(it) }, origin))
     private fun processing(tip: Long, vararg txs: ExitDetails.Transaction) = ExitDetails(kind = "processing", tip_height = tip, transactions = txs.toList())

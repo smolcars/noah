@@ -453,6 +453,7 @@
   <string name="gt_d17d84a604994b72">"Salida"</string>
   <string name="gt_3a43bf4b2c39d1e6">"Salida cancelada"</string>
   <string name="gt_b17b4e5b1642d246">"Salida cancelada. El VTXO sigue disponible para gastar."</string>
+  <string name="gt_4b3cf44a4c697b3d">"Salida confirmada"</string>
   <string name="gt_1efedf4f4378da10">"Delta de salida"</string>
   <string name="gt_22b3b7a335275593">"Profundidad de la salida"</string>
   <string name="gt_37566aa4ce592457">"Detalles de la salida"</string>
@@ -1310,7 +1311,6 @@
   <string name="gt_8a046cc90ab0a981">"Sincronizando…"</string>
   <string name="gt_28c83220eb3316b6">"Ajustes del sistema"</string>
   <string name="gt_c76e6790bc5b4018">"No disponible"</string>
-  <string name="gt_857736cb0056f6bc">"Tarda un día o más"</string>
   <string name="gt_acdd1e734125f341">"Telegram"</string>
   <string name="gt_be8494fb38fef6d7">"Probar y guardar"</string>
   <string name="gt_e806a291cfc3e61f">"Probando"</string>
@@ -1365,10 +1365,10 @@
   <string name="gt_fd04d8103140aa83">"La billetera o las comisiones han cambiado, o la cotización ha caducado. Revisa los datos de nuevo antes de confirmar."</string>
   <string name="gt_be11c0d9d86f778e">"Las palabras que restauran tu billetera."</string>
   <string name="gt_d05e4b12e63fdf63">"Su recibo lo desbloquea"</string>
-  <string name="gt_cd0b2d8136476cb0">"Luego una espera de un día para poder reclamar."</string>
   <string name="gt_a8788032dbf14dad">"Luego una espera de %1$s bloques para poder reclamar."</string>
   <string name="gt_9cc11d41c56f8fed">"No hay suficientes fondos confirmados en cadena para cubrir este importe y sus comisiones. Reduce el importe o espera a que se confirmen los fondos."</string>
   <string name="gt_2f536a74d5111f93">"Hay demasiadas monedas de poco valor para este depósito. Prueba con un importe menor."</string>
+  <string name="gt_5c31b026d880b0dd">"Hay un periodo de espera antes de poder reclamar."</string>
   <string name="gt_e05786d8bf8e865c">"Estas monedas no están disponibles o están reservadas para otro pago en revisión. Cierra esa revisión e inténtalo de nuevo."</string>
   <string name="gt_7689ea8bed273cfe">"Estos pagos recurrentes pertenecen a una billetera anterior. Se conservan, pero no pueden ejecutarse. Cancélalos y programa nuevos pagos para esta billetera."</string>
   <string name="gt_2f1c3676c41f927f">"Estas palabras no forman una frase válida."</string>
@@ -1521,6 +1521,7 @@
   <string name="gt_5c5fe5dc2e3dc1d5">"Consulta tu saldo de Bitcoin en regtest"</string>
   <string name="gt_b39c9deaef6ea38e">"Consulta tu saldo de Bitcoin en signet"</string>
   <string name="gt_26407c9ad240b551">"Ver tu frase de recuperación"</string>
+  <string name="gt_116bee0da9c17d35">"Espera las confirmaciones"</string>
   <string name="gt_0c6da2b7449f5e54">"Espera a que termine la operación actual de la billetera antes de cambiar el punto de acceso."</string>
   <string name="gt_99c1ee35d68e7feb">"Espera a que la billetera esté lista y luego actualiza."</string>
   <string name="gt_6e293a8c009e0011">"En espera"</string>
@@ -1532,6 +1533,7 @@
   <string name="gt_14c805ec3e8cb07b">"Esperando al almacenamiento seguro"</string>
   <string name="gt_d99bd370a6d72213">"Esperando al almacenamiento seguro. Desbloquea tu dispositivo e inténtalo de nuevo."</string>
   <string name="gt_706eee3cfecc480a">"Esperando el bloqueo temporal"</string>
+  <string name="gt_fc9dedf76b1f8060">"Esperando para reclamar"</string>
   <plurals name="gt_985fc1ec623fd8b3">
     <item quantity="one">"En espera · %1$s bloque · %2$s"</item>
     <item quantity="many">"En espera · %1$s bloques · %2$s"</item>
@@ -1648,7 +1650,6 @@
   <string name="gt_f195f8e226312c3a">"Todo listo"</string>
   <string name="gt_bbeebd879e1dff69">"Z"</string>
   <string name="gt_dd08cc2f66a96442">"llegó un bloque sin ella"</string>
-  <string name="gt_fe453fd2b1186bf1">"alrededor de un día"</string>
   <string name="gt_424efd5bb8022cc0">"unos %1$s"</string>
   <string name="gt_be1b2b66aa641023">"añade %1$s en cadena"</string>
   <string name="gt_fad1a84d93219308">"ya en Bitcoin"</string>
@@ -1729,6 +1730,11 @@
     <item quantity="many">"%1$s bloques"</item>
     <item quantity="other">"%1$s bloques"</item>
   </plurals>
+  <plurals name="gt_d227abc7f868c6e5">
+    <item quantity="one">"Queda %1$s bloque"</item>
+    <item quantity="many">"Quedan %1$s bloques"</item>
+    <item quantity="other">"Quedan %1$s bloques"</item>
+  </plurals>
   <plurals name="gt_ea278da1c77f8803">
     <item quantity="one">"%1$s bloque sin ella"</item>
     <item quantity="many">"%1$s bloques sin ella"</item>
@@ -1767,7 +1773,13 @@
     <item quantity="other">"%1$s más por enviar"</item>
   </plurals>
   <string name="gt_76c569f37720fa3d">"Faltan %1$s para activar la depuración"</string>
+  <plurals name="gt_73eac48485b92c18">
+    <item quantity="one">"%1$s bloque nuevo desde tu última visita"</item>
+    <item quantity="many">"%1$s bloques nuevos desde tu última visita"</item>
+    <item quantity="other">"%1$s bloques nuevos desde tu última visita"</item>
+  </plurals>
   <string name="gt_3612e1cd7501afab">"%1$s de %2$s"</string>
+  <string name="gt_36e4fac74425f83f">"%1$s de %2$s bloques"</string>
   <string name="gt_9253a82d313a4ac7">"%1$s de %2$s en bloques"</string>
   <plurals name="gt_cbc409d6a950d6e9">
     <item quantity="one">"%1$s pago en cadena como archivo CSV."</item>

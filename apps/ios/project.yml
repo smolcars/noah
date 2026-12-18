@@ -85,6 +85,10 @@ targets:
         buildPhase: resources
       - path: ../assets/appearance/drawable-nodpi/appearance_thumb.png
         buildPhase: resources
+      - path: ../assets/harbor/drawable-nodpi/harbor_dark.png
+        buildPhase: resources
+      - path: ../assets/harbor/drawable-nodpi/harbor_light.png
+        buildPhase: resources
       - path: ../assets/btcmap/places.btcmap
         buildPhase: resources
       - path: ../assets/geonames/cities.geonames

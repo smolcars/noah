@@ -188,6 +188,10 @@ internal fun rememberExitDelta(app: AppModel): Long? = produceState<Long?>(null)
     catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null }
 }.value
 
+/** Only promise a single wait when every eligible output has the same terms. */
+internal fun warningDelta(eligible: List<VtxoModel>, fallback: Long?): Long? =
+    if (eligible.isEmpty()) fallback else eligible.map { it.exitDelta }.distinct().singleOrNull()
+
 /** One VTXO's exit estimate, for the warning's "About ₿X a VTXO now": bark's, for the largest that can exit. */
 @Composable
 private fun rememberSampleCost(app: AppModel, vtxos: List<VtxoModel>): ExitCosts.Cost? {
@@ -212,31 +216,24 @@ internal fun ExitWarningPage(app: AppModel, nav: SettingsNav) {
     val revealed = rememberSaveable { mutableStateOf(false) }
     val overview = model.overview ?: SharedOverview.shared.overview.takeIf { revealed.value }
     val needsFunds = remember(model.revision) { overview?.let { ExitFunding.shared.needsFunds(it.exits, it.confirmed) }.orEmpty() }
-    // The tree's transactions: your biggest VTXO's path (the one the fee fact prices), else a round's usual four.
-    val transactions = overview?.let { read -> read.vtxos.filter { it.eligible }.maxByOrNull { it.amount }?.exitDepth?.toInt()?.takeIf { it > 0 } ?: 4 }
-    ExitWarningContent(overview?.exits.orEmpty(), overview?.tip ?: 0, rememberExitDelta(app), rememberSampleCost(app, overview?.vtxos.orEmpty())?.broadcast,
+    val eligible = overview?.vtxos.orEmpty().filter { it.eligible }
+    val sample = eligible.maxByOrNull { it.amount }
+    val delta = warningDelta(eligible, rememberExitDelta(app))
+    ExitWarningContent(overview?.exits.orEmpty(), overview?.tip ?: 0, delta, rememberSampleCost(app, overview?.vtxos.orEmpty())?.broadcast,
         app.isWalletSuspended, { money(app, it) }, nav.back, choose = { nav.open(ExitChoosePage) }, open = { nav.open(ExitPage(it)) },
-        all = { nav.open(ExitsPage) }, needsFunds = needsFunds, transactions = transactions, revealed = revealed) { OnchainStatus(app, model) }
+        all = { nav.open(ExitsPage) }, needsFunds = needsFunds, transactions = sample?.exitDepth?.toInt(), revealed = revealed) { OnchainStatus(app, model) }
 }
 
 /**
- * [transactions]: the tree's, null until the wallet is read. [revealed]: the exits card has shown on this page; kept with the
+ * [transactions]: the sample VTXO’s exit depth when available. [revealed]: the exits card has shown on this page; kept with the
  * page, so going back to it never plays its entrance again.
  */
 @Composable
 internal fun ExitWarningContent(exits: List<ExitModel>, tip: Long, delta: Long?, sample: Long?, suspended: Boolean, money: (Long) -> String,
     back: (() -> Unit)?, choose: () -> Unit, open: (String) -> Unit, all: () -> Unit, needsFunds: Set<String> = emptySet(),
-    transactions: Int? = 4, revealed: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
+    transactions: Int? = null, revealed: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
     content: @Composable () -> Unit = {}) {
     val palette = LocalPalette.current
-    // The tree waits for your VTXOs, a second at most, so it grows once with your path's transactions rather than a round's
-    // usual four first. It grows only once: back on the page, or when the panes change under it (a turned phone, a fold
-    // bending, a Duo opening), it's there at once, grown, with the count it had. Kept out of the frame's panes, which each
-    // layout composes in a different place, so both outlive the change.
-    val count = rememberSaveable { mutableStateOf<Int?>(null) }
-    val grows = remember { mutableStateOf(count.value == null) }
-    LaunchedEffect(transactions) { if (transactions != null) count.value = transactions }
-    LaunchedEffect(Unit) { delay(1_000); if (count.value == null) count.value = 4 }
     ExitFrame(tr("Emergency exit"), back, foot = {
         FootPill(tr("Choose VTXOs"), Modifier.testTag("exit-choose"), wrap = true, enabled = !suspended, onClick = choose)
     }, leading = {
@@ -245,19 +242,13 @@ internal fun ExitWarningContent(exits: List<ExitModel>, tip: Long, delta: Long?,
         val stages = exits.associate { it.id to ExitStages.of(it, tip, it.id in needsFunds) }
         // Short enough on a phone that the facts and the never-broadcasts note sit whole above Choose VTXOs.
         val area = Modifier.padding(top = 14.dp).fillMaxWidth().height(if (LocalPose.current is OnboardingPose.Compact) 224.dp else 268.dp)
-        val path = transactions ?: count.value
-        if (path == null) Spacer(area)
-        else {
-            ExitPicture(ExitScene.sample(path), tr("Your VTXO’s path to the chain"), area.testTag("exit-warn-picture"), enter = grows.value)
-            // The picture reads it once, as it first lays out, so this doesn't cut short the grow it started.
-            LaunchedEffect(Unit) { grows.value = false }
-        }
+        HarborPicture(ExitHarbor(ExitHarbor.Scene.anchor, total = transactions ?: 0), tr("Your VTXO’s path to the chain"), area.testTag("exit-warn-picture"))
         ExitWarningEntries(exits, stages, revealed, open, all)
     }) {
         if (suspended) FinePrint(tr("Wallet suspended. Resume your wallet in Settings."))
         Column(Modifier.padding(top = 20.dp)) {
-            Fact(SettingsIcons.clock, tr("Takes a day or more"), delta?.let { tr("Then a {n}-block wait before you can claim.", it.toString()) }
-                ?: tr("Then a wait of about a day before you can claim."))
+            Fact(SettingsIcons.clock, tr("Wait for confirmations"), delta?.let { tr("Then a {n}-block wait before you can claim.", it.toString()) }
+                ?: tr("There’s a waiting period before you can claim."))
             Fact(SettingsIcons.fee, tr("Costs on-chain fees"), sample?.let { tr("About {amount} a VTXO now, from your on-chain bitcoin.", money(it)) }
                 ?: tr("Paid from your on-chain bitcoin."))
             Fact(SettingsIcons.noUndo, tr("Can’t be undone"), tr("Once its last transaction is sent."))

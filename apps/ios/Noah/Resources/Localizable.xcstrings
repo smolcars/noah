@@ -15853,6 +15853,42 @@
         }
       }
     },
+    "Exit confirmed": {
+      "comment": "GT gt_4b3cf44a4c697b3d; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit confirmed"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salida confirmada"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "退出が承認されました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "출금 거래 확인됨"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utträdet har bekräftats"
+          }
+        }
+      }
+    },
     "Exit delta": {
       "comment": "GT gt_1efedf4f4378da10; arguments: none",
       "extractionState": "manual",
@@ -45781,42 +45817,6 @@
         }
       }
     },
-    "Takes a day or more": {
-      "comment": "GT gt_857736cb0056f6bc; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Takes a day or more"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tarda un día o más"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1日以上かかります"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "하루 이상 걸려요"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tar en dag eller mer"
-          }
-        }
-      }
-    },
     "Telegram": {
       "comment": "GT gt_acdd1e734125f341; arguments: none",
       "extractionState": "manual",
@@ -47761,42 +47761,6 @@
         }
       }
     },
-    "Then a wait of about a day before you can claim.": {
-      "comment": "GT gt_cd0b2d8136476cb0; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Then a wait of about a day before you can claim."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Luego una espera de un día para poder reclamar."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "その後、受け取れるまで約1日待ちます。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "그다음 청구하기까지 하루쯤 기다려요."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sedan en väntan på ungefär en dag innan du kan lösa in."
-          }
-        }
-      }
-    },
     "Then a {n}-block wait before you can claim.": {
       "comment": "GT gt_a8788032dbf14dad; arguments: n",
       "extractionState": "manual",
@@ -47901,6 +47865,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Det finns för många små mynt för den här insättningen. Försök med ett mindre belopp."
+          }
+        }
+      }
+    },
+    "There’s a waiting period before you can claim.": {
+      "comment": "GT gt_5c31b026d880b0dd; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There’s a waiting period before you can claim."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hay un periodo de espera antes de poder reclamar."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受け取るまでに待機期間があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "청구하기 전에 대기 기간이 있습니다."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du behöver vänta innan du kan lösa in."
           }
         }
       }
@@ -53293,6 +53293,42 @@
         }
       }
     },
+    "Wait for confirmations": {
+      "comment": "GT gt_116bee0da9c17d35; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for confirmations"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espera las confirmaciones"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承認を待つ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "블록 확인 대기"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vänta på bekräftelser"
+          }
+        }
+      }
+    },
     "Wait for the current wallet operation to finish before changing the endpoint.": {
       "comment": "GT gt_0c6da2b7449f5e54; arguments: none",
       "extractionState": "manual",
@@ -53685,6 +53721,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Väntar på tidslåset"
+          }
+        }
+      }
+    },
+    "Waiting to claim": {
+      "comment": "GT gt_fc9dedf76b1f8060; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to claim"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando para reclamar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "受け取り待ち"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "청구 대기 중"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Väntar på inlösen"
           }
         }
       }
@@ -57193,42 +57265,6 @@
         }
       }
     },
-    "about a day": {
-      "comment": "GT gt_fe453fd2b1186bf1; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "about a day"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "alrededor de un día"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "約1日"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "약 하루"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ungefär en dag"
-          }
-        }
-      }
-    },
     "about {time}": {
       "comment": "GT gt_424efd5bb8022cc0; arguments: time",
       "extractionState": "manual",
@@ -59689,6 +59725,102 @@
         }
       }
     },
+    "{n} blocks left": {
+      "comment": "GT gt_d227abc7f868c6e5; arguments: n",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld block left"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld blocks left"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Queda %1$lld bloque"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Quedan %1$lld bloques"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "残り%1$lldブロック"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "残り%1$lldブロック"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld블록 남음"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld블록 남음"
+                }
+              }
+            }
+          }
+        },
+        "sv": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld block kvar"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld block kvar"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "{n} blocks without it": {
       "comment": "GT gt_ea278da1c77f8803; arguments: n",
       "extractionState": "manual",
@@ -60469,6 +60601,102 @@
         }
       }
     },
+    "{n} new blocks since your last visit": {
+      "comment": "GT gt_73eac48485b92c18; arguments: n",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld new block since your last visit"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld new blocks since your last visit"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld bloque nuevo desde tu última visita"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld bloques nuevos desde tu última visita"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "前回の表示から%1$lldブロック進みました"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "前回の表示から%1$lldブロック進みました"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "마지막 확인 이후 %1$lld블록 추가"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "마지막 확인 이후 %1$lld블록 추가"
+                }
+              }
+            }
+          }
+        },
+        "sv": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld nytt block sedan ditt senaste besök"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld nya block sedan ditt senaste besök"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "{n} of {total}": {
       "comment": "GT gt_3612e1cd7501afab; arguments: n, total",
       "extractionState": "manual",
@@ -60501,6 +60729,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ av %2$@"
+          }
+        }
+      }
+    },
+    "{n} of {total} blocks": {
+      "comment": "GT gt_36e4fac74425f83f; arguments: n, total",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ of %2$@ blocks"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ de %2$@ bloques"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ブロック中%1$@ブロック"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "총 %2$@블록 중 %1$@블록"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ av %2$@ block"
           }
         }
       }
