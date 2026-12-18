@@ -81,7 +81,7 @@ internal fun ExitProgressPage(app: AppModel, nav: SettingsNav, id: String) {
     val span = stage?.timelock(overview, id)
     val context = ExitContext(overview?.tip ?: 0, overview?.confirmed, span ?: delta, claimEstimate = claimEstimate,
         cancelable = exit?.cancelable == true, sharedFees = exit?.let { ExitFees.paid(it, exits).second } ?: 0).claimed(record, claim)
-    val added = harborVisit(app.settings, id, stage.harborWait(context.tip))
+    val added = harborVisit(overview?.walletID, id, stage.harborWait(context.tip))
     ExitProgressContent(exit, stage, context, model.busy, app.isWalletSuspended, { money(app, it) }, nav.back, loaded = model.revision > 0, others = exits,
         added = added,
         check = { scope.launch { model.review(OnchainAction.progress,

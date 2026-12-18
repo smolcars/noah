@@ -188,6 +188,10 @@ internal fun rememberExitDelta(app: AppModel): Long? = produceState<Long?>(null)
     catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null }
 }.value
 
+/** Only promise a single wait when every eligible output has the same terms. */
+internal fun warningDelta(eligible: List<VtxoModel>, fallback: Long?): Long? =
+    if (eligible.isEmpty()) fallback else eligible.map { it.exitDelta }.distinct().singleOrNull()
+
 /** One VTXO's exit estimate, for the warning's "About ₿X a VTXO now": bark's, for the largest that can exit. */
 @Composable
 private fun rememberSampleCost(app: AppModel, vtxos: List<VtxoModel>): ExitCosts.Cost? {
@@ -212,9 +216,10 @@ internal fun ExitWarningPage(app: AppModel, nav: SettingsNav) {
     val revealed = rememberSaveable { mutableStateOf(false) }
     val overview = model.overview ?: SharedOverview.shared.overview.takeIf { revealed.value }
     val needsFunds = remember(model.revision) { overview?.let { ExitFunding.shared.needsFunds(it.exits, it.confirmed) }.orEmpty() }
-    val sample = overview?.vtxos?.filter { it.eligible }?.maxByOrNull { it.amount }
-    val delta = rememberExitDelta(app)
-    ExitWarningContent(overview?.exits.orEmpty(), overview?.tip ?: 0, sample?.exitDelta ?: delta, rememberSampleCost(app, overview?.vtxos.orEmpty())?.broadcast,
+    val eligible = overview?.vtxos.orEmpty().filter { it.eligible }
+    val sample = eligible.maxByOrNull { it.amount }
+    val delta = warningDelta(eligible, rememberExitDelta(app))
+    ExitWarningContent(overview?.exits.orEmpty(), overview?.tip ?: 0, delta, rememberSampleCost(app, overview?.vtxos.orEmpty())?.broadcast,
         app.isWalletSuspended, { money(app, it) }, nav.back, choose = { nav.open(ExitChoosePage) }, open = { nav.open(ExitPage(it)) },
         all = { nav.open(ExitsPage) }, needsFunds = needsFunds, transactions = sample?.exitDepth?.toInt(), revealed = revealed) { OnchainStatus(app, model) }
 }

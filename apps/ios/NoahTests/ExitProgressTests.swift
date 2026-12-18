@@ -36,14 +36,34 @@ struct ExitProgressTests {
             let deltas: [UInt32]
             let fallback: UInt32
         }
-        for test in try Fixtures.load("exit-review-delta", input: Input.self, expected: UInt32.self) {
+        struct Expected: Decodable {
+            let review: UInt32
+            let warning: UInt32?
+        }
+        for test in try Fixtures.load("exit-review-delta", input: Input.self, expected: Expected.self) {
             let coins = test.input.deltas.enumerated().map { index, delta in
                 var coin = Self.vtxo(String(index), 5000)
                 coin.exitDelta = delta
                 return coin
             }
-            #expect(ExitReviewView.reviewDelta(coins, fallback: test.input.fallback) == test.expected)
+            #expect(ExitReviewView.reviewDelta(coins, fallback: test.input.fallback) == test.expected.review)
+            #expect(UnilateralExitView.warningDelta(coins, fallback: test.input.fallback) == test.expected.warning)
         }
+    }
+
+    @Test func harborKeepsRecentVisitsAcrossReorgs() {
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let visits = HarborVisits(file: file)
+        for index in 0..<64 { visits.record("exit-\(index)", tip: 120) }
+        visits.record("exit-0", tip: 120)
+        visits.record("new", tip: 119)
+        #expect(visits.record("new", tip: 120) == 119)
+        #expect(visits.record("exit-0", tip: 120) == 120)
+        #expect(visits.record("exit-1", tip: 120) == nil)
+        // A file cannot contain another file. An unwritable cache is a first visit.
+        let unavailable = HarborVisits(file: file.appending(path: "unavailable"))
+        #expect(unavailable.record("new", tip: 121) == nil)
     }
 
     @Test func harborDropsTheOldLeafWhenProcessingResumes() {

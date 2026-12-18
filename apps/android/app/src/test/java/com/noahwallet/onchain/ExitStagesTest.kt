@@ -29,7 +29,10 @@ class ExitStagesTest {
             val coins = input.getValue("deltas").jsonArray.mapIndexed { index, delta ->
                 vtxo(index.toString(), 5_000).copy(exitDelta = delta.jsonPrimitive.long)
             }
-            assertEquals(test.expected.jsonPrimitive.long, reviewDelta(coins, input.getValue("fallback").jsonPrimitive.long))
+            val fallback = input.getValue("fallback").jsonPrimitive.long
+            val expected = test.expected.jsonObject
+            assertEquals(expected.getValue("review").jsonPrimitive.long, reviewDelta(coins, fallback))
+            assertEquals(expected["warning"]?.jsonPrimitive?.long, warningDelta(coins, fallback))
         }
     }
 
@@ -39,7 +42,18 @@ class ExitStagesTest {
         visits.record("exit", 100)
         val readOnly = HarborVisits({ saved }, { throw java.io.IOException("Disk full") })
         readOnly.record("exit", 105)
-        assertEquals(100L, readOnly.read()["exit"])
+        assertEquals(100L, visits.record("exit", 106))
+    }
+
+    @Test fun harborKeepsRecentVisitsAcrossReorgs() {
+        var saved: String? = null
+        val visits = HarborVisits({ saved }, { saved = it })
+        repeat(64) { visits.record("exit-$it", 120) }
+        visits.record("exit-0", 120)
+        visits.record("new", 119)
+        assertEquals(119L, visits.record("new", 120))
+        assertEquals(120L, visits.record("exit-0", 120))
+        assertNull(visits.record("exit-1", 120))
     }
 
     @Test fun harborOnlySnapsOnceAndOpensOnUnlock() {

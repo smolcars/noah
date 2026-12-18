@@ -15878,7 +15878,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "출금 승인됨"
+            "value": "출금 거래 확인됨"
           }
         },
         "sv": {
@@ -53318,7 +53318,7 @@
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "승인 대기"
+            "value": "블록 확인 대기"
           }
         },
         "sv": {

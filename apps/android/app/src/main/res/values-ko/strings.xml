@@ -448,7 +448,7 @@
   <string name="gt_d17d84a604994b72">"출금"</string>
   <string name="gt_3a43bf4b2c39d1e6">"출금이 취소됐어요"</string>
   <string name="gt_b17b4e5b1642d246">"출금이 취소되었습니다. VTXO는 계속 사용할 수 있습니다."</string>
-  <string name="gt_4b3cf44a4c697b3d">"출금 승인됨"</string>
+  <string name="gt_4b3cf44a4c697b3d">"출금 거래 확인됨"</string>
   <string name="gt_1efedf4f4378da10">"출금 대기 블록 수"</string>
   <string name="gt_22b3b7a335275593">"출금 깊이"</string>
   <string name="gt_37566aa4ce592457">"출금 상세 정보"</string>
@@ -1504,7 +1504,7 @@
   <string name="gt_5c5fe5dc2e3dc1d5">"regtest에서 Bitcoin 잔액 확인"</string>
   <string name="gt_b39c9deaef6ea38e">"signet에서 Bitcoin 잔액 확인"</string>
   <string name="gt_26407c9ad240b551">"시드 문구 보기"</string>
-  <string name="gt_116bee0da9c17d35">"승인 대기"</string>
+  <string name="gt_116bee0da9c17d35">"블록 확인 대기"</string>
   <string name="gt_0c6da2b7449f5e54">"현재 지갑 작업이 완료된 후 엔드포인트를 변경하세요."</string>
   <string name="gt_99c1ee35d68e7feb">"지갑이 준비될 때까지 기다린 후 새로고침하세요."</string>
   <string name="gt_6e293a8c009e0011">"대기 중"</string>

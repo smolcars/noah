@@ -25,8 +25,16 @@ struct UnilateralExitView: View {
     /// Back from an exit you just canceled or claimed, that page's newer read, until this page reads again.
     private var overview: OnchainOverview? { model.freshest }
     private var exits: [ExitModel] { overview?.exits ?? [] }
+    private var eligible: [VtxoModel] { (overview?.vtxos ?? []).filter(\.eligible) }
+
+    /// Only promise a single wait when every eligible output has the same terms.
+    nonisolated static func warningDelta(_ eligible: [VtxoModel], fallback: UInt32?) -> UInt32? {
+        guard let first = eligible.first else { return fallback }
+        return eligible.allSatisfy { $0.exitDelta == first.exitDelta } ? first.exitDelta : nil
+    }
+
     /// The biggest VTXO that can exit: the per-VTXO fee the warning quotes.
-    private var sample: VtxoModel? { (overview?.vtxos ?? []).filter(\.eligible).max { $0.amount < $1.amount } }
+    private var sample: VtxoModel? { eligible.max { $0.amount < $1.amount } }
 
     var body: some View {
         let money = ExitMoney(app: app, locale: locale)
@@ -49,7 +57,7 @@ struct UnilateralExitView: View {
             }
         } trailing: {
             VStack(spacing: 0) {
-                fact("clock", "Wait for confirmations", (sample?.exitDelta ?? overview?.exitDelta).map {
+                fact("clock", "Wait for confirmations", Self.warningDelta(eligible, fallback: overview?.exitDelta).map {
                     L10n.text("Then a {n}-block wait before you can claim.", $0.formatted(.number.locale(locale)), locale: language)
                 } ?? L10n.text("There’s a waiting period before you can claim.", locale: language))
                 fact("bitcoinsign.circle", "Costs on-chain fees", perVtxo.map {

@@ -3,6 +3,7 @@ package com.noahwallet.onchain
 import android.content.res.Resources
 import android.graphics.*
 import android.graphics.drawable.BitmapDrawable
+import android.util.AtomicFile
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -13,12 +14,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onVisibilityChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.withSave
+import androidx.core.util.writeText
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -31,6 +34,9 @@ import com.noahwallet.ui.onboarding.LocalPalette
 import com.noahwallet.ui.onboarding.LocalReduceMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.security.MessageDigest
 import kotlin.math.*
 
 /** A snapshot, never a clock. Only Bark can unlock the exit, even at the target height. */
@@ -381,31 +387,43 @@ internal fun HarborWaitMeter(wait: ExitHarbor.Wait, added: Long?) {
 
 /** The progress page is the only writer. Background wallet passes never mark a visit. */
 @Composable
-internal fun harborVisit(settings: com.noahwallet.services.storage.SettingsStorage, id: String, wait: ExitHarbor.Wait?): Long? {
-    if (wait == null) return null
+internal fun harborVisit(walletID: String?, id: String, wait: ExitHarbor.Wait?): Long? {
+    if (wait == null || walletID.isNullOrEmpty()) return null
     val resumed = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
     if (!resumed) return null
-    val key = id + "/" + wait.start + "/" + wait.target
-    val visits = remember(settings) {
-        HarborVisits({ settings.string(HarborVisits.storage) }, { settings.set(it, HarborVisits.storage) })
+    val context = LocalContext.current
+    val key = "$walletID/$id/${wait.start}/${wait.target}"
+    var previous by remember(key) { mutableStateOf<Long?>(null) }
+    var recorded by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key, wait.tip) {
+        val last = withContext(Dispatchers.IO) {
+            HarborVisits.recordVisit(context.cacheDir, key, wait.tip)
+        }
+        if (!recorded) previous = last
+        recorded = true
     }
-    val previous = remember(key, visits) { visits.read()[key] }
-    LaunchedEffect(key, wait.tip, visits) { visits.record(key, wait.tip) }
     return wait.added(previous)
 }
 
-/** Missing or unwritable history can only affect the "since your last visit" line. */
+/** Display-only history is disposable. It must never affect the health of wallet settings. */
 internal class HarborVisits(private val load: () -> String?, private val save: (String) -> Unit) {
-    fun read() = runCatching { load()?.let { kotlinx.serialization.json.Json.decodeFromString<Map<String, Long>>(it) } }.getOrNull().orEmpty()
-
-    fun record(key: String, tip: Long) {
-        val visits = read().toMutableMap()
-        if (visits.put(key, tip) == tip) return
-        if (visits.size > 64) visits.minByOrNull { it.value }?.let { visits.remove(it.key) }
-        runCatching { save(kotlinx.serialization.json.Json.encodeToString(visits)) }
+    fun record(key: String, tip: Long): Long? {
+        val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).toHexString()
+        val history = runCatching { load()?.let { Json.decodeFromString<List<Pair<String, Long>>>(it) } }.getOrNull().orEmpty()
+        val visit = hash to tip
+        if (history.lastOrNull() == visit) return tip
+        val previous = history.firstOrNull { it.first == hash }?.second
+        val updated = history.filterNot { it.first == hash }.takeLast(63) + visit
+        runCatching { save(Json.encodeToString(updated)) }
+        return previous
     }
 
     companion object {
-        const val storage = "native-exit-visits-v1"
+        // AtomicFile needs mutual exclusion if a second screen opens before the previous write completes.
+        @Synchronized
+        fun recordVisit(directory: File, key: String, tip: Long): Long? {
+            val file = AtomicFile(File(directory, "native-exit-visits-v1.json"))
+            return HarborVisits({ file.readFully().decodeToString() }, { file.writeText(it) }).record(key, tip)
+        }
     }
 }

@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 
 /// A snapshot, never a clock. Even at the target height, only Bark can unlock the exit.
@@ -323,7 +324,6 @@ struct HarborWaitMeter: View {
     @Environment(\.scenePhase) private var phase
     @State private var previous: UInt32?
     @State private var recorded: UInt32?
-    private var key: String { "\(id)/\(wait.start)/\(wait.target)" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -367,13 +367,31 @@ struct HarborWaitMeter: View {
 
     private func visit() {
         guard phase == .active, !walletID.isEmpty, recorded != wait.tip else { return }
-        let store = ExitWalletStore<[String: UInt32]>(key: "native-exit-visits-v1")
-        var visits = store.load(walletID: walletID) ?? [:]
-        if recorded == nil { previous = visits[key] }
+        let key = "\(walletID)/\(id)/\(wait.start)/\(wait.target)"
+        let last = HarborVisits().record(key, tip: wait.tip)
+        if recorded == nil { previous = last }
         recorded = wait.tip
-        guard visits[key] != wait.tip else { return }
-        visits[key] = wait.tip
-        if visits.count > 64, let oldest = visits.min(by: { $0.value < $1.value }) { visits.removeValue(forKey: oldest.key) }
-        try? store.save(visits, walletID: walletID)
+    }
+}
+
+/// Display-only history is disposable. It must never affect the health of wallet settings.
+struct HarborVisits {
+    var file = URL.cachesDirectory.appending(path: "native-exit-visits-v1.json")
+
+    private struct Visit: Codable, Equatable {
+        let key: Data
+        let tip: UInt32
+    }
+
+    @discardableResult
+    func record(_ key: String, tip: UInt32) -> UInt32? {
+        let visit = Visit(key: Data(SHA256.hash(data: Data(key.utf8))), tip: tip)
+        var history = (try? JSONDecoder().decode([Visit].self, from: Data(contentsOf: file))) ?? []
+        if history.last == visit { return tip }
+        let previous = history.first { $0.key == visit.key }?.tip
+        history.removeAll { $0.key == visit.key }
+        history.append(visit)
+        try? JSONEncoder().encode(history.suffix(64)).write(to: file, options: .atomic)
+        return previous
     }
 }
