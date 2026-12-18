@@ -375,19 +375,27 @@ struct ExitReviewView: View {
 
     private var language: String { locale.identifier }
 
+    /// Each output keeps its issuance terms. For the whole batch, show the longest lock.
+    private var selected: [VtxoModel] { (model.overview?.vtxos ?? []).filter { ids.contains($0.id) } }
+    private var delta: UInt32? { Self.reviewDelta(selected, fallback: model.overview?.exitDelta) }
+
+    nonisolated static func reviewDelta(_ outputs: [VtxoModel], fallback: UInt32?) -> UInt32? {
+        outputs.map(\.exitDelta).max() ?? fallback
+    }
+
     var body: some View {
         let money = ExitMoney(app: app, locale: locale)
         let quote = model.quote?.action == .startExit ? model.quote : nil
-        let amount = quote?.amount ?? (model.overview?.vtxos ?? []).filter { ids.contains($0.id) }.reduce(0) { $0 + $1.amount }
+        let amount = quote?.amount ?? selected.reduce(0) { $0 + $1.amount }
         ExitPanes {
             ExitHeadline(amount: L10n.text("Exit {amount}", money(amount), locale: language),
                          line: estimate.map { ExitText.count(vtxos: ids.count, transactions: $0.txsToBroadcast, language) })
             if settings.wide {
-                let depth = (model.overview?.vtxos ?? []).filter { ids.contains($0.id) }.map(\.exitDepth).max()
+                let depth = selected.map(\.exitDepth).max()
                 ExitHarborView(state: .init(scene: .anchor, total: Int(depth ?? 0)),
                                label: L10n.text("Your VTXO’s path to the chain", locale: language))
                     .frame(height: max(240, paneHeight - 160)).padding(.top, 10).padding(.horizontal, -12)
-            } else if let estimate, let delta = model.overview?.exitDelta {
+            } else if let estimate, let delta {
                 // The progress picture, previewed as one line: round, transactions, coin, dial, destination.
                 ExitPathRail(transactions: Int(estimate.txsToBroadcast), several: ids.count > 1, delta: delta)
             }
@@ -470,8 +478,8 @@ struct ExitReviewView: View {
                 }
                 ExitDetailRow(label: L10n.text("Paid from", locale: language),
                               value: L10n.text("On-chain · {amount}", money(quote.confirmed), locale: language),
-                              hairline: model.overview?.exitDelta != nil && estimate != nil)
-                if let delta = model.overview?.exitDelta, let estimate {
+                              hairline: delta != nil && estimate != nil)
+                if let delta, let estimate {
                     // One block per transaction along a path at most, then the timelock.
                     ExitDetailRow(label: L10n.text("Claimable", locale: language),
                                   value: L10n.text("In {time}", ExitText.about(delta + UInt32(estimate.txsToBroadcast), language), locale: language),

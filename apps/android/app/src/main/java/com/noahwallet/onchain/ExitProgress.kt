@@ -78,10 +78,10 @@ internal fun ExitProgressPage(app: AppModel, nav: SettingsNav, id: String) {
     }
     var deposit by remember { mutableStateOf<Long?>(null) }
     val delta = rememberExitDelta(app)
-    val span = stage?.timelock()
+    val span = stage?.timelock(overview, id)
     val context = ExitContext(overview?.tip ?: 0, overview?.confirmed, span ?: delta, claimEstimate = claimEstimate,
         cancelable = exit?.cancelable == true, sharedFees = exit?.let { ExitFees.paid(it, exits).second } ?: 0).claimed(record, claim)
-    val added = HarborVisit(app.settings, id, stage.harborWait(context.tip))
+    val added = harborVisit(app.settings, id, stage.harborWait(context.tip))
     ExitProgressContent(exit, stage, context, model.busy, app.isWalletSuspended, { money(app, it) }, nav.back, loaded = model.revision > 0, others = exits,
         added = added,
         check = { scope.launch { model.review(OnchainAction.progress,
@@ -181,7 +181,7 @@ private fun ExitProgressBody(exit: ExitModel, stage: ExitStage, context: ExitCon
             ExitPicture(scene, tr("Your VTXO’s path to the chain"), Modifier.fillMaxWidth().height(260.dp),
                 money, balance = context.confirmed, received = received)
         }
-        if (stage.phase == ExitStage.Phase.wait) FinePrint(exitExplanation(stage, context.delta))
+        if (stage.harborWait(context.tip) != null) FinePrint(exitExplanation(stage, context.delta))
         ExitDetailRows(exit, stage, context)
     }
     content()
@@ -246,7 +246,9 @@ private fun RowScope.ExitProgressPills(actions: List<ExitActions.Action>, checkL
 
 private fun ExitStage?.harborWait(tip: Long) = this?.let { ExitHarbor.of(it, tip)?.wait }
 
-private fun ExitStage.timelock() = lockedFrom?.let { start -> claimableHeight?.minus(start)?.takeIf { it > 0 } }
+private fun ExitStage.timelock(overview: OnchainOverview?, id: String) =
+    lockedFrom?.let { start -> claimableHeight?.minus(start)?.takeIf { it > 0 } }
+        ?: overview?.vtxos?.firstOrNull { it.id == id }?.exitDelta
 
 /** The picture, the phase line under it and, on wide windows, the phase's explanation. */
 @Composable

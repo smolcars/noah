@@ -1,0 +1,8 @@
+{
+  "cases": [
+    { "name": "older long wait survives a shorter network setting", "input": { "deltas": [144], "fallback": 12 }, "expected": 144 },
+    { "name": "short wait survives a longer network setting", "input": { "deltas": [12], "fallback": 144 }, "expected": 12 },
+    { "name": "the last output in a batch to unlock", "input": { "deltas": [12, 144, 72], "fallback": 18 }, "expected": 144 },
+    { "name": "server estimate before outputs load", "input": { "deltas": [], "fallback": 36 }, "expected": 36 }
+  ]
+}

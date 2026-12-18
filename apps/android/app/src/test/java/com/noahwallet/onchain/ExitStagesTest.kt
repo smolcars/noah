@@ -23,6 +23,25 @@ class ExitStagesTest {
         }
     }
 
+    @Test fun reviewUsesSelectedExitDeltas() {
+        for (test in SharedFixtures.load("exit-review-delta")) {
+            val input = test.input.jsonObject
+            val coins = input.getValue("deltas").jsonArray.mapIndexed { index, delta ->
+                vtxo(index.toString(), 5_000).copy(exitDelta = delta.jsonPrimitive.long)
+            }
+            assertEquals(test.expected.jsonPrimitive.long, reviewDelta(coins, input.getValue("fallback").jsonPrimitive.long))
+        }
+    }
+
+    @Test fun failedHistoryWritesLeaveTheLastVisitReadable() {
+        var saved: String? = null
+        val visits = HarborVisits({ saved }, { saved = it })
+        visits.record("exit", 100)
+        val readOnly = HarborVisits({ saved }, { throw java.io.IOException("Disk full") })
+        readOnly.record("exit", 105)
+        assertEquals(100L, readOnly.read()["exit"])
+    }
+
     @Test fun harborOnlySnapsOnceAndOpensOnUnlock() {
         val pending = ExitHarbor(ExitHarbor.Scene.pull)
         val first = pending.copy(confirmed = 1)

@@ -41,7 +41,7 @@ struct ExitHarbor: Equatable {
         case .canceled, .alreadySpent, .swept: return nil
         }
         let latest = progress.heights.prefix(progress.confirmed).compactMap(\.self).last
-        return Self(scene: scene, confirmed: progress.confirmed, total: progress.total, height: start ?? latest,
+        return Self(scene: scene, confirmed: progress.confirmed, total: progress.total, height: scene == .bridge ? start ?? latest : latest,
                     wait: scene == .bridge ? Wait(start: start ?? latest, target: progress.claimableHeight, tip: tip) : nil)
     }
 

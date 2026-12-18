@@ -98,7 +98,10 @@ struct ExitVtxoDetailView: View {
             Text(verbatim: left > 0 ? L10n.plural("{n} blocks left", count: Int(left), locale: language) : text.phase)
                 .noahText(NoahTokens.Typography.title).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.updatesFrequently).accessibilityIdentifier("exit-phase")
-            HarborWaitMeter(wait: wait, id: id, walletID: model.overview?.walletID ?? "").id(wait.target)
+            // The detail can arrive before the wallet identity, even at an identical tip.
+            let walletID = model.overview?.walletID ?? ""
+            HarborWaitMeter(wait: wait, id: id, walletID: walletID)
+                .id("\(walletID)/\(id)/\(wait.start)/\(wait.target)")
         } else {
             Text(verbatim: text.phase).noahText(NoahTokens.Typography.control).monospacedDigit()
                 .foregroundStyle(text.statusKind == .failure ? NoahTokens.Colors.failure : text.statusKind == .live ? NoahTokens.Colors
@@ -432,13 +435,16 @@ struct ExitStatusLine: View {
     }
 
     var harbor: ExitHarbor? {
-        ExitHarbor.of(progress, start: exit.records.compactMap(\.confirmed_block?.height).last, tip: tip)
+        ExitHarbor.of(progress, start: exit.details.confirmed_block?.height, tip: tip)
     }
 
     var delta: UInt32? {
-        if let start = exit.records.compactMap(\.confirmed_block?.height).last,
-           let target = exit.records.compactMap(\.claimable_height).last, target > start { return target - start }
-        return overview?.exitDelta
+        if [.waiting, .claimable, .claiming, .claimed].contains(progress.phase),
+           let lock = exit.records.last(where: { $0.confirmed_block != nil }),
+           let start = lock.confirmed_block?.height, let target = lock.claimable_height, target > start {
+            return target - start
+        }
+        return overview?.vtxos.first { $0.id == exit.id }?.exitDelta ?? overview?.exitDelta
     }
 
     var phase: String {
@@ -538,7 +544,7 @@ struct ExitStatusLine: View {
             }
             if let height = progress.claimableHeight {
                 rows.append(.init(label: tr("Claimable"), value: tr("Block {height}", block(height))))
-            } else if let delta = overview?.exitDelta {
+            } else if let delta {
                 let about = tip + UInt32(max(0, total - progress.confirmed)) + delta
                 rows.append(.init(label: tr("Claimable"), value: tr("About block {height}", block(about))))
             }

@@ -36,6 +36,9 @@ internal fun ExitStartPage(app: AppModel, nav: SettingsNav, ids: List<String>) {
     ExitStartScreen(model, nav, ids, app.isWalletSuspended, rememberExitDelta(app), { money(app, it) }) { OnchainStatus(app, model) }
 }
 
+/** Each output keeps its issuance terms. For the whole batch, show the longest lock. */
+internal fun reviewDelta(outputs: List<VtxoModel>, fallback: Long?) = outputs.maxOfOrNull { it.exitDelta } ?: fallback
+
 /** The start page on [model] (its review, the hold and where it leaves to), apart from [AppModel] so a device test drives it. */
 @Composable
 internal fun ExitStartScreen(model: OnchainModel, nav: SettingsNav, ids: List<String>, suspended: Boolean, delta: Long?, money: (Long) -> String,
@@ -50,8 +53,9 @@ internal fun ExitStartScreen(model: OnchainModel, nav: SettingsNav, ids: List<St
         val live = model.overview?.exits.orEmpty().filter { it.id in ids && it.state !in ExitTimeline.terminal }
         if (!started && !model.busy && live.size == ids.size) nav.replace(if (ids.size == 1) ExitPage(ids.single()) else ExitsPage)
     }
-    ExitStartContent(model.quote, model.estimateFallback, model.overview?.confirmed, model.busy, suspended, delta,
-        money, nav.back, depth = model.overview?.vtxos.orEmpty().filter { it.id in ids }.maxOfOrNull { it.exitDepth.toInt() },
+    val selected = model.overview?.vtxos.orEmpty().filter { it.id in ids }
+    ExitStartContent(model.quote, model.estimateFallback, model.overview?.confirmed, model.busy, suspended, reviewDelta(selected, delta),
+        money, nav.back, depth = selected.maxOfOrNull { it.exitDepth.toInt() },
         reviewAgain = { scope.launch { model.review(OnchainAction.startExit, ids) } },
         withoutEstimate = model::continueWithoutEstimate,
         start = {

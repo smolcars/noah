@@ -1,6 +1,8 @@
 package com.noahwallet.onchain
 
+import android.content.res.Resources
 import android.graphics.*
+import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -11,10 +13,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onVisibilityChanged
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.withSave
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -25,6 +29,8 @@ import com.noahwallet.ui.design.NoahTokens
 import com.noahwallet.ui.home.HomeType
 import com.noahwallet.ui.onboarding.LocalPalette
 import com.noahwallet.ui.onboarding.LocalReduceMotion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.*
 
 /** A snapshot, never a clock. Only Bark can unlock the exit, even at the target height. */
@@ -68,8 +74,11 @@ internal data class ExitHarbor(val scene: Scene, val confirmed: Int = 0, val tot
 @Composable
 internal fun HarborPicture(state: ExitHarbor, description: String, modifier: Modifier) {
     val dark = LocalPalette.current === NoahTokens.Dark
-    val resources = LocalContext.current.resources
-    val atlas = remember(dark) { BitmapFactory.decodeResource(resources, if (dark) R.drawable.harbor_dark else R.drawable.harbor_light) }
+    val atlas = harborAtlas(dark)
+    if (atlas == null) {
+        Spacer(modifier.semantics { contentDescription = description })
+        return
+    }
     val block = state.height?.let { number(it) }
     val frame = remember(state, dark, block) { HarborFrame(atlas, dark, state, block) }
     var visible by remember { mutableStateOf(false) }
@@ -88,6 +97,22 @@ internal fun HarborPicture(state: ExitHarbor, description: String, modifier: Mod
     }
 }
 
+/** Keep the drawable alive so Android's resource cache shares its bitmap between screens. */
+@Composable
+private fun harborAtlas(dark: Boolean): Bitmap? {
+    val resources = LocalResources.current
+    val id = if (dark) R.drawable.harbor_dark else R.drawable.harbor_light
+    return key(id) {
+        val drawable by produceState<BitmapDrawable?>(null, resources) {
+            value = withContext(Dispatchers.IO) {
+                try { ResourcesCompat.getDrawable(resources, id, null) as? BitmapDrawable }
+                catch (_: Resources.NotFoundException) { null }
+            }
+        }
+        drawable?.bitmap
+    }
+}
+
 @Composable
 private fun harborClock(moving: Boolean): State<Float> {
     val seconds = remember(moving) { mutableFloatStateOf(0f) }
@@ -96,7 +121,7 @@ private fun harborClock(moving: Boolean): State<Float> {
         var last = start
         while (true) withFrameNanos { now ->
             if (now - last >= 40_000_000L) {
-                seconds.value = (now - start) / 1_000_000_000f
+                seconds.floatValue = (now - start) / 1_000_000_000f
                 last = now
             }
         }
@@ -170,12 +195,12 @@ private class HarborFrame(private val atlas: Bitmap, dark: Boolean, private val 
         age = transition
         bob = sin(time * 2) * 1.7f
         val scale = min(width / 420, height / 266)
-        save()
-        translate((width - 420 * scale) / 2, (height - 266 * scale) / 2)
-        scale(scale, scale)
-        clipRect(0f, 0f, 420f, 266f)
-        if (state.scene < ExitHarbor.Scene.bridge) haul(false) else crossing()
-        restore()
+        withSave {
+            translate((width - 420 * scale) / 2, (height - 266 * scale) / 2)
+            scale(scale, scale)
+            clipRect(0f, 0f, 420f, 266f)
+            if (state.scene < ExitHarbor.Scene.bridge) haul(false) else crossing()
+        }
     }
 
     private fun android.graphics.Canvas.crossing() {
@@ -206,13 +231,13 @@ private class HarborFrame(private val atlas: Bitmap, dark: Boolean, private val 
         val hook = 85 + bob + (y - 104 - bob) * min(1f, pull * 3)
         line(Offset(x, top), Offset(x, hook), paper, 5f)
         line(Offset(x, top), Offset(x, hook), ink, 2f)
-        save()
-        translate(x, top)
-        rotate(90f)
-        sprite(Part.link, -9f, -5f, .75f)
-        sprite(Part.link, hook - top - 7, -5f, .7f)
-        restore()
-        if(state.total != 1) chain(-1f, y, pull, state.confirmed > 0 || final, !final && state.confirmed > 0)
+        withSave {
+            translate(x, top)
+            rotate(90f)
+            sprite(Part.link, -9f, -5f, .75f)
+            sprite(Part.link, hook - top - 7, -5f, .7f)
+        }
+        if (state.total != 1) chain(-1f, y, pull, state.confirmed > 0 || final, !final && state.confirmed > 0)
         chain(1f, y, pull, final, final)
         sprite(Part.coin, x - 25, y - 25)
     }
@@ -229,11 +254,11 @@ private class HarborFrame(private val atlas: Bitmap, dark: Boolean, private val 
             val slack = 19 * (1 - taut) * sin(p * PI.toFloat())
             val u = 210 + side * (27 + p * 56 + (1 - p) * snap * 44)
             val v = (y + (220 - y) * (.22f + .63f * p) + slack) * (1 - snap) + 234 * snap
-            save()
-            translate(u, v)
-            rotate(side * (atan((220 - y) / 99) + cos(p * PI.toFloat()) * (1 - taut) * .66f) * (1 - snap) * 180 / PI.toFloat())
-            sprite(Part.link, -9f, -5f, .75f)
-            restore()
+            withSave {
+                translate(u, v)
+                rotate(side * (atan((220 - y) / 99) + cos(p * PI.toFloat()) * (1 - taut) * .66f) * (1 - snap) * 180 / PI.toFloat())
+                sprite(Part.link, -9f, -5f, .75f)
+            }
         }
         if (breaking) sparks(210 + side * 55, 183f, ease(.21f, 1f))
         if (done && snap > 0) badge(end, if (side > 0 || (!breaking && state.scene == ExitHarbor.Scene.bridge)) null else block)
@@ -282,26 +307,26 @@ private class HarborFrame(private val atlas: Bitmap, dark: Boolean, private val 
     }
 
     private fun android.graphics.Canvas.leaf(front: Boolean, opening: Float) {
-        val px = if(front) 201.16f else 360.43f
-        val py = if(front) 174.57f else 113.51f
-        save()
-        rotate((if(front) -73 else 119) * opening, px, py)
-        if(front) sprite(Part.near, 166f, 118f) else sprite(Part.far, 268f, 91f)
-        val lights = if(state.scene == ExitHarbor.Scene.bridge) state.wait?.let { it.elapsed * 12f / it.span } ?: 0f else 12f
-        // The sockets are perspective-projected on each half of the drawbridge.
-        val start = if (front) 0 else 6
-        for (index in start until start + 6) {
-            val amount = min(1f, lights - index)
-            if (amount <= 0) continue
-            val x = sockets[index]
-            val y = py - (x - px) * .3834f
-            val r = 4.4f - (x - 214) * .008f
-            sprite(Part.glow, x - 12, y - 12, .5f, amount)
-            paint.color = orange
-            paint.alpha = ((.25f + .75f * amount) * 255).toInt()
-            drawCircle(x, y, r, paint)
+        val px = if (front) 201.16f else 360.43f
+        val py = if (front) 174.57f else 113.51f
+        withSave {
+            rotate((if (front) -73 else 119) * opening, px, py)
+            if (front) sprite(Part.near, 166f, 118f) else sprite(Part.far, 268f, 91f)
+            val lights = if (state.scene == ExitHarbor.Scene.bridge) state.wait?.let { it.elapsed * 12f / it.span } ?: 0f else 12f
+            // The sockets are perspective-projected on each half of the drawbridge.
+            val start = if (front) 0 else 6
+            for (index in start until start + 6) {
+                val amount = min(1f, lights - index)
+                if (amount <= 0) continue
+                val x = sockets[index]
+                val y = py - (x - px) * .3834f
+                val r = 4.4f - (x - 214) * .008f
+                sprite(Part.glow, x - 12, y - 12, .5f, amount)
+                paint.color = orange
+                paint.alpha = ((.25f + .75f * amount) * 255).toInt()
+                drawCircle(x, y, r, paint)
+            }
         }
-        restore()
     }
 
     private fun android.graphics.Canvas.treasure(x: Float) {
@@ -311,8 +336,8 @@ private class HarborFrame(private val atlas: Bitmap, dark: Boolean, private val 
             received -> 1f
             else -> 0f
         }
-        val drop = if(received) ease(0f, .8f) else 0f
-        val closed = if(received) ease(.65f, 1.05f) else 0f
+        val drop = if (received) ease(0f, .8f) else 0f
+        val closed = if (received) ease(.65f, 1.05f) else 0f
         val chest = 749f
         sprite(Part.closed, chest - 38, 68f, opacity = 1 - min(1f, flight * 4))
         sprite(Part.opened, chest - 38, 68f, opacity = min(1f, flight * 4) * (1 - closed))
@@ -356,22 +381,31 @@ internal fun HarborWaitMeter(wait: ExitHarbor.Wait, added: Long?) {
 
 /** The progress page is the only writer. Background wallet passes never mark a visit. */
 @Composable
-internal fun HarborVisit(settings: com.noahwallet.services.storage.SettingsStorage, id: String, wait: ExitHarbor.Wait?): Long? {
+internal fun harborVisit(settings: com.noahwallet.services.storage.SettingsStorage, id: String, wait: ExitHarbor.Wait?): Long? {
     if (wait == null) return null
     val resumed = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
     if (!resumed) return null
     val key = id + "/" + wait.start + "/" + wait.target
-    val storage = "native-exit-visits-v1"
-    fun read() = settings.string(storage)?.let { runCatching {
-        kotlinx.serialization.json.Json.decodeFromString<Map<String, Long>>(it)
-    }.getOrNull() }.orEmpty()
-    val previous = remember(key) { read()[key] }
-    LaunchedEffect(key, wait.tip) {
-        val visits = read().toMutableMap()
-        if (visits.put(key, wait.tip) != wait.tip) {
-            if (visits.size > 64) visits.minByOrNull { it.value }?.let { visits.remove(it.key) }
-            settings.set(kotlinx.serialization.json.Json.encodeToString(visits), storage)
-        }
+    val visits = remember(settings) {
+        HarborVisits({ settings.string(HarborVisits.storage) }, { settings.set(it, HarborVisits.storage) })
     }
+    val previous = remember(key, visits) { visits.read()[key] }
+    LaunchedEffect(key, wait.tip, visits) { visits.record(key, wait.tip) }
     return wait.added(previous)
+}
+
+/** Missing or unwritable history can only affect the "since your last visit" line. */
+internal class HarborVisits(private val load: () -> String?, private val save: (String) -> Unit) {
+    fun read() = runCatching { load()?.let { kotlinx.serialization.json.Json.decodeFromString<Map<String, Long>>(it) } }.getOrNull().orEmpty()
+
+    fun record(key: String, tip: Long) {
+        val visits = read().toMutableMap()
+        if (visits.put(key, tip) == tip) return
+        if (visits.size > 64) visits.minByOrNull { it.value }?.let { visits.remove(it.key) }
+        runCatching { save(kotlinx.serialization.json.Json.encodeToString(visits)) }
+    }
+
+    companion object {
+        const val storage = "native-exit-visits-v1"
+    }
 }

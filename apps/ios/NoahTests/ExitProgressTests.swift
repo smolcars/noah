@@ -31,6 +31,30 @@ struct ExitProgressTests {
         }
     }
 
+    @Test func reviewUsesSelectedExitDeltas() throws {
+        struct Input: Decodable {
+            let deltas: [UInt32]
+            let fallback: UInt32
+        }
+        for test in try Fixtures.load("exit-review-delta", input: Input.self, expected: UInt32.self) {
+            let coins = test.input.deltas.enumerated().map { index, delta in
+                var coin = Self.vtxo(String(index), 5000)
+                coin.exitDelta = delta
+                return coin
+            }
+            #expect(ExitReviewView.reviewDelta(coins, fallback: test.input.fallback) == test.expected)
+        }
+    }
+
+    @Test func harborDropsTheOldLeafWhenProcessingResumes() {
+        var progress = ExitProgress(phase: .mempool)
+        progress.confirmed = 1
+        progress.heights = [100, nil]
+        let harbor = ExitHarbor.of(progress, start: 110, tip: 104)
+        #expect(harbor?.height == 100)
+        #expect(harbor?.wait == nil)
+    }
+
     @Test func harborOnlySnapsOnceAndOpensOnUnlock() {
         let pending = ExitHarbor(scene: .pull)
         let first = ExitHarbor(scene: .pull, confirmed: 1)
