@@ -77,9 +77,13 @@ internal fun ExitProgressPage(app: AppModel, nav: SettingsNav, id: String) {
         if (stage?.phase == ExitStage.Phase.claimable) value = claimEstimateOf(app, id)
     }
     var deposit by remember { mutableStateOf<Long?>(null) }
-    val context = ExitContext(overview?.tip ?: 0, overview?.confirmed, rememberExitDelta(app), claimEstimate = claimEstimate,
+    val delta = rememberExitDelta(app)
+    val span = stage?.timelock()
+    val context = ExitContext(overview?.tip ?: 0, overview?.confirmed, span ?: delta, claimEstimate = claimEstimate,
         cancelable = exit?.cancelable == true, sharedFees = exit?.let { ExitFees.paid(it, exits).second } ?: 0).claimed(record, claim)
+    val added = HarborVisit(app.settings, id, stage.harborWait(context.tip))
     ExitProgressContent(exit, stage, context, model.busy, app.isWalletSuspended, { money(app, it) }, nav.back, loaded = model.revision > 0, others = exits,
+        added = added,
         check = { scope.launch { model.review(OnchainAction.progress,
             overview?.exits.orEmpty().filter { it.state !in ExitTimeline.terminal }.map { it.id }) } },
         cancel = { scope.launch { model.review(OnchainAction.cancel, listOf(id)) } },
@@ -132,7 +136,7 @@ private suspend fun claimEstimateOf(app: AppModel, id: String): Long? =
 @Composable
 internal fun ExitProgressContent(exit: ExitModel?, stage: ExitStage?, context: ExitContext, busy: Boolean, suspended: Boolean, money: (Long) -> String,
     back: (() -> Unit)?, check: () -> Unit, cancel: () -> Unit, claim: () -> Unit, addFunds: (Long) -> Unit, done: () -> Unit,
-    loaded: Boolean = true, others: List<ExitModel> = emptyList(), content: @Composable () -> Unit = {}) {
+    loaded: Boolean = true, others: List<ExitModel> = emptyList(), added: Long? = null, content: @Composable () -> Unit = {}) {
     val scroll = rememberScrollState()
     val wide = LocalPose.current !is OnboardingPose.Compact
     if (exit == null || stage == null) {
@@ -153,14 +157,14 @@ internal fun ExitProgressContent(exit: ExitModel?, stage: ExitStage?, context: E
         ExitProgressFoot(actions, checkLink, exit, stage, context, money, need, busy, suspended, check, cancel, claim, addFunds, done)
     }), leading = {
         if (!wide) ExitHeader(stage, received, money, null)
-        ExitProgressPicture(scene, stage, phase, context, money, received, failed, wide, need)
-    }) { ExitProgressBody(exit, stage, context, money, scroll, received, wide, content) }
+        ExitProgressPicture(scene, stage, phase, context, money, received, failed, wide, need, added)
+    }) { ExitProgressBody(exit, stage, context, money, scroll, received, wide, scene, content) }
 }
 
 /** Under the picture: warnings, the rows, the explorer and Details. */
 @Composable
 private fun ExitProgressBody(exit: ExitModel, stage: ExitStage, context: ExitContext, money: (Long) -> String,
-    scroll: ScrollState, received: Long, wide: Boolean, content: @Composable () -> Unit) {
+    scroll: ScrollState, received: Long, wide: Boolean, scene: ExitScene, content: @Composable () -> Unit) {
     var details by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (wide) ExitHeader(stage, received, money, exitSubLine(stage, context))
     @Suppress("MaxLineLength") // one translation source string
@@ -172,7 +176,14 @@ private fun ExitProgressBody(exit: ExitModel, stage: ExitStage, context: ExitCon
     exit.explorerTxid(stage.claimTxid)?.let { OnchainDisplay.explorerURL(it, BuildConfig.APP_VARIANT) }?.let { url ->
         SettingsLink(tr("View in explorer"), Modifier.padding(top = 8.dp).testTag("exit-explorer")) { explore(url) }
     }
-    Details(details, { details = it }, scroll) { ExitDetailRows(exit, stage, context) }
+    Details(details, { details = it }, scroll) {
+        if (ExitHarbor.of(stage, context.tip) != null) {
+            ExitPicture(scene, tr("Your VTXO’s path to the chain"), Modifier.fillMaxWidth().height(260.dp),
+                money, balance = context.confirmed, received = received)
+        }
+        if (stage.phase == ExitStage.Phase.wait) FinePrint(exitExplanation(stage, context.delta))
+        ExitDetailRows(exit, stage, context)
+    }
     content()
 }
 
@@ -233,17 +244,29 @@ private fun RowScope.ExitProgressPills(actions: List<ExitActions.Action>, checkL
     }
 }
 
+private fun ExitStage?.harborWait(tip: Long) = this?.let { ExitHarbor.of(it, tip)?.wait }
+
+private fun ExitStage.timelock() = lockedFrom?.let { start -> claimableHeight?.minus(start)?.takeIf { it > 0 } }
+
 /** The picture, the phase line under it and, on wide windows, the phase's explanation. */
 @Composable
 private fun ColumnScope.ExitProgressPicture(scene: ExitScene, stage: ExitStage, phase: Pair<String, Boolean>, context: ExitContext, money: (Long) -> String,
-    received: Long, failed: Boolean, wide: Boolean, need: Long) {
+    received: Long, failed: Boolean, wide: Boolean, need: Long, added: Long?) {
     val palette = LocalPalette.current
     // TalkBack hears the phase, the progress and, once claiming, where the claim goes: the whole address.
     val destination = if (stage.phase == ExitStage.Phase.claiming || stage.phase == ExitStage.Phase.claimed)
         context.claimedTo?.let { tr("Another wallet") + ", " + it } ?: tr("This phone") else null
-    ExitPicture(scene,
-        listOfNotNull(phase.first, tr("{n} of {total} in blocks", stage.inBlocks.toString(), stage.total.toString()), destination).joinToString(". "),
-        exitPicture().testTag("exit-picture"), money, balance = context.confirmed, received = received)
+    val path = if (stage.total > 0) tr("{n} of {total} in blocks", stage.inBlocks.toString(), stage.total.toString()) else null
+    val description = listOfNotNull(phase.first, path, destination).joinToString(". ")
+    val harbor = ExitHarbor.of(stage, context.tip)
+    val area = exitPicture().testTag("exit-picture")
+    if (harbor == null) ExitPicture(scene, description, area, money, balance = context.confirmed, received = received)
+    else HarborPicture(harbor, description, area)
+    val wait = harbor?.wait
+    if (wait != null) {
+        HarborCountdown(wait, added, phase.first)
+        return
+    }
     ExitPhaseLine(phase.first, if (failed || phase.second) palette.foreground else palette.muted, Modifier.testTag("exit-phase"))
     // What the picture shows, as scalable text: the phase, who pays its fees and what it waits for (on phones too). Needing funds,
     // it is the one thing to do, in the foreground.
@@ -253,6 +276,16 @@ private fun ColumnScope.ExitProgressPicture(scene: ExitScene, stage: ExitStage, 
     Text(explanation,
         Modifier.fillMaxWidth().padding(top = 4.dp).then(if (wide) Modifier.heightIn(min = 40.dp) else Modifier),
         style = HomeType.line, color = if (recover) palette.foreground else palette.muted, textAlign = TextAlign.Center)
+}
+
+@Composable
+private fun HarborCountdown(wait: ExitHarbor.Wait, added: Long?, fallback: String) {
+    val left = wait.span - wait.elapsed
+    val palette = LocalPalette.current
+    Text(if (left > 0) trPlural("{n} blocks left", left) else fallback,
+        Modifier.fillMaxWidth().testTag("exit-phase").semantics { liveRegion = LiveRegionMode.Polite },
+        style = NoahTokens.Typography.title, color = palette.foreground)
+    HarborWaitMeter(wait, added)
 }
 
 /** The amount (what you received once claimed) and the one status word, with its dot (prototype `.dstat`). */
@@ -319,7 +352,11 @@ internal fun exitPhaseLine(stage: ExitStage, tip: Long, money: (Long) -> String)
     ExitStage.Phase.confirm ->
         tr("Confirmed in block {height} · {n} of {total}", number(stage.lastBlock ?: tip), stage.inBlocks.toString(), stage.total.toString()) to true
     ExitStage.Phase.onchain -> tr("On-chain in block {height}", number(stage.lastBlock ?: tip)) to true
-    ExitStage.Phase.wait -> (stage.left(tip) ?: 0).let { left -> trPlural("Claimable in {n} blocks · {time}", left, exitAbout(left)) } to false
+    ExitStage.Phase.wait -> when {
+        stage.claimableHeight == null || tip == 0L -> tr("Waiting to claim")
+        stage.claimableHeight <= tip -> tr("Unlocks at block {height}", number(stage.claimableHeight))
+        else -> (stage.claimableHeight - tip).let { left -> trPlural("Claimable in {n} blocks · {time}", left, exitAbout(left)) }
+    } to false
     ExitStage.Phase.claimable -> tr("Unlocked at block {height}", number(stage.unlockedAt ?: tip)) to true
     ExitStage.Phase.claiming -> tr("Claiming · waiting for block {height}", number(tip + 1)) to false
     ExitStage.Phase.claimed -> tr("Claimed in block {height}", number(stage.claimedBlock ?: tip)) to true
@@ -407,6 +444,13 @@ private fun ClaimedRows(exit: ExitModel, stage: ExitStage, context: ExitContext,
 
 @Composable
 private fun LiveRows(exit: ExitModel, stage: ExitStage, context: ExitContext, money: (Long) -> String) {
+    val wait = ExitHarbor.of(stage, context.tip)?.wait
+    if (wait != null) {
+        ExitValueRow(tr("Current block"), number(wait.tip))
+        ExitValueRow(tr("Exit confirmed"), number(wait.start))
+        ExitValueRow(tr("Network fees paid"), money(stage.feesPaid), kind = ValueKind.number, note = feesNote(context, money), last = true)
+        return
+    }
     ExitValueRow(tr("Transactions"), tr("{n} of {total} in blocks", stage.inBlocks.toString(), stage.total.toString()))
     val left = context.confirmed?.takeIf { stage.attention == ExitStage.Attention.needsFunds }
     ExitValueRow(tr("Network fees paid"), money(stage.feesPaid), kind = ValueKind.number,

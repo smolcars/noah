@@ -448,6 +448,7 @@
   <string name="gt_d17d84a604994b72">"Exit"</string>
   <string name="gt_3a43bf4b2c39d1e6">"Exit canceled"</string>
   <string name="gt_b17b4e5b1642d246">"Exit canceled. The VTXO remains spendable."</string>
+  <string name="gt_4b3cf44a4c697b3d">"Exit confirmed"</string>
   <string name="gt_1efedf4f4378da10">"Exit delta"</string>
   <string name="gt_22b3b7a335275593">"Exit depth"</string>
   <string name="gt_37566aa4ce592457">"Exit details"</string>
@@ -1294,7 +1295,6 @@
   <string name="gt_8a046cc90ab0a981">"Syncing…"</string>
   <string name="gt_28c83220eb3316b6">"System settings"</string>
   <string name="gt_c76e6790bc5b4018">"Taken"</string>
-  <string name="gt_857736cb0056f6bc">"Takes a day or more"</string>
   <string name="gt_acdd1e734125f341">"Telegram"</string>
   <string name="gt_be8494fb38fef6d7">"Test and save"</string>
   <string name="gt_e806a291cfc3e61f">"Testing"</string>
@@ -1349,10 +1349,10 @@
   <string name="gt_fd04d8103140aa83">"The wallet or fees changed, or the quote expired. Review again before confirming."</string>
   <string name="gt_be11c0d9d86f778e">"The words that restore your wallet."</string>
   <string name="gt_d05e4b12e63fdf63">"Their receipt unlocks it"</string>
-  <string name="gt_cd0b2d8136476cb0">"Then a wait of about a day before you can claim."</string>
   <string name="gt_a8788032dbf14dad">"Then a %1$s-block wait before you can claim."</string>
   <string name="gt_9cc11d41c56f8fed">"There are not enough confirmed onchain funds for this amount and its fees. Reduce the amount or wait for confirmation."</string>
   <string name="gt_2f536a74d5111f93">"There are too many small coins for this board. Try a smaller amount."</string>
+  <string name="gt_5c31b026d880b0dd">"There’s a waiting period before you can claim."</string>
   <string name="gt_e05786d8bf8e865c">"These coins are unavailable or reserved by another payment in review. Close that review, then try again."</string>
   <string name="gt_7689ea8bed273cfe">"These recurring payments belong to a previous wallet. They are preserved but cannot run. Cancel them and create new schedules for this wallet."</string>
   <string name="gt_2f1c3676c41f927f">"These words don’t form a valid phrase."</string>
@@ -1504,6 +1504,7 @@
   <string name="gt_5c5fe5dc2e3dc1d5">"View your Bitcoin balance on regtest"</string>
   <string name="gt_b39c9deaef6ea38e">"View your Bitcoin balance on signet"</string>
   <string name="gt_26407c9ad240b551">"View your seed phrase"</string>
+  <string name="gt_116bee0da9c17d35">"Wait for confirmations"</string>
   <string name="gt_0c6da2b7449f5e54">"Wait for the current wallet operation to finish before changing the endpoint."</string>
   <string name="gt_99c1ee35d68e7feb">"Wait for the wallet to be ready, then refresh."</string>
   <string name="gt_6e293a8c009e0011">"Waiting"</string>
@@ -1515,6 +1516,7 @@
   <string name="gt_14c805ec3e8cb07b">"Waiting for secure storage"</string>
   <string name="gt_d99bd370a6d72213">"Waiting for secure storage. Unlock your device and try again."</string>
   <string name="gt_706eee3cfecc480a">"Waiting for the timelock"</string>
+  <string name="gt_fc9dedf76b1f8060">"Waiting to claim"</string>
   <plurals name="gt_985fc1ec623fd8b3">
     <item quantity="one">"Waiting · %1$s block · %2$s"</item>
     <item quantity="other">"Waiting · %1$s blocks · %2$s"</item>
@@ -1623,7 +1625,6 @@
   <string name="gt_f195f8e226312c3a">"You’re all set"</string>
   <string name="gt_bbeebd879e1dff69">"Z"</string>
   <string name="gt_dd08cc2f66a96442">"a block came without it"</string>
-  <string name="gt_fe453fd2b1186bf1">"about a day"</string>
   <string name="gt_424efd5bb8022cc0">"about %1$s"</string>
   <string name="gt_be1b2b66aa641023">"add %1$s on-chain"</string>
   <string name="gt_fad1a84d93219308">"already on Bitcoin"</string>
@@ -1699,6 +1700,10 @@
     <item quantity="one">"%1$s block"</item>
     <item quantity="other">"%1$s blocks"</item>
   </plurals>
+  <plurals name="gt_d227abc7f868c6e5">
+    <item quantity="one">"%1$s block left"</item>
+    <item quantity="other">"%1$s blocks left"</item>
+  </plurals>
   <plurals name="gt_ea278da1c77f8803">
     <item quantity="one">"%1$s block without it"</item>
     <item quantity="other">"%1$s blocks without it"</item>
@@ -1730,7 +1735,12 @@
     <item quantity="other">"%1$s more to send"</item>
   </plurals>
   <string name="gt_76c569f37720fa3d">"%1$s more to turn on debug"</string>
+  <plurals name="gt_73eac48485b92c18">
+    <item quantity="one">"%1$s new block since your last visit"</item>
+    <item quantity="other">"%1$s new blocks since your last visit"</item>
+  </plurals>
   <string name="gt_3612e1cd7501afab">"%1$s of %2$s"</string>
+  <string name="gt_36e4fac74425f83f">"%1$s of %2$s blocks"</string>
   <string name="gt_9253a82d313a4ac7">"%1$s of %2$s in blocks"</string>
   <plurals name="gt_cbc409d6a950d6e9">
     <item quantity="one">"%1$s on-chain payment as a CSV file."</item>

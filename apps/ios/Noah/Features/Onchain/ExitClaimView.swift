@@ -51,10 +51,8 @@ struct ExitClaimView: View {
                          line: ready.compactMap(\.details.claimable_since?.height).max().map {
                              L10n.text("Unlocked at block {height}", $0.formatted(.number.locale(locale)), locale: language)
                          })
-            if settings.wide, let exit = ready.first {
-                // Your coin, unlocked at the top of its branch.
-                ExitStageView(scene: ExitText(progress: model.progress(exit), exit: exit, tip: model.overview?.tip ?? 0, overview: model.overview,
-                                              attempts: model.attempts, money: money, language: language).scene, wide: true)
+            if settings.wide, !ready.isEmpty {
+                ExitHarborView(state: .init(scene: .dock), label: L10n.text("Ready to claim", locale: language))
                     .frame(height: max(240, paneHeight - 160)).padding(.top, 10).padding(.horizontal, -12)
             }
         } trailing: {

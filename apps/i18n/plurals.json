@@ -115,6 +115,14 @@
     "one": "Couldn’t check the fees of {n} VTXO, so All waits. Choose it on its own, or try again.",
     "other": "Couldn’t check the fees of {n} VTXOs, so All waits. Choose them one by one, or try again."
   },
+  "{n} blocks left": {
+    "one": "{n} block left",
+    "other": "{n} blocks left"
+  },
+  "{n} new blocks since your last visit": {
+    "one": "{n} new block since your last visit",
+    "other": "{n} new blocks since your last visit"
+  },
   "{n} blocks": {
     "one": "{n} block",
     "other": "{n} blocks"

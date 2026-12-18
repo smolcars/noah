@@ -2,7 +2,7 @@ import BarkBoltFFI
 import SwiftUI
 
 /// Settings → Emergency exit: the warning (docs/native-rewrite/design/exit.md). One line, then the
-/// explainer tree, the card to your exits under it once there are any (exit-v2-notes.md, Approved
+/// harbor, the card to your exits under it once there are any (exit-v2-notes.md, Approved
 /// item 4), four facts with the real timelock and fee estimate. Reading it and estimating never sends anything.
 struct UnilateralExitView: View {
     @State private var model: OnchainModel
@@ -10,12 +10,6 @@ struct UnilateralExitView: View {
     @State private var window = OnboardingLayout(size: .zero, insets: EdgeInsets())
     /// The exits card is on the page. Exits known when it opens show at once; ones read later fade in.
     @State private var entry: Bool
-    /// The tree is on the page. It waits for your VTXOs, a second at most, so it grows once with your path's
-    /// transactions rather than a round's usual four first.
-    @State private var counted: Bool
-    /// The tree has grown. Kept here, above the panes a layout change rebuilds (a Duo opening, a turned phone, an iPad
-    /// resized), so it grows once per visit.
-    @State private var grew = false
     @Environment(AppModel.self) private var app
     @Environment(\.settings) private var settings
     @Environment(\.locale) private var locale
@@ -25,7 +19,6 @@ struct UnilateralExitView: View {
     init(model: OnchainModel = OnchainModel()) {
         _model = State(initialValue: model)
         _entry = State(initialValue: !(model.freshest?.exits ?? []).isEmpty)
-        _counted = State(initialValue: model.freshest != nil)
     }
 
     private var language: String { locale.identifier }
@@ -41,22 +34,11 @@ struct UnilateralExitView: View {
             Text(verbatim: L10n.text("Emergency use only. It takes your bitcoin out of Ark without Ark’s server.", locale: language))
                 .noahText(SettingsText.line).foregroundStyle(NoahTokens.Colors.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            // Where an exit goes: your branch of the round's tree, standing on Bitcoin. It grows once and stays.
-            Group {
-                if counted {
-                    ExitStageView(scene: .explainer(count: Self.explained(sample)), wide: settings.wide,
-                                  accessibilityText: L10n.plural(
-                                      "Your VTXO is a leaf of the round’s tree. To reach it, the {n} transactions on your branch go to the chain, root first.",
-                                      count: Self.explained(sample),
-                                      locale: language),
-                                  grew: $grew)
-                } else {
-                    Color.clear
-                }
-            }
-            .frame(height: settings.wide ? max(240, paneHeight - 200) : window.size.height > 0 && window.size.height < 700 ? 236 : 268)
-            .padding(.top, 14)
-            .padding(.horizontal, settings.wide ? -12 : -NoahTokens.Space.screen)
+            ExitHarborView(state: .init(scene: .anchor, total: Int(sample?.exitDepth ?? 0)),
+                           label: L10n.text("Your VTXO’s path to the chain", locale: language))
+                .frame(height: settings.wide ? max(240, paneHeight - 200) : window.size.height > 0 && window.size.height < 700 ? 236 : 268)
+                .padding(.top, 14)
+                .padding(.horizontal, settings.wide ? -12 : -NoahTokens.Space.screen)
             // The exits already running, or ended: one opens directly, several open the list.
             if entry, let kind = ExitEntry(exits) {
                 ExitEntryCard(entry: kind, sub: ExitListView.subtitle(exits, language: language)) {
@@ -67,9 +49,9 @@ struct UnilateralExitView: View {
             }
         } trailing: {
             VStack(spacing: 0) {
-                fact("clock", "Takes a day or more", model.overview?.exitDelta.map {
+                fact("clock", "Wait for confirmations", (sample?.exitDelta ?? overview?.exitDelta).map {
                     L10n.text("Then a {n}-block wait before you can claim.", $0.formatted(.number.locale(locale)), locale: language)
-                } ?? L10n.text("Then a wait of about a day before you can claim.", locale: language))
+                } ?? L10n.text("There’s a waiting period before you can claim.", locale: language))
                 fact("bitcoinsign.circle", "Costs on-chain fees", perVtxo.map {
                     L10n.text("About {amount} a VTXO now, from your on-chain bitcoin.", money($0), locale: language)
                 } ?? L10n.text("Paid from your on-chain bitcoin.", locale: language))
@@ -95,17 +77,6 @@ struct UnilateralExitView: View {
         .onChange(of: exits.isEmpty) { _, empty in
             withAnimation(reduceMotion ? nil : NoahTokens.Motion.snappy) { entry = !empty }
         }
-        .onChange(of: overview == nil, initial: true) { _, missing in if !missing { counted = true } }
-        .task {
-            // A read that stalls (the wallet settling, a slow status check): the usual four after a second.
-            guard !counted, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
-            counted = true
-        }
-    }
-
-    /// The explainer's transactions: your biggest VTXO's path, else a round's usual four.
-    nonisolated static func explained(_ sample: VtxoModel?) -> Int {
-        sample.map { Int($0.exitDepth) }.flatMap { $0 > 0 ? $0 : nil } ?? 4
     }
 
     private func fact(_ icon: String, _ title: String, _ line: String, last: Bool = false) -> some View {
@@ -412,13 +383,13 @@ struct ExitReviewView: View {
             ExitHeadline(amount: L10n.text("Exit {amount}", money(amount), locale: language),
                          line: estimate.map { ExitText.count(vtxos: ids.count, transactions: $0.txsToBroadcast, language) })
             if settings.wide {
-                // One branch: the deepest selected VTXO's, not the batch's total.
-                ExitStageView(scene: .explainer(count: UnilateralExitView.explained((model.overview?.vtxos ?? []).filter { ids.contains($0.id) }
-                        .max { $0.exitDepth < $1.exitDepth })), wide: true)
+                let depth = (model.overview?.vtxos ?? []).filter { ids.contains($0.id) }.map(\.exitDepth).max()
+                ExitHarborView(state: .init(scene: .anchor, total: Int(depth ?? 0)),
+                               label: L10n.text("Your VTXO’s path to the chain", locale: language))
                     .frame(height: max(240, paneHeight - 160)).padding(.top, 10).padding(.horizontal, -12)
-            } else if let estimate {
+            } else if let estimate, let delta = model.overview?.exitDelta {
                 // The progress picture, previewed as one line: round, transactions, coin, dial, destination.
-                ExitPathRail(transactions: Int(estimate.txsToBroadcast), several: ids.count > 1, delta: model.overview?.exitDelta ?? 144)
+                ExitPathRail(transactions: Int(estimate.txsToBroadcast), several: ids.count > 1, delta: delta)
             }
         } trailing: {
             if let quote {

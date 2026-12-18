@@ -213,7 +213,7 @@ android {
             "AndroidGradlePluginVersion",
         )
     }
-    sourceSets.getByName("main").res.directories += "../../assets/appearance"
+    sourceSets.getByName("main").res.directories += listOf("../../assets/appearance", "../../assets/harbor")
     // Share the exact iOS snapshots; do not copy 7 MB into another source tree.
     sourceSets.getByName("main").assets.directories += listOf("../../assets/btcmap", "../../assets/geonames")
     sourceSets.getByName("test").resources.directories += listOf("../../assets/btcmap", "../../assets/geonames")

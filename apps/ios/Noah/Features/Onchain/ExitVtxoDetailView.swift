@@ -81,22 +81,36 @@ struct ExitVtxoDetailView: View {
             ExitHeadline(amount: money(text.amount))
             ExitStatusLine(text: text.status, kind: text.statusKind)
         }
-        if progress.picture != .blank {
+        let harbor = text.harbor
+        if let harbor {
+            ExitHarborView(state: harbor, label: text.pictureLabel)
+                .frame(height: settings.wide ? max(240, paneHeight - 192) : stageHeight)
+                .padding(.top, 8)
+                .padding(.horizontal, settings.wide ? -12 : -NoahTokens.Space.screen)
+        } else if progress.picture != .blank {
             ExitStageView(scene: text.scene, wide: settings.wide, accessibilityText: text.pictureLabel)
                 .frame(height: settings.wide ? max(280, paneHeight - 110) : stageHeight)
                 .padding(.top, 8)
                 .padding(.horizontal, settings.wide ? -12 : -NoahTokens.Space.screen)
         }
-        Text(verbatim: text.phase).noahText(NoahTokens.Typography.control).monospacedDigit()
-            .foregroundStyle(text.statusKind == .failure ? NoahTokens.Colors.failure : text.statusKind == .live ? NoahTokens.Colors
-                .muted : NoahTokens.Colors.foreground)
-            .multilineTextAlignment(.center).frame(maxWidth: .infinity)
-            .id(text.phase).transition(.homeRise(reduceMotion, 6))
-            .accessibilityAddTraits(.updatesFrequently)
-            .accessibilityIdentifier("exit-phase")
-        // Outside the picture, so it scales with Dynamic Type on phones too.
-        Text(verbatim: text.explanation).noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted)
-            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.top, 4)
+        if let wait = harbor?.wait {
+            let left = wait.span - wait.elapsed
+            Text(verbatim: left > 0 ? L10n.plural("{n} blocks left", count: Int(left), locale: language) : text.phase)
+                .noahText(NoahTokens.Typography.title).monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.updatesFrequently).accessibilityIdentifier("exit-phase")
+            HarborWaitMeter(wait: wait, id: id, walletID: model.overview?.walletID ?? "").id(wait.target)
+        } else {
+            Text(verbatim: text.phase).noahText(NoahTokens.Typography.control).monospacedDigit()
+                .foregroundStyle(text.statusKind == .failure ? NoahTokens.Colors.failure : text.statusKind == .live ? NoahTokens.Colors
+                    .muted : NoahTokens.Colors.foreground)
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                .id(text.phase).transition(.homeRise(reduceMotion, 6))
+                .accessibilityAddTraits(.updatesFrequently)
+                .accessibilityIdentifier("exit-phase")
+            // Outside the picture, so it scales with Dynamic Type on phones too.
+            Text(verbatim: text.explanation).noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.top, 4)
+        }
     }
 
     /// The explanation and the rows below it come first: 252 pt on most phones, 236 on the iPhone SE or at
@@ -144,7 +158,14 @@ struct ExitVtxoDetailView: View {
             .padding(.top, 12)
             .accessibilityIdentifier("exit-explorer")
         }
-        SettingsDetails(open: $details) { detailRows(exit, progress, text) }
+        SettingsDetails(open: $details) {
+            if text.harbor != nil {
+                ExitStageView(scene: text.scene, wide: false, accessibilityText: text.pictureLabel)
+                    .frame(height: stageHeight).padding(.horizontal, -12)
+            }
+            if text.harbor?.wait != nil { SettingsFine(text: text.explanation) }
+            detailRows(exit, progress, text)
+        }
         OnchainStatusSection(model: model).settingsReceipts().padding(.top, 18)
     }
 
@@ -262,7 +283,7 @@ struct ExitVtxoDetailView: View {
                               copy: claim, explorer: explorer(claim))
         }
         SettingsSection(title: "Exit")
-        if let delta = model.overview?.exitDelta {
+        if let delta = text.delta {
             SettingsDetailRow(
                 label: L10n.text("Timelock", locale: language),
                 value: L10n.plural("{n} blocks", count: Int(delta), locale: language),
@@ -410,6 +431,16 @@ struct ExitStatusLine: View {
         }
     }
 
+    var harbor: ExitHarbor? {
+        ExitHarbor.of(progress, start: exit.records.compactMap(\.confirmed_block?.height).last, tip: tip)
+    }
+
+    var delta: UInt32? {
+        if let start = exit.records.compactMap(\.confirmed_block?.height).last,
+           let target = exit.records.compactMap(\.claimable_height).last, target > start { return target - start }
+        return overview?.exitDelta
+    }
+
     var phase: String {
         let n = progress.step ?? progress.confirmed, total = progress.total
         switch progress.phase {
@@ -430,7 +461,7 @@ struct ExitStatusLine: View {
             return tr("Confirmed in block {height} · {n} of {total}", block(last), progress.confirmed, total)
         case .onchain: return tr("On-chain in block {height}", block(progress.heights.compactMap(\.self).last ?? tip))
         case .waiting:
-            let left = progress.left(tip: tip) ?? 0
+            guard let left = progress.left(tip: tip), tip > 0 else { return tr("Waiting to claim") }
             guard left > 0 else { return tr("Unlocks at block {height}", block(progress.claimableHeight ?? tip)) }
             return L10n.plural("Claimable in {n} blocks · {time}", count: Int(left), Self.about(left, language), locale: language)
         case .claimable: return tr("Unlocked at block {height}", block(progress.claimableHeight ?? tip))
@@ -460,8 +491,11 @@ struct ExitStatusLine: View {
         case .shared: return tr("Someone else exiting from your round already sent this one, with their own fee. You don’t pay for it.")
         case .confirmed: return tr("One transaction per block: about ten minutes each.")
         case .onchain, .waiting:
+            guard let delta else {
+                return tr("Your bitcoin is on-chain and locked for a while. The lock gives Ark time to stop a VTXO that was already spent.")
+            }
             return L10n.plural("Your bitcoin is on-chain, locked for {n} blocks. The lock gives Ark time to stop a VTXO that was already spent.",
-                               count: Int(overview?.exitDelta ?? 144), locale: language)
+                               count: Int(delta), locale: language)
         case .claimable: return tr("The lock is open. Claim it to another wallet or to this phone’s on-chain wallet.")
         case .claiming: return tr("One last transaction. Its fee comes out of the amount.")
         case .claimed: return tr("It’s ordinary bitcoin now.")
@@ -490,6 +524,9 @@ struct ExitStatusLine: View {
         case .alreadySpent, .swept:
             return [.init(label: tr("Status"), value: status, failure: true)]
         default:
+            if let wait = harbor?.wait {
+                return [Row(label: tr("Current block"), value: block(wait.tip)), Row(label: tr("Exit confirmed"), value: block(wait.start)), feesRow]
+            }
             var rows: [Row] = []
             if total > 0 { rows.append(.init(label: tr("Transactions"), value: tr("{n} of {total} in blocks", progress.confirmed, total))) }
             if progress.phase == .needsFunds {
@@ -595,7 +632,7 @@ struct ExitStatusLine: View {
         scene.fee = current?.status.child_txid.flatMap { overview?.childFees[$0] }.map(money.callAsFunction)
         scene.need = need.map(money.callAsFunction)
         scene.balance = overview.map { money($0.confirmed) }
-        scene.delta = overview?.exitDelta ?? 144
+        scene.delta = delta ?? 0
         scene.unlock = progress.claimableHeight
         scene.leaf = progress.heights.last.flatMap(\.self) ?? progress.claimableHeight.map { $0 - min($0, scene.delta) }
         scene.claimFee = batchFee.map(money.callAsFunction)

@@ -7,6 +7,43 @@ import Testing
 /// phases and pictures, the inferred needs-funds state, the per-VTXO fee rule and which exits
 /// share a path.
 struct ExitProgressTests {
+    @Test func harborFollowsBarkAcrossVisits() throws {
+        struct Input: Decodable {
+            let start: UInt32?
+            let target: UInt32
+            let tip: UInt32
+            let previous: UInt32?
+        }
+        struct Expected: Decodable {
+            let elapsed: UInt32?
+            let left: UInt32?
+            let added: UInt32?
+        }
+        for test in try Fixtures.load("exit-harbor", input: Input.self, expected: Expected.self) {
+            let input = test.input
+            var progress = ExitProgress(phase: .waiting)
+            progress.claimableHeight = input.target
+            let state = try #require(ExitHarbor.of(progress, start: input.start, tip: input.tip))
+            #expect(state.scene == .bridge)
+            #expect(state.wait?.elapsed == test.expected.elapsed)
+            #expect(state.wait.map { $0.span - $0.elapsed } == test.expected.left)
+            #expect(state.wait?.added(since: input.previous) == test.expected.added)
+        }
+    }
+
+    @Test func harborOnlySnapsOnceAndOpensOnUnlock() {
+        let pending = ExitHarbor(scene: .pull)
+        let first = ExitHarbor(scene: .pull, confirmed: 1)
+        let second = ExitHarbor(scene: .pull, confirmed: 2)
+        #expect(first.transition(from: pending))
+        #expect(!second.transition(from: first))
+        let locked = ExitHarbor(scene: .bridge)
+        let dock = ExitHarbor(scene: .dock)
+        #expect(dock.transition(from: locked))
+        #expect(!locked.transition(from: dock))
+        #expect(!dock.transition(from: pending))
+    }
+
     static func tx(_ id: String, _ kind: String, height: UInt32? = nil, child: String? = nil, origin: String? = nil) -> ExitDetails.Transaction {
         .init(txid: id, status: .init(kind: kind, child_txid: child, block: height.map { .init(height: $0, hash: "h\($0)") }, origin: origin))
     }

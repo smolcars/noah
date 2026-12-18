@@ -189,8 +189,9 @@ private fun ColumnScope.ClaimLeading(exits: List<ExitModel>, tip: Long, total: L
         Text(tr("Unlocked at block {height}", number(it)), Modifier.padding(top = 3.dp), style = HomeType.line, color = palette.muted)
     }
     val first = exits.firstOrNull()
-    if (wide && first != null) ExitPicture(ExitScene.of(first, ExitStages.of(first, tip), tip), tr("Ready to claim"), exitPicture().padding(top = 14.dp),
-        money)
+    if (wide && first != null) ExitHarbor.of(ExitStages.of(first, tip), tip)?.let {
+        HarborPicture(it, tr("Ready to claim"), exitPicture().padding(top = 14.dp))
+    }
 }
 
 /** Another wallet's address: typed, pasted or scanned. */
