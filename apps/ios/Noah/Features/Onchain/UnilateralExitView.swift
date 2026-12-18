@@ -400,6 +400,11 @@ struct ExitReviewView: View {
                 ExitPathRail(transactions: Int(estimate.txsToBroadcast), several: ids.count > 1, delta: delta)
             }
         } trailing: {
+            // The lock is known even when there’s no fee estimate or transaction count for the rail.
+            if settings.wide || estimate == nil, let delta {
+                ExitDetailRow(label: L10n.text("Timelock", locale: language),
+                              value: L10n.plural("{n} blocks", count: Int(delta), locale: language), hairline: false)
+            }
             if let quote {
                 quoteDetails(quote, money: money)
             } else if model.busy {
