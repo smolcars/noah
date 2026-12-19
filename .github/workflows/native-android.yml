@@ -277,10 +277,13 @@ jobs:
           echo "$GRPCURL_SHA256  $tmp/grpcurl.tar.gz" | sha256sum -c -
           tar -xzf "$tmp/grpcurl.tar.gz" -C "$MAESTRO_TOOLS_DIR/bin" grpcurl
 
-      - name: Add Maestro and grpcurl to PATH
+      - name: Add Maestro, grpcurl, and adb to PATH
         run: |
-          echo "$MAESTRO_TOOLS_DIR/maestro/bin" >> "$GITHUB_PATH"
-          echo "$MAESTRO_TOOLS_DIR/bin" >> "$GITHUB_PATH"
+          {
+            echo "$MAESTRO_TOOLS_DIR/maestro/bin"
+            echo "$MAESTRO_TOOLS_DIR/bin"
+            echo "$ANDROID_HOME/platform-tools"
+          } >> "$GITHUB_PATH"
 
       - name: Enable KVM and start regtest stack and emulator in background
         env:
@@ -366,6 +369,7 @@ jobs:
           fi
           cat regtest-setup.log
           [ "$(cat regtest-setup.status)" = 0 ]
+          command -v adb >/dev/null
           boot_deadline=$((SECONDS + 300))
           until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; do
             if [[ -f emulator.pid ]] && ! kill -0 "$(cat emulator.pid)" 2>/dev/null; then
