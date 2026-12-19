@@ -124,6 +124,12 @@ android {
     }
     namespace = "com.noahwallet"
     compileSdk = 37
+    // Let CI pass the runner's preinstalled side-by-side NDK so strip*ReleaseDebugSymbols strips native .so
+    // libraries even when the runner image does not ship AGP's default NDK version.
+    providers.gradleProperty("noahNdkVersion").orNull?.trim()?.takeIf(String::isNotEmpty)?.let {
+        require(it.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+"))) { "Invalid noahNdkVersion" }
+        ndkVersion = it
+    }
 
     defaultConfig {
         minSdk = 24
