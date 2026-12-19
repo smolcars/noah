@@ -1,1 +1,1 @@
-FROM niteshbalusu/noah-barkd@sha256:e1d9dff674ff1c548d27a5c6f2c84e0a690921867ec2b49aacc6a82cb5b78e6d
+FROM niteshbalusu/noah-barkd@sha256:ec173c997462f611d44a378393334bae7d30e0d9779041f5d903437d68aaca09
