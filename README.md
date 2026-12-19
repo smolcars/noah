@@ -129,14 +129,13 @@ just up
 just create-barkd-wallet
 ```
 
-The service uses the same versioned multi-architecture image as Railway, shares Noah's network
-namespace so the server reaches it at a loopback URL, and publishes the API only on
-`127.0.0.1:3001`. Authentication is disabled only in this local trusted environment. To test a
-locally built image before publication:
+The service builds `docker/barkd/Dockerfile` locally (the image `barkd-build-push.yml` publishes
+for Railway), shares Noah's network namespace so the server reaches it at a loopback URL, and
+publishes the API only on `127.0.0.1:3001`. Authentication is disabled only in this local trusted
+environment. To run another image:
 
 ```bash
-docker build --file docker/barkd/Dockerfile --tag noah-barkd:local .
-BARKD_IMAGE=noah-barkd:local just up
+BARKD_IMAGE=<image> just up
 ```
 
 **Manual Setup (Step by Step):**
