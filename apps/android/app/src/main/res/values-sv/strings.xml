@@ -353,7 +353,6 @@
   <string name="gt_7bd159967356a176">"Felsökning på"</string>
   <string name="gt_2d33cff196396113">"Avkoda VTXO-hex"</string>
   <string name="gt_21b111cbfe6e8fca">"Standard"</string>
-  <string name="gt_2779c4ad1afd496e">"Delegerat underhåll slutfört"</string>
   <string name="gt_e2d0a54968ead24e">"Radera"</string>
   <string name="gt_86cf366a184ec4d3">"Radera säkerhetskopia"</string>
   <string name="gt_8c643f5a37c9c83e">"Radera siffra"</string>
@@ -715,10 +714,8 @@
   <string name="gt_334f6f4f68b014c5">"Brevlådan uppdateras."</string>
   <string name="gt_23b4803f3d70b3cd">"Mainnet"</string>
   <string name="gt_17ccfa5b681e3e7b">"Underhåll"</string>
-  <string name="gt_632e4ae827bfb9a0">"Delegerat underhåll"</string>
   <string name="gt_2f59b03b1a5e43b2">"Underhållsuppdatering"</string>
   <string name="gt_6c2f89a9a33e0770">"Underhåll slutfört"</string>
-  <string name="gt_5926f9770e915ee6">"Underhållsförnyelse slutförd"</string>
   <string name="gt_a1a5936d3b0f8a69">"Max"</string>
   <string name="gt_f62bb082d169c40c">"Högsta tillgängliga belopp"</string>
   <string name="gt_ae878140e63d1e46">"Högst %1$s"</string>
@@ -884,6 +881,7 @@
   <string name="gt_f9b73e1abc37cf5b">"Meddelande (valfritt)"</string>
   <string name="gt_045f910e6b3ce120">"Anteckningen får vara högst 639 tecken."</string>
   <string name="gt_9f5cac3cf2edba63">"Inget hittades"</string>
+  <string name="gt_df3c34ccc280cc12">"Inget att förnya"</string>
   <string name="gt_0ded20d6a749d6bf">"Inget att skicka än"</string>
   <string name="gt_788011833a5a0f22">"Aviseringar"</string>
   <string name="gt_54ee6b72ca5e79e6">"Aviseringar krävs"</string>
@@ -1038,6 +1036,7 @@
   <string name="gt_aa815083375c5f6e">"Mottagarbeloppet är ännu inte fastställt"</string>
   <string name="gt_fdbcd05664b4ce23">"Mottagaren får cirka %1$s sats"</string>
   <string name="gt_3fed24d17905877f">"Mottagare verifierad"</string>
+  <string name="gt_c8db0dfed0b79e4b">"Återanslut server"</string>
   <string name="gt_c7175fa7a0db0d3c">"Registrerad"</string>
   <string name="gt_e4cea0827a11aed0">"Registrerad vid"</string>
   <string name="gt_fd396d72e35b19ec">"Återställ mitt saldo"</string>
@@ -1065,7 +1064,6 @@
   <string name="gt_84667ee20bc5ea45">"Plånboksidentiteten för återkommande betalningar kunde inte läsas. Inga betalningar skickas."</string>
   <string name="gt_1e5abacf65e5532e">"Återkommande %1$s, tillfälle %2$s"</string>
   <string name="gt_0e91610117029a62">"Förnya"</string>
-  <string name="gt_81efe61214483139">"Uppdatera server"</string>
   <string name="gt_4a7fda6546a2ec0b">"Uppdatera aktivitet"</string>
   <string name="gt_a6d23a9a6e2f9501">"Uppdatera apploggar"</string>
   <string name="gt_7ec89ab3165cf050">"Uppdatera bakgrundsjobb"</string>
@@ -1210,7 +1208,7 @@
   <string name="gt_0e9f9136e344eb7d">"%1$s skickat totalt, senast %2$s."</string>
   <string name="gt_7dc2f77d8a0a618e">"%1$s skickat till %2$s"</string>
   <string name="gt_c653cd477710322c">"Servernyckel"</string>
-  <string name="gt_2b93f3e367d004bf">"Servern har uppdaterats"</string>
+  <string name="gt_50d14c1fe255765b">"Servern har återanslutits"</string>
   <string name="gt_8efeb8b01973c98e">"Serverrapport: Levererad"</string>
   <string name="gt_30af1aef30c89552">"Serverrapport: Misslyckad"</string>
   <string name="gt_58b03dd2ff8caf63">"Serverrapport: Väntar"</string>

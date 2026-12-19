@@ -1,0 +1,40 @@
+# Regtest watchmand, sharing captaind's data dir and database.
+# Since Bark 0.9.1 it creates board VTXOs, so boarding needs it running.
+data_dir = "/data/captaind"
+network = "regtest"
+sweep_address = "bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080"
+sync_manager_block_poll_interval = "100ms"
+board_tick_interval = "100ms"
+htlc_settlement_poll_interval = "60s"
+min_trusted_confs = 2
+otel_deployment_name = "noah_regtest"
+admin_address = "127.0.0.1:3538"
+captaind_internal_url = "http://127.0.0.1:3539"
+
+[watchman]
+reaction_interval = "10m"
+sweep_interval = "2h"
+progress_grace_period = 2
+claim_chunksize = 20
+incremental_relay_fee = "100 sat/kvb"
+min_cpfp_amount = "10000 sat"
+
+[fee_estimator]
+update_interval = "1m"
+history_duration = "60m"
+fallback_fee_rate_fast = "25sat/vb"
+fallback_fee_rate_regular = "10sat/vb"
+fallback_fee_rate_slow = "4sat/vb"
+
+[postgres]
+host = "postgres"
+port = 5432
+name = "bark-server-db"
+user = "postgres"
+password = "postgres"
+max_connections = 10
+
+[bitcoind]
+url = "http://bitcoind:18443"
+rpc_user = "second"
+rpc_pass = "ark"

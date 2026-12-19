@@ -353,7 +353,6 @@
   <string name="gt_7bd159967356a176">"Debug on"</string>
   <string name="gt_2d33cff196396113">"Decode VTXO Hex"</string>
   <string name="gt_21b111cbfe6e8fca">"Default"</string>
-  <string name="gt_2779c4ad1afd496e">"Delegated maintenance completed"</string>
   <string name="gt_e2d0a54968ead24e">"Delete"</string>
   <string name="gt_86cf366a184ec4d3">"Delete backup"</string>
   <string name="gt_8c643f5a37c9c83e">"Delete digit"</string>
@@ -715,10 +714,8 @@
   <string name="gt_334f6f4f68b014c5">"Mailbox update is in progress."</string>
   <string name="gt_23b4803f3d70b3cd">"Mainnet"</string>
   <string name="gt_17ccfa5b681e3e7b">"Maintenance"</string>
-  <string name="gt_632e4ae827bfb9a0">"Maintenance Delegated"</string>
   <string name="gt_2f59b03b1a5e43b2">"Maintenance Refresh"</string>
   <string name="gt_6c2f89a9a33e0770">"Maintenance completed"</string>
-  <string name="gt_5926f9770e915ee6">"Maintenance refresh completed"</string>
   <string name="gt_a1a5936d3b0f8a69">"Max"</string>
   <string name="gt_f62bb082d169c40c">"Maximum available"</string>
   <string name="gt_ae878140e63d1e46">"Maximum %1$s"</string>
@@ -884,6 +881,7 @@
   <string name="gt_f9b73e1abc37cf5b">"Note (optional)"</string>
   <string name="gt_045f910e6b3ce120">"Note must be 639 characters or fewer."</string>
   <string name="gt_9f5cac3cf2edba63">"Nothing found"</string>
+  <string name="gt_df3c34ccc280cc12">"Nothing to refresh"</string>
   <string name="gt_0ded20d6a749d6bf">"Nothing to send yet"</string>
   <string name="gt_788011833a5a0f22">"Notifications"</string>
   <string name="gt_54ee6b72ca5e79e6">"Notifications are required"</string>
@@ -1038,6 +1036,7 @@
   <string name="gt_aa815083375c5f6e">"Recipient amount pending"</string>
   <string name="gt_fdbcd05664b4ce23">"Recipient receives about %1$s sats"</string>
   <string name="gt_3fed24d17905877f">"Recipient verified"</string>
+  <string name="gt_c8db0dfed0b79e4b">"Reconnect Server"</string>
   <string name="gt_c7175fa7a0db0d3c">"Recorded"</string>
   <string name="gt_e4cea0827a11aed0">"Recorded at"</string>
   <string name="gt_fd396d72e35b19ec">"Recover my balance"</string>
@@ -1065,7 +1064,6 @@
   <string name="gt_84667ee20bc5ea45">"Recurring wallet identity couldn\'t be read. Sending is stopped."</string>
   <string name="gt_1e5abacf65e5532e">"Recurring %1$s, occurrence %2$s"</string>
   <string name="gt_0e91610117029a62">"Refresh"</string>
-  <string name="gt_81efe61214483139">"Refresh Server"</string>
   <string name="gt_4a7fda6546a2ec0b">"Refresh activity"</string>
   <string name="gt_a6d23a9a6e2f9501">"Refresh app logs"</string>
   <string name="gt_7ec89ab3165cf050">"Refresh background jobs"</string>
@@ -1210,7 +1208,7 @@
   <string name="gt_0e9f9136e344eb7d">"Sent %1$s in all, last on %2$s."</string>
   <string name="gt_7dc2f77d8a0a618e">"Sent %1$s to %2$s"</string>
   <string name="gt_c653cd477710322c">"Server key"</string>
-  <string name="gt_2b93f3e367d004bf">"Server refreshed"</string>
+  <string name="gt_50d14c1fe255765b">"Server reconnected"</string>
   <string name="gt_8efeb8b01973c98e">"Server report: Delivered"</string>
   <string name="gt_30af1aef30c89552">"Server report: Failed"</string>
   <string name="gt_58b03dd2ff8caf63">"Server report: Pending"</string>

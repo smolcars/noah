@@ -12529,42 +12529,6 @@
         }
       }
     },
-    "Delegated maintenance completed": {
-      "comment": "GT gt_2779c4ad1afd496e; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delegated maintenance completed"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mantenimiento delegado completado"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "委任したメンテナンスが完了しました"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "위임된 유지 관리 완료"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delegerat underhåll slutfört"
-          }
-        }
-      }
-    },
     "Delete": {
       "comment": "GT gt_e2d0a54968ead24e; arguments: none",
       "extractionState": "manual",
@@ -25177,42 +25141,6 @@
         }
       }
     },
-    "Maintenance Delegated": {
-      "comment": "GT gt_632e4ae827bfb9a0; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Maintenance Delegated"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mantenimiento delegado"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "委任メンテナンス"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "위임 유지 관리"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delegerat underhåll"
-          }
-        }
-      }
-    },
     "Maintenance Refresh": {
       "comment": "GT gt_2f59b03b1a5e43b2; arguments: none",
       "extractionState": "manual",
@@ -25281,42 +25209,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Underhåll slutfört"
-          }
-        }
-      }
-    },
-    "Maintenance refresh completed": {
-      "comment": "GT gt_5926f9770e915ee6; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Maintenance refresh completed"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Renovación de mantenimiento completada"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "メンテナンス更新が完了しました"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "유지 관리 갱신 완료"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Underhållsförnyelse slutförd"
           }
         }
       }
@@ -31165,6 +31057,42 @@
         }
       }
     },
+    "Nothing to refresh": {
+      "comment": "GT gt_df3c34ccc280cc12; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to refresh"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nada que renovar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新するものはありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "갱신할 항목 없음"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inget att förnya"
+          }
+        }
+      }
+    },
     "Nothing to send yet": {
       "comment": "GT gt_0ded20d6a749d6bf; arguments: none",
       "extractionState": "manual",
@@ -36661,6 +36589,42 @@
         }
       }
     },
+    "Reconnect Server": {
+      "comment": "GT gt_c8db0dfed0b79e4b; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnect Server"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconectar servidor"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーに再接続"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서버 재연결"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Återanslut server"
+          }
+        }
+      }
+    },
     "Recorded": {
       "comment": "GT gt_c7175fa7a0db0d3c; arguments: none",
       "extractionState": "manual",
@@ -37629,42 +37593,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Förnya"
-          }
-        }
-      }
-    },
-    "Refresh Server": {
-      "comment": "GT gt_81efe61214483139; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Refresh Server"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Actualizar servidor"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サーバーを更新"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "서버 갱신"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uppdatera server"
           }
         }
       }
@@ -42757,38 +42685,38 @@
         }
       }
     },
-    "Server refreshed": {
-      "comment": "GT gt_2b93f3e367d004bf; arguments: none",
+    "Server reconnected": {
+      "comment": "GT gt_50d14c1fe255765b; arguments: none",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Server refreshed"
+            "value": "Server reconnected"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Servidor actualizado"
+            "value": "Servidor reconectado"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サーバーを更新しました"
+            "value": "サーバーに再接続しました"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "서버 새로 고침 완료"
+            "value": "서버 재연결 완료"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Servern har uppdaterats"
+            "value": "Servern har återanslutits"
           }
         }
       }

@@ -14,8 +14,12 @@ internal interface OnchainWalletAccess {
     suspend fun tip(): Long = error("""Unsupported""")
     suspend fun vtxos(): List<Vtxo> = error("""Unsupported""")
     suspend fun expiring(threshold: UInt): Set<String> = error("""Unsupported""")
-    /** VTXO IDs already queued in an active pending round (Bark keeps delegated-pending inputs Spendable). */
-    suspend fun pendingRoundVtxoIDs(): Set<String> = emptySet()
+    /**
+     * VTXO IDs already queued in an active pending round (Bark keeps delegated-pending inputs Spendable). A renewal
+     * passes [freshTip], so a refresh that froze since the last sync counts as queued.
+     */
+    suspend fun pendingRoundVtxoIDs(freshTip: Boolean = false): Set<String> = emptySet()
+    suspend fun fitsOneRound(ids: List<String>): Boolean = true
     suspend fun vtxo(id: String): Vtxo = error("""Unsupported""")
     suspend fun exits(): List<ExitVtxo> = error("""Unsupported""")
     suspend fun status(id: String): ExitTransactionStatus? = error("""Unsupported""")
@@ -61,8 +65,10 @@ internal class BarkOnchainAccess(private val wallet: Wallet, private val onchain
     override suspend fun tip() = onchain.tipHeight().toLong()
     override suspend fun vtxos() = wallet.vtxos()
     override suspend fun expiring(threshold: UInt) = wallet.getExpiringVtxos(threshold).map { it.id }.toSet()
-    override suspend fun pendingRoundVtxoIDs(): Set<String> =
-        com.noahwallet.services.wallet.PendingRoundRenewal.queuedVtxoIDs(wallet.pendingRoundStates())
+    override suspend fun pendingRoundVtxoIDs(freshTip: Boolean): Set<String> =
+        com.noahwallet.services.wallet.PendingRoundRenewal.queuedVtxoIDs(wallet.pendingRoundStates(),
+            runCatching { if (freshTip) wallet.tipHeight() else onchain.tipHeight() }.getOrNull(), wallet.vtxoRefreshScheduleFreeze())
+    override suspend fun fitsOneRound(ids: List<String>) = wallet.vtxosWithinParticipationLimits(ids).size == ids.size
     override suspend fun vtxo(id: String) = wallet.getVtxoById(id)
     override suspend fun exits() = wallet.getExitVtxos()
     override suspend fun status(id: String) = wallet.getExitStatus(id, includeHistory = true, includeTransactions = true)
@@ -102,7 +108,12 @@ internal class BarkOnchainAccess(private val wallet: Wallet, private val onchain
             movement.outputVtxoIds.mapNotNull { id -> runCatching { wallet.getVtxoById(id).anchorPoint.txid }.getOrNull() }
         }
     override suspend fun boardMovementTransactionIDs() = boardMovementTxids(wallet.history())
-    override suspend fun refresh(ids: List<String>) = wallet.refreshVtxosDelegated(ids)
+    // Scheduled at the tip, only a VTXO already past its own schedule can join these next round; a delegated refresh
+    // would also take every other VTXO Bark considers due, past the reviewed amount and fee.
+    override suspend fun refresh(ids: List<String>): RoundState? {
+        val tip = try { wallet.tipHeight() } catch (@Suppress("TooGenericExceptionCaught") _: Exception) { fail(OnchainFailure.changed) } // nothing submitted
+        return wallet.refreshVtxosScheduled(ids, tip)
+    }
     override suspend fun start(ids: List<String>) = wallet.startExitForVtxos(ids)
     override suspend fun progress(feeRate: Long?) = wallet.progressExits(feeRate?.toULong())
     override suspend fun drain(ids: List<String>, destination: String) = wallet.drainExits(vtxoIds = ids, address = destination, feeRateSatPerVb = null)

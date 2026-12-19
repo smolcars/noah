@@ -102,16 +102,11 @@ extension WalletSession {
                 },
                 expiring: { threshold in
                     let expiring = try await handles.wallet.getExpiringVtxos(thresholdBlocks: threshold)
-                    let queued = try await Self.pendingRoundVtxoIDs(handles)
+                    let queued = try await Self.pendingRoundVtxoIDs(handles, freshTip: true)
                     return expiring.map { Self.renewalCoin($0, inPendingRound: queued.contains($0.id)) }
                 },
                 tip: { try await handles.onchain.tipHeight() },
-                refresh: { ids in
-                    let round = try await handles.wallet.refreshVtxosDelegated(vtxoIds: ids)
-                    return OnchainReceipt(
-                        message: round.map { "Refresh submitted to delegated round \($0.id)." }
-                            ?? "No refresh round was needed.")
-                })
+                refresh: { try await Self.refreshNextRound(handles, ids: $0) })
             return try await Self.submitRenewal(quote, threshold: threshold, journal: journal, flight: flight, reads: reads)
         }
     }

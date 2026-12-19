@@ -5,7 +5,7 @@ internal object VtxoRules {
     enum class Group { expiring, spendable, locked }
     enum class Filter { all, expiring, spendable, locked }
 
-    /** Expiring: in the wallet's expiring set (within a day on mainnet) or already expired, unless already queued in a pending round. */
+    /** Expiring: in the wallet's expiring set (within a day and a half on mainnet) or already expired, unless already queued in a pending round. */
     fun group(vtxo: VtxoModel): Group = when {
         vtxo.state == "Locked" -> Group.locked
         !vtxo.inPendingRound && (vtxo.expiring || vtxo.expired) -> Group.expiring

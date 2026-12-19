@@ -1875,7 +1875,9 @@ mod tests {
     use crate::barkd_client::ForwardedArkDestination;
 
     fn test_ark_address(vtxo: &Vtxo<Full>, policy: VtxoPolicy) -> Address {
-        let blinded_id = ark::mailbox::BlindedMailboxIdentifier::from_pubkey(vtxo.user_pubkey());
+        let blinded_id = ark::mailbox::BlindedMailboxIdentifier::from_pubkey(
+            vtxo.user_pubkey().expect("test vector has a user key"),
+        );
         Address::builder()
             .testnet(true)
             .server_pubkey(vtxo.server_pubkey())
@@ -2069,7 +2071,11 @@ mod tests {
 
         let wrong_address = test_ark_address(
             vtxo,
-            VtxoPolicy::new_pubkey(alternate_pubkey(vtxo.user_pubkey()).parse().unwrap()),
+            VtxoPolicy::new_pubkey(
+                alternate_pubkey(vtxo.user_pubkey().expect("test vector has a user key"))
+                    .parse()
+                    .unwrap(),
+            ),
         );
         assert_eq!(
             classify(

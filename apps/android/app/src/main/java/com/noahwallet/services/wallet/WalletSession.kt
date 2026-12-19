@@ -55,8 +55,8 @@ class WalletSession internal constructor(
     }
 
     enum class DebugAction(val title: String, val needsInput: Boolean = false, val destructive: Boolean = false) {
-        ark("Get Ark Info"), debugInfo("Get Debug Info"), refresh("Refresh Server"), maintenance("Maintenance"),
-        maintenanceRefresh("Maintenance Refresh"), delegated("Maintenance Delegated"),
+        ark("Get Ark Info"), debugInfo("Get Debug Info"), refresh("Reconnect Server"), maintenance("Maintenance"),
+        maintenanceRefresh("Maintenance Refresh"),
         offboard("Offboard All", true, true), decode("Decode VTXO Hex", true),
         importVtxo("Import VTXO", true), drop("Drop VTXO", true, true), unlock("Unlock VTXO", true),
     }
@@ -881,10 +881,9 @@ class WalletSession internal constructor(
             DebugAction.ark -> DebugJSON.ark(wallet.arkInfo())
             // Shown only here for support; the xpub must never reach logs or Sentry.
             DebugAction.debugInfo -> DebugJSON.debugInfo(wallet.debugInfo())
-            DebugAction.refresh -> { wallet.refreshServer(); "Server refreshed" }
+            DebugAction.refresh -> { wallet.reconnectServer(); "Server reconnected" }
             DebugAction.maintenance -> { wallet.maintenance(); "Maintenance completed" }
-            DebugAction.maintenanceRefresh -> wallet.maintenanceRefresh() ?: "Maintenance refresh completed"
-            DebugAction.delegated -> { wallet.maintenanceDelegated(); "Delegated maintenance completed" }
+            DebugAction.maintenanceRefresh -> wallet.maintenanceRefresh()?.toString() ?: "Nothing to refresh"
             DebugAction.offboard -> wallet.offboardAll(input).toString()
             DebugAction.decode -> DebugJSON.decoded(io.github.niteshbalusu11.bark.decodeVtxo(input))
             DebugAction.importVtxo -> DebugJSON.imported(wallet.importVtxos(listOf(input)))
@@ -907,7 +906,12 @@ class WalletSession internal constructor(
                 override fun close() = holder.close()
             }
         }
-        override suspend fun pendingRounds() = wallet.syncPendingRounds()
+        override suspend fun pendingRounds(): List<PendingRoundStatus> {
+            val rounds = wallet.syncPendingRounds()
+            val deferred = PendingRoundRenewal.deferredRoundIDs(wallet.pendingRoundStates(),
+                runCatching { onchain.tipHeight() }.getOrNull(), wallet.vtxoRefreshScheduleFreeze())
+            return rounds.filterNot { it.roundId in deferred }
+        }
         override suspend fun history() = wallet.history()
         override suspend fun updateHistoryMetadata(movementId: UInt, patchJson: String) = wallet.updateHistoryMetadata(movementId, patchJson)
         override suspend fun transactions() = onchain.transactions()
@@ -942,22 +946,8 @@ class WalletSession internal constructor(
         override suspend fun spendableVtxoIds() = wallet.spendableVtxos().map { it.id }
         override fun recoveryStatus() = wallet.recoveryStatus()
         override suspend fun trustAndAdoptServerVtxoStatus(vtxoId: String) { wallet.trustAndAdoptServerVtxoStatus(vtxoId) }
-        override suspend fun maintenanceDelegated() {
-            val threshold = WalletConfiguration.base(variant).vtxoRefreshExpiryThreshold.toUInt()
-            PendingRoundRenewal.runDelegatedMaintenance(object : PendingRoundRenewal.MaintenanceAccess {
-                override suspend fun pendingRoundStates() =
-                    wallet.pendingRoundStates().map { PendingRoundRenewal.RoundInput(it.state, it.inputVtxoIds) }
-                override suspend fun sync() = wallet.sync()
-                override suspend fun progressPendingRounds() = wallet.progressPendingRounds()
-                override suspend fun vtxosToRefresh() = wallet.getVtxosToRefresh().map {
-                    PendingRoundRenewal.RefreshCandidate(it.id, it.exitDepth)
-                }
-                override suspend fun expiringVtxoIDs() = wallet.getExpiringVtxos(threshold).map { it.id }.toSet()
-                override suspend fun maxExitDepth() = wallet.arkInfo()?.maxVtxoExitDepth
-                override suspend fun refreshVtxosDelegated(ids: List<String>) { wallet.refreshVtxosDelegated(ids) }
-                override suspend fun maintenanceDelegated() = wallet.maintenanceDelegated()
-            })
-        }
+        // The delegated strategy submits due VTXOs to the next round; Bark leaves out those already queued.
+        override suspend fun maintenanceDelegated() = wallet.maintenance()
         override suspend fun bolt11Invoice(amountSats: ULong) = wallet.bolt11Invoice(amountSats, null).invoice
         override suspend fun lightningInvoice(amountSats: ULong, description: String?) = wallet.bolt11Invoice(amountSats, description).invoice
         override suspend fun newArkAddress(): String = wallet.newAddress()

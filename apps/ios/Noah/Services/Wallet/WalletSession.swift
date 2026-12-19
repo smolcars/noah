@@ -622,10 +622,10 @@ extension WalletSession {
         try await withOpenWallet { try await $0.wallet.createSnapshot(destinationPath: destination.path) }
     }
 
-    /// Background maintenance the server asks for (`maintenanceDelegated`), skipping duplicate
-    /// submissions when expiring VTXOs are already queued in an active pending round.
+    /// Background maintenance the server asks for. The wallet's delegated strategy submits due VTXOs to the
+    /// next round; Bark leaves out those already queued.
     func maintenanceDelegated() async throws {
-        try await withOpenWallet { try await Self.runDelegatedMaintenance($0) }
+        try await withOpenWallet { try await $0.wallet.maintenance() }
     }
 
     /// BOLT11 invoice for a forwarded Lightning address payment.

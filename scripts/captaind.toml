@@ -276,10 +276,11 @@ public_address = "0.0.0.0:3535"
 admin_address = "127.0.0.1:3536"
 # Listen address for the integration manager gRPC API
 integration_address = "127.0.0.1:3537"
+# Local-only address watchmand uses to tell captaind about new mailbox messages, such as registered boards
+internal_address = "127.0.0.1:3539"
 
-[[cln_array]]
+[cln]
 uri = "https://cln:9736"
-priority = 1
 server_cert_path = "/data/cln/regtest/ca.pem"
 client_cert_path = "/data/cln/regtest/client.pem"
 client_key_path = "/data/cln/regtest/client-key.pem"

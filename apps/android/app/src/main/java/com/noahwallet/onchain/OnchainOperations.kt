@@ -72,7 +72,7 @@ internal class OnchainOperations(
     private suspend fun renewable(ids: List<String>, threshold: UInt): Boolean {
         val tip = wallet.tip()
         val expiring = wallet.expiring(threshold)
-        val queued = wallet.pendingRoundVtxoIDs()
+        val queued = wallet.pendingRoundVtxoIDs(freshTip = true)
         val due = wallet.vtxos().map { vtxoModel(it, tip, expiring, it.id in queued) }.filter { it.renewable }.map { it.id }.toSet()
         return ids.isNotEmpty() && ids.all { it in due }
     }
@@ -185,11 +185,19 @@ internal class OnchainOperations(
         }
     }
     private suspend fun vtxoQuote(base: OnchainQuote, ids: List<String>, estimate: Boolean): OnchainQuote {
-        val queued = if (base.action == OnchainAction.refresh) wallet.pendingRoundVtxoIDs() else emptySet()
+        val refresh = base.action == OnchainAction.refresh
+        val queued = if (refresh) wallet.pendingRoundVtxoIDs(freshTip = true) else emptySet()
         val selected = wallet.vtxos().filter { vtxoState(it.state) == "Spendable" && it.id !in queued && it.id in ids }
         if (ids.isEmpty() || selected.size != ids.size) fail(OnchainFailure.changed)
+        // One round participation, so the fee quoted is the fee paid.
+        if (refresh && !wallet.fitsOneRound(ids)) fail(OnchainFailure.invalid)
         val quote = base.copy(amount = selected.sumOf { it.amountSats.toLong() })
-        if (base.action == OnchainAction.refresh) return quote.copy(fee = wallet.refreshFee(ids).feeSats.toLong())
+        if (refresh) {
+            val fee = wallet.refreshFee(ids)
+            // Bark refuses a renewal whose output would be dust.
+            if (fee.netAmountSats.toLong() < ExitRules.dust) fail(OnchainFailure.invalid)
+            return quote.copy(fee = fee.feeSats.toLong())
+        }
         if (selected.any { it.amountSats.toLong() < ExitRules.dust }) fail(OnchainFailure.invalid)
         return exitEstimate(quote, estimate)
     }

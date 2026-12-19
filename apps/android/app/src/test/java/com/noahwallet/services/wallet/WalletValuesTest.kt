@@ -30,9 +30,9 @@ class WalletValuesTest {
         assertEquals("http://10.0.2.2:3535", regtest.arkServer)
         assertEquals("http://10.0.2.2:18443", regtest.bitcoind)
         assertNull(regtest.esplora)
-        assertEquals(144.toUShort(), WalletConfiguration.base("mainnet").vtxoRefreshExpiryThreshold)
-        assertEquals(12.toUShort(), WalletConfiguration.base("signet").vtxoRefreshExpiryThreshold)
-        assertEquals(24.toUShort(), regtest.vtxoRefreshExpiryThreshold)
+        assertEquals(216.toUShort(), WalletConfiguration.base("mainnet").vtxoRefreshExpiryThreshold)
+        assertEquals(36.toUShort(), WalletConfiguration.base("signet").vtxoRefreshExpiryThreshold)
+        assertEquals(36.toUShort(), regtest.vtxoRefreshExpiryThreshold)
     }
     @Test fun regtestArkAndBitcoindURLsCanTargetAnotherStack() {
         val other = WalletConfiguration.base("regtest", "192.168.6.67", "http://10.0.2.2:13535", "http://10.0.2.2:28443")
