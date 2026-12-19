@@ -654,8 +654,8 @@ extension WalletSession {
         return try await Self.submitRefresh(quote, journal: journal, flight: flight, reads: reads)
     }
 
-    /// Renews exactly `ids` in the next round. Scheduled at the tip, Bark runs them next round; a delegated
-    /// refresh would also take every other VTXO it considers due, past the reviewed amount and fee.
+    /// Renews `ids` in the next round. Scheduled at the tip, only a VTXO already past its own schedule can join
+    /// them; a delegated refresh would also take every other VTXO Bark considers due, past the reviewed amount and fee.
     static func refreshNextRound(_ handles: Handles, ids: [String]) async throws -> OnchainReceipt {
         let tip: UInt32
         do { tip = try await handles.wallet.tipHeight() } catch { throw OnchainFailure.changed } // nothing submitted
