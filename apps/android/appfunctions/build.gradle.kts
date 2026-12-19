@@ -15,6 +15,20 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // Match :app's strict Android Lint policy so library findings cannot escape CI.
+    lint {
+        checkAllWarnings = true
+        warningsAsErrors = true
+        abortOnError = true
+        disable += setOf(
+            "ThreadConstraint",
+            "WrongThreadInterprocedural",
+            "NewerVersionAvailable",
+            "GradleDependency",
+            "AndroidGradlePluginVersion",
+        )
+    }
 }
 
 kotlin {
@@ -27,6 +41,6 @@ dependencies {
     ksp(libs.appfunctions.compiler)
     constraints {
         // Align with the version already verified in gradle/verification-metadata.xml (used by :app).
-        implementation("androidx.concurrent:concurrent-futures:1.2.0")
+        implementation(libs.concurrent.futures)
     }
 }

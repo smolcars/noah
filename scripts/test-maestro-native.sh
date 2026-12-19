@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit 2>/dev/null || true
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 platform="${1:?Usage: test-maestro-native.sh android <apk> <emulator-serial> [smoke|funded|all]}"
@@ -56,14 +57,14 @@ read_funding_clipboard() {
 
 pay_funding_invoice() {
   local request invoice ark
-  request="$(read_funding_clipboard)"
+  request="$(read_funding_clipboard)" || return
   invoice="$(sed -n 's/.*[?&]lightning=\([^&]*\).*/\1/p' <<<"$request")"
   ark="$(sed -n 's/.*[?&]ark=\([^&]*\).*/\1/p' <<<"$request")"
-  [[ "$invoice" == lnbcrt* && "$ark" == tark1* ]] || { echo 'Expected a regtest payment request in the clipboard.' >&2; exit 1; }
+  [[ "$invoice" == lnbcrt* && "$ark" == tark1* ]] || { echo 'Expected a regtest payment request in the clipboard.' >&2; return 1; }
   # The caller owns the stack lifecycle. This only pays the job's own invoice from LND; no blocks are mined.
   local -a lncli
   read -ra lncli <<<"${MAESTRO_LNCLI:-just lncli}"
-  "${lncli[@]}" payinvoice --force --timeout 60s "$invoice" >/dev/null
+  "${lncli[@]}" payinvoice --force --timeout 60s "$invoice" >/dev/null || return
   printf '%s' "$ark"
 }
 

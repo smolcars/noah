@@ -129,7 +129,11 @@ jobs:
       - uses: actions/checkout@v6
 
       - name: Check runner Swift
-        run: swift --version
+        id: swift
+        run: |
+          swift --version
+          version_hash=$(swift --version | sha256sum | cut -c1-12)
+          echo "version=$version_hash" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -146,7 +150,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: apps/ios/Tools/OpenAPIGenerator/.build
-          key: native-api-swift-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/ios/Tools/OpenAPIGenerator/Package.*') }}
+          key: native-api-swift-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift.outputs.version }}-${{ hashFiles('apps/ios/Tools/OpenAPIGenerator/Package.*') }}
 
       - name: Regenerate native clients
         run: just generate-api-ios generate-api-android

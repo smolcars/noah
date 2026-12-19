@@ -26,7 +26,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read # inspects PR changed files to skip rebuilding noah-server when server/ is untouched
 
 # A new push to the same PR cancels the old run.
 concurrency:
@@ -77,7 +76,7 @@ jobs:
         id: sdk-cache
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          key: native-android-sdk-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
+          key: native-android-ci-sdk-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
           path: |
             ${{ steps.sdk.outputs.root }}/platforms/android-37.0
             ${{ steps.sdk.outputs.root }}/build-tools/37.0.0
@@ -134,7 +133,7 @@ jobs:
         id: sdk-cache
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          key: native-android-sdk-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
+          key: native-android-ci-sdk-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
           path: |
             ${{ steps.sdk.outputs.root }}/platforms/android-37.0
             ${{ steps.sdk.outputs.root }}/build-tools/37.0.0
@@ -146,7 +145,7 @@ jobs:
 
       - name: Run Android Lint
         working-directory: apps/android
-        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=x86_64 :app:lintRegtestDebug
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=x86_64 :app:lintRegtestDebug :appfunctions:lintDebug
 
       - name: Stop Gradle daemon
         if: always()
@@ -174,31 +173,45 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
-      # Pull the published amd64 server/barkd images unless this PR modifies server/Dockerfile or docker/barkd/.
-      # Eliminates the 10.96 GB maestro-server-amd64 BuildKit sticky disk and 110-150 s server rebuilds on UI PRs.
+      # Resolve the exact immutable server/barkd images for PRs that do not touch server/Dockerfile or docker/barkd/.
+      # Manual dispatches and PRs modifying backend sources always build locally (never touching server-push's BuildKit cache).
       - name: Detect regtest image rebuilds
         id: docker_changes
         env:
-          GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          build_server=false
-          build_barkd=false
-          if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_NUMBER" ]]; then
-            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')
-            if grep -qE '^(server/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|Dockerfile$)' <<<"$files"; then
-              build_server=true
+          build_server=true
+          build_barkd=true
+          server_image=""
+          barkd_image=""
+          barkd_tag=$(sed -n 's/.*noah-barkd:\([^}]*\)}.*/\1/p' scripts/docker-compose.yml)
+          if [[ "$EVENT_NAME" == "pull_request" ]] && git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+            files=$(git diff --name-only HEAD^1 HEAD)
+            if ! grep -qE '^(server/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|Dockerfile$|\.dockerignore$)' <<<"$files"; then
+              server_sha=$(git log --first-parent -n 1 --format=%H HEAD^1 -- server Cargo.toml Cargo.lock rust-toolchain.toml Dockerfile .dockerignore)
+              if [[ -n "$server_sha" ]]; then
+                build_server=false
+                server_image="niteshbalusu/noah-server:sha-${server_sha}-amd64"
+              fi
             fi
-            if grep -qE '^docker/barkd/' <<<"$files"; then
-              build_barkd=true
+            if ! grep -qE '^docker/barkd/' <<<"$files" && [[ -n "$barkd_tag" ]]; then
+              build_barkd=false
+              barkd_image="niteshbalusu/noah-barkd:$barkd_tag"
             fi
           fi
-          echo "build_server=$build_server" >> "$GITHUB_OUTPUT"
-          echo "build_barkd=$build_barkd" >> "$GITHUB_OUTPUT"
-          echo "build_server=$build_server build_barkd=$build_barkd"
+          {
+            echo "build_server=$build_server"
+            echo "build_barkd=$build_barkd"
+            echo "server_image=$server_image"
+            echo "barkd_image=$barkd_image"
+            echo "barkd_tag=$barkd_tag"
+          } >> "$GITHUB_OUTPUT"
+          echo "build_server=$build_server server_image=$server_image build_barkd=$build_barkd barkd_image=$barkd_image"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -221,7 +234,7 @@ jobs:
         id: sdk-cache
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          key: native-android-sdk-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
+          key: native-android-ci-sdk-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
           path: |
             ${{ steps.sdk.outputs.root }}/platforms/android-37.0
             ${{ steps.sdk.outputs.root }}/build-tools/37.0.0
@@ -279,27 +292,12 @@ jobs:
           echo "$MAESTRO_TOOLS_DIR/maestro/bin" >> "$GITHUB_PATH"
           echo "$MAESTRO_TOOLS_DIR/bin" >> "$GITHUB_PATH"
 
-      - name: Set up cached Docker builder
-        if: steps.docker_changes.outputs.build_server == 'true'
-        uses: useblacksmith/setup-docker-builder@19215110ab936351210feebdfa5b440b4493e184 # v2.2.0
-
-      # Only runs on PRs that modify server/ or Dockerfile; reuses the repo's default amd64 Docker Build cache.
-      - name: Build server image for regtest
-        if: steps.docker_changes.outputs.build_server == 'true'
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        env:
-          DOCKER_BUILD_SUMMARY: false
-        with:
-          context: .
-          file: Dockerfile
-          platforms: linux/amd64
-          tags: noah-server:ci
-          load: true
-
       - name: Enable KVM and start regtest stack and emulator in background
         env:
           BUILD_SERVER: ${{ steps.docker_changes.outputs.build_server }}
           BUILD_BARKD: ${{ steps.docker_changes.outputs.build_barkd }}
+          SERVER_PREBUILT_IMAGE: ${{ steps.docker_changes.outputs.server_image }}
+          BARKD_PREBUILT_IMAGE: ${{ steps.docker_changes.outputs.barkd_image }}
         run: |
           set -euo pipefail
           emulator_runtime_dir="$RUNNER_TEMP/android-runtime"
@@ -313,33 +311,26 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           test -r /dev/kvm && test -w /dev/kvm
 
-          if [[ "$BUILD_SERVER" == "true" ]]; then
-            noah_server_image="noah-server:ci"
-          else
-            noah_server_image="niteshbalusu/noah-server:latest-amd64"
-          fi
-          echo "NOAH_SERVER_IMAGE=$noah_server_image" >> "$GITHUB_ENV"
-          export NOAH_SERVER_IMAGE="$noah_server_image"
-
-          if [[ "$BUILD_BARKD" != "true" ]]; then
-            barkd_tag=$(sed -n 's/.*noah-barkd:\([^}]*\)}.*/\1/p' scripts/docker-compose.yml)
-            test -n "$barkd_tag"
-            echo "BARKD_IMAGE=niteshbalusu/noah-barkd:$barkd_tag" >> "$GITHUB_ENV"
-            export BARKD_IMAGE="niteshbalusu/noah-barkd:$barkd_tag"
-          fi
-
-          # Pull prebuilt server/barkd images explicitly so `docker compose up -d` never falls back to `build:`.
-          # Runs in the background while Gradle builds the R8 APK; a fresh bash records any non-zero exit code.
+          # Pull the immutable prebuilt server/barkd images when available; otherwise build locally from checked-out
+          # sources without touching server-push's BuildKit cache. Always rebuild tiny watchmand so Dockerfile edits apply.
           cat > "$RUNNER_TEMP/regtest-setup.sh" <<'SH'
           #!/usr/bin/env bash
           (
             set -euo pipefail
-            if [[ "${BUILD_SERVER:-}" != "true" ]]; then
-              docker pull "$NOAH_SERVER_IMAGE"
+            if [[ "${BUILD_SERVER:-true}" != "true" && -n "${SERVER_PREBUILT_IMAGE:-}" ]] && docker pull "$SERVER_PREBUILT_IMAGE"; then
+              export NOAH_SERVER_IMAGE="$SERVER_PREBUILT_IMAGE"
+            else
+              echo "Building noah-server:ci locally from checked-out sources..."
+              docker build -t noah-server:ci -f Dockerfile .
+              export NOAH_SERVER_IMAGE="noah-server:ci"
             fi
-            if [[ "${BUILD_BARKD:-}" != "true" ]]; then
-              docker pull "$BARKD_IMAGE"
+            if [[ "${BUILD_BARKD:-true}" != "true" && -n "${BARKD_PREBUILT_IMAGE:-}" ]] && docker pull "$BARKD_PREBUILT_IMAGE"; then
+              export BARKD_IMAGE="$BARKD_PREBUILT_IMAGE"
+            else
+              unset BARKD_IMAGE
+              docker compose -f scripts/docker-compose.yml build barkd
             fi
+            docker compose -f scripts/docker-compose.yml build watchmand
             docker compose -f scripts/docker-compose.yml pull --ignore-buildable
             just setup-everything
           )
@@ -382,11 +373,20 @@ jobs:
       - name: Run native Maestro suite
         run: |
           set -euo pipefail
-          timeout 300 sh -c 'until [ -s regtest-setup.status ]; do sleep 1; done'
+          if ! timeout 600 sh -c 'until [ -s regtest-setup.status ]; do sleep 1; done'; then
+            cat regtest-setup.log || true
+            echo "Timed out waiting for regtest setup" >&2
+            exit 1
+          fi
           cat regtest-setup.log
           [ "$(cat regtest-setup.status)" = 0 ]
           boot_deadline=$((SECONDS + 300))
           until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; do
+            if [[ -f emulator.pid ]] && ! kill -0 "$(cat emulator.pid)" 2>/dev/null; then
+              echo "Emulator exited early:" >&2
+              tail -n 50 emulator.log >&2 || true
+              exit 1
+            fi
             if ((SECONDS >= boot_deadline)); then
               echo "Timed out waiting for emulator-5554 to boot" >&2
               exit 1
@@ -396,18 +396,21 @@ jobs:
           adb -s emulator-5554 shell input keyevent 82 >/dev/null 2>&1 || true
           scripts/test-maestro-native.sh android apps/android/app/build/outputs/apk/regtest/release/app-regtest-release.apk emulator-5554 all
 
-      - name: Stop emulator and clean temporary server image
+      - name: Collect regtest logs
+        if: failure()
+        run: docker compose -f scripts/docker-compose.yml logs --no-color > regtest.log 2>&1 || true
+
+      - name: Stop emulator and clean up containers
         if: always()
+        env:
+          BARKD_TAG: ${{ steps.docker_changes.outputs.barkd_tag }}
         run: |
           "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 emu kill >/dev/null 2>&1 || true
           if [[ -f emulator.pid ]]; then
             kill "$(cat emulator.pid)" >/dev/null 2>&1 || true
           fi
-          docker rmi noah-server:ci >/dev/null 2>&1 || true
-
-      - name: Collect regtest logs
-        if: failure()
-        run: docker compose -f scripts/docker-compose.yml logs --no-color > regtest.log 2>&1 || true
+          docker compose -f scripts/docker-compose.yml down --volumes >/dev/null 2>&1 || true
+          docker rmi -f noah-server:ci noah-native-maestro-watchmand ${BARKD_TAG:+"noah-barkd:$BARKD_TAG"} >/dev/null 2>&1 || true
 
       - name: Upload diagnostics and test results
         if: failure()
