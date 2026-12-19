@@ -42,9 +42,10 @@ enum PendingRoundRenewal {
 
 extension WalletSession {
     /// VTXO IDs already queued in an active pending round: a local SQLite read plus the cached chain tip.
-    static func pendingRoundVtxoIDs(_ handles: Handles) async throws -> Set<String> {
+    /// A renewal passes `freshTip`, so a refresh that froze since the last sync counts as queued.
+    static func pendingRoundVtxoIDs(_ handles: Handles, freshTip: Bool = false) async throws -> Set<String> {
         let rounds = try await handles.wallet.pendingRoundStates().map(\.renewalInput)
-        let tip = try? await handles.onchain.tipHeight()
+        let tip = freshTip ? try? await handles.wallet.tipHeight() : try? await handles.onchain.tipHeight()
         return PendingRoundRenewal.queuedVtxoIDs(rounds: rounds, tip: tip, freeze: handles.wallet.vtxoRefreshScheduleFreeze())
     }
 

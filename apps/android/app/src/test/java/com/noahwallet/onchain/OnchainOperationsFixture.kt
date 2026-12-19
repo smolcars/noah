@@ -112,7 +112,7 @@ internal abstract class OnchainOperationsFixture {
         var pendingRoundIDs = emptySet<String>()
         override suspend fun tip() = tipHeight
         override suspend fun expiring(threshold: UInt) = expiringIDs
-        override suspend fun pendingRoundVtxoIDs() = pendingRoundIDs
+        override suspend fun pendingRoundVtxoIDs(freshTip: Boolean) = pendingRoundIDs
         override suspend fun refresh(ids: List<String>): RoundState? { calls.add("refresh:${ids.joinToString()}"); return null }
         override suspend fun pendingTotal() = 0L
         override suspend fun claimableHeight(): Long? = null

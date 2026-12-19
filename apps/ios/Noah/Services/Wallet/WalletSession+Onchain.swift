@@ -516,12 +516,16 @@ extension WalletSession {
         case .board:
             throw OnchainFailure.changed // Boards must use the retained signed preparation.
         case .refresh:
-            let queued = try await Self.pendingRoundVtxoIDs(handles)
+            let queued = try await Self.pendingRoundVtxoIDs(handles, freshTip: true)
             let available = try await handles.wallet.vtxos().filter { $0.state == .spendable && !queued.contains($0.id) }
-            let selected = available.filter { ids.contains($0.id) }
-            guard !ids.isEmpty, selected.count == ids.count else { throw OnchainFailure.changed }
+            guard !ids.isEmpty, available.count(where: { ids.contains($0.id) }) == ids.count else { throw OnchainFailure.changed }
+            // Bark renews other due VTXOs along with these, so the review shows everything it will renew.
+            // shortcut: this set fits one round participation; a delegated renewal can add more past that cap.
+            let renewed = try await Set(handles.wallet.interactiveRefreshSet(vtxoIds: ids))
+            let selected = available.filter { renewed.contains($0.id) }
+            guard selected.count == renewed.count else { throw OnchainFailure.changed }
             quote.amount = selected.reduce(0) { $0 + $1.amountSats }
-            let fee = try await handles.wallet.estimateRefreshFee(vtxoIds: ids)
+            let fee = try await handles.wallet.estimateRefreshFee(vtxoIds: selected.map(\.id))
             quote.fee = fee.feeSats
         case .startExit:
             throw OnchainFailure.invalid // Handled by the start path above.
@@ -637,7 +641,7 @@ extension WalletSession {
                         automatic: quote.automatic,
                         estimate: !quote.hasUnknownFeeConsent))
             },
-            pendingRoundVtxoIDs: { try await Self.pendingRoundVtxoIDs(handles) },
+            pendingRoundVtxoIDs: { try await Self.pendingRoundVtxoIDs(handles, freshTip: true) },
             refresh: { ids in
                 let round = try await handles.wallet.refreshVtxosDelegated(vtxoIds: ids)
                 return OnchainReceipt(
