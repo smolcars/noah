@@ -353,7 +353,6 @@
   <string name="gt_7bd159967356a176">"디버그 켜짐"</string>
   <string name="gt_2d33cff196396113">"VTXO 16진수 디코딩"</string>
   <string name="gt_21b111cbfe6e8fca">"기본"</string>
-  <string name="gt_2779c4ad1afd496e">"위임된 유지 관리 완료"</string>
   <string name="gt_e2d0a54968ead24e">"삭제"</string>
   <string name="gt_86cf366a184ec4d3">"백업 삭제"</string>
   <string name="gt_8c643f5a37c9c83e">"숫자 지우기"</string>
@@ -715,10 +714,8 @@
   <string name="gt_334f6f4f68b014c5">"우편함 업데이트가 진행 중입니다."</string>
   <string name="gt_23b4803f3d70b3cd">"메인넷"</string>
   <string name="gt_17ccfa5b681e3e7b">"유지 관리"</string>
-  <string name="gt_632e4ae827bfb9a0">"위임 유지 관리"</string>
   <string name="gt_2f59b03b1a5e43b2">"유지 관리 갱신"</string>
   <string name="gt_6c2f89a9a33e0770">"유지 관리 완료"</string>
-  <string name="gt_5926f9770e915ee6">"유지 관리 갱신 완료"</string>
   <string name="gt_a1a5936d3b0f8a69">"최대"</string>
   <string name="gt_f62bb082d169c40c">"사용 가능한 최대 금액"</string>
   <string name="gt_ae878140e63d1e46">"최대 %1$s"</string>
@@ -884,6 +881,7 @@
   <string name="gt_f9b73e1abc37cf5b">"메모(선택 사항)"</string>
   <string name="gt_045f910e6b3ce120">"메모는 639자 이하여야 합니다."</string>
   <string name="gt_9f5cac3cf2edba63">"아무것도 찾지 못함"</string>
+  <string name="gt_df3c34ccc280cc12">"갱신할 항목 없음"</string>
   <string name="gt_0ded20d6a749d6bf">"아직 보낼 것이 없어요"</string>
   <string name="gt_788011833a5a0f22">"알림"</string>
   <string name="gt_54ee6b72ca5e79e6">"알림이 필요합니다"</string>
@@ -1038,6 +1036,7 @@
   <string name="gt_aa815083375c5f6e">"받는 사람의 수령액 미정"</string>
   <string name="gt_fdbcd05664b4ce23">"받는 사람의 수령액은 약 %1$s sats입니다"</string>
   <string name="gt_3fed24d17905877f">"받는 사람 확인됨"</string>
+  <string name="gt_c8db0dfed0b79e4b">"서버 재연결"</string>
   <string name="gt_c7175fa7a0db0d3c">"기록됨"</string>
   <string name="gt_e4cea0827a11aed0">"기록 시점"</string>
   <string name="gt_fd396d72e35b19ec">"잔액 복구"</string>
@@ -1065,7 +1064,6 @@
   <string name="gt_84667ee20bc5ea45">"정기 결제의 지갑 식별 정보를 읽지 못했습니다. 전송이 중지되었습니다."</string>
   <string name="gt_1e5abacf65e5532e">"정기 결제 %1$s, %2$s회차"</string>
   <string name="gt_0e91610117029a62">"갱신"</string>
-  <string name="gt_81efe61214483139">"서버 갱신"</string>
   <string name="gt_4a7fda6546a2ec0b">"활동 새로고침"</string>
   <string name="gt_a6d23a9a6e2f9501">"앱 로그 새로고침"</string>
   <string name="gt_7ec89ab3165cf050">"백그라운드 작업 새로고침"</string>
@@ -1210,7 +1208,7 @@
   <string name="gt_0e9f9136e344eb7d">"총 %1$s를 보냈습니다. 마지막: %2$s."</string>
   <string name="gt_7dc2f77d8a0a618e">"%2$s에게 %1$s 보냄"</string>
   <string name="gt_c653cd477710322c">"서버 키"</string>
-  <string name="gt_2b93f3e367d004bf">"서버 새로 고침 완료"</string>
+  <string name="gt_50d14c1fe255765b">"서버 재연결 완료"</string>
   <string name="gt_8efeb8b01973c98e">"서버 보고: 전달됨"</string>
   <string name="gt_30af1aef30c89552">"서버 보고: 실패"</string>
   <string name="gt_58b03dd2ff8caf63">"서버 보고: 대기 중"</string>

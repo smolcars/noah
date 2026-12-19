@@ -356,7 +356,6 @@
   <string name="gt_7bd159967356a176">"Depuración activada"</string>
   <string name="gt_2d33cff196396113">"Decodificar VTXO hexadecimal"</string>
   <string name="gt_21b111cbfe6e8fca">"Predeterminado"</string>
-  <string name="gt_2779c4ad1afd496e">"Mantenimiento delegado completado"</string>
   <string name="gt_e2d0a54968ead24e">"Eliminar"</string>
   <string name="gt_86cf366a184ec4d3">"Eliminar copia de seguridad"</string>
   <string name="gt_8c643f5a37c9c83e">"Borrar dígito"</string>
@@ -726,10 +725,8 @@
   <string name="gt_334f6f4f68b014c5">"Se está actualizando el buzón."</string>
   <string name="gt_23b4803f3d70b3cd">"Mainnet"</string>
   <string name="gt_17ccfa5b681e3e7b">"Mantenimiento"</string>
-  <string name="gt_632e4ae827bfb9a0">"Mantenimiento delegado"</string>
   <string name="gt_2f59b03b1a5e43b2">"Renovación de mantenimiento"</string>
   <string name="gt_6c2f89a9a33e0770">"Mantenimiento completado"</string>
-  <string name="gt_5926f9770e915ee6">"Renovación de mantenimiento completada"</string>
   <string name="gt_a1a5936d3b0f8a69">"Máx."</string>
   <string name="gt_f62bb082d169c40c">"Máximo disponible"</string>
   <string name="gt_ae878140e63d1e46">"Máximo %1$s"</string>
@@ -897,6 +894,7 @@
   <string name="gt_f9b73e1abc37cf5b">"Nota (opcional)"</string>
   <string name="gt_045f910e6b3ce120">"La nota debe tener un máximo de 639 caracteres."</string>
   <string name="gt_9f5cac3cf2edba63">"No se encontró nada"</string>
+  <string name="gt_df3c34ccc280cc12">"Nada que renovar"</string>
   <string name="gt_0ded20d6a749d6bf">"Aún no hay nada que enviar"</string>
   <string name="gt_788011833a5a0f22">"Notificaciones"</string>
   <string name="gt_54ee6b72ca5e79e6">"Las notificaciones son necesarias"</string>
@@ -1052,6 +1050,7 @@
   <string name="gt_aa815083375c5f6e">"Importe para el destinatario pendiente"</string>
   <string name="gt_fdbcd05664b4ce23">"El destinatario recibe aproximadamente %1$s sats"</string>
   <string name="gt_3fed24d17905877f">"Destinatario verificado"</string>
+  <string name="gt_c8db0dfed0b79e4b">"Reconectar servidor"</string>
   <string name="gt_c7175fa7a0db0d3c">"Registrado"</string>
   <string name="gt_e4cea0827a11aed0">"Registrado en"</string>
   <string name="gt_fd396d72e35b19ec">"Recuperar mi saldo"</string>
@@ -1079,7 +1078,6 @@
   <string name="gt_84667ee20bc5ea45">"No se pudo leer la identidad de la billetera para pagos recurrentes. El envío está detenido."</string>
   <string name="gt_1e5abacf65e5532e">"Pago recurrente %1$s, pago %2$s"</string>
   <string name="gt_0e91610117029a62">"Renovar"</string>
-  <string name="gt_81efe61214483139">"Actualizar servidor"</string>
   <string name="gt_4a7fda6546a2ec0b">"Actualizar actividad"</string>
   <string name="gt_a6d23a9a6e2f9501">"Actualizar registros de la aplicación"</string>
   <string name="gt_7ec89ab3165cf050">"Actualizar tareas en segundo plano"</string>
@@ -1226,7 +1224,7 @@
   <string name="gt_0e9f9136e344eb7d">"%1$s enviados en total, el último el %2$s."</string>
   <string name="gt_7dc2f77d8a0a618e">"%1$s enviado a %2$s"</string>
   <string name="gt_c653cd477710322c">"Clave del servidor"</string>
-  <string name="gt_2b93f3e367d004bf">"Servidor actualizado"</string>
+  <string name="gt_50d14c1fe255765b">"Servidor reconectado"</string>
   <string name="gt_8efeb8b01973c98e">"Informe al servidor: entregado"</string>
   <string name="gt_30af1aef30c89552">"Informe al servidor: fallido"</string>
   <string name="gt_58b03dd2ff8caf63">"Informe al servidor: pendiente"</string>

@@ -353,7 +353,6 @@
   <string name="gt_7bd159967356a176">"デバッグをオンにしました"</string>
   <string name="gt_2d33cff196396113">"VTXOの16進数データをデコード"</string>
   <string name="gt_21b111cbfe6e8fca">"標準"</string>
-  <string name="gt_2779c4ad1afd496e">"委任したメンテナンスが完了しました"</string>
   <string name="gt_e2d0a54968ead24e">"削除"</string>
   <string name="gt_86cf366a184ec4d3">"バックアップを削除"</string>
   <string name="gt_8c643f5a37c9c83e">"数字を削除"</string>
@@ -715,10 +714,8 @@
   <string name="gt_334f6f4f68b014c5">"メールボックスを更新中です。"</string>
   <string name="gt_23b4803f3d70b3cd">"メインネット"</string>
   <string name="gt_17ccfa5b681e3e7b">"メンテナンス"</string>
-  <string name="gt_632e4ae827bfb9a0">"委任メンテナンス"</string>
   <string name="gt_2f59b03b1a5e43b2">"メンテナンス更新"</string>
   <string name="gt_6c2f89a9a33e0770">"メンテナンスが完了しました"</string>
-  <string name="gt_5926f9770e915ee6">"メンテナンス更新が完了しました"</string>
   <string name="gt_a1a5936d3b0f8a69">"最大"</string>
   <string name="gt_f62bb082d169c40c">"利用可能な最大額"</string>
   <string name="gt_ae878140e63d1e46">"最大%1$s"</string>
@@ -884,6 +881,7 @@
   <string name="gt_f9b73e1abc37cf5b">"メモ（任意）"</string>
   <string name="gt_045f910e6b3ce120">"メモは639文字以内にしてください。"</string>
   <string name="gt_9f5cac3cf2edba63">"何も見つかりません"</string>
+  <string name="gt_df3c34ccc280cc12">"更新するものはありません"</string>
   <string name="gt_0ded20d6a749d6bf">"まだ送信するものはありません"</string>
   <string name="gt_788011833a5a0f22">"通知"</string>
   <string name="gt_54ee6b72ca5e79e6">"通知が必要です"</string>
@@ -1038,6 +1036,7 @@
   <string name="gt_aa815083375c5f6e">"受取人の受取額が未確定"</string>
   <string name="gt_fdbcd05664b4ce23">"受取人の受取額は約%1$s satsです"</string>
   <string name="gt_3fed24d17905877f">"受取人を確認済み"</string>
+  <string name="gt_c8db0dfed0b79e4b">"サーバーに再接続"</string>
   <string name="gt_c7175fa7a0db0d3c">"記録済み"</string>
   <string name="gt_e4cea0827a11aed0">"記録時"</string>
   <string name="gt_fd396d72e35b19ec">"残高を取り戻す"</string>
@@ -1065,7 +1064,6 @@
   <string name="gt_84667ee20bc5ea45">"定期支払い用のウォレット識別情報を読み取れませんでした。送信は停止されています。"</string>
   <string name="gt_1e5abacf65e5532e">"定期支払い%1$s、%2$s回目"</string>
   <string name="gt_0e91610117029a62">"更新"</string>
-  <string name="gt_81efe61214483139">"サーバーを更新"</string>
   <string name="gt_4a7fda6546a2ec0b">"アクティビティを更新"</string>
   <string name="gt_a6d23a9a6e2f9501">"アプリのログを更新"</string>
   <string name="gt_7ec89ab3165cf050">"バックグラウンドジョブを更新"</string>
@@ -1210,7 +1208,7 @@
   <string name="gt_0e9f9136e344eb7d">"合計%1$sを送金、最後は%2$s。"</string>
   <string name="gt_7dc2f77d8a0a618e">"%2$sに%1$sを送金しました"</string>
   <string name="gt_c653cd477710322c">"サーバーの鍵"</string>
-  <string name="gt_2b93f3e367d004bf">"サーバーを更新しました"</string>
+  <string name="gt_50d14c1fe255765b">"サーバーに再接続しました"</string>
   <string name="gt_8efeb8b01973c98e">"サーバーへの報告：配信済み"</string>
   <string name="gt_30af1aef30c89552">"サーバーへの報告：失敗"</string>
   <string name="gt_58b03dd2ff8caf63">"サーバーへの報告：保留中"</string>
