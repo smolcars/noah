@@ -5,8 +5,6 @@ on:
     paths:
       - "apps/ios/**"
       - "apps/android/**"
-      - "flake.nix"
-      - "flake.lock"
       - "justfile"
       - ".github/workflows/native-lint.yml"
       - "!**/*.md"
@@ -21,12 +19,23 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The same pinned tools as the pre-commit hook, from the flake's native-lint shell. Compiler warnings
-# and Android Lint run in native-ios.yml and native-android.yml, which build the apps anyway.
+# Runs the exact same pinned tool versions as the flake's native-lint shell on free ubuntu-latest,
+# avoiding both a Blacksmith runner and the 3.85 GB /nix sticky disk.
+# Compiler warnings and Android Lint run in native-ios.yml and native-android.yml.
 jobs:
   lint:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SWIFTFORMAT_VERSION: "0.61.1"
+      SWIFTFORMAT_SHA256: "7bc8706e3fd51963f1f29eb99098ebdf482f3497fa527c68e6cf75cbee29c77a"
+      SWIFTLINT_VERSION: "0.63.2"
+      SWIFTLINT_SHA256: "dd1017cfd20a1457f264590bcb5875a6ee06cd75b9a9d4f77cd43a552499143b"
+      KTLINT_VERSION: "1.8.0"
+      KTLINT_SHA256: "a3fd620207d5c40da6ca789b95e7f823c54e854b7fade7f613e91096a3706d75"
+      DETEKT_VERSION: "1.23.8"
+      DETEKT_SHA256: "ff9f9258879ff2ec4349114740221498afec46a85cf6302c9f80b06eb4429501"
+      LINT_TOOLS_DIR: /home/runner/.cache/noah-native-lint
     steps:
       - uses: actions/checkout@v6
 
@@ -38,60 +47,81 @@ jobs:
           filters: |
             ios:
               - 'apps/ios/**'
-              - 'flake.nix'
-              - 'flake.lock'
               - 'justfile'
               - '.github/workflows/native-lint.yml'
             android:
               - 'apps/android/**'
-              - 'flake.nix'
-              - 'flake.lock'
               - 'justfile'
               - '.github/workflows/native-lint.yml'
 
-      # Read-only mount of the Nix store warmed on master by ci-cache-warm.yml.
-      - name: Mount Nix store sticky disk (read-only)
-        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
         with:
-          key: noah-nix-lint-v1
-          path: /nix
-          commit: false
+          distribution: temurin
+          java-version: 17
 
-      - name: Ensure /nix is writable
-        run: sudo chown "$(id -u):$(id -g)" /nix
-
-      - name: Install Nix
-        uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+      - name: Install just
+        uses: taiki-e/install-action@5488ac5a951645ce95062214902ac4b6bc1a1037 # v2.87.32
         with:
-          nix_conf: |
-            max-jobs = auto
-            experimental-features = nix-command flakes
+          tool: just
 
-      # Enter the single-user Nix devShell once and run changed platform linters in parallel inside it.
+      - name: Cache native lint binaries
+        id: lint-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ env.LINT_TOOLS_DIR }}
+          key: native-lint-tools-v1-sf${{ env.SWIFTFORMAT_VERSION }}-sl${{ env.SWIFTLINT_VERSION }}-kt${{ env.KTLINT_VERSION }}-dt${{ env.DETEKT_VERSION }}
+
+      - name: Install pinned lint binaries
+        if: steps.lint-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          tmp="$RUNNER_TEMP/lint-dl"
+          mkdir -p "$tmp" "$LINT_TOOLS_DIR/bin"
+
+          curl -fsSL -o "$tmp/swiftformat.zip" "https://github.com/nicklockwood/SwiftFormat/releases/download/$SWIFTFORMAT_VERSION/swiftformat_linux.zip"
+          echo "$SWIFTFORMAT_SHA256  $tmp/swiftformat.zip" | sha256sum -c -
+          unzip -q -o "$tmp/swiftformat.zip" -d "$tmp/swiftformat"
+          install -m 0755 "$tmp/swiftformat/swiftformat_linux" "$LINT_TOOLS_DIR/bin/swiftformat"
+
+          curl -fsSL -o "$tmp/swiftlint.zip" "https://github.com/realm/SwiftLint/releases/download/$SWIFTLINT_VERSION/swiftlint_linux_amd64.zip"
+          echo "$SWIFTLINT_SHA256  $tmp/swiftlint.zip" | sha256sum -c -
+          unzip -q -o "$tmp/swiftlint.zip" -d "$tmp/swiftlint"
+          install -m 0755 "$tmp/swiftlint/swiftlint-static" "$LINT_TOOLS_DIR/bin/swiftlint"
+
+          curl -fsSL -o "$tmp/ktlint" "https://github.com/pinterest/ktlint/releases/download/$KTLINT_VERSION/ktlint"
+          echo "$KTLINT_SHA256  $tmp/ktlint" | sha256sum -c -
+          install -m 0755 "$tmp/ktlint" "$LINT_TOOLS_DIR/bin/ktlint"
+
+          curl -fsSL -o "$tmp/detekt.zip" "https://github.com/detekt/detekt/releases/download/v$DETEKT_VERSION/detekt-cli-$DETEKT_VERSION.zip"
+          echo "$DETEKT_SHA256  $tmp/detekt.zip" | sha256sum -c -
+          rm -rf "$LINT_TOOLS_DIR/detekt"
+          unzip -q -o "$tmp/detekt.zip" -d "$LINT_TOOLS_DIR/detekt"
+          ln -sfn "$LINT_TOOLS_DIR/detekt/detekt-cli-$DETEKT_VERSION/bin/detekt-cli" "$LINT_TOOLS_DIR/bin/detekt"
+
       - name: Lint changed platforms
         env:
           EVENT_NAME: ${{ github.event_name }}
           RUN_IOS: ${{ steps.filter.outputs.ios }}
           RUN_ANDROID: ${{ steps.filter.outputs.android }}
         run: |
+          set -euo pipefail
+          export PATH="$LINT_TOOLS_DIR/bin:$PATH"
           if [[ "$EVENT_NAME" != "pull_request" ]]; then
             RUN_IOS=true
             RUN_ANDROID=true
           fi
-          export RUN_IOS RUN_ANDROID
-          nix develop .#native-lint --command bash -euo pipefail <<'EOF'
-            pids=()
-            if [[ "$RUN_IOS" == "true" ]]; then
-              just ios-native-lint &
-              pids+=($!)
-            fi
-            if [[ "$RUN_ANDROID" == "true" ]]; then
-              just android-native-lint &
-              pids+=($!)
-            fi
-            status=0
-            for pid in "${pids[@]}"; do
-              wait "$pid" || status=1
-            done
-            exit "$status"
-          EOF
+          pids=()
+          if [[ "$RUN_IOS" == "true" ]]; then
+            just ios-native-lint &
+            pids+=($!)
+          fi
+          if [[ "$RUN_ANDROID" == "true" ]]; then
+            just android-native-lint &
+            pids+=($!)
+          fi
+          status=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || status=1
+          done
+          exit "$status"

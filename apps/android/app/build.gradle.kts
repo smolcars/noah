@@ -2,13 +2,13 @@ import com.android.build.api.artifact.SingleArtifact
 import java.net.URI
 import java.util.Properties
 import java.util.UUID
+import javax.inject.Inject
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.google.services)
-    alias(libs.plugins.ksp)
 }
 
 abstract class SentryMappingMetadata : DefaultTask() {
@@ -22,6 +22,38 @@ abstract class SentryMappingMetadata : DefaultTask() {
         val uuid = UUID.nameUUIDFromBytes(mappingFile.get().asFile.readBytes())
         val directory = outputDirectory.get().asFile.apply { mkdirs() }
         directory.resolve("sentry-debug-meta.properties").writeText("io.sentry.ProguardUuids=$uuid\n")
+    }
+}
+
+abstract class UploadSentryMapping : DefaultTask() {
+    @get:Input
+    abstract val ci: Property<Boolean>
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val scriptFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val mappingFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val metaFile: RegularFileProperty
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @TaskAction fun upload() {
+        if (!ci.get()) return
+        execOperations.exec {
+            executable("sh")
+            args(
+                scriptFile.get().asFile.absolutePath,
+                mappingFile.get().asFile.absolutePath,
+                metaFile.get().asFile.absolutePath,
+            )
+        }
     }
 }
 
@@ -271,8 +303,7 @@ dependencies {
     implementation("${libs.bark.bolt.get()}@aar")
     implementation(libs.datastore.preferences)
     implementation(libs.security.crypto)
-    implementation(libs.appfunctions)
-    ksp(libs.appfunctions.compiler)
+    implementation(project(":appfunctions"))
     testImplementation(libs.appfunctions.testing)
     testImplementation(libs.work.testing)
     testImplementation(libs.robolectric)
@@ -297,20 +328,12 @@ androidComponents.onVariants(androidComponents.selector().withBuildType("release
     }
     variant.sources.assets?.addGeneratedSourceDirectory(metadata, SentryMappingMetadata::outputDirectory)
     val isCi = providers.environmentVariable("CI").map { it in listOf("true", "1") }.orElse(false)
-    val uploadScript = rootProject.file("scripts/upload-sentry-mapping.sh")
-    val mappingFileProvider = metadata.flatMap { it.mappingFile }
-    val metaFileProvider = metadata.flatMap { it.outputDirectory.file("sentry-debug-meta.properties") }
-    val upload = tasks.register<Exec>("upload${capitalized}SentryMapping") {
-        dependsOn(metadata)
-        onlyIf { isCi.get() }
-        executable("sh")
-        argumentProviders.add {
-            listOf(
-                uploadScript.absolutePath,
-                mappingFileProvider.get().asFile.absolutePath,
-                metaFileProvider.get().asFile.absolutePath,
-            )
-        }
+    val uploadScript = rootProject.layout.projectDirectory.file("scripts/upload-sentry-mapping.sh")
+    val upload = tasks.register<UploadSentryMapping>("upload${capitalized}SentryMapping") {
+        ci.set(isCi)
+        scriptFile.set(uploadScript)
+        mappingFile.set(metadata.flatMap { it.mappingFile })
+        metaFile.set(metadata.flatMap { it.outputDirectory.file("sentry-debug-meta.properties") })
     }
     tasks.matching { it.name in listOf("assemble$capitalized", "bundle$capitalized") }.configureEach {
         dependsOn(upload)

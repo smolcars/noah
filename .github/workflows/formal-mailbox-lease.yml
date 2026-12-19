@@ -4,6 +4,14 @@ on:
   pull_request:
   push:
     branches: [master]
+    paths:
+      - "formal/mailbox-lease/**"
+      - "server/src/mailbox_worker.rs"
+      - "server/src/db/mailbox_authorization_repo.rs"
+      - "server/migrations/0010_add_mailbox_authorizations.sql"
+      - "server/migrations/0011_add_mailbox_worker_state.sql"
+      - "server/migrations/0012_add_mailbox_worker_leases.sql"
+      - ".github/workflows/formal-mailbox-lease.yml"
 
 permissions:
   contents: read
@@ -53,8 +61,8 @@ jobs:
   model_check:
     needs: changes
     if: needs.changes.outputs.lease_changed == 'true'
-    # TLC explores 89M states with -workers auto and scales cleanly with cores (~50 s on 8 vCPU vs ~100 s on 4 vCPU, same vCPU-min cost).
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    # TLC explores 89M states with -workers auto and scales cleanly with cores (~30 s on 16 vCPU vs ~60 s on 8 vCPU, same vCPU-min cost).
+    runs-on: blacksmith-16vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: ☕ Setup Java

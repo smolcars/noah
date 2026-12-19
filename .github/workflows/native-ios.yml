@@ -63,30 +63,62 @@ jobs:
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           echo "xcode=$(awk '/Build version/ {print $3}' <<< "$version")" >> "$GITHUB_OUTPUT"
 
-      - name: Install XcodeGen
-        run: command -v xcodegen || brew install xcodegen
-
-      # Only the git clones: the 3.6 GB of binary artifacts (mostly Sentry) download faster than they restore.
-      - name: Cache Swift package clones
+      - name: Cache XcodeGen
+        id: xcodegen-cache
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          path: apps/ios/build/SourcePackages/repositories
-          key: native-ios-spm-repositories-${{ hashFiles('apps/ios/Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          path: ${{ env.NATIVE_IOS_TEMP }}/xcodegen
+          key: native-ios-xcodegen-2.46.0
 
-      # Merges build cold and save, so the cache holds only the latest master build (~650 MB).
+      - name: Install XcodeGen
+        if: steps.xcodegen-cache.outputs.cache-hit != 'true'
+        env:
+          XCODEGEN_VERSION: 2.46.0
+          XCODEGEN_SHA256: 4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
+        run: |
+          mkdir -p "$NATIVE_IOS_TEMP"
+          curl -fsSL -o "$NATIVE_IOS_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $NATIVE_IOS_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$NATIVE_IOS_TEMP/xcodegen.zip" -d "$NATIVE_IOS_TEMP"
+          rm -f "$NATIVE_IOS_TEMP/xcodegen.zip"
+
+      # Full SourcePackages (~1.4 GB now that SentryBinary pins only Sentry.xcframework) restores in ~4 s
+      # instead of re-downloading and extracting binary XCFrameworks on every run.
+      - name: Cache Swift packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: apps/ios/build/SourcePackages
+          key: native-ios-spm-v2-${{ hashFiles('apps/ios/Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/Packages/SentryBinary/Package.swift') }}
+
+      # Both PRs and master merges restore the latest master CAS so merges build incrementally too.
       - name: Restore Xcode compilation cache
-        if: env.SAVE_CACHE != 'true'
+        id: cas-cache
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ env.NATIVE_IOS_TEMP }}/CompilationCache.noindex
-          key: native-ios-cas-v2-${{ steps.toolchain.outputs.xcode }}-${{ github.sha }}
-          restore-keys: native-ios-cas-v2-${{ steps.toolchain.outputs.xcode }}-
+          key: native-ios-cas-v3-${{ steps.toolchain.outputs.xcode }}-${{ github.sha }}
+          restore-keys: native-ios-cas-v3-${{ steps.toolchain.outputs.xcode }}-
+
+      # Reset the master CAS once it grows past ~1.5 GB (~2.3x a clean ~650 MB build).
+      - name: Prune oversized Xcode compilation cache on master
+        if: env.SAVE_CACHE == 'true'
+        run: |
+          cas="$NATIVE_IOS_TEMP/CompilationCache.noindex"
+          if [[ -d "$cas" ]]; then
+            size_mb=$(du -sm "$cas" | awk '{print $1}')
+            echo "Restored Xcode CAS size: ${size_mb} MB"
+            if (( size_mb > 1536 )); then
+              echo "Xcode CAS exceeded 1536 MB; resetting for a clean rebuild"
+              rm -rf "$cas"
+            fi
+          fi
 
       - name: Generate Xcode project
         working-directory: apps/ios
-        run: xcodegen generate
+        run: '"$NATIVE_IOS_TEMP/xcodegen/bin/xcodegen" generate'
 
-      # It boots while the app builds; xcodebuild waits for it.
+      # Concrete iPhone 17 destination keeps builds arm64-only; only boot it when running tests.
       - name: Create test simulator
         run: |
           mkdir -p "$NATIVE_IOS_TEMP"
@@ -98,7 +130,9 @@ jobs:
           print(max(runtimes, key=lambda r: tuple(map(int, r["version"].split("."))))["identifier"])
           ')
           xcrun simctl create "Noah CI" com.apple.CoreSimulator.SimDeviceType.iPhone-17 "$runtime" > "$NATIVE_IOS_TEMP/simulator-id"
-          xcrun simctl boot "$(cat "$NATIVE_IOS_TEMP/simulator-id")"
+          if [[ "${{ github.event_name }}" != "push" ]]; then
+            xcrun simctl boot "$(cat "$NATIVE_IOS_TEMP/simulator-id")"
+          fi
 
       # PRs build only Noah-Regtest; a concrete simulator destination builds arm64 only.
       # Merges stop after build-for-testing: the same compile, so the saved cache matches what PRs build.
@@ -109,8 +143,14 @@ jobs:
           # Simulator unit tests use fsync() instead of F_FULLFSYNC (DEBUG-only opt-in), avoiding
           # thousands of host SSD write-barrier flushes while keeping descriptor/error checks intact.
           TEST_RUNNER_NOAH_TEST_FSYNC: "1"
+          # Skip live regtest bitcoind probing on CI without running regtest services.
+          TEST_RUNNER_NOAH_REGTEST_LIVE: "0"
         run: |
           simulator_id=$(cat "$NATIVE_IOS_TEMP/simulator-id")
+          extra_args=()
+          if [[ "$XCODE_ACTION" == "test" ]]; then
+            extra_args+=(-resultBundlePath "$NATIVE_IOS_TEMP/NoahTests.xcresult" -collect-test-diagnostics never)
+          fi
           # Ad hoc simulator signing gives keychain tests their entitlements without secrets.
           # DEBUG_INFORMATION_FORMAT=dwarf and ENABLE_DEBUG_DYLIB=NO skip dSYM and preview dylib work on simulator CI.
           xcodebuild -project Noah.xcodeproj -scheme Noah-Regtest \
@@ -118,27 +158,27 @@ jobs:
             -clonedSourcePackagesDirPath "$GITHUB_WORKSPACE/apps/ios/build/SourcePackages" \
             -derivedDataPath "$NATIVE_IOS_TEMP/DerivedData" \
             -parallel-testing-enabled NO -only-testing:NoahTests \
-            -resultBundlePath "$NATIVE_IOS_TEMP/NoahTests.xcresult" \
+            "${extra_args[@]}" \
             DEBUG_INFORMATION_FORMAT=dwarf ENABLE_DEBUG_DYLIB=NO \
             COMPILATION_CACHE_ENABLE_CACHING=YES "COMPILATION_CACHE_CAS_PATH=$NATIVE_IOS_TEMP/CompilationCache.noindex" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=YES "$XCODE_ACTION"
 
       - name: Save Xcode compilation cache
-        if: env.SAVE_CACHE == 'true'
+        if: env.SAVE_CACHE == 'true' && steps.cas-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ env.NATIVE_IOS_TEMP }}/CompilationCache.noindex
-          key: native-ios-cas-v2-${{ steps.toolchain.outputs.xcode }}-${{ github.sha }}
+          key: native-ios-cas-v3-${{ steps.toolchain.outputs.xcode }}-${{ github.sha }}
 
       - name: Summarize test results
-        if: always() && github.event_name != 'push'
+        if: failure() && github.event_name != 'push'
         run: |
           if [[ -d "$NATIVE_IOS_TEMP/NoahTests.xcresult" ]]; then
             xcrun xcresulttool get test-results summary --path "$NATIVE_IOS_TEMP/NoahTests.xcresult" > "$NATIVE_IOS_TEMP/NoahTests-summary.json"
           fi
 
       - name: Upload XCTest results
-        if: always() && github.event_name != 'push'
+        if: failure() && github.event_name != 'push'
         uses: actions/upload-artifact@v7
         with:
           name: native-ios-xcresult
