@@ -99,7 +99,28 @@ jobs:
           SENTRY_PROJECT: react-native
           CI_DEBUG_SIGNING: "false"
         working-directory: apps/android
-        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a :app:assembleSignetRelease :app:assembleMainnetRelease
+        run: |
+          set -euo pipefail
+          ndk_dir="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
+          ndk_dir="${ndk_dir%/}"
+          if [[ -z "$ndk_dir" || "$(dirname "$ndk_dir")" != "${ANDROID_HOME:?Missing ANDROID_HOME}/ndk" || ! -f "$ndk_dir/source.properties" ]]; then
+            ndk_dir=$(find "$ANDROID_HOME/ndk" -maxdepth 2 -mindepth 2 -name source.properties 2>/dev/null | sed 's|/source\.properties$||' | sort -V | tail -n 1)
+          fi
+          ndk_version=$(basename "${ndk_dir:?No installed Android NDK found under $ANDROID_HOME/ndk}")
+          test -f "$ANDROID_HOME/ndk/$ndk_version/source.properties"
+          ./gradlew -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a "-PnoahNdkVersion=$ndk_version" :app:assembleSignetRelease :app:assembleMainnetRelease
+          llvm_readelf="$ANDROID_HOME/ndk/$ndk_version/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          test -x "$llvm_readelf"
+          for flavor in signet mainnet; do
+            apk="app/build/outputs/apk/$flavor/release/app-$flavor-release.apk"
+            unzip -p "$apk" lib/arm64-v8a/libbark_bolt_ffi.so > "$RUNNER_TEMP/libbark_bolt_ffi.so"
+            sections=$("$llvm_readelf" -S "$RUNNER_TEMP/libbark_bolt_ffi.so")
+            rm -f "$RUNNER_TEMP/libbark_bolt_ffi.so"
+            if grep -q '\.debug_info' <<<"$sections"; then
+              echo "Expected stripped native libraries in $flavor APK (NDK $ndk_version)" >&2
+              exit 1
+            fi
+          done
 
       - name: Name APKs with commit
         env:
