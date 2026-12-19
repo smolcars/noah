@@ -1,7 +1,7 @@
 name: CI sticky disk warmer
 
 # Keeps master-only Blacksmith sticky disks warm for non-secret PR workflows
-# (native-android.yml and server.yml), plus seeds free Actions caches for Android SDK 37 and API 36 sysimg.
+# (native-android.yml and server.yml), plus seeds free Actions caches for Android SDK 37 and the emulator/API 36 sysimg.
 # PR jobs mount sticky disks read-only; release signing workflows never mount them.
 # A 5-day schedule keeps disks ahead of Blacksmith's 7-day inactivity eviction.
 on:
@@ -84,7 +84,7 @@ jobs:
         working-directory: apps/android
         run: ./gradlew --stop || true
 
-  # Keeps the free Actions cache for the API 36 emulator system image warm on master so PRs never miss.
+  # Keeps the free Actions cache for the Android emulator and API 36 system image warm on master so PRs never miss.
   warm-android-sysimg:
     if: github.ref == 'refs/heads/master'
     runs-on: blacksmith-4vcpu-ubuntu-2404
@@ -94,18 +94,24 @@ jobs:
         id: sdk
         run: echo "root=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Android emulator system image
-        id: sysimg-cache
+      - name: Cache Android emulator and system image
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          key: native-android-sysimg-${{ runner.os }}-${{ runner.arch }}-36-google_apis
-          path: ${{ steps.sdk.outputs.root }}/system-images/android-36/google_apis/x86_64
+          key: native-android-emulator-${{ runner.os }}-${{ runner.arch }}-36-google_apis
+          path: |
+            ${{ steps.sdk.outputs.root }}/emulator
+            ${{ steps.sdk.outputs.root }}/system-images/android-36/google_apis/x86_64
 
-      - name: Install Android API 36 emulator system image
-        if: steps.sysimg-cache.outputs.cache-hit != 'true'
+      - name: Install Android emulator and API 36 system image
+        timeout-minutes: 5
         run: |
+          set -euo pipefail
+          if [[ -x "$ANDROID_HOME/emulator/emulator" && -f "$ANDROID_HOME/emulator/package.xml" && -f "$ANDROID_HOME/system-images/android-36/google_apis/x86_64/package.xml" ]]; then
+            echo "Android emulator and API 36 system image restored from cache."
+            exit 0
+          fi
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'system-images;android-36;google_apis;x86_64' --channel=0
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'emulator' 'system-images;android-36;google_apis;x86_64' --channel=0
 
   # Keeps the server Rust target sticky disk from hitting Blacksmith's 7-day inactivity eviction
   # during quiet weeks (normal server merges already refresh it via server-push.yml).
