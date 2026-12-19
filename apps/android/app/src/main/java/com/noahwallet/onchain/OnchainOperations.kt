@@ -72,7 +72,7 @@ internal class OnchainOperations(
     private suspend fun renewable(ids: List<String>, threshold: UInt): Boolean {
         val tip = wallet.tip()
         val expiring = wallet.expiring(threshold)
-        val queued = wallet.pendingRoundVtxoIDs()
+        val queued = wallet.pendingRoundVtxoIDs(freshTip = true)
         val due = wallet.vtxos().map { vtxoModel(it, tip, expiring, it.id in queued) }.filter { it.renewable }.map { it.id }.toSet()
         return ids.isNotEmpty() && ids.all { it in due }
     }
