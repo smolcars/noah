@@ -2,8 +2,6 @@ package com.noahwallet.services.wallet
 
 import com.noahwallet.fixtures.SharedFixtures
 import io.github.niteshbalusu11.bark.RoundFlowKind
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -13,7 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Shared pending-round renewal fixture (`apps/fixtures/pending-round-renewal.json`) and delegated maintenance dedup. */
+/** Shared pending-round renewal fixture (`apps/fixtures/pending-round-renewal.json`). */
 internal class PendingRoundRenewalTest {
     private fun roundFlowKind(tag: String): RoundFlowKind = when (tag) {
         "delegated-pending" -> RoundFlowKind.DELEGATED_PENDING
@@ -31,148 +29,17 @@ internal class PendingRoundRenewalTest {
         cases.forEach { case ->
             val input = case.input.jsonObject
             val expected = case.expected.jsonArray.map { it.jsonPrimitive.content }
-            when (val op = input.getValue("operation").jsonPrimitive.content) {
-                "queued" -> {
-                    val rounds = input.getValue("rounds").jsonArray.map { element ->
-                        val obj = element.jsonObject
-                        PendingRoundRenewal.RoundInput(
-                            state = roundFlowKind(obj.getValue("state").jsonPrimitive.content),
-                            inputVtxoIds = obj.getValue("inputVtxoIds").jsonArray.map { it.jsonPrimitive.content },
-                        )
-                    }
-                    assertEquals(case.name, expected, PendingRoundRenewal.queuedVtxoIDs(rounds).sorted())
-                }
-                "maintenance" -> {
-                    val due = input.getValue("due").jsonArray.map { element ->
-                        val obj = element.jsonObject
-                        PendingRoundRenewal.RefreshCandidate(
-                            id = obj.getValue("id").jsonPrimitive.content,
-                            exitDepth = obj.getValue("exitDepth").jsonPrimitive.int.toUInt(),
-                        )
-                    }
-                    val queued = input.getValue("queued").jsonArray.map { it.jsonPrimitive.content }.toSet()
-                    val expiring = input.getValue("expiring").jsonArray.map { it.jsonPrimitive.content }.toSet()
-                    val maxDepth = input["maxExitDepth"]?.jsonPrimitive?.intOrNull?.toUShort()
-                    assertEquals(case.name, expected, PendingRoundRenewal.uncoveredRefreshIDs(due, queued, expiring, maxDepth).sorted())
-                }
-                else -> error("Unknown operation $op in ${case.name}")
+            val rounds = input.getValue("rounds").jsonArray.map { element ->
+                val obj = element.jsonObject
+                PendingRoundRenewal.RoundInput(
+                    state = roundFlowKind(obj.getValue("state").jsonPrimitive.content),
+                    inputVtxoIds = obj.getValue("inputVtxoIds").jsonArray.map { it.jsonPrimitive.content },
+                    scheduledHeight = obj["scheduledHeight"]?.jsonPrimitive?.intOrNull?.toUInt(),
+                )
             }
+            val tip = input.getValue("tip").jsonPrimitive.intOrNull?.toUInt()
+            val freeze = input.getValue("freeze").jsonPrimitive.int.toUInt()
+            assertEquals(case.name, expected, PendingRoundRenewal.queuedVtxoIDs(rounds, tip, freeze).sorted())
         }
-    }
-
-    private class FakeWallet(
-        var rounds: List<PendingRoundRenewal.RoundInput> = emptyList(),
-        var due: List<PendingRoundRenewal.RefreshCandidate> = emptyList(),
-        var expiring: Set<String> = emptySet(),
-        var maxExitDepth: UShort? = 5u,
-    ) : PendingRoundRenewal.MaintenanceAccess {
-        var onSync: FakeWallet.() -> Unit = {}
-        var progressError: Exception? = null
-        val calls = mutableListOf<String>()
-        override suspend fun pendingRoundStates() = rounds
-        override suspend fun sync() {
-            calls += "sync"
-            onSync()
-        }
-        override suspend fun progressPendingRounds() {
-            calls += "progress"
-            progressError?.let { throw it }
-        }
-        override suspend fun vtxosToRefresh() = due
-        override suspend fun expiringVtxoIDs() = expiring
-        override suspend fun maxExitDepth() = maxExitDepth
-        override suspend fun refreshVtxosDelegated(ids: List<String>) {
-            calls += "refresh:${ids.sorted().joinToString(",")}"
-        }
-        override suspend fun maintenanceDelegated() {
-            calls += "maintenanceDelegated"
-        }
-    }
-
-    @Test fun noActivePendingRoundRunsFullBarkMaintenanceDirectly() = runBlocking {
-        val wallet = FakeWallet()
-        PendingRoundRenewal.runDelegatedMaintenance(wallet)
-        assertEquals(listOf("maintenanceDelegated"), wallet.calls)
-    }
-
-    @Test fun alreadyQueuedVtxosAreNotResubmittedOnReentry() = runBlocking {
-        val wallet = FakeWallet(
-            rounds = listOf(PendingRoundRenewal.RoundInput(RoundFlowKind.DELEGATED_PENDING, listOf("a"))),
-            due = listOf(PendingRoundRenewal.RefreshCandidate("a", 1u), PendingRoundRenewal.RefreshCandidate("b", 1u)),
-            expiring = setOf("a"),
-        )
-        PendingRoundRenewal.runDelegatedMaintenance(wallet)
-        assertEquals(listOf("sync", "progress"), wallet.calls)
-    }
-
-    @Test fun newlyExpiringVtxoRefreshesWithoutTouchingAlreadyQueuedInput() = runBlocking {
-        val wallet = FakeWallet(
-            rounds = listOf(PendingRoundRenewal.RoundInput(RoundFlowKind.DELEGATED_PENDING, listOf("a"))),
-            due = listOf(
-                PendingRoundRenewal.RefreshCandidate("a", 1u),
-                PendingRoundRenewal.RefreshCandidate("b", 1u),
-                PendingRoundRenewal.RefreshCandidate("c", 1u),
-            ),
-            expiring = setOf("a", "c"),
-        )
-        PendingRoundRenewal.runDelegatedMaintenance(wallet)
-        assertEquals(listOf("sync", "progress", "refresh:b,c"), wallet.calls)
-    }
-
-    @Test fun failedPendingRoundClearedBySyncFallsBackToFullMaintenance() = runBlocking {
-        val wallet = FakeWallet(
-            rounds = listOf(PendingRoundRenewal.RoundInput(RoundFlowKind.DELEGATED_PENDING, listOf("a"))),
-            due = listOf(PendingRoundRenewal.RefreshCandidate("a", 1u)),
-            expiring = setOf("a"),
-        ).apply {
-            onSync = {
-                rounds = listOf(PendingRoundRenewal.RoundInput(RoundFlowKind.FAILED, listOf("a")))
-            }
-        }
-        PendingRoundRenewal.runDelegatedMaintenance(wallet)
-        assertEquals(listOf("sync", "progress", "maintenanceDelegated"), wallet.calls)
-    }
-
-    @Test fun confirmedPendingRoundClearedBySyncWithNothingDueSkipsSecondMaintenance() = runBlocking {
-        val wallet = FakeWallet(
-            rounds = listOf(PendingRoundRenewal.RoundInput(RoundFlowKind.DELEGATED_PENDING, listOf("a"))),
-            due = listOf(PendingRoundRenewal.RefreshCandidate("a", 1u)),
-            expiring = setOf("a"),
-        ).apply {
-            onSync = {
-                rounds = emptyList()
-                due = emptyList()
-                expiring = emptySet()
-            }
-        }
-        PendingRoundRenewal.runDelegatedMaintenance(wallet)
-        assertEquals(listOf("sync", "progress"), wallet.calls)
-    }
-
-    @Test fun progressErrorStillAttemptsUncoveredRefreshAndRethrows() = runBlocking {
-        class Boom : RuntimeException("boom")
-        val wallet = FakeWallet(
-            rounds = listOf(PendingRoundRenewal.RoundInput(RoundFlowKind.DELEGATED_PENDING, listOf("a"))),
-            due = listOf(PendingRoundRenewal.RefreshCandidate("a", 1u), PendingRoundRenewal.RefreshCandidate("c", 1u)),
-            expiring = setOf("a", "c"),
-        ).apply {
-            progressError = Boom()
-        }
-        val failure = runCatching { PendingRoundRenewal.runDelegatedMaintenance(wallet) }.exceptionOrNull()
-        assertTrue(failure is Boom)
-        assertEquals(listOf("sync", "progress", "refresh:c"), wallet.calls)
-    }
-
-    @Test fun progressCancellationPropagatesImmediately() = runBlocking {
-        val wallet = FakeWallet(
-            rounds = listOf(PendingRoundRenewal.RoundInput(RoundFlowKind.DELEGATED_PENDING, listOf("a"))),
-            due = listOf(PendingRoundRenewal.RefreshCandidate("c", 1u)),
-            expiring = setOf("c"),
-        ).apply {
-            progressError = CancellationException("cancelled")
-        }
-        val failure = runCatching { PendingRoundRenewal.runDelegatedMaintenance(wallet) }.exceptionOrNull()
-        assertTrue(failure is CancellationException)
-        assertEquals(listOf("sync", "progress"), wallet.calls)
     }
 }

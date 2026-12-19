@@ -73,10 +73,9 @@ services:
       postgres:
         condition: service_healthy
 
-  # Local regtest intentionally runs without a watchman.
   captaind:
-    # Reports 0.9.0-dev+c84367fecb63 (the bark-0.9.0 release commit).
-    image: niteshbalusu/captaind:nightly-2026-11-19@sha256:54aafacb1e0fb1bcfb69318d062af05fae71ac760632882381866ad09d523e68
+    # Reports 0.9.3-dev+38860ed80123; the same image bark-bolt-ffi v0.14.0 validated against.
+    image: niteshbalusu/captaind:nightly-2026-12-18@sha256:65c320598b9ec81040eb3a67b68621d7bfd68e86a9a59f380d8140b1b4fe4240
     volumes:
       - captaind:/data/captaind
       - ./captaind.toml:/data/captaind/captaind.toml
@@ -94,8 +93,23 @@ services:
       postgres:
         condition: service_healthy
 
+  # Creates board VTXOs once funding confirms; boarding stalls without it.
+  watchmand:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: watchmand.Dockerfile
+    restart: on-failure
+    network_mode: "service:captaind"
+    volumes:
+      - captaind:/data/captaind:ro
+      - ./watchmand.toml:/config/watchmand.toml:ro
+    depends_on:
+      captaind:
+        condition: service_started
+
   bark:
-    image: niteshbalusu/bark:nightly-2026-11-19@sha256:ac5124eb55e14969ceea791fb0600443c56d23e328c04492f00e7e896fdc9ef5
+    image: niteshbalusu/bark:nightly-2026-12-18@sha256:7218929dde466e57ab69b4170254bfb4721d2a16737590575e2f3e50862fed8c
     volumes:
       - bark:/root
     depends_on:
@@ -168,7 +182,11 @@ services:
         condition: service_started
 
   barkd:
-    image: ${BARKD_IMAGE:-niteshbalusu/noah-barkd:0.9.0}
+    image: ${BARKD_IMAGE:-noah-barkd:0.9.3}
+    # Built locally from the same recipe as the deployed image; BARKD_IMAGE overrides it.
+    build:
+      context: ..
+      dockerfile: docker/barkd/Dockerfile
     command: ["barkd", "--dangerously-allow-remote-no-auth"]
     restart: on-failure
     network_mode: "service:noah-server"

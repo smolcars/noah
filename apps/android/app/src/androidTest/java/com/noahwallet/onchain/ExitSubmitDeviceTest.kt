@@ -53,7 +53,7 @@ class ExitSubmitDeviceTest {
         @Volatile var estimateGate: CompletableDeferred<Unit>? = null
         @Volatile var estimating = false
         @Volatile var drainFee = 262uL
-        private fun record() = Vtxo("server", 144u, OutPoint("anchor", 0u), OutPoint("point", 0u), id, 31_000u, (tip + 4_176).toUInt(), "round",
+        private fun record() = Vtxo("server", 144u, OutPoint("anchor", 0u), OutPoint("point", 0u), id, 31_000u, (tip + 4_176).toUInt(), "round", null, null,
             if (spendable) VtxoState.Spendable else VtxoState.Exited, 4u, 1_620u, true)
         override suspend fun tip() = tip.toLong()
         override suspend fun expiring(threshold: UInt) = emptySet<String>()

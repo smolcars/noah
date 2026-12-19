@@ -1,10 +1,11 @@
 {
-  "description": "Shared rules for excluding VTXOs already queued in active pending rounds from renewal nudges and duplicate delegated maintenance.",
+  "description": "Shared rules for excluding VTXOs already queued in active pending rounds from renewal nudges. Bark 0.9.3 schedules a delegated refresh per VTXO; one scheduled at a future height counts only once tip + freeze reaches it, or when the tip is unknown (null).",
   "cases": [
     {
       "name": "delegated-pending round queues its input VTXOs",
       "input": {
-        "operation": "queued",
+        "tip": 1000,
+        "freeze": 12,
         "rounds": [
           { "state": "delegated-pending", "inputVtxoIds": ["v2", "v1"] }
         ]
@@ -14,7 +15,8 @@
     {
       "name": "pending interactive round counts as active",
       "input": {
-        "operation": "queued",
+        "tip": 1000,
+        "freeze": 12,
         "rounds": [
           { "state": "pending", "inputVtxoIds": ["v1"] }
         ]
@@ -24,7 +26,8 @@
     {
       "name": "ongoing round counts as active",
       "input": {
-        "operation": "queued",
+        "tip": 1000,
+        "freeze": 12,
         "rounds": [
           { "state": "ongoing", "inputVtxoIds": ["v1"] }
         ]
@@ -34,7 +37,8 @@
     {
       "name": "awaiting-confirmations round counts as active",
       "input": {
-        "operation": "queued",
+        "tip": 1000,
+        "freeze": 12,
         "rounds": [
           { "state": "awaiting-confirmations", "inputVtxoIds": ["v1"] }
         ]
@@ -44,7 +48,8 @@
     {
       "name": "no rounds queues nothing",
       "input": {
-        "operation": "queued",
+        "tip": 1000,
+        "freeze": 12,
         "rounds": []
       },
       "expected": []
@@ -52,7 +57,8 @@
     {
       "name": "terminal rounds (failed, canceled) queue nothing",
       "input": {
-        "operation": "queued",
+        "tip": 1000,
+        "freeze": 12,
         "rounds": [
           { "state": "failed", "inputVtxoIds": ["v1"] },
           { "state": "canceled", "inputVtxoIds": ["v2"] }
@@ -63,7 +69,8 @@
     {
       "name": "mixed active and terminal rounds only queue inputs from active rounds",
       "input": {
-        "operation": "queued",
+        "tip": 1000,
+        "freeze": 12,
         "rounds": [
           { "state": "failed", "inputVtxoIds": ["v1"] },
           { "state": "canceled", "inputVtxoIds": ["v2"] },
@@ -75,7 +82,8 @@
     {
       "name": "unions inputs across multiple active rounds",
       "input": {
-        "operation": "queued",
+        "tip": 1000,
+        "freeze": 12,
         "rounds": [
           { "state": "delegated-pending", "inputVtxoIds": ["v2", "v1"] },
           { "state": "awaiting-confirmations", "inputVtxoIds": ["v3", "v2"] }
@@ -84,72 +92,60 @@
       "expected": ["v1", "v2", "v3"]
     },
     {
-      "name": "maintenance skips when all due VTXOs are already queued",
+      "name": "scheduled refresh before its freeze window is not queued",
       "input": {
-        "operation": "maintenance",
-        "due": [{ "id": "a", "exitDepth": 1 }],
-        "queued": ["a"],
-        "expiring": ["a"],
-        "maxExitDepth": 5
+        "tip": 1000,
+        "freeze": 12,
+        "rounds": [
+          { "state": "delegated-pending", "scheduledHeight": 1013, "inputVtxoIds": ["v1"] }
+        ]
       },
       "expected": []
     },
     {
-      "name": "maintenance skips when only piggyback should-refresh VTXOs are uncovered",
+      "name": "scheduled refresh inside its freeze window is queued",
       "input": {
-        "operation": "maintenance",
-        "due": [
-          { "id": "a", "exitDepth": 1 },
-          { "id": "b", "exitDepth": 2 }
-        ],
-        "queued": ["a"],
-        "expiring": ["a"],
-        "maxExitDepth": 5
+        "tip": 1001,
+        "freeze": 12,
+        "rounds": [
+          { "state": "delegated-pending", "scheduledHeight": 1013, "inputVtxoIds": ["v1"] }
+        ]
       },
-      "expected": []
+      "expected": ["v1"]
     },
     {
-      "name": "maintenance refreshes uncovered expiring VTXO plus piggyback without touching queued VTXO",
+      "name": "scheduled refresh past its height is queued",
       "input": {
-        "operation": "maintenance",
-        "due": [
-          { "id": "a", "exitDepth": 1 },
-          { "id": "b", "exitDepth": 2 },
-          { "id": "c", "exitDepth": 1 }
-        ],
-        "queued": ["a"],
-        "expiring": ["a", "c"],
-        "maxExitDepth": 5
+        "tip": 1020,
+        "freeze": 12,
+        "rounds": [
+          { "state": "delegated-pending", "scheduledHeight": 1013, "inputVtxoIds": ["v1"] }
+        ]
       },
-      "expected": ["b", "c"]
+      "expected": ["v1"]
     },
     {
-      "name": "maintenance refreshes uncovered VTXO at max exit depth",
+      "name": "unknown tip treats a scheduled refresh as queued",
       "input": {
-        "operation": "maintenance",
-        "due": [
-          { "id": "a", "exitDepth": 1 },
-          { "id": "d", "exitDepth": 5 }
-        ],
-        "queued": ["a"],
-        "expiring": ["a"],
-        "maxExitDepth": 5
+        "tip": null,
+        "freeze": 12,
+        "rounds": [
+          { "state": "delegated-pending", "scheduledHeight": 5000, "inputVtxoIds": ["v1"] }
+        ]
       },
-      "expected": ["d"]
+      "expected": ["v1"]
     },
     {
-      "name": "maintenance skips uncovered VTXO below max exit depth when maxExitDepth is null or higher",
+      "name": "next-round participation is queued beside an unfrozen scheduled one",
       "input": {
-        "operation": "maintenance",
-        "due": [
-          { "id": "a", "exitDepth": 1 },
-          { "id": "d", "exitDepth": 4 }
-        ],
-        "queued": ["a"],
-        "expiring": ["a"],
-        "maxExitDepth": null
+        "tip": 1000,
+        "freeze": 12,
+        "rounds": [
+          { "state": "delegated-pending", "scheduledHeight": 2000, "inputVtxoIds": ["v1", "v2"] },
+          { "state": "delegated-pending", "inputVtxoIds": ["v3"] }
+        ]
       },
-      "expected": []
+      "expected": ["v3"]
     }
   ]
 }

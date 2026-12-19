@@ -3,8 +3,8 @@ import SwiftUI
 
 struct DebugView: View {
     enum Action: String, CaseIterable {
-        case ark = "Get Ark Info", debugInfo = "Get Debug Info", push = "Get Push Token", refresh = "Refresh Server"
-        case maintenance = "Maintenance", maintenanceRefresh = "Maintenance Refresh", delegated = "Maintenance Delegated"
+        case ark = "Get Ark Info", debugInfo = "Get Debug Info", push = "Get Push Token", refresh = "Reconnect Server"
+        case maintenance = "Maintenance", maintenanceRefresh = "Maintenance Refresh"
         case offboard = "Offboard All", decode = "Decode VTXO Hex", importVtxo = "Import VTXO"
         case drop = "Drop VTXO", unlock = "Unlock VTXO"
         var needsInput: Bool { [.offboard, .decode, .importVtxo, .drop, .unlock].contains(self) }
@@ -152,10 +152,10 @@ struct DebugView: View {
         case .ark: return try DebugJSON.ark(try await handles.wallet.arkInfo())
         // Shown only here for support; the xpub must never reach logs or Sentry.
         case .debugInfo: return try DebugJSON.debugInfo(try await handles.wallet.debugInfo())
-        case .refresh: try await handles.wallet.refreshServer(); return "Server refreshed"
+        case .refresh: try await handles.wallet.reconnectServer(); return "Server reconnected"
         case .maintenance: try await handles.wallet.maintenance(); return "Maintenance completed"
-        case .maintenanceRefresh: return try await handles.wallet.maintenanceRefresh() ?? "Maintenance refresh completed"
-        case .delegated: try await handles.wallet.maintenanceDelegated(); return "Delegated maintenance completed"
+        case .maintenanceRefresh:
+            return try await handles.wallet.maintenanceRefresh().map { String(describing: $0) } ?? "Nothing to refresh"
         case .offboard: return String(describing: try await handles.wallet.offboardAll(bitcoinAddress: input))
         case .decode: return try DebugJSON.decoded(try decodeVtxo(hexOrBase64: input))
         case .importVtxo: return try DebugJSON.imported(try await handles.wallet.importVtxos(encodedVtxos: [input]))

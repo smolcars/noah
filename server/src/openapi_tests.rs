@@ -931,11 +931,11 @@ async fn no_gated_operation_acts_on_an_object_another_user_holds() {
         let key = bitcoin::secp256k1::SecretKey::from_slice(&[mailbox; 32]).unwrap();
         let grant = ark::mailbox::MailboxAuthorization::new(
             &bitcoin::secp256k1::Keypair::from_secret_key(&secp, &key),
-            chrono::Local::now() + chrono::Duration::hours(1),
+            jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1),
         );
         json!({
             "mailbox_id": grant.mailbox().serialize_hex(),
-            "expiry": grant.expiry().timestamp(),
+            "expiry": grant.expiry().as_second(),
             "encoded": grant.serialize_hex(),
         })
     };

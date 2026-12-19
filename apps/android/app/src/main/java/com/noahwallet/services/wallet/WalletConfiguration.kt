@@ -1,6 +1,7 @@
 package com.noahwallet.services.wallet
 
 import com.noahwallet.BuildConfig
+import io.github.niteshbalusu11.bark.AutoRefreshStrategy
 import io.github.niteshbalusu11.bark.Config
 import io.github.niteshbalusu11.bark.Network
 
@@ -12,6 +13,7 @@ data class WalletConfiguration(
     val bitcoind: String? = null,
     val bitcoindUser: String? = null,
     val bitcoindPass: String? = null,
+    /** Bark 0.9.3's defaults. Lower values can leave no room for its refresh schedule, and the wallet then won't open. */
     val vtxoRefreshExpiryThreshold: UShort,
     val fallbackFeeRateSatPerKvb: ULong = 10_000u,
     val htlcRecvClaimDelta: UShort = 18u,
@@ -25,6 +27,8 @@ data class WalletConfiguration(
         serverAddress = arkServer, esploraAddress = esplora,
         bitcoindAddress = bitcoind, bitcoindUser = bitcoindUser, bitcoindPass = bitcoindPass,
         vtxoRefreshExpiryThreshold = vtxoRefreshExpiryThreshold,
+        // `maintenance()` submits due VTXOs to the next round without waiting for it.
+        autoRefreshStrategy = AutoRefreshStrategy.DELEGATED,
         vtxoExitMargin = vtxoExitMargin, htlcRecvClaimDelta = htlcRecvClaimDelta,
         fallbackFeeRate = fallbackFeeRateSatPerKwu,
         roundTxRequiredConfirmations = roundTxRequiredConfirmations, userAgent = userAgent,
@@ -36,14 +40,14 @@ data class WalletConfiguration(
             regtestArkURL: String? = BuildConfig.REGTEST_ARK_URL.ifEmpty { null },
             regtestBitcoindURL: String? = BuildConfig.REGTEST_BITCOIND_URL.ifEmpty { null }): WalletConfiguration = when (variant) {
             "mainnet" -> WalletConfiguration(Network.BITCOIN, "https://ark.second.tech",
-                esplora = "https://mempool.second.tech/api", vtxoRefreshExpiryThreshold = 144u,
+                esplora = "https://mempool.second.tech/api", vtxoRefreshExpiryThreshold = 216u,
                 roundTxRequiredConfirmations = 2u)
             "signet" -> WalletConfiguration(Network.SIGNET, "https://ark.signet.2nd.dev",
-                esplora = "https://esplora.signet.2nd.dev", vtxoRefreshExpiryThreshold = 12u,
+                esplora = "https://esplora.signet.2nd.dev", vtxoRefreshExpiryThreshold = 36u,
                 roundTxRequiredConfirmations = 1u)
             "regtest" -> WalletConfiguration(Network.REGTEST, regtestArkURL ?: "http://$regtestHost:3535",
                 bitcoind = regtestBitcoindURL ?: "http://$regtestHost:18443", bitcoindUser = "second", bitcoindPass = "ark",
-                vtxoRefreshExpiryThreshold = 24u, roundTxRequiredConfirmations = 1u)
+                vtxoRefreshExpiryThreshold = 36u, roundTxRequiredConfirmations = 1u)
             else -> error("""Unknown app variant""")
         }
 

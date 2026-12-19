@@ -111,7 +111,9 @@ fn delivered_vtxo() -> &'static Vtxo<Full> {
 
 /// The recipient's Ark address, which the delivered VTXO pays.
 fn recipient_address(vtxo: &Vtxo<Full>) -> Address {
-    let blinded_id = ark::mailbox::BlindedMailboxIdentifier::from_pubkey(vtxo.user_pubkey());
+    let blinded_id = ark::mailbox::BlindedMailboxIdentifier::from_pubkey(
+        vtxo.user_pubkey().expect("test vector has a user key"),
+    );
     Address::builder()
         .testnet(true)
         .server_pubkey(vtxo.server_pubkey())

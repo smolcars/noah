@@ -249,7 +249,7 @@ class WidgetDataWriterTest {
 }
 
 internal fun vtxo(id: String, expiry: UInt = 200u, state: VtxoState = VtxoState.Spendable, amount: ULong = 30_000u) =
-    Vtxo("server", 144u, OutPoint("anchor", 0u), OutPoint("point", 0u), id, amount, expiry, "pubkey", state, 1u, 500u, true)
+    Vtxo("server", 144u, OutPoint("anchor", 0u), OutPoint("point", 0u), id, amount, expiry, "pubkey", null, null, state, 1u, 500u, true)
 
 /**
  * A wallet for the widget's reads: each read returns the next of its list, the last one repeated. A null balance or

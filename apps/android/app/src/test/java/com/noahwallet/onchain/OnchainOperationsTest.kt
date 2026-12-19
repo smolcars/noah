@@ -384,7 +384,7 @@ internal class OnchainOperationsTest : OnchainOperationsFixture() {
         assertEquals(1_215L, ExitStages.of(exit, 101).feesPaid)
     } }
     @Test fun aSpentCoinLoadsByIdThoughTheOverviewListsOnlyCurrentOnes() = runBlocking { fixture { wallet, ops, _, _ ->
-        wallet.records["spent"] = Vtxo("server", 144u, OutPoint("anchor", 0u), OutPoint("point", 0u), "spent", 2_500u, 90u, "pubkey",
+        wallet.records["spent"] = Vtxo("server", 144u, OutPoint("anchor", 0u), OutPoint("point", 0u), "spent", 2_500u, 90u, "pubkey", null, null,
             VtxoState.Spent, 1u, 500u, true)
         assertTrue(ops.overview(24u).vtxos.none { it.id == "spent" })
         val coin = ops.vtxo("spent", 24u)

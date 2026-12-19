@@ -62,7 +62,8 @@ internal class BarkOnchainAccess(private val wallet: Wallet, private val onchain
     override suspend fun vtxos() = wallet.vtxos()
     override suspend fun expiring(threshold: UInt) = wallet.getExpiringVtxos(threshold).map { it.id }.toSet()
     override suspend fun pendingRoundVtxoIDs(): Set<String> =
-        com.noahwallet.services.wallet.PendingRoundRenewal.queuedVtxoIDs(wallet.pendingRoundStates())
+        com.noahwallet.services.wallet.PendingRoundRenewal.queuedVtxoIDs(wallet.pendingRoundStates(),
+            runCatching { onchain.tipHeight() }.getOrNull(), wallet.vtxoRefreshScheduleFreeze())
     override suspend fun vtxo(id: String) = wallet.getVtxoById(id)
     override suspend fun exits() = wallet.getExitVtxos()
     override suspend fun status(id: String) = wallet.getExitStatus(id, includeHistory = true, includeTransactions = true)

@@ -18,11 +18,12 @@ fn test_mailbox_authorization(expiry: chrono::DateTime<Local>) -> (String, i64, 
     let secp = Secp256k1::new();
     let secret_key = SecretKey::from_slice(&[0x42; 32]).unwrap();
     let mailbox_key = Keypair::from_secret_key(&secp, &secret_key);
+    let expiry = jiff::Timestamp::from_second(expiry.timestamp()).unwrap();
     let authorization = MailboxAuthorization::new(&mailbox_key, expiry);
 
     (
         authorization.mailbox().serialize_hex(),
-        authorization.expiry().timestamp(),
+        authorization.expiry().as_second(),
         authorization.serialize_hex(),
     )
 }

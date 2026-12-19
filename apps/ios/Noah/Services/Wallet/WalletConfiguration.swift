@@ -13,6 +13,7 @@ struct WalletConfiguration: Equatable, Sendable {
     var bitcoind: String?
     var bitcoindUser: String?
     var bitcoindPass: String?
+    /// Bark 0.9.3's defaults. Lower values can leave no room for its refresh schedule, and the wallet then won't open.
     var vtxoRefreshExpiryThreshold: UInt16
     var fallbackFeeRateSatPerKvb: UInt64
     var htlcRecvClaimDelta: UInt16
@@ -41,7 +42,7 @@ struct WalletConfiguration: Equatable, Sendable {
                 network: .bitcoin,
                 arkServer: "https://ark.second.tech",
                 esplora: "https://mempool.second.tech/api",
-                vtxoRefreshExpiryThreshold: 144,
+                vtxoRefreshExpiryThreshold: 216,
                 fallbackFeeRateSatPerKvb: 10_000,
                 htlcRecvClaimDelta: 18,
                 vtxoExitMargin: 12,
@@ -51,7 +52,7 @@ struct WalletConfiguration: Equatable, Sendable {
                 network: .signet,
                 arkServer: "https://ark.signet.2nd.dev",
                 esplora: "https://esplora.signet.2nd.dev",
-                vtxoRefreshExpiryThreshold: 12,
+                vtxoRefreshExpiryThreshold: 36,
                 fallbackFeeRateSatPerKvb: 10_000,
                 htlcRecvClaimDelta: 18,
                 vtxoExitMargin: 12,
@@ -63,7 +64,7 @@ struct WalletConfiguration: Equatable, Sendable {
                 bitcoind: regtestBitcoindURL ?? "http://\(regtestHost):18443",
                 bitcoindUser: "second",
                 bitcoindPass: "ark",
-                vtxoRefreshExpiryThreshold: 24,
+                vtxoRefreshExpiryThreshold: 36,
                 fallbackFeeRateSatPerKvb: 10_000,
                 htlcRecvClaimDelta: 18,
                 vtxoExitMargin: 12,
@@ -92,6 +93,8 @@ struct WalletConfiguration: Equatable, Sendable {
             bitcoindUser: bitcoindUser,
             bitcoindPass: bitcoindPass,
             vtxoRefreshExpiryThreshold: vtxoRefreshExpiryThreshold,
+            // `maintenance()` submits due VTXOs to the next round without waiting for it.
+            autoRefreshStrategy: .delegated,
             vtxoExitMargin: vtxoExitMargin,
             htlcRecvClaimDelta: htlcRecvClaimDelta,
             fallbackFeeRate: fallbackFeeRateSatPerKwu,

@@ -72,7 +72,7 @@ pub fn validate_authorize_mailbox_payload(
         ));
     }
 
-    let embedded_expiry = authorization.expiry().timestamp();
+    let embedded_expiry = authorization.expiry().as_second();
     if embedded_expiry != payload.expiry {
         return Err(ApiError::InvalidArgument(
             "Mailbox authorization expiry does not match encoded authorization".to_string(),
@@ -194,7 +194,7 @@ fn classify_backfill_candidate(
     }
 
     let mailbox_id = authorization.mailbox().serialize_hex();
-    let embedded_expiry = authorization.expiry().timestamp();
+    let embedded_expiry = authorization.expiry().as_second();
     if !mailbox_id.eq_ignore_ascii_case(&candidate.mailbox_id) {
         return MailboxAuthorizationBackfillAction::Invalid {
             last_error: MAILBOX_AUTH_MISMATCH_ERROR.to_string(),

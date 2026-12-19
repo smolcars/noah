@@ -10,7 +10,7 @@ import org.junit.Test
 class DebugJSONTest {
     @Test fun decodedResultsKeepNestedFieldsAndUnsignedAmounts() {
         val vtxo = Vtxo("public", 12u, OutPoint("anchor", 1u), OutPoint("point", 2u), "id", ULong.MAX_VALUE,
-            100u, "pubkey", VtxoState.Unknown, 1u, 42uL, false)
+            100u, "pubkey", null, null, VtxoState.Unknown, 1u, 42uL, false)
         val text = DebugJSON.decoded(vtxo)
         val result = Json.parseToJsonElement(text).jsonObject
         assertTrue(text.contains("\n  \"amountSats\": 18446744073709551615"))

@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/smolcars/bark-bolt-ffi",
       "state" : {
-        "revision" : "f040c4d11fad1cdd3053fac980cc827997fbd09b",
-        "version" : "0.13.1-alpha.1"
+        "revision" : "09f017e90532e7938fde76e6b34aa5b8ac36c9fd",
+        "version" : "0.14.0"
       }
     },
     {
