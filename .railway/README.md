@@ -17,7 +17,7 @@ railway config apply --environment signet
 ```
 
 The active configuration runs Postgres 18, persistent Redis with AOF and
-`noeviction`, the API, and one Barkd 0.8.0 instance with its restored `/data`
+`noeviction`, the API, and one Barkd 0.9.3 instance with its restored `/data`
 volume. The API imports the CI-published image through a wrapper Dockerfile; Barkd's
 dedicated [Dockerfile](barkd/Dockerfile) pins its existing image by digest. The API checks
 `/health`; Barkd has a 30-second shutdown grace period.
