@@ -21,7 +21,7 @@ jobs:
   build:
     # Signing secrets: only this repo's own branches, never forks.
     if: github.event_name != 'pull_request' || (github.event.label.name == 'send-to-telegram' && github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: blacksmith-8vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -55,7 +55,9 @@ jobs:
 
       - name: Install Android build SDK 37
         timeout-minutes: 3
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
 
       # Same keystore, alias and passwords as the RN signet distribution.
       - name: Prepare release signing
@@ -97,7 +99,7 @@ jobs:
           SENTRY_PROJECT: react-native
           CI_DEBUG_SIGNING: "false"
         working-directory: apps/android
-        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a :app:assembleSignetRelease :app:assembleMainnetRelease
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a :app:assembleSignetRelease :app:assembleMainnetRelease
 
       - name: Name APKs with commit
         env:

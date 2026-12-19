@@ -38,8 +38,7 @@ run_flows() {
     --test-output-dir "$output/$name" "$@"
 }
 
-run_funded() {
-  local skip_create="${1:-false}"
+read_funding_clipboard() {
   local grpc_port="${MAESTRO_EMULATOR_GRPC_PORT:?Launch this emulator with -grpc <port> -grpc-use-token and pass MAESTRO_EMULATOR_GRPC_PORT}"
   local discovery="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/avd/running"
   if [[ "$(uname)" == Darwin ]]; then discovery="$HOME/Library/Caches/TemporaryItems/avd/running"; fi
@@ -50,11 +49,14 @@ run_funded() {
     fi
   done
   : "${token:?No emulator gRPC token found}"
-  run_flows funded-setup -e "SKIP_CREATE_WALLET=$skip_create" apps/maestro/subflows/fund-wallet.yml
-  local request invoice ark
-  request="$(grpcurl -max-time 30 -plaintext -H "authorization: Bearer $token" \
+  grpcurl -max-time 30 -plaintext -H "authorization: Bearer $token" \
     -import-path "${ANDROID_HOME:?Set ANDROID_HOME}/emulator/lib" -proto emulator_controller.proto \
-    "localhost:$grpc_port" android.emulation.control.EmulatorController/getClipboard | jq -r '.text')"
+    "localhost:$grpc_port" android.emulation.control.EmulatorController/getClipboard | jq -r '.text'
+}
+
+pay_funding_invoice() {
+  local request invoice ark
+  request="$(read_funding_clipboard)"
   invoice="$(sed -n 's/.*[?&]lightning=\([^&]*\).*/\1/p' <<<"$request")"
   ark="$(sed -n 's/.*[?&]ark=\([^&]*\).*/\1/p' <<<"$request")"
   [[ "$invoice" == lnbcrt* && "$ark" == tark1* ]] || { echo 'Expected a regtest payment request in the clipboard.' >&2; exit 1; }
@@ -62,6 +64,14 @@ run_funded() {
   local -a lncli
   read -ra lncli <<<"${MAESTRO_LNCLI:-just lncli}"
   "${lncli[@]}" payinvoice --force --timeout 60s "$invoice" >/dev/null
+  printf '%s' "$ark"
+}
+
+run_funded() {
+  local skip_create="${1:-false}"
+  run_flows funded-setup -e "SKIP_CREATE_WALLET=$skip_create" apps/maestro/subflows/fund-wallet.yml
+  local ark
+  ark="$(pay_funding_invoice)"
   # The funded folder on its own: config.yaml's ordered smoke chain can't match the funded tag.
   run_flows funded --include-tags funded -e "ARK=$ark" apps/maestro/funded
 }
@@ -71,17 +81,20 @@ if [[ "$suite" == smoke ]]; then
 elif [[ "$suite" == funded ]]; then
   run_funded false
 else
-  # Single-wallet full run: onboard once, run pre-delete smoke flows, fund & send on that same wallet,
-  # then run delete-wallet and restore-validation. Avoids onboarding a second wallet (~35 s saved).
+  # Single-wallet full run in two Maestro invocations instead of four (~20 s saved in JVM/driver startup):
+  # 1) onboard, smoke-pre, and copy the 10k-sat funding request on one wallet;
+  # 2) host pays the invoice from LND;
+  # 3) funded send, then delete-wallet and restore-validation on the same wallet.
   smoke_pre=(apps/maestro/smoke/onboard-and-receive.yml apps/maestro/smoke/amountless-request.yml)
   smoke_post=(apps/maestro/smoke/delete-wallet.yml apps/maestro/smoke/restore-validation.yml)
+  funded_flows=(apps/maestro/funded/*.yml)
   for flow in apps/maestro/smoke/*.yml; do
     case " ${smoke_pre[*]} ${smoke_post[*]} " in
       *" $flow "*) ;;
       *) echo "Smoke flow missing from all-mode list: $flow" >&2; exit 2 ;;
     esac
   done
-  run_flows smoke-pre "${smoke_pre[@]}"
-  run_funded true
-  run_flows smoke-post "${smoke_post[@]}"
+  run_flows smoke-pre-and-fund -e "SKIP_CREATE_WALLET=true" "${smoke_pre[@]}" apps/maestro/subflows/fund-wallet.yml
+  ark="$(pay_funding_invoice)"
+  run_flows funded-and-smoke-post -e "ARK=$ark" "${funded_flows[@]}" "${smoke_post[@]}"
 fi

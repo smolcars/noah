@@ -48,8 +48,12 @@ jobs:
   server_build_and_test:
     needs: changes
     if: needs.changes.outputs.server_changed == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     services:
       postgres:
         image: postgres:16-alpine
@@ -78,69 +82,54 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: 📦 Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y pkg-config libssl-dev protobuf-compiler
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libssl-dev protobuf-compiler lld
       - name: 🦀 Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
         with:
           components: rustfmt, clippy
           cache: false
-      # Fixed-key sticky disks mount in ~1-2 s with warm Cargo deps and incremental state.
-      # Workspace crates still recompile after a fresh checkout's timestamps, while external crates stay cached.
-      # Mount outside ~/.cargo so /home/runner/.cargo/bin (rustup/cargo shims) stays intact.
-      # Master writes on merge (via server-push.yml); PRs mount read-only.
-      - name: 📦 Mount Cargo cache sticky disk
-        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+      # Cargo registry/git sources stay in Blacksmith's free 25 GB/wk transparent Actions cache (~2 s restore, $0/mo).
+      - name: 📦 Cache Cargo registry and git sources
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          key: noah-server-cargo-v1
-          path: /home/runner/.noah-cargo-cache
-          commit: ${{ github.ref == 'refs/heads/master' && 'on-change' || 'false' }}
-      - name: 🔗 Link Cargo registry and git caches
-        run: |
-          mkdir -p /home/runner/.noah-cargo-cache/registry /home/runner/.noah-cargo-cache/git /home/runner/.cargo
-          rm -rf /home/runner/.cargo/registry /home/runner/.cargo/git
-          ln -s /home/runner/.noah-cargo-cache/registry /home/runner/.cargo/registry
-          ln -s /home/runner/.noah-cargo-cache/git /home/runner/.cargo/git
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: noah-server-cargo-v2-${{ hashFiles('Cargo.lock') }}
+          restore-keys: noah-server-cargo-v2-
+      # Fixed-key sticky disk holds line-tables-only target/debug (~1.5-2 GB vs 7.5 GB with full DWARF + incremental).
+      # Master writes on merge (via server-push.yml); PRs mount read-only.
       - name: 📦 Mount Cargo target sticky disk
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
-          key: noah-server-target-v1
+          key: noah-server-target-v2
           path: ${{ github.workspace }}/target
           commit: ${{ github.ref == 'refs/heads/master' && 'on-change' || 'false' }}
-      # Keep the target sticky disk bounded without breaking Cargo fingerprints, prost outputs, or the mountpoint:
-      # prune stale incremental sessions (>14 days), and clear target/debug only if it exceeds 6 GB.
-      - name: 🧹 Prune stale target artifacts
+      # Keep the target sticky disk bounded without breaking Cargo fingerprints or prost outputs.
+      - name: 🧹 Prune oversized target artifacts
         if: github.ref == 'refs/heads/master'
         run: |
-          find target/debug/incremental -maxdepth 1 -mindepth 1 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null || true
-          if [[ -d target/debug ]] && (( $(du -sm target/debug | awk '{print $1}') > 6144 )); then
+          if [[ -d target/debug ]] && (( $(du -sm target/debug | awk '{print $1}') > 3072 )); then
             rm -rf target/debug
           fi
       - name: ✨ Check formatting
         if: github.event_name == 'pull_request'
         run: cargo fmt --check
       # Only the outbound-deadline rules in server/clippy.toml fail the build for now.
+      # Master runs this too so PRs hit warm --all-features clippy artifacts on the target sticky disk.
       - name: ⏱️ Check outbound calls have deadlines
-        if: github.event_name == 'pull_request'
-        env:
-          CARGO_INCREMENTAL: "1"
         run: cargo clippy --all-targets --all-features -- -A clippy::all -D clippy::disallowed_methods
+      # Also compiles noah-cli and checks api/openapi.json + apps/fixtures/server-notification-data.json drift.
       - name: 🧪 Run tests
         if: github.event_name == 'pull_request'
         env:
-          CARGO_INCREMENTAL: "1"
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/noah_test
           TEST_REDIS_URL: redis://127.0.0.1:6379
         run: cargo test
       - name: 🔨 Compile tests
         if: github.event_name != 'pull_request'
-        env:
-          CARGO_INCREMENTAL: "1"
         run: cargo test --no-run
-      # Debug only; the Dockerfile builds the release binaries on master and tags (server-push.yml).
-      - name: 🔨 Build noah-cli
-        env:
-          CARGO_INCREMENTAL: "1"
-        run: cargo build --bin noah-cli
 
   server_gate:
     runs-on: ubuntu-latest

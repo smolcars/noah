@@ -28,4 +28,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Noah"
-include(":app")
+include(":app", ":appfunctions")

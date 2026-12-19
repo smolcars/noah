@@ -8,3 +8,6 @@
 # R8 full mode strips them: WorkDatabase_Impl crashes app start, and the input mergers fail all one-time work.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 -keep class * extends androidx.work.InputMerger { <init>(); }
+
+# Loaded reflectively by :appfunctions's NoahAppFunctions so KSP stays isolated from :app.
+-keep class com.noahwallet.assistant.NoahAppFunctionsImpl { <init>(android.content.Context); }

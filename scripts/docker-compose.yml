@@ -31,9 +31,9 @@ services:
           "CMD-SHELL",
           "bitcoin-cli -regtest -rpcuser=second -rpcpassword=ark -rpcconnect=127.0.0.1 getblockchaininfo || exit 1",
         ]
-      interval: 5s
+      interval: 1s
       timeout: 3s
-      retries: 10
+      retries: 30
 
   postgres:
     image: postgres:16-alpine
@@ -48,9 +48,9 @@ services:
       - "5432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
+      interval: 1s
       timeout: 3s
-      retries: 10
+      retries: 30
 
   dragonfly:
     image: docker.dragonflydb.io/dragonflydb/dragonfly:latest
@@ -162,6 +162,7 @@ services:
         condition: service_healthy
 
   noah-server:
+    image: ${NOAH_SERVER_IMAGE:-noah-server:local}
     build:
       context: ../
       dockerfile: Dockerfile

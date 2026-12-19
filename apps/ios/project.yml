@@ -38,9 +38,9 @@ settings:
     SWIFT_EMIT_LOC_STRINGS: NO # apps/tools/translations.mjs owns the catalog deterministically.
 
 packages:
+  # Local wrapper pinning only Sentry.xcframework.zip (9.29.0) so SPM skips the other ~2.65 GB of unused Sentry binary targets.
   Sentry:
-    url: https://github.com/getsentry/sentry-cocoa
-    exactVersion: 9.29.0
+    path: Packages/SentryBinary
   MapLibre:
     url: https://github.com/maplibre/maplibre-gl-native-distribution
     exactVersion: 6.31.0

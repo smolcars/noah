@@ -30,7 +30,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/master' ||
       (github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && inputs.component == 'api')
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 30
     concurrency:

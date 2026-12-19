@@ -21,85 +21,25 @@ on:
       - "scripts/postgres-initdb/**"
       - "scripts/test-maestro-native.sh"
       - "!**/*.md"
-  # Not on merges: ci-cache-warm.yml warms the shared Gradle, Android SDK 37 and emulator sticky disks on master.
+  # Not on merges: ci-cache-warm.yml warms the shared Gradle sticky disk and free SDK/emulator caches on master.
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read # inspects PR changed files to skip rebuilding noah-server when server/ is untouched
 
 # A new push to the same PR cancels the old run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# No Nix here: Gradle needs only JDK 17/21, and Maestro needs Maestro, just and grpcurl.
-# build-apk and test-and-lint run in parallel so Maestro starts as soon as the regtest APK is built.
-# All sticky disks are mounted read-only (commit: false) on PRs; only master workflows write them.
+# Three parallel lanes (no serial build-apk -> Maestro wait):
+# - unit-tests: device-test compile + JVM/Robolectric unit tests on 8 vCPU.
+# - android-lint: Android Lint on 4 vCPU, decoupled so it never contends with unit tests.
+# - maestro: 16 vCPU overlaps R8 APK build with regtest stack bootstrap and Android emulator boot.
+# Read-only SDK/sysimg/tool caches live in Blacksmith's free 25 GB/wk Actions cache; only Gradle stays on a sticky disk.
 jobs:
-  build-apk:
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 17
-
-      # Read-only mount of the disk updated on master by ci-cache-warm.yml.
-      - name: Mount Gradle sticky disk (read-only)
-        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
-        with:
-          key: noah-android-gradle-v1
-          path: /home/runner/.gradle
-          commit: false
-
-      - name: Mount Android SDK 37 sticky disk (read-only)
-        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
-        with:
-          key: noah-android-sdk37-v1
-          path: /home/runner/.noah-android-sdk37
-          commit: false
-
-      # sdkmanager can hang fetching manifests (RN run 38459305574 hit its 60-minute timeout).
-      - name: Ensure Android build SDK 37
-        timeout-minutes: 3
-        run: |
-          cache_dir="/home/runner/.noah-android-sdk37"
-          if [[ -d "$cache_dir/platforms/android-37.0" && -d "$cache_dir/build-tools/37.0.0" ]]; then
-            mkdir -p "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
-            rm -rf "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/build-tools/37.0.0"
-            ln -s "$cache_dir/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37.0"
-            ln -s "$cache_dir/build-tools/37.0.0" "$ANDROID_HOME/build-tools/37.0.0"
-          else
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
-          fi
-
-      # Maestro runs the R8-minified release build (debug-signed), so a missing keep rule fails here, not at
-      # launch on phones as signet run 40231709078 did. Only the x86_64 emulator runs this APK.
-      - name: Assemble minified regtest APK
-        env:
-          CI_DEBUG_SIGNING: "true"
-        working-directory: apps/android
-        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=x86_64 :app:assembleRegtestRelease -x lintVitalRegtestRelease
-
-      - name: Stop Gradle daemon
-        if: always()
-        working-directory: apps/android
-        run: ./gradlew --stop || true
-
-      # Default compression: the APK stores its native libraries uncompressed, and zipping takes 65 MB to 31 MB.
-      - name: Upload regtest APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: native-regtest-apks
-          path: apps/android/app/build/outputs/apk/regtest/release/app-regtest-release.apk
-          if-no-files-found: error
-          retention-days: 7
-
-  test-and-lint:
+  unit-tests:
     runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
     steps:
@@ -114,6 +54,7 @@ jobs:
             21
             17
 
+      # Read-only mount of the disk updated on master by ci-cache-warm.yml.
       - name: Mount Gradle sticky disk (read-only)
         uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
         with:
@@ -128,31 +69,29 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ hashFiles('apps/android/gradle/libs.versions.toml') }}
 
-      - name: Mount Android SDK 37 sticky disk (read-only)
-        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+      - name: Locate Android SDK
+        id: sdk
+        run: echo "root=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Android build SDK 37
+        id: sdk-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
-          key: noah-android-sdk37-v1
-          path: /home/runner/.noah-android-sdk37
-          commit: false
+          key: native-android-sdk-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
+          path: |
+            ${{ steps.sdk.outputs.root }}/platforms/android-37.0
+            ${{ steps.sdk.outputs.root }}/build-tools/37.0.0
 
-      - name: Ensure Android build SDK 37
+      # sdkmanager can hang fetching manifests (RN run 38459305574 hit its 60-minute timeout).
+      - name: Install Android build SDK 37
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
         timeout-minutes: 3
-        run: |
-          cache_dir="/home/runner/.noah-android-sdk37"
-          if [[ -d "$cache_dir/platforms/android-37.0" && -d "$cache_dir/build-tools/37.0.0" ]]; then
-            mkdir -p "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
-            rm -rf "$ANDROID_HOME/platforms/android-37.0" "$ANDROID_HOME/build-tools/37.0.0"
-            ln -s "$cache_dir/platforms/android-37.0" "$ANDROID_HOME/platforms/android-37.0"
-            ln -s "$cache_dir/build-tools/37.0.0" "$ANDROID_HOME/build-tools/37.0.0"
-          else
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
-          fi
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
 
-      # Kotlin warnings fail the compile (app/build.gradle.kts); lintRegtestDebug runs Android Lint (app/lint.xml).
-      # CI runs no instrumentation, so the device tests are only compiled.
-      - name: Compile device tests, run unit tests and Android Lint
+      # Kotlin warnings fail the compile (app/build.gradle.kts). CI runs no instrumentation, so device tests are only compiled.
+      - name: Compile device tests and run unit tests
         working-directory: apps/android
-        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=x86_64 -PnoahTestForks=4 :app:compileRegtestDebugAndroidTestSources :app:testRegtestDebugUnitTest :app:lintRegtestDebug
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=x86_64 -PnoahTestForks=4 :app:compileRegtestDebugAndroidTestSources :app:testRegtestDebugUnitTest
 
       - name: Stop Gradle daemon
         if: always()
@@ -160,47 +99,152 @@ jobs:
         run: ./gradlew --stop || true
 
       - name: Upload JUnit results
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: native-android-junit
           path: apps/android/app/build/test-results/testRegtestDebugUnitTest/*.xml
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 7
 
-  # One emulator and one onboarded wallet for the smoke and funded flows.
-  maestro:
-    name: Maestro
-    needs: build-apk
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 25
-    env:
-      COMPOSE_PROJECT_NAME: noah-native-maestro-${{ github.run_id }}-${{ github.run_attempt }}
-      ANDROID_SERIAL: emulator-5554
-      MAESTRO_DRIVER_STARTUP_TIMEOUT: "120000"
-      MAESTRO_EMULATOR_GRPC_PORT: "8592"
-      MAESTRO_DEBUG_OUTPUT: native-maestro-output
+  android-lint:
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
 
-      # Read-only mount of the ~1.8 GB API 36 system image warmed on master by ci-cache-warm.yml.
-      - name: Mount Android emulator system image sticky disk (read-only)
-        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
-        with:
-          key: noah-android-sysimg-36-v1
-          path: /usr/local/lib/android/sdk/system-images/android-36
-          commit: false
-
-      - name: Ensure emulator system image mount is writable
-        run: sudo chown -R "$(id -u):$(id -g)" /usr/local/lib/android/sdk/system-images/android-36
-
-      # Maestro runs on JDK 17. jq, curl and Docker come with the runner.
       - name: Set up JDK 17
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
+
+      - name: Mount Gradle sticky disk (read-only)
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-android-gradle-v1
+          path: /home/runner/.gradle
+          commit: false
+
+      - name: Locate Android SDK
+        id: sdk
+        run: echo "root=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Android build SDK 37
+        id: sdk-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          key: native-android-sdk-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
+          path: |
+            ${{ steps.sdk.outputs.root }}/platforms/android-37.0
+            ${{ steps.sdk.outputs.root }}/build-tools/37.0.0
+
+      - name: Install Android build SDK 37
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 3
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
+
+      - name: Run Android Lint
+        working-directory: apps/android
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=x86_64 :app:lintRegtestDebug
+
+      - name: Stop Gradle daemon
+        if: always()
+        working-directory: apps/android
+        run: ./gradlew --stop || true
+
+  # Overlaps the R8-minified regtest APK build with regtest stack bootstrap and emulator boot on 16 vCPU.
+  # Keeps full R8 + smoke + funded Maestro coverage on every PR without the serial build-apk -> Maestro wait.
+  maestro:
+    name: Maestro
+    runs-on: blacksmith-16vcpu-ubuntu-2404
+    timeout-minutes: 20
+    env:
+      # Fixed project name avoids leaking unique 173 MB noah-server image tags into Blacksmith's container cache per run.
+      COMPOSE_PROJECT_NAME: noah-native-maestro
+      ANDROID_SERIAL: emulator-5554
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: "120000"
+      MAESTRO_EMULATOR_GRPC_PORT: "8592"
+      MAESTRO_DEBUG_OUTPUT: native-maestro-output
+      MAESTRO_VERSION: "2.11.0"
+      MAESTRO_SHA256: "5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a"
+      GRPCURL_VERSION: "1.9.4"
+      GRPCURL_SHA256: "97e13d58d2733a0e62cd2571d1d5f0c02823f0d25282f08bddedf1ad9c5d1736"
+      MAESTRO_TOOLS_DIR: /home/runner/.cache/noah-maestro-tools
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # Pull the published amd64 server/barkd images unless this PR modifies server/Dockerfile or docker/barkd/.
+      # Eliminates the 10.96 GB maestro-server-amd64 BuildKit sticky disk and 110-150 s server rebuilds on UI PRs.
+      - name: Detect regtest image rebuilds
+        id: docker_changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          build_server=false
+          build_barkd=false
+          if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_NUMBER" ]]; then
+            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')
+            if grep -qE '^(server/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|Dockerfile$)' <<<"$files"; then
+              build_server=true
+            fi
+            if grep -qE '^docker/barkd/' <<<"$files"; then
+              build_barkd=true
+            fi
+          fi
+          echo "build_server=$build_server" >> "$GITHUB_OUTPUT"
+          echo "build_barkd=$build_barkd" >> "$GITHUB_OUTPUT"
+          echo "build_server=$build_server build_barkd=$build_barkd"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Mount Gradle sticky disk (read-only)
+        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
+        with:
+          key: noah-android-gradle-v1
+          path: /home/runner/.gradle
+          commit: false
+
+      - name: Locate Android SDK
+        id: sdk
+        run: echo "root=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Android build SDK 37
+        id: sdk-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          key: native-android-sdk-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
+          path: |
+            ${{ steps.sdk.outputs.root }}/platforms/android-37.0
+            ${{ steps.sdk.outputs.root }}/build-tools/37.0.0
+
+      - name: Install Android build SDK 37
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 3
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
+
+      # Read-only API 36 emulator system image (~1.8 GB compressed) in Blacksmith's free 25 GB/wk transparent cache.
+      - name: Cache Android emulator system image
+        id: sysimg-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          key: native-android-sysimg-${{ runner.os }}-${{ runner.arch }}-36-google_apis
+          path: ${{ steps.sdk.outputs.root }}/system-images/android-36/google_apis/x86_64
+
+      - name: Install Android API 36 emulator system image
+        if: steps.sysimg-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 5
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'system-images;android-36;google_apis;x86_64' --channel=0
 
       - name: Install just
         uses: taiki-e/install-action@5488ac5a951645ce95062214902ac4b6bc1a1037 # v2.87.32
@@ -209,31 +253,39 @@ jobs:
 
       # Maestro stays pinned (a new release can change how flows behave), as in the flake. grpcurl reads the
       # emulator's clipboard in the funded suite.
+      - name: Cache Maestro and grpcurl
+        id: tools-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ env.MAESTRO_TOOLS_DIR }}
+          key: noah-maestro-tools-v1-m${{ env.MAESTRO_VERSION }}-g${{ env.GRPCURL_VERSION }}
+
       - name: Install Maestro and grpcurl
-        env:
-          MAESTRO_VERSION: 2.11.0
-          MAESTRO_SHA256: 5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a
-          GRPCURL_VERSION: 1.9.4
-          GRPCURL_SHA256: 97e13d58d2733a0e62cd2571d1d5f0c02823f0d25282f08bddedf1ad9c5d1736
+        if: steps.tools-cache.outputs.cache-hit != 'true'
         run: |
-          tools="$RUNNER_TEMP/tools"
-          mkdir -p "$tools/bin"
-          curl -fsSL -o "$tools/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
-          echo "$MAESTRO_SHA256  $tools/maestro.zip" | sha256sum -c -
-          unzip -q "$tools/maestro.zip" -d "$tools"
-          curl -fsSL -o "$tools/grpcurl.tar.gz" "https://github.com/fullstorydev/grpcurl/releases/download/v$GRPCURL_VERSION/grpcurl_${GRPCURL_VERSION}_linux_x86_64.tar.gz"
-          echo "$GRPCURL_SHA256  $tools/grpcurl.tar.gz" | sha256sum -c -
-          tar -xzf "$tools/grpcurl.tar.gz" -C "$tools/bin" grpcurl
-          echo "$tools/maestro/bin" >> "$GITHUB_PATH"
-          echo "$tools/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          tmp="$RUNNER_TEMP/tools-dl"
+          mkdir -p "$tmp" "$MAESTRO_TOOLS_DIR/bin"
+          curl -fsSL -o "$tmp/maestro.zip" "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          echo "$MAESTRO_SHA256  $tmp/maestro.zip" | sha256sum -c -
+          rm -rf "$MAESTRO_TOOLS_DIR/maestro"
+          unzip -q "$tmp/maestro.zip" -d "$MAESTRO_TOOLS_DIR"
+          curl -fsSL -o "$tmp/grpcurl.tar.gz" "https://github.com/fullstorydev/grpcurl/releases/download/v$GRPCURL_VERSION/grpcurl_${GRPCURL_VERSION}_linux_x86_64.tar.gz"
+          echo "$GRPCURL_SHA256  $tmp/grpcurl.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/grpcurl.tar.gz" -C "$MAESTRO_TOOLS_DIR/bin" grpcurl
+
+      - name: Add Maestro and grpcurl to PATH
+        run: |
+          echo "$MAESTRO_TOOLS_DIR/maestro/bin" >> "$GITHUB_PATH"
+          echo "$MAESTRO_TOOLS_DIR/bin" >> "$GITHUB_PATH"
 
       - name: Set up cached Docker builder
+        if: steps.docker_changes.outputs.build_server == 'true'
         uses: useblacksmith/setup-docker-builder@19215110ab936351210feebdfa5b440b4493e184 # v2.2.0
-        with:
-          cache-key: noah/maestro-server-amd64
 
-      # Rebuilds only the layers the PR changes; warm builds take seconds. No summary: its post step costs ~5 s.
+      # Only runs on PRs that modify server/ or Dockerfile; reuses the repo's default amd64 Docker Build cache.
       - name: Build server image for regtest
+        if: steps.docker_changes.outputs.build_server == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
           DOCKER_BUILD_SUMMARY: false
@@ -241,54 +293,124 @@ jobs:
           context: .
           file: Dockerfile
           platforms: linux/amd64
-          tags: ${{ env.COMPOSE_PROJECT_NAME }}-noah-server
+          tags: noah-server:ci
           load: true
 
-      # Runs in the background while the APK downloads and the emulator boots; the suite step waits for it.
-      # A fresh bash, because the step's `bash -e` would exit before recording a failed setup.
-      - name: Start regtest setup
+      - name: Enable KVM and start regtest stack and emulator in background
+        env:
+          BUILD_SERVER: ${{ steps.docker_changes.outputs.build_server }}
+          BUILD_BARKD: ${{ steps.docker_changes.outputs.build_barkd }}
         run: |
-          bash -c 'docker compose -f scripts/docker-compose.yml pull --ignore-buildable && just setup-everything; echo $? > regtest-setup.status' > regtest-setup.log 2>&1 < /dev/null &
-
-      - name: Enable KVM
-        run: |
+          set -euo pipefail
           emulator_runtime_dir="$RUNNER_TEMP/android-runtime"
           mkdir -p "$emulator_runtime_dir"
           chmod 700 "$emulator_runtime_dir"
           echo "XDG_RUNTIME_DIR=$emulator_runtime_dir" >> "$GITHUB_ENV"
+          export XDG_RUNTIME_DIR="$emulator_runtime_dir"
+
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           test -r /dev/kvm && test -w /dev/kvm
 
-      - name: Download regtest APK
-        uses: actions/download-artifact@v8
-        with:
-          name: native-regtest-apks
-          path: android-release-build
+          if [[ "$BUILD_SERVER" == "true" ]]; then
+            noah_server_image="noah-server:ci"
+          else
+            noah_server_image="niteshbalusu/noah-server:latest-amd64"
+          fi
+          echo "NOAH_SERVER_IMAGE=$noah_server_image" >> "$GITHUB_ENV"
+          export NOAH_SERVER_IMAGE="$noah_server_image"
+
+          if [[ "$BUILD_BARKD" != "true" ]]; then
+            barkd_tag=$(sed -n 's/.*noah-barkd:\([^}]*\)}.*/\1/p' scripts/docker-compose.yml)
+            test -n "$barkd_tag"
+            echo "BARKD_IMAGE=niteshbalusu/noah-barkd:$barkd_tag" >> "$GITHUB_ENV"
+            export BARKD_IMAGE="niteshbalusu/noah-barkd:$barkd_tag"
+          fi
+
+          # Pull prebuilt server/barkd images explicitly so `docker compose up -d` never falls back to `build:`.
+          # Runs in the background while Gradle builds the R8 APK; a fresh bash records any non-zero exit code.
+          cat > "$RUNNER_TEMP/regtest-setup.sh" <<'SH'
+          #!/usr/bin/env bash
+          (
+            set -euo pipefail
+            if [[ "${BUILD_SERVER:-}" != "true" ]]; then
+              docker pull "$NOAH_SERVER_IMAGE"
+            fi
+            if [[ "${BUILD_BARKD:-}" != "true" ]]; then
+              docker pull "$BARKD_IMAGE"
+            fi
+            docker compose -f scripts/docker-compose.yml pull --ignore-buildable
+            just setup-everything
+          )
+          echo $? > regtest-setup.status
+          SH
+          nohup bash "$RUNNER_TEMP/regtest-setup.sh" > regtest-setup.log 2>&1 < /dev/null &
+
+          # Create and boot the API 36 emulator in the background while Gradle builds the R8 APK.
+          "$ANDROID_HOME/platform-tools/adb" start-server
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force \
+            --name noah_ci \
+            --package 'system-images;android-36;google_apis;x86_64' \
+            --device pixel_7_pro
+          cat >> "$HOME/.android/avd/noah_ci.avd/config.ini" <<'INI'
+          hw.cpu.ncore=4
+          hw.ramSize=2048
+          disk.dataPartition.size=4096M
+          hw.keyboard=yes
+          INI
+          nohup "$ANDROID_HOME/emulator/emulator" -avd noah_ci -port 5554 \
+            -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot \
+            -camera-back none -grpc 8592 -grpc-use-token \
+            > emulator.log 2>&1 < /dev/null &
+          echo $! > emulator.pid
+
+      # Maestro runs the R8-minified release build (debug-signed), so a missing keep rule fails here, not at
+      # launch on phones as signet run 40231709078 did. Only the x86_64 emulator runs this APK.
+      - name: Assemble minified regtest APK
+        env:
+          CI_DEBUG_SIGNING: "true"
+        working-directory: apps/android
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=x86_64 :app:assembleRegtestRelease -x lintVitalRegtestRelease
+
+      # Free the 8 GB Gradle daemon heap before running Maestro against the emulator and regtest stack.
+      - name: Stop Gradle daemon
+        if: always()
+        working-directory: apps/android
+        run: ./gradlew --stop || true
 
       - name: Run native Maestro suite
-        uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
-        with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          profile: pixel_7_pro
-          cores: 4
-          ram-size: 2048M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -grpc 8592 -grpc-use-token
-          disable-animations: false
-          # The runner executes each line separately; the first waits for the regtest setup and prints its log.
-          script: |
-            timeout 300 sh -c 'until [ -s regtest-setup.status ]; do sleep 1; done'; cat regtest-setup.log; [ "$(cat regtest-setup.status)" = 0 ]
-            scripts/test-maestro-native.sh android android-release-build/app-regtest-release.apk emulator-5554 all
+        run: |
+          set -euo pipefail
+          timeout 300 sh -c 'until [ -s regtest-setup.status ]; do sleep 1; done'
+          cat regtest-setup.log
+          [ "$(cat regtest-setup.status)" = 0 ]
+          boot_deadline=$((SECONDS + 300))
+          until [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; do
+            if ((SECONDS >= boot_deadline)); then
+              echo "Timed out waiting for emulator-5554 to boot" >&2
+              exit 1
+            fi
+            sleep 2
+          done
+          adb -s emulator-5554 shell input keyevent 82 >/dev/null 2>&1 || true
+          scripts/test-maestro-native.sh android apps/android/app/build/outputs/apk/regtest/release/app-regtest-release.apk emulator-5554 all
+
+      - name: Stop emulator and clean temporary server image
+        if: always()
+        run: |
+          "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 emu kill >/dev/null 2>&1 || true
+          if [[ -f emulator.pid ]]; then
+            kill "$(cat emulator.pid)" >/dev/null 2>&1 || true
+          fi
+          docker rmi noah-server:ci >/dev/null 2>&1 || true
 
       - name: Collect regtest logs
         if: failure()
-        run: docker compose -f scripts/docker-compose.yml logs --no-color > regtest.log 2>&1
+        run: docker compose -f scripts/docker-compose.yml logs --no-color > regtest.log 2>&1 || true
 
       - name: Upload diagnostics and test results
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: native-maestro-android
@@ -296,4 +418,7 @@ jobs:
           path: |
             native-maestro-output
             regtest.log
+            regtest-setup.log
+            emulator.log
           if-no-files-found: ignore
+          retention-days: 7
