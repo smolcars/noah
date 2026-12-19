@@ -34,7 +34,7 @@ concurrency:
 
 # Three parallel lanes (no serial build-apk -> Maestro wait):
 # - unit-tests: device-test compile + JVM/Robolectric unit tests on 8 vCPU.
-# - android-lint: Android Lint on 4 vCPU, decoupled so it never contends with unit tests.
+# - android-lint: Android Lint on 8 vCPU, decoupled so it never contends with unit tests.
 # - maestro: 16 vCPU overlaps R8 APK build with regtest stack bootstrap and Android emulator boot.
 # Read-only SDK/sysimg/tool caches live in Blacksmith's free 25 GB/wk Actions cache; only Gradle stays on a sticky disk.
 jobs:
@@ -107,7 +107,7 @@ jobs:
           retention-days: 7
 
   android-lint:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
@@ -322,12 +322,15 @@ jobs:
           nohup bash "$RUNNER_TEMP/regtest-setup.sh" > regtest-setup.log 2>&1 < /dev/null &
 
           # Create and boot the API 36 emulator in the background while Gradle builds the R8 APK.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           "$ANDROID_HOME/platform-tools/adb" start-server
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force \
             --name noah_ci \
             --package 'system-images;android-36;google_apis;x86_64' \
             --device pixel_7_pro
-          cat >> "$HOME/.android/avd/noah_ci.avd/config.ini" <<'INI'
+          cat >> "$ANDROID_AVD_HOME/noah_ci.avd/config.ini" <<'INI'
           hw.cpu.ncore=4
           hw.ramSize=2048
           disk.dataPartition.size=4096M

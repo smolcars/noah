@@ -16,6 +16,8 @@ jobs:
 
       - name: Setup Blacksmith Builder
         uses: useblacksmith/setup-docker-builder@19215110ab936351210feebdfa5b440b4493e184 # v2.2.0
+        with:
+          cache-key: smolcars/noah
 
       - name: 🔐 Login to GitHub Container Registry
         uses: docker/login-action@v4

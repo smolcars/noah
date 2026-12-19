@@ -37,7 +37,7 @@ async function scan(path) {
   for (const entry of await readdir(resolve(root, path), { withFileTypes: true })) {
     if (entry.isDirectory()) {
       // Android's test source sets and iOS test/driver targets are outside production.
-      if (path !== 'apps/android/app/src' || !/^(?:test|androidTest)/.test(entry.name)) found.push(...await scan(`${path}/${entry.name}`));
+      if (!/^apps\/android\/[^/]+\/src$/.test(path) || !/^(?:test|androidTest)/.test(entry.name)) found.push(...await scan(`${path}/${entry.name}`));
     } else if (/\.(?:swift|kt|java|[cmh]|mm|cpp)$/.test(entry.name)) {
       const file = `${path}/${entry.name}`;
       found.push(...violations(file, await readFile(resolve(root, file), 'utf8')));
