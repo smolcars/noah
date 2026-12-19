@@ -110,7 +110,10 @@ internal class BarkOnchainAccess(private val wallet: Wallet, private val onchain
     override suspend fun boardMovementTransactionIDs() = boardMovementTxids(wallet.history())
     // Scheduled at the tip, Bark runs exactly these next round; a delegated refresh would also take every other
     // VTXO it considers due, past the reviewed amount and fee.
-    override suspend fun refresh(ids: List<String>) = wallet.refreshVtxosScheduled(ids, wallet.tipHeight())
+    override suspend fun refresh(ids: List<String>): RoundState? {
+        val tip = try { wallet.tipHeight() } catch (@Suppress("TooGenericExceptionCaught") _: Exception) { fail(OnchainFailure.changed) } // nothing submitted
+        return wallet.refreshVtxosScheduled(ids, tip)
+    }
     override suspend fun start(ids: List<String>) = wallet.startExitForVtxos(ids)
     override suspend fun progress(feeRate: Long?) = wallet.progressExits(feeRate?.toULong())
     override suspend fun drain(ids: List<String>, destination: String) = wallet.drainExits(vtxoIds = ids, address = destination, feeRateSatPerVb = null)

@@ -29,6 +29,8 @@ object OnchainSubmission {
     fun preBroadcast(error: Exception, action: OnchainAction): OnchainFailure? {
         if (error is OnchainException && error.reason in setOf(OnchainFailure.claimFeeChanged, OnchainFailure.cancellationRefused,
                 OnchainFailure.keepFailed)) return error.reason
+        // Renew's tip lookup fails before submitting anything.
+        if (action == OnchainAction.refresh && error is OnchainException && error.reason == OnchainFailure.changed) return error.reason
         // BDK CreateTxError occurs before board sign/store/cosign. Other calls still return OTHER.
         if (action == OnchainAction.board && error is BarkError && error.code in
             setOf(BarkErrorCode.INSUFFICIENT_FUNDS, BarkErrorCode.DUST)) return OnchainFailure.constructionFailed

@@ -192,7 +192,12 @@ internal class OnchainOperations(
         // One round participation, so the fee quoted is the fee paid.
         if (refresh && !wallet.fitsOneRound(ids)) fail(OnchainFailure.invalid)
         val quote = base.copy(amount = selected.sumOf { it.amountSats.toLong() })
-        if (refresh) return quote.copy(fee = wallet.refreshFee(ids).feeSats.toLong())
+        if (refresh) {
+            val fee = wallet.refreshFee(ids)
+            // Bark refuses a renewal whose output would be dust.
+            if (fee.netAmountSats.toLong() < ExitRules.dust) fail(OnchainFailure.invalid)
+            return quote.copy(fee = fee.feeSats.toLong())
+        }
         if (selected.any { it.amountSats.toLong() < ExitRules.dust }) fail(OnchainFailure.invalid)
         return exitEstimate(quote, estimate)
     }

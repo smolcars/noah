@@ -516,17 +516,7 @@ extension WalletSession {
         case .board:
             throw OnchainFailure.changed // Boards must use the retained signed preparation.
         case .refresh:
-            let queued = try await Self.pendingRoundVtxoIDs(handles, freshTip: true)
-            let available = try await handles.wallet.vtxos().filter { $0.state == .spendable && !queued.contains($0.id) }
-            let selected = available.filter { ids.contains($0.id) }
-            guard !ids.isEmpty, selected.count == ids.count else { throw OnchainFailure.changed }
-            // One round participation, so the fee quoted is the fee paid.
-            guard try await handles.wallet.vtxosWithinParticipationLimits(vtxoIds: ids).count == ids.count else {
-                throw OnchainFailure.invalid
-            }
-            quote.amount = selected.reduce(0) { $0 + $1.amountSats }
-            let fee = try await handles.wallet.estimateRefreshFee(vtxoIds: ids)
-            quote.fee = fee.feeSats
+            quote = try await refreshQuote(handles, ids: ids, quote: quote)
         case .startExit:
             throw OnchainFailure.invalid // Handled by the start path above.
         case .progress:
@@ -562,6 +552,24 @@ extension WalletSession {
             else { throw OnchainFailure.cancellationRefused }
             quote.amount = exit.amountSats
         }
+        return quote
+    }
+
+    /// Renewal: exactly `ids`, in one round participation, so the fee quoted is the fee paid.
+    private static func refreshQuote(_ handles: Handles, ids: [String], quote: OnchainQuote) async throws -> OnchainQuote {
+        var quote = quote
+        let queued = try await Self.pendingRoundVtxoIDs(handles, freshTip: true)
+        let available = try await handles.wallet.vtxos().filter { $0.state == .spendable && !queued.contains($0.id) }
+        let selected = available.filter { ids.contains($0.id) }
+        guard !ids.isEmpty, selected.count == ids.count else { throw OnchainFailure.changed }
+        guard try await handles.wallet.vtxosWithinParticipationLimits(vtxoIds: ids).count == ids.count else {
+            throw OnchainFailure.invalid
+        }
+        quote.amount = selected.reduce(0) { $0 + $1.amountSats }
+        let fee = try await handles.wallet.estimateRefreshFee(vtxoIds: ids)
+        // Bark refuses a renewal whose output would be dust.
+        guard fee.netAmountSats >= ExitRules.dust else { throw OnchainFailure.invalid }
+        quote.fee = fee.feeSats
         return quote
     }
 
@@ -649,7 +657,9 @@ extension WalletSession {
     /// Renews exactly `ids` in the next round. Scheduled at the tip, Bark runs them next round; a delegated
     /// refresh would also take every other VTXO it considers due, past the reviewed amount and fee.
     static func refreshNextRound(_ handles: Handles, ids: [String]) async throws -> OnchainReceipt {
-        let round = try await handles.wallet.refreshVtxosScheduled(vtxoIds: ids, scheduledHeight: handles.wallet.tipHeight())
+        let tip: UInt32
+        do { tip = try await handles.wallet.tipHeight() } catch { throw OnchainFailure.changed } // nothing submitted
+        let round = try await handles.wallet.refreshVtxosScheduled(vtxoIds: ids, scheduledHeight: tip)
         return OnchainReceipt(
             message: round.map { "Refresh submitted to delegated round \($0.id)." } ?? "No refresh round was needed.")
     }
