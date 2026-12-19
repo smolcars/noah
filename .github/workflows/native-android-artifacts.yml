@@ -162,24 +162,49 @@ jobs:
         working-directory: apps/android
         run: |
           set -euo pipefail
-          ndk_dir="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}"
-          ndk_dir="${ndk_dir%/}"
-          if [[ -z "$ndk_dir" || "$(dirname "$ndk_dir")" != "${ANDROID_HOME:?Missing ANDROID_HOME}/ndk" || ! -f "$ndk_dir/source.properties" ]]; then
-            ndk_dir=$(find "$ANDROID_HOME/ndk" -maxdepth 2 -mindepth 2 -name source.properties 2>/dev/null | sed 's|/source\.properties$||' | sort -V | tail -n 1)
+          android_home="${ANDROID_HOME:?Missing ANDROID_HOME}"
+          android_home="${android_home%/}"
+          ndk_version=""
+          for candidate in "${ANDROID_NDK_HOME:-}" "${ANDROID_NDK_LATEST_HOME:-}"; do
+            candidate="${candidate%/}"
+            [[ -n "$candidate" ]] || continue
+            name=$(basename "$candidate")
+            if [[ "$(dirname "$candidate")" == "$android_home/ndk" && -f "$candidate/source.properties" && "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              ndk_version="$name"
+              break
+            fi
+          done
+          if [[ -z "$ndk_version" && -d "$android_home/ndk" ]]; then
+            versions=()
+            for prop in "$android_home/ndk"/*/source.properties; do
+              [[ -f "$prop" ]] || continue
+              name=$(basename "$(dirname "$prop")")
+              if [[ "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                versions+=("$name")
+              fi
+            done
+            if ((${#versions[@]} > 0)); then
+              ndk_version=$(printf '%s\n' "${versions[@]}" | sort -V | tail -n 1)
+            fi
           fi
-          ndk_version=$(basename "${ndk_dir:?No installed Android NDK found under $ANDROID_HOME/ndk}")
-          test -f "$ANDROID_HOME/ndk/$ndk_version/source.properties"
-          ./gradlew --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a "-PnoahNdkVersion=$ndk_version" ":app:assemble${FLAVOR}Release" ":app:bundle${FLAVOR}Release"
-          llvm_readelf="$ANDROID_HOME/ndk/$ndk_version/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          : "${ndk_version:?No installed Android NDK found under $android_home/ndk}"
+          llvm_readelf="$android_home/ndk/$ndk_version/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           test -x "$llvm_readelf"
-          apk="app/build/outputs/apk/$VARIANT/release/app-$VARIANT-release.apk"
-          unzip -p "$apk" lib/arm64-v8a/libbark_bolt_ffi.so > "$RUNNER_TEMP/libbark_bolt_ffi.so"
-          sections=$("$llvm_readelf" -S "$RUNNER_TEMP/libbark_bolt_ffi.so")
-          rm -f "$RUNNER_TEMP/libbark_bolt_ffi.so"
-          if grep -q '\.debug_info' <<<"$sections"; then
-            echo "Expected stripped native libraries in $VARIANT APK (NDK $ndk_version)" >&2
-            exit 1
-          fi
+          echo "Using Android NDK $ndk_version"
+          ./gradlew --build-cache --dependency-verification=strict -PnoahAbis=arm64-v8a "-PnoahNdkVersion=$ndk_version" ":app:assemble${FLAVOR}Release" ":app:bundle${FLAVOR}Release"
+          for entry in \
+            "app/build/outputs/apk/$VARIANT/release/app-$VARIANT-release.apk:lib/arm64-v8a/libbark_bolt_ffi.so" \
+            "app/build/outputs/bundle/${VARIANT}Release/app-$VARIANT-release.aab:base/lib/arm64-v8a/libbark_bolt_ffi.so"; do
+            archive="${entry%%:*}"
+            member="${entry#*:}"
+            unzip -p "$archive" "$member" > "$RUNNER_TEMP/libbark_bolt_ffi.so"
+            sections=$("$llvm_readelf" -S "$RUNNER_TEMP/libbark_bolt_ffi.so")
+            rm -f "$RUNNER_TEMP/libbark_bolt_ffi.so"
+            if grep -Eq '[[:space:]]\.(debug_[^[:space:]]*|symtab)[[:space:]]' <<<"$sections"; then
+              echo "Expected stripped native libraries in $archive (NDK $ndk_version)" >&2
+              exit 1
+            fi
+          done
 
       - name: Collect release artifacts
         env:
