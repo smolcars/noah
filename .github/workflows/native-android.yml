@@ -177,21 +177,18 @@ jobs:
           fetch-depth: 0
           filter: blob:none
 
-      # Resolve the exact immutable server/barkd images for PRs that do not touch server/Dockerfile or docker/barkd/.
+      # Resolve the exact immutable server image for PRs that do not touch server/ or Dockerfile.
       # Manual dispatches and PRs modifying backend sources always build locally (never touching server-push's BuildKit cache).
-      - name: Detect regtest image rebuilds
+      - name: Detect regtest server image
         id: docker_changes
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           build_server=true
-          build_barkd=true
           server_image=""
-          barkd_image=""
-          barkd_tag=$(sed -n 's/.*noah-barkd:\([^}]*\)}.*/\1/p' scripts/docker-compose.yml)
           if [[ "$EVENT_NAME" == "pull_request" ]] && git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
-            files=$(git diff --name-only HEAD^1 HEAD)
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
             if ! grep -qE '^(server/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|Dockerfile$|\.dockerignore$)' <<<"$files"; then
               server_sha=$(git log --first-parent -n 1 --format=%H HEAD^1 -- server Cargo.toml Cargo.lock rust-toolchain.toml Dockerfile .dockerignore)
               if [[ -n "$server_sha" ]]; then
@@ -199,19 +196,12 @@ jobs:
                 server_image="niteshbalusu/noah-server:sha-${server_sha}-amd64"
               fi
             fi
-            if ! grep -qE '^docker/barkd/' <<<"$files" && [[ -n "$barkd_tag" ]]; then
-              build_barkd=false
-              barkd_image="niteshbalusu/noah-barkd:$barkd_tag"
-            fi
           fi
           {
             echo "build_server=$build_server"
-            echo "build_barkd=$build_barkd"
             echo "server_image=$server_image"
-            echo "barkd_image=$barkd_image"
-            echo "barkd_tag=$barkd_tag"
           } >> "$GITHUB_OUTPUT"
-          echo "build_server=$build_server server_image=$server_image build_barkd=$build_barkd barkd_image=$barkd_image"
+          echo "build_server=$build_server server_image=$server_image"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -295,9 +285,7 @@ jobs:
       - name: Enable KVM and start regtest stack and emulator in background
         env:
           BUILD_SERVER: ${{ steps.docker_changes.outputs.build_server }}
-          BUILD_BARKD: ${{ steps.docker_changes.outputs.build_barkd }}
           SERVER_PREBUILT_IMAGE: ${{ steps.docker_changes.outputs.server_image }}
-          BARKD_PREBUILT_IMAGE: ${{ steps.docker_changes.outputs.barkd_image }}
         run: |
           set -euo pipefail
           emulator_runtime_dir="$RUNNER_TEMP/android-runtime"
@@ -311,8 +299,9 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           test -r /dev/kvm && test -w /dev/kvm
 
-          # Pull the immutable prebuilt server/barkd images when available; otherwise build locally from checked-out
-          # sources without touching server-push's BuildKit cache. Always rebuild tiny watchmand so Dockerfile edits apply.
+          # Pull the immutable prebuilt server image when available; otherwise build locally from checked-out
+          # sources without touching server-push's BuildKit cache. Always build barkd and watchmand from the
+          # checked-in Dockerfiles (precompiled binary downloads, ~1-5 s cached) so recipe edits never drift.
           cat > "$RUNNER_TEMP/regtest-setup.sh" <<'SH'
           #!/usr/bin/env bash
           (
@@ -324,13 +313,7 @@ jobs:
               docker build -t noah-server:ci -f Dockerfile .
               export NOAH_SERVER_IMAGE="noah-server:ci"
             fi
-            if [[ "${BUILD_BARKD:-true}" != "true" && -n "${BARKD_PREBUILT_IMAGE:-}" ]] && docker pull "$BARKD_PREBUILT_IMAGE"; then
-              export BARKD_IMAGE="$BARKD_PREBUILT_IMAGE"
-            else
-              unset BARKD_IMAGE
-              docker compose -f scripts/docker-compose.yml build barkd
-            fi
-            docker compose -f scripts/docker-compose.yml build watchmand
+            docker compose -f scripts/docker-compose.yml build barkd watchmand
             docker compose -f scripts/docker-compose.yml pull --ignore-buildable
             just setup-everything
           )
@@ -402,15 +385,13 @@ jobs:
 
       - name: Stop emulator and clean up containers
         if: always()
-        env:
-          BARKD_TAG: ${{ steps.docker_changes.outputs.barkd_tag }}
         run: |
           "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 emu kill >/dev/null 2>&1 || true
           if [[ -f emulator.pid ]]; then
             kill "$(cat emulator.pid)" >/dev/null 2>&1 || true
           fi
           docker compose -f scripts/docker-compose.yml down --volumes >/dev/null 2>&1 || true
-          docker rmi -f noah-server:ci noah-native-maestro-watchmand ${BARKD_TAG:+"noah-barkd:$BARKD_TAG"} >/dev/null 2>&1 || true
+          docker rmi -f noah-server:ci >/dev/null 2>&1 || true
 
       - name: Upload diagnostics and test results
         if: failure()

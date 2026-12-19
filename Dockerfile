@@ -18,7 +18,6 @@ RUN cargo chef prepare --recipe-path recipe.json
 
 # Stage 3: Build dependencies (cached layer)
 FROM chef AS builder
-ENV CARGO_PROFILE_RELEASE_STRIP=symbols
 RUN apt-get update && apt-get install -y protobuf-compiler && rm -rf /var/lib/apt/lists/*
 
 COPY --from=planner /app/recipe.json recipe.json
