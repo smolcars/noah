@@ -187,15 +187,12 @@ internal class OnchainOperations(
     private suspend fun vtxoQuote(base: OnchainQuote, ids: List<String>, estimate: Boolean): OnchainQuote {
         val refresh = base.action == OnchainAction.refresh
         val queued = if (refresh) wallet.pendingRoundVtxoIDs(freshTip = true) else emptySet()
-        val available = wallet.vtxos().filter { vtxoState(it.state) == "Spendable" && it.id !in queued }
-        if (ids.isEmpty() || available.count { it.id in ids } != ids.size) fail(OnchainFailure.changed)
-        // Bark renews other due VTXOs along with these, so the review shows everything it will renew.
-        // shortcut: this set fits one round participation; a delegated renewal can add more past that cap.
-        val renewed = if (refresh) wallet.refreshSet(ids).toSet() else ids.toSet()
-        val selected = available.filter { it.id in renewed }
-        if (selected.size != renewed.size) fail(OnchainFailure.changed)
+        val selected = wallet.vtxos().filter { vtxoState(it.state) == "Spendable" && it.id !in queued && it.id in ids }
+        if (ids.isEmpty() || selected.size != ids.size) fail(OnchainFailure.changed)
+        // One round participation, so the fee quoted is the fee paid.
+        if (refresh && !wallet.fitsOneRound(ids)) fail(OnchainFailure.invalid)
         val quote = base.copy(amount = selected.sumOf { it.amountSats.toLong() })
-        if (refresh) return quote.copy(fee = wallet.refreshFee(selected.map { it.id }).feeSats.toLong())
+        if (refresh) return quote.copy(fee = wallet.refreshFee(ids).feeSats.toLong())
         if (selected.any { it.amountSats.toLong() < ExitRules.dust }) fail(OnchainFailure.invalid)
         return exitEstimate(quote, estimate)
     }

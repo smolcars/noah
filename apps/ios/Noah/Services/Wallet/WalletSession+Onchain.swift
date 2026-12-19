@@ -518,14 +518,14 @@ extension WalletSession {
         case .refresh:
             let queued = try await Self.pendingRoundVtxoIDs(handles, freshTip: true)
             let available = try await handles.wallet.vtxos().filter { $0.state == .spendable && !queued.contains($0.id) }
-            guard !ids.isEmpty, available.count(where: { ids.contains($0.id) }) == ids.count else { throw OnchainFailure.changed }
-            // Bark renews other due VTXOs along with these, so the review shows everything it will renew.
-            // shortcut: this set fits one round participation; a delegated renewal can add more past that cap.
-            let renewed = try await Set(handles.wallet.interactiveRefreshSet(vtxoIds: ids))
-            let selected = available.filter { renewed.contains($0.id) }
-            guard selected.count == renewed.count else { throw OnchainFailure.changed }
+            let selected = available.filter { ids.contains($0.id) }
+            guard !ids.isEmpty, selected.count == ids.count else { throw OnchainFailure.changed }
+            // One round participation, so the fee quoted is the fee paid.
+            guard try await handles.wallet.vtxosWithinParticipationLimits(vtxoIds: ids).count == ids.count else {
+                throw OnchainFailure.invalid
+            }
             quote.amount = selected.reduce(0) { $0 + $1.amountSats }
-            let fee = try await handles.wallet.estimateRefreshFee(vtxoIds: selected.map(\.id))
+            let fee = try await handles.wallet.estimateRefreshFee(vtxoIds: ids)
             quote.fee = fee.feeSats
         case .startExit:
             throw OnchainFailure.invalid // Handled by the start path above.
@@ -642,13 +642,16 @@ extension WalletSession {
                         estimate: !quote.hasUnknownFeeConsent))
             },
             pendingRoundVtxoIDs: { try await Self.pendingRoundVtxoIDs(handles, freshTip: true) },
-            refresh: { ids in
-                let round = try await handles.wallet.refreshVtxosDelegated(vtxoIds: ids)
-                return OnchainReceipt(
-                    message: round.map { "Refresh submitted to delegated round \($0.id)." }
-                        ?? "No refresh round was needed.")
-            })
+            refresh: { try await Self.refreshNextRound(handles, ids: $0) })
         return try await Self.submitRefresh(quote, journal: journal, flight: flight, reads: reads)
+    }
+
+    /// Renews exactly `ids` in the next round. Scheduled at the tip, Bark runs them next round; a delegated
+    /// refresh would also take every other VTXO it considers due, past the reviewed amount and fee.
+    static func refreshNextRound(_ handles: Handles, ids: [String]) async throws -> OnchainReceipt {
+        let round = try await handles.wallet.refreshVtxosScheduled(vtxoIds: ids, scheduledHeight: handles.wallet.tipHeight())
+        return OnchainReceipt(
+            message: round.map { "Refresh submitted to delegated round \($0.id)." } ?? "No refresh round was needed.")
     }
 
     private static func executeBoard(_ session: WalletSession, _ quote: OnchainQuote, handles: Handles, journal: OnchainOperationJournal,
