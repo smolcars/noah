@@ -77,6 +77,8 @@ import Observation
     var showReview = false
     /// Send's camera, a cover over every step.
     var scanning = false
+    /// Tap to pay is on screen (`SendTapView`).
+    var tap: SendTap?
     let controller: SendPaymentController
     private let session: WalletSession
     private let resolveRecipient: (String) async throws -> SendRecipientRoute

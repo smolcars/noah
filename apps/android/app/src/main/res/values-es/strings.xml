@@ -583,10 +583,12 @@
   <string name="gt_920ac8601c18daac">"Ocultar saldo de la billetera"</string>
   <string name="gt_31f47a7b7c67fe38">"API de precios históricos"</string>
   <string name="gt_fa5a3afbcfb2b0ff">"No se pudo leer el historial"</string>
+  <string name="gt_00ed7ba65b4120eb">"Acerca el teléfono al suyo"</string>
   <string name="gt_8cafdf0c21852759">"Mantén pulsado para reclamar"</string>
   <string name="gt_d15c83e6bfc02929">"Mantén pulsado para reclamar %1$s"</string>
   <string name="gt_5013616d3cb50e40">"Mantén pulsado para enviar"</string>
   <string name="gt_17b879d48aafcfb8">"Mantén pulsado para iniciar la salida"</string>
+  <string name="gt_948dfc278cafe964">"Acerca tu iPhone a su teléfono."</string>
   <string name="gt_3a78695388b38b5c">"Inicio"</string>
   <string name="gt_28b8708f20cec955">"Horas: %1$s"</string>
   <string name="gt_44f51ff976b00dd3">"Cómo se muestran los importes."</string>
@@ -759,6 +761,7 @@
   <string name="gt_de1771b19bc8dfb7">"No se permiten varios parámetros %1$s"</string>
   <string name="gt_b441c5e3812a78c1">"Mi código"</string>
   <string name="gt_3572a3960baa6c42">"Mi ubicación"</string>
+  <string name="gt_a8e0c5fc857fcb95">"No se pudo iniciar NFC. Inténtalo de nuevo o escanea su código QR."</string>
   <string name="gt_dcd1d5223f73b3a9">"Nombre"</string>
   <string name="gt_08b82a4eb2dc737a">"El nombre y el asunto deben ocupar un máximo de 150 bytes cada uno, y el mensaje, un máximo de 60 000 bytes."</string>
   <string name="gt_d4fd0214dbc9257c">"Nombre, dirección o factura"</string>
@@ -821,6 +824,7 @@
   <string name="gt_66e0a8d59d77f285">"No se enviarán más pagos. Los pagos ya enviados no se pueden deshacer. Un pago en curso aún podría completarse."</string>
   <string name="gt_0ce1d833039b6004">"No se realizó ningún pago nuevo por el importe que revisaste."</string>
   <string name="gt_aa87648ab2667bd6">"No hay pagos en cadena"</string>
+  <string name="gt_a358c91c4f538381">"No se encontró ninguna solicitud de pago. Inténtalo de nuevo."</string>
   <string name="gt_e36d3c06c3e6c1cd">"No se envió ningún pago."</string>
   <string name="gt_1d62830d5f29977c">"No hay lugares en la zona visible"</string>
   <string name="gt_890f3a3b177e8bca">"No hay pagos recurrentes"</string>
@@ -1310,6 +1314,7 @@
   <string name="gt_28c83220eb3316b6">"Ajustes del sistema"</string>
   <string name="gt_c76e6790bc5b4018">"No disponible"</string>
   <string name="gt_857736cb0056f6bc">"Tarda un día o más"</string>
+  <string name="gt_c1b6ab607ede57be">"Acercar para pagar"</string>
   <string name="gt_acdd1e734125f341">"Telegram"</string>
   <string name="gt_be8494fb38fef6d7">"Probar y guardar"</string>
   <string name="gt_e806a291cfc3e61f">"Probando"</string>
@@ -1372,6 +1377,7 @@
   <string name="gt_7689ea8bed273cfe">"Estos pagos recurrentes pertenecen a una billetera anterior. Se conservan, pero no pueden ejecutarse. Cancélalos y programa nuevos pagos para esta billetera."</string>
   <string name="gt_2f1c3676c41f927f">"Estas palabras no forman una frase válida."</string>
   <string name="gt_c80b1131a4f333d0">"Estas %1$s comparten parte de su camino: %2$s transacciones por enviar, no %3$s. Las compartidas se envían y pagan una vez."</string>
+  <string name="gt_a9bd770f54038b44">"Debe tener abierta la pantalla Recibir."</string>
   <string name="gt_23333df084dfad80">"Esta factura Lightning ha caducado. Pide una nueva solicitud de pago."</string>
   <string name="gt_74bb47afc8d3b8c4">"Este código QR contiene solo tu dirección Lightning."</string>
   <string name="gt_064ce079abb02910">"No se puede sacar este VTXO."</string>
@@ -1566,6 +1572,7 @@
   <string name="gt_fba835d4fa744723">"Sin ellas, Noah no puede recibir pagos ni renovar tus monedas de Ark antes de que caduquen."</string>
   <string name="gt_426a2521e0e63bcc">"Palabra %1$s"</string>
   <string name="gt_a92f0449a9f7235b">"Procesando"</string>
+  <string name="gt_688e520c0204571c">"Funciona con cualquier Noah en Android."</string>
   <string name="gt_4b68ab3847feda7d">"X"</string>
   <string name="gt_85a39ab345d672ff">"Sí"</string>
   <string name="gt_566181254b293aa6">"Ayer"</string>

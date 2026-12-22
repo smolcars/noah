@@ -136,6 +136,9 @@ targets:
         NSCameraUsageDescription: "$(NOAH_DISPLAY_NAME) needs access to your Camera."
         NSFaceIDUsageDescription: "Allow $(NOAH_DISPLAY_NAME) to use Face ID."
         NSLocationWhenInUseUsageDescription: "Allow $(NOAH_DISPLAY_NAME) to use your location to find nearby places that accept bitcoin."
+        NFCReaderUsageDescription: "$(NOAH_DISPLAY_NAME) reads the payment request from the phone or tag you hold it near."
+        # A phone acting as a tag (Noah on Android) answers only to the NDEF tag ID.
+        com.apple.developer.nfc.readersession.iso7816.select-identifiers: ["D2760000850101"]
         NSPhotoLibraryUsageDescription: "Allow $(NOAH_DISPLAY_NAME) to access your photos so that you can pick screenshots to share feedback."
         UIAppFonts: ["Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf", "SpaceGrotesk-Medium.ttf", "SpaceGrotesk-SemiBold.ttf"]
         UIApplicationSceneManifest: {"UIApplicationSupportsMultipleScenes": false}

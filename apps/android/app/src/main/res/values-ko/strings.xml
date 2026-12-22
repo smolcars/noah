@@ -574,10 +574,12 @@
   <string name="gt_920ac8601c18daac">"지갑 잔액 숨기기"</string>
   <string name="gt_31f47a7b7c67fe38">"과거 가격 API"</string>
   <string name="gt_fa5a3afbcfb2b0ff">"내역 불러오기 실패"</string>
+  <string name="gt_00ed7ba65b4120eb">"상대방의 휴대폰에 가까이 대세요"</string>
   <string name="gt_8cafdf0c21852759">"길게 눌러 청구하기"</string>
   <string name="gt_d15c83e6bfc02929">"길게 눌러 %1$s 청구하기"</string>
   <string name="gt_5013616d3cb50e40">"길게 눌러 보내기"</string>
   <string name="gt_17b879d48aafcfb8">"길게 눌러 출금 시작하기"</string>
+  <string name="gt_948dfc278cafe964">"iPhone을 상대방의 휴대폰에 가까이 대세요."</string>
   <string name="gt_3a78695388b38b5c">"홈"</string>
   <string name="gt_28b8708f20cec955">"시간: %1$s"</string>
   <string name="gt_44f51ff976b00dd3">"금액을 표시하는 방식이에요."</string>
@@ -747,6 +749,7 @@
   <string name="gt_de1771b19bc8dfb7">"%1$s 매개변수는 여러 개 사용할 수 없습니다"</string>
   <string name="gt_b441c5e3812a78c1">"내 코드"</string>
   <string name="gt_3572a3960baa6c42">"내 위치"</string>
+  <string name="gt_a8e0c5fc857fcb95">"NFC를 시작할 수 없습니다. 다시 시도하거나 상대방의 QR 코드를 스캔하세요."</string>
   <string name="gt_dcd1d5223f73b3a9">"이름"</string>
   <string name="gt_08b82a4eb2dc737a">"이름과 제목은 각각 150바이트 이하, 메시지는 60,000바이트 이하여야 합니다."</string>
   <string name="gt_d4fd0214dbc9257c">"이름, 주소 또는 인보이스"</string>
@@ -809,6 +812,7 @@
   <string name="gt_66e0a8d59d77f285">"더 이상 결제를 전송하지 않습니다. 이미 전송된 결제는 되돌릴 수 없습니다. 진행 중인 결제는 완료될 수 있습니다."</string>
   <string name="gt_0ce1d833039b6004">"확인한 금액으로 새 결제가 이루어지지 않았습니다."</string>
   <string name="gt_aa87648ab2667bd6">"온체인 결제가 없습니다"</string>
+  <string name="gt_a358c91c4f538381">"결제 요청을 찾을 수 없습니다. 다시 시도하세요."</string>
   <string name="gt_e36d3c06c3e6c1cd">"제출된 결제가 없습니다."</string>
   <string name="gt_1d62830d5f29977c">"현재 화면에 장소 없음"</string>
   <string name="gt_890f3a3b177e8bca">"정기 결제가 없습니다"</string>
@@ -1294,6 +1298,7 @@
   <string name="gt_28c83220eb3316b6">"시스템 설정"</string>
   <string name="gt_c76e6790bc5b4018">"사용 중"</string>
   <string name="gt_857736cb0056f6bc">"하루 이상 걸려요"</string>
+  <string name="gt_c1b6ab607ede57be">"휴대폰을 대서 결제"</string>
   <string name="gt_acdd1e734125f341">"Telegram"</string>
   <string name="gt_be8494fb38fef6d7">"테스트 후 저장"</string>
   <string name="gt_e806a291cfc3e61f">"테스트 중"</string>
@@ -1356,6 +1361,7 @@
   <string name="gt_7689ea8bed273cfe">"이 정기 결제들은 이전 지갑에 속합니다. 내역은 보존되어 있지만 실행할 수는 없습니다. 해당 결제를 취소하고 이 지갑에서 새 일정을 만드세요."</string>
   <string name="gt_2f1c3676c41f927f">"이 단어들은 올바른 문구가 아닙니다."</string>
   <string name="gt_c80b1131a4f333d0">"이 %1$s개는 경로 일부를 공유해요. 보낼 트랜잭션은 %3$s개가 아니라 %2$s개예요. 공유된 트랜잭션은 한 번만 보내고 지불해요."</string>
+  <string name="gt_a9bd770f54038b44">"상대방이 받기 화면을 열어 두어야 합니다."</string>
   <string name="gt_23333df084dfad80">"이 라이트닝 인보이스는 만료되었습니다. 새 결제 요청서를 요청해 주세요."</string>
   <string name="gt_74bb47afc8d3b8c4">"이 QR 코드에는 라이트닝 주소만 포함되어 있습니다."</string>
   <string name="gt_064ce079abb02910">"이 VTXO는 출금할 수 없어요."</string>
@@ -1548,6 +1554,7 @@
   <string name="gt_fba835d4fa744723">"알림을 허용하지 않으면 Noah가 결제 금액을 받거나 Ark 코인을 만료 전에 갱신할 수 없습니다."</string>
   <string name="gt_426a2521e0e63bcc">"단어 %1$s"</string>
   <string name="gt_a92f0449a9f7235b">"처리 중"</string>
+  <string name="gt_688e520c0204571c">"Android의 모든 Noah에서 사용할 수 있습니다."</string>
   <string name="gt_4b68ab3847feda7d">"X"</string>
   <string name="gt_85a39ab345d672ff">"예"</string>
   <string name="gt_566181254b293aa6">"어제"</string>

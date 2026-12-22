@@ -87,8 +87,11 @@ data class SendEnv(
     val recipientImage: ImageBitmap? = null,
 )
 
+@Suppress("LongParameterList") // one callback per action, all named at the call
 class SendActions(
     val scan: () -> Unit = {},
+    /** Opens Tap to pay; null while this phone's NFC is off or missing. */
+    val tap: (() -> Unit)? = null,
     /** Done on an ended payment: today's acknowledge, then back to Amount. */
     val done: () -> Unit = {},
     /** Leave while Lightning is still paying or a broadcast is still retrying; the payment carries on. */
@@ -291,7 +294,7 @@ internal fun SendApproval(presentation: SendPresentation, payment: SendPayment, 
 private fun SendPayment.rail() = when (SendRoute.of(this)) { SendRoute.ark -> SendRail.ark; SendRoute.lightning -> SendRail.lightning
     else -> SendRail.onchain }
 
-private fun formatted(sats: Long, env: SendEnv) = BitcoinAmount.format(sats, env.unit, env.locale)
+internal fun formatted(sats: Long, env: SendEnv) = BitcoinAmount.format(sats, env.unit, env.locale)
 
 /** Under a ₿ amount with no price to show: the same number in sats, so "₿1,500" reads as 1,500 sats. */
 @Composable
@@ -414,6 +417,14 @@ private fun RowScope.Scan(enabled: Boolean, onClick: () -> Unit) {
     CircleButton(HomeIcons.scan, tr("Scan"), Modifier.testTag("send-scan")) { if (enabled) { haptics.light(); onClick() } }
 }
 
+@Composable
+private fun RowScope.Tap(enabled: Boolean, onClick: (() -> Unit)?) {
+    val haptics = rememberHaptics()
+    if (onClick != null) CircleButton(SendIcons.tap, tr("Tap to pay"), Modifier.padding(end = 8.dp).testTag("send-tap")) {
+        if (enabled) { haptics.light(); onClick() }
+    }
+}
+
 /** The clipboard's first item as text, as Paste reads it. */
 internal fun Context.clipboardText(): String? =
     (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
@@ -474,6 +485,7 @@ private fun AmountStep(presentation: SendPresentation, env: SendEnv, actions: Se
     StepPanes(nav = {
         Spacer(Modifier.weight(1f))
         SendChip(tr("Paste"), Modifier.padding(end = 8.dp).testTag("send-paste-from-amount"), enabled = !model.busy, onClick = ::paste)
+        Tap(!model.busy, actions.tap)
         Scan(!model.busy, actions.scan)
     }, leadingCentred = true, trailingAt = Alignment.Bottom, leading = {
         AmountFigures(model, env, available, over, editable, shake)
@@ -625,7 +637,14 @@ private fun ToStep(presentation: SendPresentation, env: SendEnv, actions: SendAc
     val parsed = remember(model.destination) { SendDestination.parse(model.destination, env.network) }
     // Another network's address can't be paid (acceptRecipient refuses any parse error): say so under the field, and Next waits.
     val otherNetwork = typed && wrongNetwork(parsed.error)
-    StepPanes(nav = { Back { model.back() }; Title(); Scan(!model.busy, actions.scan) }, leadingCentred = false, trailingAt = Alignment.Top, leading = {
+    StepPanes(nav = {
+        Back { model.back() }
+        // Keeps the title centred.
+        if (actions.tap != null) Spacer(Modifier.width(48.dp))
+        Title()
+        Tap(!model.busy, actions.tap)
+        Scan(!model.busy, actions.scan)
+    }, leadingCentred = false, trailingAt = Alignment.Top, leading = {
         if (model.sats > 0 && !model.isMax) Text(formatted(model.sats, env), Modifier.padding(top = 6.dp), style = SendType.summary, color = palette.foreground)
         ToField(model.destination, model::setRecipient, !model.busy, onPaste = {
             context.clipboardText()?.let { value ->

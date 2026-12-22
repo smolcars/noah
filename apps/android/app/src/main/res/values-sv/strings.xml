@@ -574,10 +574,12 @@
   <string name="gt_920ac8601c18daac">"Dölj plånbokens saldo"</string>
   <string name="gt_31f47a7b7c67fe38">"API för historiska priser"</string>
   <string name="gt_fa5a3afbcfb2b0ff">"Det gick inte att läsa historiken"</string>
+  <string name="gt_00ed7ba65b4120eb">"Håll nära deras telefon"</string>
   <string name="gt_8cafdf0c21852759">"Håll in för att lösa in"</string>
   <string name="gt_d15c83e6bfc02929">"Håll in för att lösa in %1$s"</string>
   <string name="gt_5013616d3cb50e40">"Håll in för att skicka"</string>
   <string name="gt_17b879d48aafcfb8">"Håll in för att starta uttaget"</string>
+  <string name="gt_948dfc278cafe964">"Håll din iPhone nära deras telefon."</string>
   <string name="gt_3a78695388b38b5c">"Hem"</string>
   <string name="gt_28b8708f20cec955">"Timmar: %1$s"</string>
   <string name="gt_44f51ff976b00dd3">"Så skrivs beloppen."</string>
@@ -747,6 +749,7 @@
   <string name="gt_de1771b19bc8dfb7">"Flera %1$s-parametrar tillåts inte"</string>
   <string name="gt_b441c5e3812a78c1">"Min kod"</string>
   <string name="gt_3572a3960baa6c42">"Min plats"</string>
+  <string name="gt_a8e0c5fc857fcb95">"NFC kunde inte startas. Försök igen eller skanna deras QR-kod."</string>
   <string name="gt_dcd1d5223f73b3a9">"Namn"</string>
   <string name="gt_08b82a4eb2dc737a">"Namn och ämne får vara högst 150 byte vardera och meddelandet högst 60 000 byte."</string>
   <string name="gt_d4fd0214dbc9257c">"Namn, adress eller faktura"</string>
@@ -809,6 +812,7 @@
   <string name="gt_66e0a8d59d77f285">"Inga fler betalningar kommer att skickas. Redan skickade betalningar kan inte ångras. En pågående betalning kan fortfarande slutföras."</string>
   <string name="gt_0ce1d833039b6004">"Ingen ny betalning gjordes för beloppet du granskade."</string>
   <string name="gt_aa87648ab2667bd6">"Inga betalningar på kedjan"</string>
+  <string name="gt_a358c91c4f538381">"Ingen betalningsbegäran hittades. Försök igen."</string>
   <string name="gt_e36d3c06c3e6c1cd">"Ingen betalning skickades."</string>
   <string name="gt_1d62830d5f29977c">"Inga platser i vyn"</string>
   <string name="gt_890f3a3b177e8bca">"Inga återkommande betalningar"</string>
@@ -1294,6 +1298,7 @@
   <string name="gt_28c83220eb3316b6">"Systeminställningar"</string>
   <string name="gt_c76e6790bc5b4018">"Upptaget"</string>
   <string name="gt_857736cb0056f6bc">"Tar en dag eller mer"</string>
+  <string name="gt_c1b6ab607ede57be">"Blippa för att betala"</string>
   <string name="gt_acdd1e734125f341">"Telegram"</string>
   <string name="gt_be8494fb38fef6d7">"Testa och spara"</string>
   <string name="gt_e806a291cfc3e61f">"Testar"</string>
@@ -1356,6 +1361,7 @@
   <string name="gt_7689ea8bed273cfe">"De här återkommande betalningarna tillhör en tidigare plånbok. De är sparade men kan inte genomföras. Avbryt dem och skapa nya scheman för den här plånboken."</string>
   <string name="gt_2f1c3676c41f927f">"Orden bildar ingen giltig fras."</string>
   <string name="gt_c80b1131a4f333d0">"De här %1$s delar en del av sin väg: %2$s transaktioner att skicka, inte %3$s. Delade skickas och betalas en gång."</string>
+  <string name="gt_a9bd770f54038b44">"De behöver ha Ta emot öppet."</string>
   <string name="gt_23333df084dfad80">"Den här Lightning-fakturan har gått ut. Begär en ny betalningsbegäran."</string>
   <string name="gt_74bb47afc8d3b8c4">"Den här QR-koden innehåller bara din Lightning-adress."</string>
   <string name="gt_064ce079abb02910">"Den här VTXO:n kan inte tas ut."</string>
@@ -1548,6 +1554,7 @@
   <string name="gt_fba835d4fa744723">"Utan dem kan Noah inte ta emot betalningar eller förnya dina Ark-mynt innan de löper ut."</string>
   <string name="gt_426a2521e0e63bcc">"Ord %1$s"</string>
   <string name="gt_a92f0449a9f7235b">"Bearbetar"</string>
+  <string name="gt_688e520c0204571c">"Fungerar med Noah på alla Android-telefoner."</string>
   <string name="gt_4b68ab3847feda7d">"X"</string>
   <string name="gt_85a39ab345d672ff">"Ja"</string>
   <string name="gt_566181254b293aa6">"I går"</string>

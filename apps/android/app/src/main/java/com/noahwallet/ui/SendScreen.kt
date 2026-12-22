@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
@@ -47,15 +48,21 @@ fun SendScreen(app: AppModel, tabBar: (Boolean) -> Unit = {}, onDone: () -> Unit
     var scanner by rememberSaveable { mutableStateOf(false) }
     fun done() { scope.launch { controller.acknowledge(); if (!controller.locked) { presentation.motion = null; model.reset(); app.refresh() } } }
     SendInputs(app, presentation) { scanner = false }
-    SendLifecycle(presentation) { scanner = false }
+    SendLifecycle(presentation) { scanner = false; presentation.stopTap() }
+    val reduceMotion = com.noahwallet.ui.onboarding.rememberReduceMotion()
+    // A review or a recurring approval on screen isn't replaced, as an OS link wouldn't.
+    val taps = rememberTapReads({ app.walletLock.locked }) { if (app.openReviews.intValue == 0) presentation.tapped(it, reduceMotion) }
+    val tap = presentation.tap
+    LaunchedEffect(tap != null) { if (tap != null) { scanner = false; focus.clearFocus() } }
     ReviewExpiry(model)
     val refund = rememberSendProgress(presentation, app.session::movements)
     SendAutoRefresh(app, presentation)
     val estimates = rememberMethodEstimates(app, model)
     val hideBar = sendHidesBar(model)
-    SideEffect { tabBar(hideBar && !scanner) }
+    SideEffect { tabBar(tap != null || (hideBar && !scanner)) }
     DisposableEffect(Unit) { onDispose { tabBar(false) } }
     BackHandler(!controller.locked && !model.busy && (model.stage != SendStage.amount || model.progress.recipientConfirmed)) { model.back() }
+    BackHandler(tap != null) { presentation.stopTap() }
     // Preparing or showing a review: an OS link can't replace it.
     ReviewOpen(app.openReviews, model.stage == SendStage.review)
     ReviewOpen(app.sendBusy, model.busy || model.stage == SendStage.review)
@@ -65,10 +72,12 @@ fun SendScreen(app: AppModel, tabBar: (Boolean) -> Unit = {}, onDone: () -> Unit
         }
         return
     }
-    val actions = SendActions(scan = { focus.clearFocus(); scanner = true }, done = ::done, leave = onDone,
+    val env = sendEnv(app, presentation.tip, refund, estimates)
+    val actions = SendActions(scan = { focus.clearFocus(); scanner = true }, tap = presentation::startTap.takeIf { taps }, done = ::done, leave = onDone,
         checkStatus = { scope.launch { controller.checkStatus() } }, startOver = { presentation.motion = null; model.reset() })
     com.noahwallet.ui.onboarding.OnboardingFrame(null, splitAtWindowCentre = true) {
-        SendContent(presentation, sendEnv(app, presentation.tip, refund, estimates), actions)
+        Box(if (tap != null) Modifier.clearAndSetSemantics { } else Modifier) { SendContent(presentation, env, actions) }
+        SendTapOverlay(tap, { formatted(it, env) }, presentation::stopTap)
     }
 }
 
@@ -318,6 +327,33 @@ internal class SendPresentation(val model: SendModel) : ViewModel() {
         viewModelScope.launch { try { job.await() } catch (_: Exception) { } finally { submitting = false } }
         return true
     }
-    fun leave() { if (!model.controller.locked) model.reset() }
+    /** Tap to pay on screen: opened to wait for their phone, or by a request read while Amount or To was showing. */
+    var tap by mutableStateOf<SendTap?>(null); private set
+    fun startTap() { model.error = null; tap = SendTap() }
+    /** Stops waiting; a request already read carries on. */
+    fun stopTap() { if (tap?.readAt == null) tap = null }
+
+    /** Imports a read [request] as a scan would, once its dots have formed the amount; null is a tag without one. */
+    fun tapped(request: String?, reduceMotion: Boolean) {
+        val waiting = tap
+        if (waiting?.readAt != null || !model.takesRequest) return
+        if (request == null) { tap = waiting?.copy(misses = waiting.misses + 1); return }
+        // The same phone found again, still touching.
+        if (waiting == null && model.progress.recipientConfirmed && SendDestination.imported(request) == model.destination) return
+        val sats = SendDestination.parse(SendDestination.imported(request), BuildConfig.APP_VARIANT).amount
+        val shown = SystemClock.elapsedRealtime() + SendTapMotion.millis(reduceMotion)
+        tap = SendTap(SystemClock.elapsedRealtime(), runCatching { sats?.longValueExact() }.getOrNull(), waiting?.misses ?: 0)
+        viewModelScope.launch {
+            try {
+                model.importRecipient(request)
+                // A request Send can't take says so at once.
+                if (model.error == null) delay(shown - SystemClock.elapsedRealtime())
+            } finally { tap = null }
+        }
+    }
+    private val SendModel.takesRequest get() = !busy && !controller.loading && !controller.locked &&
+        (stage == SendStage.amount || stage == SendStage.recipient)
+
+    fun leave() { stopTap(); if (!model.controller.locked) model.reset() }
     override fun onCleared() { if (!model.controller.locked) model.discardReview() }
 }

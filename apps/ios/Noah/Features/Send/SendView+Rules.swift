@@ -20,8 +20,8 @@ enum SendScreen: Int, Comparable {
 }
 
 extension SendModel {
-    /// Phones hide the tab bar on every step after Amount; it returns on Done.
-    var hidesTabBar: Bool { SendScreen.of(self) != .amount }
+    /// Phones hide the tab bar on every step after Amount and under Tap to pay; it returns on Done.
+    var hidesTabBar: Bool { tap != nil || SendScreen.of(self) != .amount }
 
     /// Today's review dismissal: the quote is discarded and the flow returns to the recipient.
     func cancelReview() {

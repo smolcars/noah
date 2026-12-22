@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Send/Receive design icon; tinted by Icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M6 9.2a6 6 0 0 1 0 5.6M10 7a10.500 10.500 0 0 1 0 10M14 4.800a15 15 0 0 1 0 14.400M18 2.600a19.500 19.500 0 0 1 0 18.800" />
+</vector>

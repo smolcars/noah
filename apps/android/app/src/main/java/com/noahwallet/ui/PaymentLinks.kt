@@ -1,6 +1,7 @@
 package com.noahwallet.ui
 
 import android.content.Intent
+import android.nfc.NfcAdapter
 import android.os.Bundle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,7 +35,8 @@ class PaymentLinks : ViewModel() {
         // Recents relaunches a finished task with the intent that first opened it.
         if (savedState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val link = when (intent.action) {
-            Intent.ACTION_VIEW -> intent.dataString?.let(::destination)
+            // A tag held to the phone outside Send, whose own screen reads tags itself (TagReader).
+            Intent.ACTION_VIEW, NfcAdapter.ACTION_NDEF_DISCOVERED -> intent.dataString?.let(::destination)
             Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let(::shared)
             else -> null
         }
@@ -181,6 +183,8 @@ class PaymentLinks : ViewModel() {
                 }
             }
         }
+        /** [text] when all of it is a payment request, as an NFC tag's text is. */
+        fun request(text: String): String? = text.trim().let { destination(it) ?: it.takeIf(::isRequest) }
         /** A request on some network: it parses as one on mainnet, or is refused only for being another network's. */
         private fun isRequest(word: String) = SendDestination.parse(word, "mainnet")
             .let { it.destinationType != null || it.error is com.noahwallet.send.SendDestinationError.NetworkMismatch }

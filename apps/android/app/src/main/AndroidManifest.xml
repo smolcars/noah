@@ -92,6 +92,15 @@
                 <data android:scheme="noahwallet" />
                 <data android:scheme="NOAHWALLET" tools:ignore="AppLinkUrlError" />
             </intent-filter>
+            <!-- The same requests on an NFC tag, or a phone showing Receive, held to this one outside Send. Android lowercases the scheme. -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="bitcoin" />
+                <data android:scheme="lightning" />
+                <data android:scheme="lnurlp" />
+                <data android:scheme="noahwallet" />
+            </intent-filter>
             <!-- Text another app shares with Noah: the payment request in it takes a link's path (deep-links.md). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

@@ -54,9 +54,9 @@ internal fun rememberPaymentTag(request: ReceiveRequest?, locked: () -> Boolean)
     return offered
 }
 
-/** Whether NFC is on, as it's switched: Quick Settings does that without pausing Receive. */
+/** Whether NFC is on, as it's switched: Quick Settings does that without pausing the screen. */
 @Composable
-private fun rememberNfcOn(context: Context): Boolean {
+internal fun rememberNfcOn(context: Context): Boolean {
     fun on() = runCatching { NfcAdapter.getDefaultAdapter(context)?.isEnabled }.getOrNull() == true
     var on by remember { mutableStateOf(on()) }
     DisposableEffect(context) {
