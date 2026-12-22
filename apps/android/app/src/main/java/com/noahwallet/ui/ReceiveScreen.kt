@@ -36,6 +36,7 @@ import com.noahwallet.R
 import com.noahwallet.api.generated.client.V0PricesClient
 import com.noahwallet.formatting.*
 import com.noahwallet.localization.tr
+import com.noahwallet.services.nfc.PaymentTag
 import com.noahwallet.services.server.value
 import com.noahwallet.services.wallet.*
 import com.noahwallet.ui.receive.*
@@ -98,7 +99,11 @@ fun ReceiveScreen(app: AppModel, onProfile: () -> Unit = {}) {
     // On-chain arrivals and payments to your Lightning address, from the wallet's records, one at a time.
     ReceiveRecordsWatcher(app.history.transactions, app.history.isLoading, request, ownArk.toSet(), ownHashes.toSet(), records, state.arrival,
         chainState) { scope.launch { app.refresh() } }
-    val ui = receiveUi(app, state, chainState.value, rememberChainTip(app), price, currency)
+    val shown = receiveUi(app, state, chainState.value, rememberChainTip(app), price, currency)
+    // Behind App lock Receive stays composed, so its request is withheld there; a paid one is no longer offered.
+    val tap = rememberPaymentTag(request.takeIf { shown.listening && arrival == null && !app.walletLock.locked })
+    val tappedAt by PaymentTag.lastRead.collectAsState()
+    val ui = shown.copy(tap = tap, tappedAt = tappedAt)
     com.noahwallet.ui.onboarding.OnboardingFrame(null, splitAtWindowCentre = true) {
         ReceiveContent(ui, state.actions(app, scope, onProfile))
     }

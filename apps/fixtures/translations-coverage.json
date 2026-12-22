@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1636,
-  "sourceKeys": 1680,
+  "catalogEntries": 1637,
+  "sourceKeys": 1681,
   "coverage": {
     "ios": {
       "used": [
@@ -2505,6 +2505,7 @@
         "Saving starts a new schedule at the first payment date. Previous attempts remain visible.",
         "Scan",
         "Scan QR code",
+        "Scan or tap to pay",
         "Scan with an Ark wallet",
         "Scan with any Lightning wallet",
         "Scan with any bitcoin or Lightning wallet",

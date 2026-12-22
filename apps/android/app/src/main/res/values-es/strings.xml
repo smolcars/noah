@@ -1176,6 +1176,7 @@
   <string name="gt_ea1c510d1ddb7264">"Escanear"</string>
   <string name="gt_e5c7478bbce26eb7">"Escanear código QR"</string>
   <string name="gt_83793a1453350630">"Escanea un código QR de Bitcoin, Lightning o Ark y realiza el envío desde Noah."</string>
+  <string name="gt_ddd446e241c184cf">"Escanea o acerca el teléfono para pagar"</string>
   <string name="gt_df14ab305157e03c">"Escanea para pagar"</string>
   <string name="gt_11663c3ffc2ca513">"Escanea con una billetera Ark"</string>
   <string name="gt_ff900d6ce1964530">"Escanea con cualquier billetera Lightning"</string>

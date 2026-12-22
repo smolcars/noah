@@ -40957,6 +40957,42 @@
         }
       }
     },
+    "Scan or tap to pay": {
+      "comment": "GT gt_ddd446e241c184cf; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan or tap to pay"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanea o acerca el teléfono para pagar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スキャンまたはタッチで支払い"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "스캔하거나 휴대폰을 대서 결제하세요"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skanna eller blippa för att betala"
+          }
+        }
+      }
+    },
     "Scan to pay": {
       "comment": "GT gt_df14ab305157e03c; arguments: none",
       "extractionState": "manual",

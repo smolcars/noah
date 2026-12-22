@@ -132,6 +132,16 @@ The background claim in the pending line is true today: bark's server keeps payi
 
 **Listening light:** while Receive is visible and the wallet can receive, a thin orange segment slowly circles the card (7 s a lap). It hides under Reduce Motion.
 
+### Tap to pay (Android)
+
+While Receive is open, the phone is also an NFC tag holding the payment request, so a payer can tap it instead of scanning ([#521](https://github.com/smolcars/noah/issues/521)).
+
+- **What it holds:** always the payment request (today's BIP-321 URI), whichever format the card shows. Without an amount it has the Bitcoin and Ark addresses; an amount adds the Lightning invoice. It's a standard read-only NFC Forum Type 4 tag with one URI record, so any wallet that reads tags can use it.
+- **When:** only while Receive is in front, listening and unlocked, and NFC is on. It stops when the request is paid, when its invoice expires, and behind App lock. Noah registers the tag's standard ID only for that time, so it never competes with other apps for it.
+- **Two phones:** on Android 15 and later Noah also turns off its own tag reading meanwhile. Otherwise two phones can read each other, and the payer never gets the request.
+- **On screen:** "Scan or tap to pay" under the card, only while a tap would work. When a payer's phone has read the whole request: a light buzz, and the QR's dots leave over the card's top edge and draw back in (Reduce Motion: only the buzz).
+- **iOS:** not offered. Apple allows it only in the EEA, for approved apps.
+
 ### Arrivals
 
 Driven by real events on the visible Receive screen. Then the card flips (bouncy) to the back, which shows the orange ring and check, "+₿X" and the rail ("via Ark · just now"), with a success haptic. It flips back after about 3 s. Home's first-payment rules are unchanged.

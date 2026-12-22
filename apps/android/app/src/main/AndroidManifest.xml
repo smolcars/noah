@@ -15,6 +15,10 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Receive's request as an NFC tag (PaymentTag). Optional, or Google Play would hide Noah from phones without NFC. -->
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
     <application
         android:name=".NoahApplication"
         android:label="@string/app_name"
@@ -47,6 +51,14 @@
         <!-- Keeps a Lightning payment moving for up to two minutes after Noah leaves the front. -->
         <service android:name=".services.background.SendPendingService" android:exported="false"
             android:foregroundServiceType="shortService" tools:targetApi="34" />
+        <!-- Only Android's NFC service can bind it. -->
+        <service android:name=".services.nfc.PaymentTagService" android:exported="true"
+            android:permission="android.permission.BIND_NFC_SERVICE">
+            <intent-filter>
+                <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+            </intent-filter>
+            <meta-data android:name="android.nfc.cardemulation.host_apdu_service" android:resource="@xml/payment_tag_service" />
+        </service>
         <service android:name=".services.push.NoahUnifiedPushService" android:exported="false">
             <intent-filter>
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
