@@ -254,6 +254,7 @@
     "Retry details": "parity-gap: only Android offers Retry when live place details fail",
     "Right": "parity-gap: Android's feedback screenshot crop dialog, which the settings spec keeps Android-only",
     "Saved settings could not be read. Keep Noah installed and contact support.": "diagnostic (can reach the recurring screens, which show e.message); iOS reports these cases with other errors",
+    "Scan or tap to pay": "platform: Receive's NFC tag; iOS lets an app offer one only in the EEA, with Apple's approval",
     "Secure storage unavailable": "diagnostic (can reach the recurring screens, which show e.message); iOS reports these cases with other errors",
     "Select distributor": "platform: UnifiedPush and distributors replace Google Play's push where it's missing",
     "Sending…": "parity-gap (layout): Android relabels Run due payments now while it runs; iOS shows a spinner",

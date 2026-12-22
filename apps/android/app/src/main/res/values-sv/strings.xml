@@ -1160,6 +1160,7 @@
   <string name="gt_ea1c510d1ddb7264">"Skanna"</string>
   <string name="gt_e5c7478bbce26eb7">"Skanna QR-kod"</string>
   <string name="gt_83793a1453350630">"Skanna en QR-kod för Bitcoin, Lightning eller Ark och skicka från Noah."</string>
+  <string name="gt_ddd446e241c184cf">"Skanna eller blippa för att betala"</string>
   <string name="gt_df14ab305157e03c">"Skanna för att betala"</string>
   <string name="gt_11663c3ffc2ca513">"Skanna med en Ark-plånbok"</string>
   <string name="gt_ff900d6ce1964530">"Skanna med valfri Lightning-plånbok"</string>

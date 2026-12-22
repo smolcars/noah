@@ -12,5 +12,6 @@ class NoahApplication : Application() {
         } catch (_: Exception) { com.noahwallet.services.logging.EndpointLogPrivacy.failClosed() }
         BarkLog.install(this)
         AppTelemetry.start(this)
+        com.noahwallet.services.nfc.PaymentTag.unregister(this)
     }
 }

@@ -48,11 +48,12 @@ private fun roundRect(x: Float, y: Float, side: Float, radius: Float) = RoundRec
 
 /**
  * Draws [content]'s QR. It draws in once (modules spread from the centre, eyes and logo spin in) the first
- * time it appears; [reveal] false or Reduce Motion skips straight to (or fades to) the final code.
+ * time it appears; [reveal] false or Reduce Motion skips straight to (or fades to) the final code. [dots] false leaves
+ * the modules to whoever is moving them (a tap to pay).
  */
 @Composable
 internal fun StyledQR(content: String, modifier: Modifier = Modifier, reveal: Boolean = true, reduceMotion: Boolean = false,
-    correction: ErrorCorrectionLevel = ErrorCorrectionLevel.H) {
+    correction: ErrorCorrectionLevel = ErrorCorrectionLevel.H, dots: Boolean = true) {
     val model = remember(content, correction) { StyledQRModel.encode(content, correction) } ?: return
     val logo = ImageBitmap.imageResource(R.drawable.qr_logo)
     val start = rememberSaveable(content) { if (reveal) android.os.SystemClock.elapsedRealtime() else 0L }
@@ -68,7 +69,7 @@ internal fun StyledQR(content: String, modifier: Modifier = Modifier, reveal: Bo
     Canvas(modifier) {
         val m = size.width / n
         val clip = Path().apply { addOval(androidx.compose.ui.geometry.Rect(center, size.width * .72f * if (reduceMotion) 1f else modulesIn)) }
-        clipPath(clip) {
+        if (dots) clipPath(clip) {
             withTransform({ scale(m, m, Offset.Zero) }) { drawPath(modules, ink, alpha = if (reduceMotion) modulesIn else 1f) }
         }
         listOf(Offset(0f, 0f), Offset((n - 7) * m, 0f), Offset(0f, (n - 7) * m)).forEachIndexed { i, origin ->

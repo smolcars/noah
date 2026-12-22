@@ -1160,6 +1160,7 @@
   <string name="gt_ea1c510d1ddb7264">"스캔"</string>
   <string name="gt_e5c7478bbce26eb7">"QR 코드 스캔"</string>
   <string name="gt_83793a1453350630">"Bitcoin, Lightning 또는 Ark QR 코드를 스캔해 Noah에서 송금하세요."</string>
+  <string name="gt_ddd446e241c184cf">"스캔하거나 휴대폰을 대서 결제하세요"</string>
   <string name="gt_df14ab305157e03c">"스캔하여 결제"</string>
   <string name="gt_11663c3ffc2ca513">"Ark 지갑으로 스캔하세요"</string>
   <string name="gt_ff900d6ce1964530">"라이트닝 지갑으로 스캔하세요"</string>

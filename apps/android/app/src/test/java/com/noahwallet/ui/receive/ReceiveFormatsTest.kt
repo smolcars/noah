@@ -55,6 +55,14 @@ class ReceiveFormatsTest {
             balanceChangeSat = if (direction == "incoming") sats else -sats,
             hasConfirmation = confirmed)
 
+    @Test fun onlyPaymentsToARequestsAddressPayItMinedOrNot() {
+        val address = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4" // BIP-173's example key
+        val pays = "01000000" + "0014751e76e8199196d454941c45d1b3a323f1433bd6" + "00000000"
+        val rows = listOf(chain("other", 7_000), chain("mined", 8_500, confirmed = true).copy(txHex = pays), chain("new", 8_500).copy(txHex = pays),
+            chain("sent", 1_000, "outgoing").copy(txHex = pays))
+        assertEquals(listOf("onchain-wallet-mined", "onchain-wallet-new"), ReceiveArrivals.paying(rows, address))
+    }
+
     @Test fun onchainArrivalsAreNewIncomingTransactionsPreferringThisAddress() {
         val old = chain("old", 5_000)
         val other = chain("other", 7_000)

@@ -118,13 +118,14 @@ internal data class CardFace(val payload: String?, val title: String, val captio
  */
 @Composable
 internal fun ReceiveCard(face: CardFace, arrival: ReceiveArrival?, amount: String?, listening: Boolean, tilt: Float, width: Dp, qrSide: Dp,
-    onProfile: () -> Unit, onTap: (() -> Unit)?, modifier: Modifier = Modifier) {
+    onProfile: () -> Unit, onTap: (() -> Unit)?, modifier: Modifier = Modifier, tappedAt: Long? = null) {
     val reduceMotion = LocalReduceMotion.current
     val elapsed by rememberArrivalClock(arrival, reduceMotion)
     val turn = cardTurn(arrival, elapsed, reduceMotion)
     val backFade = backFade(arrival, elapsed, reduceMotion)
     val showBack = if (reduceMotion) backFade > 0f else turn % 360f in 90f..270f
     ArrivalHaptics(arrival, elapsed, reduceMotion)
+    val crossing = rememberCrossing(tappedAt, arrival)
     val density = LocalDensity.current
     Box(modifier.width(width), contentAlignment = Alignment.TopCenter) {
         Box(Modifier.fillMaxWidth().graphicsLayer {
@@ -133,12 +134,15 @@ internal fun ReceiveCard(face: CardFace, arrival: ReceiveArrival?, amount: Strin
         }) {
             CardSurface(onTap.takeIf { !showBack }) {
                 // The front stays in layout (it sizes the card); the back draws over it, turned to face you.
-                CardFront(face, qrSide, onProfile, Modifier.graphicsLayer { alpha = if (reduceMotion) 1 - backFade else if (showBack) 0f else 1f })
+                CardFront(face, qrSide, onProfile, crossing == null, Modifier.graphicsLayer {
+                    alpha = if (reduceMotion) 1 - backFade else if (showBack) 0f else 1f
+                })
                 if (showBack && arrival != null) Back(arrival, amount ?: "", elapsed - ReceiveTimeline.flipAt(arrival.rail, reduceMotion),
                     Modifier.matchParentSize().graphicsLayer { if (reduceMotion) alpha = backFade else rotationY = 180f })
             }
             if (arrival != null && arrival.rail != ReceiveArrival.Rail.onchain && !showBack) ArrivalOverlay(arrival.rail, elapsed, qrSide,
                 Modifier.matchParentSize())
+            ReceiveTapDots(face, crossing, Modifier.align(Alignment.TopCenter).padding(top = 22.dp).size(qrSide))
         }
         if (listening && !reduceMotion && played(arrival, elapsed)) ListeningLight(Modifier.matchParentSize())
     }
@@ -198,7 +202,7 @@ private fun ArrivalHaptics(arrival: ReceiveArrival?, elapsed: Long, reduceMotion
 
 /** The card's front: the QR, its name and caption (a spinner while there's no payload, or setup's prompt), then the band. */
 @Composable
-private fun CardFront(face: CardFace, qrSide: Dp, onProfile: () -> Unit, modifier: Modifier) {
+private fun CardFront(face: CardFace, qrSide: Dp, onProfile: () -> Unit, dots: Boolean, modifier: Modifier) {
     val reduceMotion = LocalReduceMotion.current
     val ink = NoahTokens.Light.qrInk
     Column(Modifier.fillMaxWidth().then(modifier)
@@ -217,7 +221,7 @@ private fun CardFront(face: CardFace, qrSide: Dp, onProfile: () -> Unit, modifie
             else -> {
                 Box(Modifier.size(qrSide).semantics { contentDescription = face.title }.testTag("receive-qr")) {
                     StyledQR(face.payload, Modifier.fillMaxSize(), reveal = true, reduceMotion = reduceMotion,
-                        correction = ReceiveFormats.correction(face.payload))
+                        correction = ReceiveFormats.correction(face.payload), dots = dots)
                 }
                 Text(face.title, Modifier.padding(top = 12.dp), style = HomeType.qrName, color = ink, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)

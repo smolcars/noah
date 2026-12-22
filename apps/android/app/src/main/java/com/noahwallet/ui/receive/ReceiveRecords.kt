@@ -4,6 +4,8 @@ import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.noahwallet.history.HistoryTransaction
 import com.noahwallet.send.SendTransaction
 import com.noahwallet.services.wallet.ReceiveRequest
@@ -56,6 +58,19 @@ internal fun ReceiveRecordsWatcher(rows: List<HistoryTransaction>, loading: Bool
         arrival.value = next
         if (next.rail != ReceiveArrival.Rail.onchain) onAddressPayment()
     }
+}
+
+/**
+ * Whether [request] has been paid, as the wallet's records show: over Ark or Lightning, or its amount to its Bitcoin
+ * address, mined or not. Until they're [loaded] an amount may have been: Android can restore a paid request before its history.
+ */
+@Composable
+internal fun rememberPaid(rows: List<HistoryTransaction>, loaded: Boolean, request: ReceiveRequest?): Boolean {
+    val paying = remember(rows, request?.onchainAddress) { request?.let { ReceiveArrivals.paying(rows, it.onchainAddress) }.orEmpty() }
+    // A new amount keeps the address: what had paid it by then was for an earlier one.
+    val earlier = rememberSaveable(request) { paying }
+    val settled = remember(rows, request) { request != null && ReceiveArrivals.settles(rows, request) }
+    return settled || (request?.amountSat != null && (!loaded || paying.any { it !in earlier }))
 }
 
 /** The sats [hex] pays to [address], when it can be read. */

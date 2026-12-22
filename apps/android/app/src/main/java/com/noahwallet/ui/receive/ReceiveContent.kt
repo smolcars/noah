@@ -83,6 +83,10 @@ data class ReceiveUi(
     val confirmedAt: Long? = null,
     /** The wallet can receive here: the listening light circles the card. */
     val listening: Boolean = false,
+    /** A payer can tap this phone to read the request. */
+    val tap: Boolean = false,
+    /** When a payer last did (elapsedRealtime). */
+    val tappedAt: Long? = null,
 ) {
     val amount get() = request?.amountSat
     fun sats(value: Long) = BitcoinAmount.format(value, unit, locale)
@@ -235,7 +239,7 @@ private fun ReceiveCardSlot(ui: ReceiveUi, face: CardFace, tilt: Float, cardWidt
     if (ui.error != null && ui.request == null && ui.format != ReceiveFormat.lightningAddress) ErrorCard(ui.error, ui.errorTitle, cardWidth, actions.retry)
     else FitHeight {
         ReceiveCard(face, ui.arrival, ui.arrival?.let { ui.sats(it.sats) }, ui.listening && ui.error == null, tilt, cardWidth, qrSide,
-            actions.profile, openFormats)
+            actions.profile, openFormats, tappedAt = ui.tappedAt)
     }
 }
 
@@ -310,6 +314,7 @@ private fun arrivalLine(ui: ReceiveUi): ArrivalLine {
     // The receipt face shows the amount itself; before the flip the line carries it.
     val receipt = arrival != null && ReceiveTimeline.receiptShown(arrival.rail, now, reduceMotion)
     val spoken = phase?.let { tr(it) + if (it == "Payment received") " · " + ui.sats(arrival.sats) else "" } ?: chainPhase
+        ?: if (ui.tap) tr("Scan or tap to pay") else null
     return ArrivalLine(if (receipt && phase != null) tr(phase) else spoken, spoken,
         phase == "Payment received" || (ui.confirmedAt != null && chainPhase != null),
         arrival != null && now < ReceiveTimeline.end(arrival.rail, reduceMotion))
