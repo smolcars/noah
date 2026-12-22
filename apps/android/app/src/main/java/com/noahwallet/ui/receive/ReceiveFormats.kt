@@ -2,6 +2,7 @@ package com.noahwallet.ui.receive
 
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.noahwallet.history.HistoryTransaction
+import com.noahwallet.send.PaymentEncoding
 import com.noahwallet.services.wallet.ReceiveRequest
 import kotlinx.serialization.Serializable
 
@@ -64,6 +65,13 @@ internal object ReceiveArrivals {
         val paying = address?.let { target -> fresh.firstNotNullOfOrNull { row -> row.txHex?.let { amount(target,
             it) }?.takeIf { it > 0 }?.let { row to it } } }
         return paying ?: fresh.firstOrNull()?.let { it to (it.balanceChangeSat ?: it.amount) }
+    }
+
+    /** The incoming on-chain transactions that pay [address], mined or not: those holding its script, found without decoding every row. */
+    fun paying(rows: List<HistoryTransaction>, address: String): List<String> {
+        val script = PaymentEncoding.bitcoinScript(address)?.let(PaymentEncoding::hex) ?: return emptyList()
+        return rows.filter { it.source == "onchain-wallet" && it.direction == "incoming" && it.txHex?.contains(script, ignoreCase = true) == true }
+            .map { it.id }
     }
 
     /**

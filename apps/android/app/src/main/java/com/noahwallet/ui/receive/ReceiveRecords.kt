@@ -4,6 +4,8 @@ import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.noahwallet.history.HistoryTransaction
 import com.noahwallet.send.SendTransaction
 import com.noahwallet.services.wallet.ReceiveRequest
@@ -30,7 +32,7 @@ data class ReceiveRecords(val known: Set<String>, val settled: Set<String>, val 
 @Composable
 internal fun ReceiveRecordsWatcher(rows: List<HistoryTransaction>, loading: Boolean, request: ReceiveRequest?, ownArk: Set<String>, ownHashes: Set<String>,
     records: MutableState<ReceiveRecords?>, arrival: MutableState<ReceiveArrival?>, chain: MutableState<ReceiveArrival?>,
-    onArrival: (ReceiveArrival) -> Unit = {}) {
+    onAddressPayment: () -> Unit = {}) {
     LaunchedEffect(rows, loading, request, ownArk, ownHashes, records.value, arrival.value == null, chain.value) {
         if (loading) return@LaunchedEffect
         val seen = records.value ?: run { records.value = ReceiveRecords.baseline(rows); return@LaunchedEffect }
@@ -54,8 +56,17 @@ internal fun ReceiveRecordsWatcher(rows: List<HistoryTransaction>, loading: Bool
         if (next == null) return@LaunchedEffect
         if (next.rail == ReceiveArrival.Rail.onchain) chain.value = next
         arrival.value = next
-        onArrival(next)
+        if (next.rail != ReceiveArrival.Rail.onchain) onAddressPayment()
     }
+}
+
+/** Whether [request]'s amount has been paid to its Bitcoin address, mined or not, as the wallet's records show. */
+@Composable
+internal fun rememberPaidOnchain(rows: List<HistoryTransaction>, request: ReceiveRequest?): Boolean {
+    val paying = remember(rows, request?.onchainAddress) { request?.let { ReceiveArrivals.paying(rows, it.onchainAddress) }.orEmpty() }
+    // A new amount keeps the address: what had paid it by then was for an earlier one.
+    val earlier = rememberSaveable(request) { paying }
+    return request?.amountSat != null && paying.any { it !in earlier }
 }
 
 /** The sats [hex] pays to [address], when it can be read. */

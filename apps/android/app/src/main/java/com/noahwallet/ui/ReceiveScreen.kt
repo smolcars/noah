@@ -76,8 +76,6 @@ fun ReceiveScreen(app: AppModel, onProfile: () -> Unit = {}) {
     val records = rememberSaveable(stateSaver = recordsSaver) { mutableStateOf<ReceiveRecords?>(null) }
     var ownArk by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var ownHashes by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    // The request an on-chain arrival paid: it stays on the card.
-    var paidOnchain by rememberSaveable(stateSaver = requestSaver) { mutableStateOf<ReceiveRequest?>(null) }
     val currency = app.preferredCurrency.takeIf { it in FiatCurrency.supported } ?: "USD"
     val scope = rememberCoroutineScope()
     val reduceMotion = com.noahwallet.ui.onboarding.rememberReduceMotion()
@@ -100,11 +98,11 @@ fun ReceiveScreen(app: AppModel, onProfile: () -> Unit = {}) {
     LaunchedEffect(arrival) { state.finishArrival(reduceMotion) }
     // On-chain arrivals and payments to your Lightning address, from the wallet's records, one at a time.
     ReceiveRecordsWatcher(app.history.transactions, app.history.isLoading, request, ownArk.toSet(), ownHashes.toSet(), records, state.arrival,
-        chainState) { if (it.rail == ReceiveArrival.Rail.onchain) paidOnchain = request else scope.launch { app.refresh() } }
+        chainState) { scope.launch { app.refresh() } }
     val shown = receiveUi(app, state, chainState.value, rememberChainTip(app), price, currency)
-    // Behind App lock Receive stays composed, so its request is withheld there; a paid amount is no longer offered.
-    val due = request?.takeIf { it.amountSat == null || it != paidOnchain }
-    val tap = rememberPaymentTag(due.takeIf { shown.listening && arrival == null && !app.walletLock.locked })
+    // A paid amount is no longer offered, though an on-chain payment leaves it on the card.
+    val paid = rememberPaidOnchain(app.history.transactions, request)
+    val tap = rememberPaymentTag(request.takeIf { shown.listening && arrival == null && !paid }) { app.walletLock.locked }
     val tappedAt by PaymentTag.lastRead.collectAsState()
     val ui = shown.copy(tap = tap, tappedAt = tappedAt)
     com.noahwallet.ui.onboarding.OnboardingFrame(null, splitAtWindowCentre = true) {

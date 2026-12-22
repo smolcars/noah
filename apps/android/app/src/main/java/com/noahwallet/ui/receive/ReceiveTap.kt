@@ -30,20 +30,22 @@ import kotlin.math.sin
 
 /**
  * Offers [request] (null for none) as an NFC tag while this screen is in front, until its invoice expires.
+ * Behind App lock Receive stays composed, so its request is withheld while [locked].
  * True while a tap would read it.
  */
 @Composable
-internal fun rememberPaymentTag(request: ReceiveRequest?): Boolean {
+internal fun rememberPaymentTag(request: ReceiveRequest?, locked: () -> Boolean): Boolean {
     val activity = LocalActivity.current ?: return false
-    val uri = rememberUnexpired(request)?.let { ReceiveFormats.payload(ReceiveFormat.request, it, null) }
+    val uri = rememberUnexpired(request.takeIf { !locked() })?.let { ReceiveFormats.payload(ReceiveFormat.request, it, null) }
     var offered by remember { mutableStateOf(false) }
+    // Both effects ask [locked] again: the app locks as it stops, and resumes before this recomposes.
     // Apart from the registration below, which an edited amount leaves in place.
     LifecycleResumeEffect(uri) {
-        PaymentTag.uri = uri
+        PaymentTag.uri = uri.takeIf { !locked() }
         onPauseOrDispose { PaymentTag.uri = null }
     }
     LifecycleResumeEffect(uri != null, rememberNfcOn(activity)) {
-        offered = uri != null && PaymentTag.offer(activity)
+        offered = uri != null && !locked() && PaymentTag.offer(activity)
         onPauseOrDispose {
             if (offered) PaymentTag.withdraw(activity)
             offered = false
