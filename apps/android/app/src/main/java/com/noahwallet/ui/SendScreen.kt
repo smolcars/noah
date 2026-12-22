@@ -342,7 +342,7 @@ internal class SendPresentation(val model: SendModel) : ViewModel() {
         if (waiting == null && model.progress.recipientConfirmed && SendDestination.imported(request) == model.destination) return
         val sats = SendDestination.parse(SendDestination.imported(request), BuildConfig.APP_VARIANT).amount
         val shown = SystemClock.elapsedRealtime() + SendTapMotion.millis(reduceMotion)
-        tap = SendTap(SystemClock.elapsedRealtime(), runCatching { sats?.longValueExact() }.getOrNull())
+        tap = SendTap(SystemClock.elapsedRealtime(), runCatching { sats?.longValueExact() }.getOrNull(), waiting?.misses ?: 0)
         viewModelScope.launch {
             try {
                 model.importRecipient(request)

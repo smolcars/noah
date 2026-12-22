@@ -18,8 +18,8 @@ enum SendTapMotion {
     static let pour = 0.2, spread = 0.7, travel = 0.8
     static let amount = 1.5, amountFade = 0.2
 
-    /// When Send may show the step the request leads to.
-    static func length(_ reduceMotion: Bool) -> Double { reduceMotion ? 0.7 : 1.9 }
+    /// When the screen may start to leave, the last dots gone.
+    static func length(_ reduceMotion: Bool) -> Double { reduceMotion ? 0.7 : 1.75 }
 
     static func part(_ value: Double, _ from: Double, _ length: Double) -> Double { min(1, max(0, (value - from) / length)) }
     /// A fixed pseudo-random value in 0..<1 for each dot.
@@ -64,7 +64,16 @@ struct SendTapLayer: ViewModifier {
             .accessibilityHidden(model.tap != nil)
             .overlay {
                 ZStack {
-                    if let tap = model.tap { SendTapView(tap: tap, amount: tap.sats.map(format)).transition(.opacity) }
+                    // Covers Send at once and leaves last, so the amount never overlaps the step it led to.
+                    if let tap = model.tap {
+                        NoahTokens.Colors.background.ignoresSafeArea()
+                            .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.15).delay(0.1))))
+                        SendTapView(tap: tap, amount: tap.sats.map(format))
+                            // Leaving views lose their order, and the background would hide this one.
+                            .zIndex(1)
+                            .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.18)),
+                                                    removal: .opacity.animation(.easeOut(duration: 0.1))))
+                    }
                 }
                 .animation(.easeOut(duration: 0.25), value: model.tap == nil)
             }
@@ -143,7 +152,6 @@ struct SendTapView: View {
             }
             .ignoresSafeArea()
         }
-        .background(NoahTokens.Colors.background)
         .contentShape(Rectangle())
         .accessibilityIdentifier("send-tap-screen")
         .onChange(of: tap.readAt) {

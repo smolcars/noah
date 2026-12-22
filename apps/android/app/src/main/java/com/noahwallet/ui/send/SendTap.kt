@@ -5,6 +5,7 @@ import android.nfc.NdefRecord
 import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -67,8 +68,8 @@ internal object SendTapMotion {
     const val AMOUNT = 1.5f
     const val AMOUNT_FADE = .2f
 
-    /** When Send may show the step the request leads to. */
-    fun millis(reduceMotion: Boolean) = if (reduceMotion) 700L else 1_900L
+    /** When the screen may start to leave, the last dots gone. */
+    fun millis(reduceMotion: Boolean) = if (reduceMotion) 700L else 1_750L
     fun part(value: Float, from: Float, length: Float) = ((value - from) / length).coerceIn(0f, 1f)
     /** A fixed pseudo-random value in 0..<1 for each dot. */
     fun noise(index: Int, salt: Int): Float {
@@ -115,8 +116,12 @@ internal fun SendTapOverlay(tap: SendTap?, amount: (Long) -> String, cancel: () 
     val haptics = rememberHaptics()
     LaunchedEffect(tap?.readAt) { if (tap?.readAt != null) haptics.medium() }
     LaunchedEffect(tap?.misses) { if ((tap?.misses ?: 0) > 0) haptics.error() }
-    AnimatedContent(tap, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(250)) }, contentKey = { it != null }, label = "tap") { shown ->
-        if (shown != null) SendTapScreen(shown, amount, cancel)
+    // The background covers Send at once and leaves last, so the amount never overlaps the step it led to.
+    AnimatedContent(tap, transitionSpec = { (EnterTransition.None togetherWith fadeOut(tween(150, delayMillis = 100))).using(null) },
+        contentKey = { it != null }, label = "tap") { shown ->
+        if (shown != null) Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
+            SendTapScreen(shown, amount, cancel, Modifier.animateEnterExit(fadeIn(tween(180)), fadeOut(tween(100))))
+        }
     }
 }
 
@@ -125,7 +130,7 @@ internal fun SendTapOverlay(tap: SendTap?, amount: (Long) -> String, cancel: () 
  * the amount (₿ alone when it has none).
  */
 @Composable
-private fun SendTapScreen(tap: SendTap, amount: (Long) -> String, cancel: () -> Unit) {
+private fun SendTapScreen(tap: SendTap, amount: (Long) -> String, cancel: () -> Unit, modifier: Modifier) {
     val palette = LocalPalette.current
     val reduceMotion = LocalReduceMotion.current
     val opened = remember { SystemClock.elapsedRealtime() }
@@ -135,7 +140,7 @@ private fun SendTapScreen(tap: SendTap, amount: (Long) -> String, cancel: () -> 
     }
     val since = { tap.readAt?.let { (now - it) / 1_000f } ?: -1f }
     val waiting = { 1 - SendTapMotion.part(since(), 0f, .3f) }
-    BoxWithConstraints(Modifier.fillMaxSize().background(palette.background).pointerInput(Unit) { }.testTag("send-tap-screen")) {
+    BoxWithConstraints(modifier.fillMaxSize().pointerInput(Unit) { }.testTag("send-tap-screen")) {
         val titleTop = maxHeight * .26f
         val figure = rememberTapFigure(tap.sats?.let(amount) ?: "₿", maxWidth - 48.dp)
         val label = figure.layout.layoutInput.text.text
