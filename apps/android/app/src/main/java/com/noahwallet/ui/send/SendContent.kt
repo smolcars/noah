@@ -507,8 +507,8 @@ private fun AmountFigures(model: SendModel, env: SendEnv, available: Long, over:
     val haptics = rememberHaptics()
     val sats = model.sats
     val text = when {
+        model.useFiat -> fiatTyping(model.amount.ifEmpty { "0" }, model.fiatCurrency, env.locale)
         model.amount.isEmpty() -> formatted(0, env)
-        model.useFiat -> fiatTyping(model.amount, model.fiatCurrency, env.locale)
         else -> formatted(model.amount.toLongOrNull() ?: 0, env)
     }
     Text(if (over) tr("Only {amount} available", formatted(available, env)) else tr("{amount} available", formatted(available, env)),

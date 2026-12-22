@@ -533,7 +533,13 @@ import Observation
         let sats = sats
         // The currency first, so amount's didSet checks the converted text in it.
         useFiat.toggle()
-        amount =
-            useFiat ? FiatCurrency.satsToFiat(Int64(sats), btcPrice: btcPrice, currency: fiatCurrency) : String(sats)
+        if sats == 0 {
+            amount = ""
+        } else {
+            let converted =
+                useFiat ? FiatCurrency.satsToFiat(Int64(sats), btcPrice: btcPrice, currency: fiatCurrency) : String(sats)
+            // Leave empty when the amount rounds to zero (e.g. 1 sat -> "0.00") so typing doesn't append to "0.00".
+            amount = (Double(converted) ?? 0) == 0 ? "" : converted
+        }
     }
 }
