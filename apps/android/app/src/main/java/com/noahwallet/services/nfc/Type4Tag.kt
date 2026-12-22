@@ -14,9 +14,11 @@ internal class Type4Tag(uri: String) {
     private val capabilities = hex("000F2000FF00FF0406E104") + size(ndef.size) + hex("00FF")
     private var selected: ByteArray? = null
 
+    /** How much of the NDEF file the reader has, from its start without gaps. */
+    private var delivered = 0
+
     /** The reader has the whole request. */
-    var finished = false
-        private set
+    val finished get() = delivered == ndef.size
 
     fun respond(command: ByteArray): ByteArray = when {
         selectsApplication(command) -> ok.also { selected = null }
@@ -33,7 +35,7 @@ internal class Type4Tag(uri: String) {
         if (offset >= file.size) return wrongOffset
         // A length of 0 asks for 256 bytes.
         val end = minOf(file.size, offset + (unsigned(command[4]).takeIf { it > 0 } ?: 256))
-        if (file === ndef && end == file.size) finished = true
+        if (file === ndef && offset <= delivered) delivered = maxOf(delivered, end)
         return file.copyOfRange(offset, end) + ok
     }
 

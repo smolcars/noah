@@ -37,9 +37,10 @@ internal fun rememberPaymentTag(request: ReceiveRequest?): Boolean {
     val activity = LocalActivity.current ?: return false
     val uri = rememberUnexpired(request)?.let { ReceiveFormats.payload(ReceiveFormat.request, it, null) }
     var offered by remember { mutableStateOf(false) }
-    DisposableEffect(uri) {
+    // Apart from the registration below, which an edited amount leaves in place.
+    LifecycleResumeEffect(uri) {
         PaymentTag.uri = uri
-        onDispose { PaymentTag.uri = null }
+        onPauseOrDispose { PaymentTag.uri = null }
     }
     LifecycleResumeEffect(uri != null, rememberNfcOn(activity)) {
         offered = uri != null && PaymentTag.offer(activity)
@@ -54,7 +55,7 @@ internal fun rememberPaymentTag(request: ReceiveRequest?): Boolean {
 /** Whether NFC is on, as it's switched: Quick Settings does that without pausing Receive. */
 @Composable
 private fun rememberNfcOn(context: Context): Boolean {
-    fun on() = NfcAdapter.getDefaultAdapter(context)?.isEnabled == true
+    fun on() = runCatching { NfcAdapter.getDefaultAdapter(context)?.isEnabled }.getOrNull() == true
     var on by remember { mutableStateOf(on()) }
     DisposableEffect(context) {
         val switched = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) { on = on() } }
@@ -72,7 +73,7 @@ private fun rememberUnexpired(request: ReceiveRequest?): ReceiveRequest? {
     fun live() = System.currentTimeMillis() / 1_000 < expires
     var unexpired by remember(request) { mutableStateOf(live()) }
     LaunchedEffect(request) {
-        while (unexpired) { delay(1_000); unexpired = live() }
+        while (unexpired && expires < Long.MAX_VALUE) { delay(1_000); unexpired = live() }
     }
     return request.takeIf { unexpired }
 }

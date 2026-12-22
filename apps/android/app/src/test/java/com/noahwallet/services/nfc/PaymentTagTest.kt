@@ -54,6 +54,15 @@ class PaymentTagTest {
         assertEquals("6A82", send("00A4000C02E104").status())
     }
 
+    @Test fun aRequestWithdrawnMidReadStopsThere() {
+        PaymentTag.uri = long
+        ok("00A4040007D276000085010100"); ok("00A4000C02E104"); ok("00B0000002")
+        PaymentTag.uri = null
+        assertEquals("6A82", send("00B00002FF").status())
+        PaymentTag.uri = short
+        assertEquals("a new request needs a new tap", "6A82", send("00B00002FF").status())
+    }
+
     @Test fun aRequestThatChangesMidReadNeverMixes() {
         PaymentTag.uri = long
         assertEquals(long, read { PaymentTag.uri = short })
@@ -64,6 +73,8 @@ class PaymentTagTest {
         PaymentTag.uri = long
         val before = PaymentTag.lastRead.value
         ok("00A4040007D276000085010100"); ok("00A4000C02E104"); ok("00B0000002"); ok("00B00002FF")
+        // The file's last byte alone.
+        ok("00B0%04X01".format(NdefMessage(android.nfc.NdefRecord.createUri(long)).toByteArray().size + 1))
         assertEquals(before, PaymentTag.lastRead.value)
         android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 1_000)
         read()

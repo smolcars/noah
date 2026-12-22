@@ -30,7 +30,7 @@ data class ReceiveRecords(val known: Set<String>, val settled: Set<String>, val 
 @Composable
 internal fun ReceiveRecordsWatcher(rows: List<HistoryTransaction>, loading: Boolean, request: ReceiveRequest?, ownArk: Set<String>, ownHashes: Set<String>,
     records: MutableState<ReceiveRecords?>, arrival: MutableState<ReceiveArrival?>, chain: MutableState<ReceiveArrival?>,
-    onAddressPayment: () -> Unit = {}) {
+    onArrival: (ReceiveArrival) -> Unit = {}) {
     LaunchedEffect(rows, loading, request, ownArk, ownHashes, records.value, arrival.value == null, chain.value) {
         if (loading) return@LaunchedEffect
         val seen = records.value ?: run { records.value = ReceiveRecords.baseline(rows); return@LaunchedEffect }
@@ -54,7 +54,7 @@ internal fun ReceiveRecordsWatcher(rows: List<HistoryTransaction>, loading: Bool
         if (next == null) return@LaunchedEffect
         if (next.rail == ReceiveArrival.Rail.onchain) chain.value = next
         arrival.value = next
-        if (next.rail != ReceiveArrival.Rail.onchain) onAddressPayment()
+        onArrival(next)
     }
 }
 
