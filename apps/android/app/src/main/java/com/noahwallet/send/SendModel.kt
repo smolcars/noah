@@ -336,7 +336,14 @@ class SendModel(val controller: SendController, private val network: String,
         // A fixed amount stays in sats: a fiat round trip could round it away from what the request asks for.
         val price = btcPrice?.takeIf { parsed.isAmountEditable } ?: return; val value = sats
         // The currency first, so amount's setter checks the converted text in it.
-        useFiat = !useFiat; amount = if (useFiat) FiatCurrency.satsToFiat(value, price, fiatCurrency) else value.toString()
+        useFiat = !useFiat
+        amount = if (value == 0L) {
+            ""
+        } else {
+            val converted = if (useFiat) FiatCurrency.satsToFiat(value, price, fiatCurrency) else value.toString()
+            // Leave empty when the amount rounds to zero (e.g. 1 sat -> "0.00") so typing doesn't append to "0.00".
+            if ((converted.toDoubleOrNull() ?: 0.0) == 0.0) "" else converted
+        }
     }
     private class OutsideLimits : Exception()
     private companion object {

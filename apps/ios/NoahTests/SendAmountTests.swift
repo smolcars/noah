@@ -19,4 +19,35 @@ struct SendAmountTests {
             #expect(SendDestination.parse("bitcoin:?amount=\(encoded)", network: "mainnet").destinationType == nil)
         }
     }
+
+    @MainActor @Test func togglingCurrencyLeavesZeroEmptyForTyping() {
+        let model = SendModel(
+            controller: SendPaymentTests().make(SendPaymentTests.Backend(), SendPaymentTests.Storage()),
+            resolveRecipient: { _ in .init(destination: "", minMsat: 0, maxMsat: 0, commentAllowed: 0) },
+            quotePayment: { .init(amount: $0.amount, fee: 0, total: $0.amount) })
+        model.btcPrice = 100_000
+        model.fiatCurrency = "EUR"
+        // Empty BTC -> fiat stays empty (not "0.00"), so typing a digit starts cleanly.
+        model.toggleCurrency()
+        #expect(model.useFiat && model.amount.isEmpty)
+        // Explicit "0" or sub-cent sats rounding to "0.00" also stay empty.
+        model.useFiat = false
+        model.amount = "0"
+        model.toggleCurrency()
+        #expect(model.amount.isEmpty)
+        model.useFiat = false
+        model.amount = "1"
+        model.toggleCurrency()
+        #expect(model.amount.isEmpty)
+        // Zero fiat -> BTC stays empty too.
+        model.amount = "0.00"
+        model.toggleCurrency()
+        #expect(!model.useFiat && model.amount.isEmpty)
+        // Non-zero amounts still convert both ways.
+        model.amount = "2800"
+        model.toggleCurrency()
+        #expect(model.amount == "2.80")
+        model.toggleCurrency()
+        #expect(model.amount == "2800")
+    }
 }

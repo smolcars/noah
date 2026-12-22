@@ -32,4 +32,26 @@ class SendAmountErrorTest {
         m.amount = "5"
         assertEquals(shown, m.error)
     }
+
+    @Test fun togglingCurrencyLeavesZeroEmptyForTyping() = runBlocking {
+        val m = model(this).apply { btcPrice = 100_000.0; fiatCurrency = "EUR" }
+        // Empty BTC -> fiat stays empty (not "0.00"), so typing a digit starts cleanly.
+        m.toggleCurrency()
+        assertTrue(m.useFiat)
+        assertEquals("", m.amount)
+        // Explicit "0" or sub-cent sats rounding to "0.00" also stay empty.
+        m.useFiat = false; m.amount = "0"; m.toggleCurrency()
+        assertEquals("", m.amount)
+        m.useFiat = false; m.amount = "1"; m.toggleCurrency()
+        assertEquals("", m.amount)
+        // Zero fiat -> BTC stays empty too.
+        m.amount = "0.00"; m.toggleCurrency()
+        assertFalse(m.useFiat)
+        assertEquals("", m.amount)
+        // Non-zero amounts still convert both ways.
+        m.amount = "2800"; m.toggleCurrency()
+        assertEquals("2.80", m.amount)
+        m.toggleCurrency()
+        assertEquals("2800", m.amount)
+    }
 }
