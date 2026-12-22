@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Which on-chain payments take a request's amount off offer (docs/native-rewrite/design/send-receive.md, Tap to pay). */
+/** Which payments take a request off offer (docs/native-rewrite/design/send-receive.md, Tap to pay). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class ReceivePaidTest {
@@ -32,9 +32,22 @@ class ReceivePaidTest {
 
     private fun paid(change: () -> Unit): Boolean? { change(); rule.waitForIdle(); return paid }
 
+    @Test fun anArkOrLightningPaymentSettlesItsOwnRequest() {
+        rule.setContent { paid = rememberPaid(rows, loaded, request) }
+        val invoice = plain.copy(amountSat = 500, lightningInvoice = "first", paymentHash = "c0ffee")
+        fun received(on: String, method: String, metadata: String? = null, status: String = "successful") = listOf(HistoryTransaction("bark-1",
+            "Received", 500, "2026-10-22T10:00:00Z", "incoming", receivedOn = listOf(HistoryTransaction.Destination(on, 500, method)),
+            movementStatus = status, metadataJson = metadata))
+        assertEquals("Ark", true, paid { rows = received("tark1example", "ark") })
+        assertEquals("another Ark address", false, paid { rows = received("tark1other", "ark") })
+        assertEquals("Lightning", true, paid { request = invoice; rows = received("first", "invoice", """{"payment_hash":"c0ffee"}""") })
+        assertEquals("another invoice", false, paid { rows = received("other", "invoice", """{"payment_hash":"beef"}""") })
+        assertEquals("not complete", false, paid { rows = received("first", "invoice", """{"payment_hash":"c0ffee"}""", "pending") })
+    }
+
     @Test fun aPaidAmountStaysPaidThroughRestorationAndANewOneIsDue() {
         val screen = StateRestorationTester(rule)
-        screen.setContent { paid = rememberPaidOnchain(rows, loaded, request) }
+        screen.setContent { paid = rememberPaid(rows, loaded, request) }
         assertEquals("no amount", false, paid {})
         assertEquals(false, paid { request = plain.copy(amountSat = 500, lightningInvoice = "first") })
         assertEquals(true, paid { rows = listOf(payment) })

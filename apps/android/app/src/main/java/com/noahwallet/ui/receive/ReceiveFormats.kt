@@ -74,6 +74,12 @@ internal object ReceiveArrivals {
             .map { it.id }
     }
 
+    /** Whether an Ark or Lightning payment for [request] has completed, by the wallet's own match (ReceiveCompletion). */
+    fun settles(rows: List<HistoryTransaction>, request: ReceiveRequest): Boolean = rows.any { row ->
+        row.direction == "incoming" && row.movementStatus == "successful" && (row.receivedOn.orEmpty().any { it.destination == request.arkAddress } ||
+            request.paymentHash?.let { row.metadataJson?.contains(it) } == true)
+    }
+
     /**
      * The next arrival waiting in the records, and the records once it's taken: a new unconfirmed deposit first,
      * then a payment to your Lightning address. Replacements of deposits already shown are taken first, as seen
