@@ -60,13 +60,16 @@ internal fun ReceiveRecordsWatcher(rows: List<HistoryTransaction>, loading: Bool
     }
 }
 
-/** Whether [request]'s amount has been paid to its Bitcoin address, mined or not, as the wallet's records show. */
+/**
+ * Whether [request]'s amount has been paid to its Bitcoin address, mined or not, as the wallet's records show. Until
+ * they're [loaded] it may have been: Android can restore a paid request before its history.
+ */
 @Composable
-internal fun rememberPaidOnchain(rows: List<HistoryTransaction>, request: ReceiveRequest?): Boolean {
+internal fun rememberPaidOnchain(rows: List<HistoryTransaction>, loaded: Boolean, request: ReceiveRequest?): Boolean {
     val paying = remember(rows, request?.onchainAddress) { request?.let { ReceiveArrivals.paying(rows, it.onchainAddress) }.orEmpty() }
     // A new amount keeps the address: what had paid it by then was for an earlier one.
     val earlier = rememberSaveable(request) { paying }
-    return request?.amountSat != null && paying.any { it !in earlier }
+    return request?.amountSat != null && (!loaded || paying.any { it !in earlier })
 }
 
 /** The sats [hex] pays to [address], when it can be read. */

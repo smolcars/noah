@@ -101,7 +101,7 @@ fun ReceiveScreen(app: AppModel, onProfile: () -> Unit = {}) {
         chainState) { scope.launch { app.refresh() } }
     val shown = receiveUi(app, state, chainState.value, rememberChainTip(app), price, currency)
     // A paid amount is no longer offered, though an on-chain payment leaves it on the card.
-    val paid = rememberPaidOnchain(app.history.transactions, request)
+    val paid = rememberPaidOnchain(app.history.transactions, !app.history.isLoading && app.history.error == null, request)
     val tap = rememberPaymentTag(request.takeIf { shown.listening && arrival == null && !paid }) { app.walletLock.locked }
     val tappedAt by PaymentTag.lastRead.collectAsState()
     val ui = shown.copy(tap = tap, tappedAt = tappedAt)
