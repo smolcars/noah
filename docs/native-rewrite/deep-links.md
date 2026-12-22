@@ -15,6 +15,9 @@ Started 2026-10-24 (TODO backlog: "OS deep links (`bitcoin:`, `lightning:`, `lnu
 - **Then:** the request takes a link's path exactly (the Behaviour below): Send's To step as a scan, the same gates, the payment-in-progress block and apply-once. Another network's request still opens Send, which shows the network error as a scan does. Text with no request just opens Noah; it never clears a link already held.
 - **iOS doesn't do this.** An app appears in the iOS share sheet only through a Share Extension, a separate process, and Apple documents no way for a share extension to open its containing app: `NSExtensionContext.open(_:completionHandler:)` is for Today widgets (and iMessage apps) only and reports failure elsewhere. Apps like Rainbow walk the responder chain to `UIApplication.open` instead. That is unsupported, its App Review status is unconfirmed, and it has broken across iOS releases (iOS 18 needed a new form; iOS 26 reports conflict). The supported alternative, paying inside the extension, would need the wallet datadir and keychain items moved into the App Group and cross-process locking around `WalletSession`. Revisit if Apple adds a supported handoff.
 
+## NFC tags (Android only)
+A tag holding one of these links, or a phone showing Noah's Receive, opens Noah when it's held to an unlocked phone outside Send (`NDEF_DISCOVERED`), and takes a link's path exactly. Send reads tags itself, and iOS needs its Tap to pay button: see "Tap to pay: paying" in [send-receive.md](design/send-receive.md).
+
 ## Behaviour
 1. **Same as scanning.** A link takes exactly the path a scanned QR takes: Send opens on the To step, and the request is applied by the existing route (iOS `QRScanRoute.apply`, and Android's equivalent). Parsing, network checks, amount rules (fixed-amount offers, `req-amount`) and every error message are today's. There's no separate parser.
 2. **Never pays by itself.** The user still reviews and holds to send.

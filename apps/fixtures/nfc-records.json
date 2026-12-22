@@ -1,0 +1,215 @@
+{
+  "description": "Payment request in an NFC tag's NDEF records (payload in hex). Shared by iOS SendTapReader.request(in:) and Android NdefMessage.paymentRequest().",
+  "cases": [
+    {
+      "name": "Noah's own tag: a payment request URI",
+      "input": {
+        "records": [
+          {
+            "tnf": 1,
+            "type": "U",
+            "payload": "00626974636f696e3a626372743171356d7132396b6171396b713636306d33656570717938706b76376a6865666436396b6c6332323f616d6f756e743d302e30303031266c6162656c3d436f6666656525323073686f70"
+          }
+        ]
+      },
+      "expected": {
+        "request": "bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&label=Coffee%20shop"
+      }
+    },
+    {
+      "name": "a lightning URI",
+      "input": {
+        "records": [
+          {
+            "tnf": 1,
+            "type": "U",
+            "payload": "006c696768746e696e673a6c6e62637274313575317033786e686c327070356a7074736572666b337a6b3471793432746c7563796372667778687964766c656d7539707172393374757a6c76396363376733736471737666686b636170337879687837756e3863717a706778717a6a6373703566386335327932737463333030676c367334787377746a7063333768726e6e72336339777674676a667576716d706d33356576713971797973737179346c676438746a36333771636a7030357264707878796b6a656e7468786674656a3761327a7a6d77726d726c373066796a3968766a30726577687a6a376a667975776b7763673967326a7077746b33776b6a74776e6b646b73383468736e7538787073357673716a716a643337"
+          }
+        ]
+      },
+      "expected": {
+        "request": "lightning:lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      }
+    },
+    {
+      "name": "a noahwallet URI is unwrapped, as a link is",
+      "input": {
+        "records": [
+          {
+            "tnf": 1,
+            "type": "U",
+            "payload": "006e6f616877616c6c65743a6c696768746e696e673a6c6e62637274313575317033786e686c327070356a7074736572666b337a6b3471793432746c7563796372667778687964766c656d7539707172393374757a6c76396363376733736471737666686b636170337879687837756e3863717a706778717a6a6373703566386335327932737463333030676c367334787377746a7063333768726e6e72336339777674676a667576716d706d33356576713971797973737179346c676438746a36333771636a7030357264707878796b6a656e7468786674656a3761327a7a6d77726d726c373066796a3968766a30726577687a6a376a667975776b7763673967326a7077746b33776b6a74776e6b646b73383468736e7538787073357673716a716a643337"
+          }
+        ]
+      },
+      "expected": {
+        "request": "lightning:lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      }
+    },
+    {
+      "name": "an invoice as text",
+      "input": {
+        "records": [
+          {
+            "tnf": 1,
+            "type": "T",
+            "payload": "02656e6c6e62637274313575317033786e686c327070356a7074736572666b337a6b3471793432746c7563796372667778687964766c656d7539707172393374757a6c76396363376733736471737666686b636170337879687837756e3863717a706778717a6a6373703566386335327932737463333030676c367334787377746a7063333768726e6e72336339777674676a667576716d706d33356576713971797973737179346c676438746a36333771636a7030357264707878796b6a656e7468786674656a3761327a7a6d77726d726c373066796a3968766a30726577687a6a376a667975776b7763673967326a7077746b33776b6a74776e6b646b73383468736e7538787073357673716a716a643337"
+          }
+        ]
+      },
+      "expected": {
+        "request": "lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      }
+    },
+    {
+      "name": "a payment link as text, in a longer language tag",
+      "input": {
+        "records": [
+          {
+            "tnf": 1,
+            "type": "T",
+            "payload": "0570742d425220626974636f696e3a626372743171356d7132396b6171396b713636306d33656570717938706b76376a6865666436396b6c6332323f616d6f756e743d302e30303031266c6162656c3d436f6666656525323073686f700a"
+          }
+        ]
+      },
+      "expected": {
+        "request": "bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&label=Coffee%20shop"
+      }
+    },
+    {
+      "name": "a Lightning address as text",
+      "input": {
+        "records": [
+          {
+            "tnf": 1,
+            "type": "T",
+            "payload": "02656e616c696365406578616d706c652e636f6d"
+          }
+        ]
+      },
+      "expected": {
+        "request": "alice@example.com"
+      }
+    },
+    {
+      "name": "the first payment request among other records",
+      "input": {
+        "records": [
+          {
+            "tnf": 2,
+            "type": "text/vcard",
+            "payload": "424547494e3a5643415244"
+          },
+          {
+            "tnf": 1,
+            "type": "U",
+            "payload": "046578616d706c652e636f6d"
+          },
+          {
+            "tnf": 1,
+            "type": "U",
+            "payload": "006c696768746e696e673a6c6e62637274313575317033786e686c327070356a7074736572666b337a6b3471793432746c7563796372667778687964766c656d7539707172393374757a6c76396363376733736471737666686b636170337879687837756e3863717a706778717a6a6373703566386335327932737463333030676c367334787377746a7063333768726e6e72336339777674676a667576716d706d33356576713971797973737179346c676438746a36333771636a7030357264707878796b6a656e7468786674656a3761327a7a6d77726d726c373066796a3968766a30726577687a6a376a667975776b7763673967326a7077746b33776b6a74776e6b646b73383468736e7538787073357673716a716a643337"
+          },
+          {
+            "tnf": 1,
+            "type": "U",
+            "payload": "00626974636f696e3a626372743171356d7132396b6171396b713636306d33656570717938706b76376a6865666436396b6c6332323f616d6f756e743d302e30303031266c6162656c3d436f6666656525323073686f70"
+          }
+        ]
+      },
+      "expected": {
+        "request": "lightning:lnbcrt15u1p3xnhl2pp5jptserfk3zk4qy42tlucycrfwxhydvlemu9pqr93tuzlv9cc7g3sdqsvfhkcap3xyhx7un8cqzpgxqzjcsp5f8c52y2stc300gl6s4xswtjpc37hrnnr3c9wvtgjfuvqmpm35evq9qyyssqy4lgd8tj637qcjp05rdpxxykjenthxftej7a2zzmwrmrl70fyj9hvj0rewhzj7jfyuwkwcg9g2jpwtk3wkjtwnkdks84hsnu8xps5vsqjqjd37"
+      }
+    },
+    {
+      "name": "a website",
+      "input": {
+        "records": [
+          {
+            "tnf": 1,
+            "type": "U",
+            "payload": "046578616d706c652e636f6d2f706179"
+          }
+        ]
+      },
+      "expected": {
+        "request": null
+      }
+    },
+    {
+      "name": "a withdraw request, which Noah can't take",
+      "input": {
+        "records": [
+          {
+            "tnf": 1,
+            "type": "U",
+            "payload": "006c6e75726c773a2f2f6578616d706c652e636f6d2f77"
+          }
+        ]
+      },
+      "expected": {
+        "request": null
+      }
+    },
+    {
+      "name": "words that aren't a request",
+      "input": {
+        "records": [
+          {
+            "tnf": 1,
+            "type": "T",
+            "payload": "02656e68656c6c6f207468657265"
+          }
+        ]
+      },
+      "expected": {
+        "request": null
+      }
+    },
+    {
+      "name": "an empty text record",
+      "input": {
+        "records": [
+          {
+            "tnf": 1,
+            "type": "T",
+            "payload": ""
+          }
+        ]
+      },
+      "expected": {
+        "request": null
+      }
+    },
+    {
+      "name": "a text record shorter than its language tag says",
+      "input": {
+        "records": [
+          {
+            "tnf": 1,
+            "type": "T",
+            "payload": "3f656e"
+          }
+        ]
+      },
+      "expected": {
+        "request": null
+      }
+    },
+    {
+      "name": "a tag without records Noah reads",
+      "input": {
+        "records": [
+          {
+            "tnf": 2,
+            "type": "text/vcard",
+            "payload": "424547494e3a5643415244"
+          }
+        ]
+      },
+      "expected": {
+        "request": null
+      }
+    }
+  ]
+}

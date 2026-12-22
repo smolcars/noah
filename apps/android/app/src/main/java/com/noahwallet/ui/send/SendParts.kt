@@ -102,6 +102,7 @@ internal object SendType {
 internal object SendIcons {
     val copy = R.drawable.ic_sr_copy
     val swap = R.drawable.ic_sr_swap
+    val tap = R.drawable.ic_sr_tap
     val delete = R.drawable.ic_sr_delete
     val ark = R.drawable.ic_sr_ark
     val request = R.drawable.ic_sr_request

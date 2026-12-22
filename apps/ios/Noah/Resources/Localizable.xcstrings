@@ -20197,6 +20197,42 @@
         }
       }
     },
+    "Hold near their phone": {
+      "comment": "GT gt_00ed7ba65b4120eb; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold near their phone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acerca el teléfono al suyo"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相手のスマートフォンに近づけてください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상대방의 휴대폰에 가까이 대세요"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Håll nära deras telefon"
+          }
+        }
+      }
+    },
     "Hold to claim": {
       "comment": "GT gt_8cafdf0c21852759; arguments: none",
       "extractionState": "manual",
@@ -20337,6 +20373,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Håll in för att starta uttaget"
+          }
+        }
+      }
+    },
+    "Hold your iPhone near their phone.": {
+      "comment": "GT gt_948dfc278cafe964; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold your iPhone near their phone."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acerca tu iPhone a su teléfono."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhoneを相手のスマートフォンに近づけてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone을 상대방의 휴대폰에 가까이 대세요."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Håll din iPhone nära deras telefon."
           }
         }
       }
@@ -26281,6 +26353,42 @@
         }
       }
     },
+    "NFC couldn’t start. Try again or scan their QR code.": {
+      "comment": "GT gt_a8e0c5fc857fcb95; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NFC couldn’t start. Try again or scan their QR code."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo iniciar NFC. Inténtalo de nuevo o escanea su código QR."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NFCを開始できませんでした。もう一度試すか、相手のQRコードをスキャンしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NFC를 시작할 수 없습니다. 다시 시도하거나 상대방의 QR 코드를 스캔하세요."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NFC kunde inte startas. Försök igen eller skanna deras QR-kod."
+          }
+        }
+      }
+    },
     "Name": {
       "comment": "GT gt_dcd1d5223f73b3a9; arguments: none",
       "extractionState": "manual",
@@ -28509,6 +28617,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inga betalningar på kedjan"
+          }
+        }
+      }
+    },
+    "No payment request found. Try again.": {
+      "comment": "GT gt_a358c91c4f538381; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No payment request found. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se encontró ninguna solicitud de pago. Inténtalo de nuevo."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支払いリクエストが見つかりません。もう一度お試しください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "결제 요청을 찾을 수 없습니다. 다시 시도하세요."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen betalningsbegäran hittades. Försök igen."
           }
         }
       }
@@ -45781,6 +45925,42 @@
         }
       }
     },
+    "Tap to pay": {
+      "comment": "GT gt_c1b6ab607ede57be; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to pay"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acercar para pagar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タッチで支払い"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "휴대폰을 대서 결제"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blippa för att betala"
+          }
+        }
+      }
+    },
     "Telegram": {
       "comment": "GT gt_acdd1e734125f341; arguments: none",
       "extractionState": "manual",
@@ -48009,6 +48189,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "De här %1$@ delar en del av sin väg: %2$@ transaktioner att skicka, inte %3$@. Delade skickas och betalas en gång."
+          }
+        }
+      }
+    },
+    "They need Receive open.": {
+      "comment": "GT gt_a9bd770f54038b44; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They need Receive open."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Debe tener abierta la pantalla Recibir."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相手は受け取り画面を開いておく必要があります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "상대방이 받기 화면을 열어 두어야 합니다."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De behöver ha Ta emot öppet."
           }
         }
       }
@@ -54825,6 +55041,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bearbetar"
+          }
+        }
+      }
+    },
+    "Works with any Noah on Android.": {
+      "comment": "GT gt_688e520c0204571c; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Works with any Noah on Android."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Funciona con cualquier Noah en Android."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AndroidのNoahならどれでも使えます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android의 모든 Noah에서 사용할 수 있습니다."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fungerar med Noah på alla Android-telefoner."
           }
         }
       }

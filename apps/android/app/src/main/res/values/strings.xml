@@ -574,10 +574,12 @@
   <string name="gt_920ac8601c18daac">"Hide wallet balance"</string>
   <string name="gt_31f47a7b7c67fe38">"Historical price API"</string>
   <string name="gt_fa5a3afbcfb2b0ff">"History read failed"</string>
+  <string name="gt_00ed7ba65b4120eb">"Hold near their phone"</string>
   <string name="gt_8cafdf0c21852759">"Hold to claim"</string>
   <string name="gt_d15c83e6bfc02929">"Hold to claim %1$s"</string>
   <string name="gt_5013616d3cb50e40">"Hold to send"</string>
   <string name="gt_17b879d48aafcfb8">"Hold to start exit"</string>
+  <string name="gt_948dfc278cafe964">"Hold your iPhone near their phone."</string>
   <string name="gt_3a78695388b38b5c">"Home"</string>
   <string name="gt_28b8708f20cec955">"Hours: %1$s"</string>
   <string name="gt_44f51ff976b00dd3">"How amounts are written."</string>
@@ -747,6 +749,7 @@
   <string name="gt_de1771b19bc8dfb7">"Multiple %1$s parameters not allowed"</string>
   <string name="gt_b441c5e3812a78c1">"My code"</string>
   <string name="gt_3572a3960baa6c42">"My location"</string>
+  <string name="gt_a8e0c5fc857fcb95">"NFC couldn’t start. Try again or scan their QR code."</string>
   <string name="gt_dcd1d5223f73b3a9">"Name"</string>
   <string name="gt_08b82a4eb2dc737a">"Name and subject must be at most 150 bytes, and message at most 60,000 bytes."</string>
   <string name="gt_d4fd0214dbc9257c">"Name, address or invoice"</string>
@@ -809,6 +812,7 @@
   <string name="gt_66e0a8d59d77f285">"No more payments will be sent. Payments already sent can\'t be undone. An in-progress payment may still complete."</string>
   <string name="gt_0ce1d833039b6004">"No new payment was made for the amount you reviewed."</string>
   <string name="gt_aa87648ab2667bd6">"No on-chain payments"</string>
+  <string name="gt_a358c91c4f538381">"No payment request found. Try again."</string>
   <string name="gt_e36d3c06c3e6c1cd">"No payment was submitted."</string>
   <string name="gt_1d62830d5f29977c">"No places in view"</string>
   <string name="gt_890f3a3b177e8bca">"No recurring payments"</string>
@@ -1294,6 +1298,7 @@
   <string name="gt_28c83220eb3316b6">"System settings"</string>
   <string name="gt_c76e6790bc5b4018">"Taken"</string>
   <string name="gt_857736cb0056f6bc">"Takes a day or more"</string>
+  <string name="gt_c1b6ab607ede57be">"Tap to pay"</string>
   <string name="gt_acdd1e734125f341">"Telegram"</string>
   <string name="gt_be8494fb38fef6d7">"Test and save"</string>
   <string name="gt_e806a291cfc3e61f">"Testing"</string>
@@ -1356,6 +1361,7 @@
   <string name="gt_7689ea8bed273cfe">"These recurring payments belong to a previous wallet. They are preserved but cannot run. Cancel them and create new schedules for this wallet."</string>
   <string name="gt_2f1c3676c41f927f">"These words don’t form a valid phrase."</string>
   <string name="gt_c80b1131a4f333d0">"These %1$s share part of their path: %2$s transactions to send, not %3$s. Shared ones are sent and paid once."</string>
+  <string name="gt_a9bd770f54038b44">"They need Receive open."</string>
   <string name="gt_23333df084dfad80">"This Lightning invoice has expired. Request a new invoice."</string>
   <string name="gt_74bb47afc8d3b8c4">"This QR contains only your Lightning address."</string>
   <string name="gt_064ce079abb02910">"This VTXO can\'t be exited."</string>
@@ -1548,6 +1554,7 @@
   <string name="gt_fba835d4fa744723">"Without them, Noah can’t receive payments or renew your Ark coins before they expire."</string>
   <string name="gt_426a2521e0e63bcc">"Word %1$s"</string>
   <string name="gt_a92f0449a9f7235b">"Working"</string>
+  <string name="gt_688e520c0204571c">"Works with any Noah on Android."</string>
   <string name="gt_4b68ab3847feda7d">"X"</string>
   <string name="gt_85a39ab345d672ff">"Yes"</string>
   <string name="gt_566181254b293aa6">"Yesterday"</string>

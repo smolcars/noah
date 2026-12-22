@@ -92,6 +92,16 @@ On phones the tab bar hides on every step after Amount and returns on Done. On t
 | **Hold to send** | A black pill reading "Hold to send". Holding for 0.8 s traces an orange stroke around the pill, with haptic ticks at 25/50/75% (selection, light, medium) and heavy on completion, which confirms exactly as today's confirm. Letting go early rewinds the stroke. Accessibility: VoiceOver and Switch Control get a standard "Send ₿X" action with a system confirmation instead of holding. Android TalkBack the same. |
 | **Sending / result** | "Sending ₿X" (big) and "to {recipient}" above the motion stage; the phase line under it. When it ends, the title cross-fades to the result and rows appear below. Done returns to Amount. |
 
+### Tap to pay: paying
+
+Hold the phone to one showing Receive (above all [Noah on Android](#tap-to-pay-android)), or to any NFC tag holding a payment request, instead of scanning its code ([#521](https://github.com/smolcars/noah/issues/521)).
+
+- **Same as scanning.** A read request takes a scan's path from Amount or To, so parsing, network checks, method choice and errors are today's. It never pays by itself: the user still reviews and holds to send. A tap never replaces a payment that is being prepared, reviewed or sent, or a recurring approval on screen.
+- **What counts:** the first record that is a `bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:` link, or whose whole text is a link or a request. Shared cases: `apps/fixtures/nfc-records.json`.
+- **iOS:** a Tap to pay button beside Scan, on iPhones that can read tags. iOS reads tags only through Apple's scan sheet, which covers the lower half of the screen, so Noah draws above it. The sheet stays up when a tag has no request, and says so. Cancelling it, or its one-minute limit, just closes the screen. Reading from the lock screen can't be relied on: iOS offers a `bitcoin:` tag to one app, and it may not be Noah.
+- **Android:** Send listens by itself while it's in front, unlocked and NFC is on. The Tap to pay button opens a screen that says so and mentions a tag without a request; elsewhere in Send such a tag is ignored. Outside Send, a tag opens Noah as a link does ([deep-links.md](../deep-links.md)). Send keeps listening through review and sending, but ignores what it hears then: a phone still touching would otherwise open Noah again.
+- **Motion:** a field of dots ripples from the top edge, where the phones touch. On a read: a buzz, two orange ripples, then the request's dots pour over the edge through a narrow waist, turn orange and settle into its amount (₿ alone when it has none), 1.9 s in all. Send's next step then fades in, at once if it's an error. Reduce Motion: only the buzz and fades.
+
 ### Results
 
 | Outcome | Title / line | Rows |

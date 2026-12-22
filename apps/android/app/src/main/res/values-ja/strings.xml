@@ -574,10 +574,12 @@
   <string name="gt_920ac8601c18daac">"ウォレット残高を非表示"</string>
   <string name="gt_31f47a7b7c67fe38">"過去の価格API"</string>
   <string name="gt_fa5a3afbcfb2b0ff">"履歴の読み込みに失敗しました"</string>
+  <string name="gt_00ed7ba65b4120eb">"相手のスマートフォンに近づけてください"</string>
   <string name="gt_8cafdf0c21852759">"長押しで受け取る"</string>
   <string name="gt_d15c83e6bfc02929">"長押しで%1$sを受け取る"</string>
   <string name="gt_5013616d3cb50e40">"長押しで送金"</string>
   <string name="gt_17b879d48aafcfb8">"長押しで出金を開始"</string>
+  <string name="gt_948dfc278cafe964">"iPhoneを相手のスマートフォンに近づけてください。"</string>
   <string name="gt_3a78695388b38b5c">"ホーム"</string>
   <string name="gt_28b8708f20cec955">"時間：%1$s"</string>
   <string name="gt_44f51ff976b00dd3">"金額の表示方法です。"</string>
@@ -747,6 +749,7 @@
   <string name="gt_de1771b19bc8dfb7">"%1$s パラメーターを複数指定することはできません"</string>
   <string name="gt_b441c5e3812a78c1">"自分のコード"</string>
   <string name="gt_3572a3960baa6c42">"現在地"</string>
+  <string name="gt_a8e0c5fc857fcb95">"NFCを開始できませんでした。もう一度試すか、相手のQRコードをスキャンしてください。"</string>
   <string name="gt_dcd1d5223f73b3a9">"名前"</string>
   <string name="gt_08b82a4eb2dc737a">"名前と件名はそれぞれ150バイト以内、メッセージは60,000バイト以内にしてください。"</string>
   <string name="gt_d4fd0214dbc9257c">"名前、アドレス、請求書"</string>
@@ -809,6 +812,7 @@
   <string name="gt_66e0a8d59d77f285">"今後の支払いは送信されません。送信済みの支払いは取り消せません。処理中の支払いは完了する場合があります。"</string>
   <string name="gt_0ce1d833039b6004">"確認した金額での新たな支払いは行われていません。"</string>
   <string name="gt_aa87648ab2667bd6">"オンチェーンの支払いはありません"</string>
+  <string name="gt_a358c91c4f538381">"支払いリクエストが見つかりません。もう一度お試しください。"</string>
   <string name="gt_e36d3c06c3e6c1cd">"支払いは送信されませんでした。"</string>
   <string name="gt_1d62830d5f29977c">"表示範囲内に場所がありません"</string>
   <string name="gt_890f3a3b177e8bca">"定期支払いはありません"</string>
@@ -1294,6 +1298,7 @@
   <string name="gt_28c83220eb3316b6">"システム設定"</string>
   <string name="gt_c76e6790bc5b4018">"使用済み"</string>
   <string name="gt_857736cb0056f6bc">"1日以上かかります"</string>
+  <string name="gt_c1b6ab607ede57be">"タッチで支払い"</string>
   <string name="gt_acdd1e734125f341">"Telegram"</string>
   <string name="gt_be8494fb38fef6d7">"テストして保存"</string>
   <string name="gt_e806a291cfc3e61f">"テスト中"</string>
@@ -1356,6 +1361,7 @@
   <string name="gt_7689ea8bed273cfe">"これらの定期支払いは以前のウォレットのものです。保存されていますが、実行できません。これらをキャンセルし、このウォレット用に新しい支払いスケジュールを作成してください。"</string>
   <string name="gt_2f1c3676c41f927f">"これらの単語は有効なフレーズになりません。"</string>
   <string name="gt_c80b1131a4f333d0">"この%1$s件は経路の一部を共有しています。送信するトランザクションは%3$s件ではなく%2$s件です。共有分の送信と支払いは1回だけです。"</string>
+  <string name="gt_a9bd770f54038b44">"相手は受け取り画面を開いておく必要があります。"</string>
   <string name="gt_23333df084dfad80">"このライトニング請求書は期限切れです。新しい請求書をリクエストしてください。"</string>
   <string name="gt_74bb47afc8d3b8c4">"このQRコードに含まれるのは、ご自身のライトニングアドレスのみです。"</string>
   <string name="gt_064ce079abb02910">"このVTXOは出金できません。"</string>
@@ -1548,6 +1554,7 @@
   <string name="gt_fba835d4fa744723">"通知を許可しないと、Noahが支払いを受け取ったり、Arkのコインを有効期限前に更新したりできません。"</string>
   <string name="gt_426a2521e0e63bcc">"単語 %1$s"</string>
   <string name="gt_a92f0449a9f7235b">"処理中"</string>
+  <string name="gt_688e520c0204571c">"AndroidのNoahならどれでも使えます。"</string>
   <string name="gt_4b68ab3847feda7d">"X"</string>
   <string name="gt_85a39ab345d672ff">"はい"</string>
   <string name="gt_566181254b293aa6">"昨日"</string>

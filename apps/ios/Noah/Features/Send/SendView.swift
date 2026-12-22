@@ -52,6 +52,7 @@ struct SendView: View {
                     insertion: .opacity.combined(with: .offset(x: screen >= lastScreen ? 28 : -28)), removal: .opacity))
         }
         .animation(NoahTokens.Motion.travel(reduceMotion), value: screen)
+        .modifier(SendTapLayer(model: model, haptics: haptics, format: format, captureTypedAmount: captureTypedAmount))
         .toolbar(.hidden, for: .navigationBar)
         .onboardingWindow($window)
         .onboardingHaptics(haptics)
@@ -147,6 +148,7 @@ struct SendView: View {
             } else {
                 Color.clear.frame(width: NoahTokens.Size.hitTarget, height: NoahTokens.Size.hitTarget)
             }
+            if title != nil, scan, SendTapReader.available { Color.clear.frame(width: NoahTokens.Size.hitTarget, height: 1) }
             Spacer(minLength: 8)
             if let title { Text(title).noahText(SendText.navTitle).foregroundStyle(NoahTokens.Colors.foreground) }
             Spacer(minLength: 8)
@@ -164,10 +166,7 @@ struct SendView: View {
                 .padding(.trailing, 6)
             }
             if scan {
-                SendIconButton(systemName: "qrcode.viewfinder", label: "Scan QR code", id: "send-scan") {
-                    focus = nil
-                    model.scanning = true
-                }
+                SendReadButtons(model: model) { focus = nil }
             } else {
                 Color.clear.frame(width: NoahTokens.Size.hitTarget, height: NoahTokens.Size.hitTarget)
             }
