@@ -7,14 +7,16 @@ platform="${1:?Usage: test-maestro-native.sh android <apk> <emulator-serial> [sm
 artifact="${2:?Pass the regtest APK}"
 device="${3:?Pass an explicit emulator serial}"
 suite="${4:-all}"
-maestro_command="${MAESTRO_COMMAND:-maestro}"
+agent_device=node_modules/.bin/agent-device
+target=(--platform android --serial "$device" --session noah-flows)
 output="${MAESTRO_DEBUG_OUTPUT:-${TMPDIR:-/tmp}/noah-native-maestro-$device}"
-export MAESTRO_DRIVER_STARTUP_TIMEOUT="${MAESTRO_DRIVER_STARTUP_TIMEOUT:-120000}"
 [[ "$platform" == android ]] || { echo 'The native Maestro flows run on Android only.' >&2; exit 2; }
 case "$suite" in all|smoke|funded) ;; *) echo "Unknown suite: $suite" >&2; exit 2 ;; esac
 mkdir -p "$output"
+rm -rf "$output/agent-device" "$output/failure.png"
 
 command -v adb >/dev/null
+[[ -x "$agent_device" ]] || { echo 'Run "just install" first: agent-device comes from package.json.' >&2; exit 2; }
 [[ "$device" == emulator-* ]] || { echo 'Use an emulator serial.' >&2; exit 2; }
 deadline=$((SECONDS + 300))
 until [[ "$(adb -s "$device" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
@@ -29,14 +31,29 @@ for scale in window_animation_scale transition_animation_scale animator_duration
   adb -s "$device" shell settings put global "$scale" 0
 done
 adb -s "$device" shell svc wifi disable
-trap 'adb -s "$device" logcat -d > "$output/logcat.txt" 2>&1 || true' EXIT
+# A private daemon: the default one in ~/.agent-device may be another version with live sessions. It refuses a
+# state folder under a group-writable parent, so this can't live in $output.
+AGENT_DEVICE_STATE_DIR="$(mktemp -d)"
+export AGENT_DEVICE_STATE_DIR
+collect_logs() {
+  "$agent_device" daemon stop >/dev/null 2>&1 || true
+  mkdir -p "$output/agent-device"
+  cp -R "$AGENT_DEVICE_STATE_DIR/daemon.log" "$AGENT_DEVICE_STATE_DIR/sessions" "$output/agent-device" 2>/dev/null || true
+  rm -rf "$AGENT_DEVICE_STATE_DIR"
+  adb -s "$device" logcat -d > "$output/logcat.txt" 2>&1 || true
+}
+trap collect_logs EXIT
 
+# Replays flows in one session, so each starts where the last left the app (`agent-device test` closes it).
 run_flows() {
-  local name="$1"
+  local variable="$1" flow
   shift
-  "$maestro_command" --platform android test --udid "$device" --no-reinstall-driver \
-    --format JUNIT --output "$output/$name.xml" --debug-output "$output/$name" \
-    --test-output-dir "$output/$name" "$@"
+  for flow in "$@"; do
+    echo "$flow"
+    "$agent_device" replay "$flow" --maestro "${target[@]}" -e "$variable" --timeout 180000 && continue
+    "$agent_device" screenshot "$output/failure.png" "${target[@]}" >/dev/null || true
+    return 1
+  done
 }
 
 read_funding_clipboard() {
@@ -69,33 +86,31 @@ pay_funding_invoice() {
 }
 
 run_funded() {
-  local skip_create="${1:-false}"
-  run_flows funded-setup -e "SKIP_CREATE_WALLET=$skip_create" apps/maestro/subflows/fund-wallet.yml
+  run_flows SKIP_CREATE_WALLET=false apps/maestro/subflows/fund-wallet.yml
   local ark
   ark="$(pay_funding_invoice)"
-  # The funded folder on its own: config.yaml's ordered smoke chain can't match the funded tag.
-  run_flows funded --include-tags funded -e "ARK=$ark" apps/maestro/funded
+  run_flows "ARK=$ark" "${funded_flows[@]}"
 }
 
+# Each run uses one wallet, so order matters: delete-wallet leaves the app on Welcome for restore-validation.
+smoke_pre=(apps/maestro/smoke/onboard-and-receive.yml apps/maestro/smoke/amountless-request.yml)
+smoke_post=(apps/maestro/smoke/delete-wallet.yml apps/maestro/smoke/restore-validation.yml)
+funded_flows=(apps/maestro/funded/*.yml)
+for flow in apps/maestro/smoke/*.yml; do
+  case " ${smoke_pre[*]} ${smoke_post[*]} " in
+    *" $flow "*) ;;
+    *) echo "Smoke flow missing from the ordered list: $flow" >&2; exit 2 ;;
+  esac
+done
+
 if [[ "$suite" == smoke ]]; then
-  run_flows smoke --include-tags smoke apps/maestro
+  run_flows SKIP_CREATE_WALLET=false "${smoke_pre[@]}" "${smoke_post[@]}"
 elif [[ "$suite" == funded ]]; then
-  run_funded false
+  run_funded
 else
-  # Single-wallet full run in two Maestro invocations instead of four (~20 s saved in JVM/driver startup):
-  # 1) onboard, smoke-pre, and copy the 10k-sat funding request on one wallet;
-  # 2) host pays the invoice from LND;
-  # 3) funded send, then delete-wallet and restore-validation on the same wallet.
-  smoke_pre=(apps/maestro/smoke/onboard-and-receive.yml apps/maestro/smoke/amountless-request.yml)
-  smoke_post=(apps/maestro/smoke/delete-wallet.yml apps/maestro/smoke/restore-validation.yml)
-  funded_flows=(apps/maestro/funded/*.yml)
-  for flow in apps/maestro/smoke/*.yml; do
-    case " ${smoke_pre[*]} ${smoke_post[*]} " in
-      *" $flow "*) ;;
-      *) echo "Smoke flow missing from all-mode list: $flow" >&2; exit 2 ;;
-    esac
-  done
-  run_flows smoke-pre-and-fund -e "SKIP_CREATE_WALLET=true" "${smoke_pre[@]}" apps/maestro/subflows/fund-wallet.yml
+  # One wallet for everything: smoke-pre and the funding request, the host pays it from LND, then the
+  # funded send, delete-wallet and restore-validation.
+  run_flows SKIP_CREATE_WALLET=true "${smoke_pre[@]}" apps/maestro/subflows/fund-wallet.yml
   ark="$(pay_funding_invoice)"
-  run_flows funded-and-smoke-post -e "ARK=$ark" "${funded_flows[@]}" "${smoke_post[@]}"
+  run_flows "ARK=$ark" "${funded_flows[@]}" "${smoke_post[@]}"
 fi

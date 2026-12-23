@@ -1,7 +1,5 @@
 appId: com.noahwallet.regtest
 name: restore-validation
-tags:
-  - smoke
 ---
 # Starts on Welcome, where delete-wallet leaves the app.
 - tapOn:
@@ -15,4 +13,4 @@ tags:
     id: restore-submit
 - assertVisible:
     id: restore-error
-    text: ".+"
+    text: "These words don’t form a valid phrase\\."
