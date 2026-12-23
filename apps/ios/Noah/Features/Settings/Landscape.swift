@@ -130,7 +130,7 @@ struct Landscape: Sendable {
         }
         sea.translateBy(x: -30 - margin + 63 * pose.clock, y: 238 + 1.1 * sin(4 * pose.clock))
         sea.rotate(by: .radians(0.022 * sin(5 * pose.clock)))
-        draw("ship", in: CGRect(x: -50, y: -52, width: 90, height: 66), sea)
+        draw("ship", in: CGRect(x: -50, y: -62, width: 90, height: 76), sea)
     }
 
     private func draw(_ name: String, in rect: CGRect, _ context: GraphicsContext) {
