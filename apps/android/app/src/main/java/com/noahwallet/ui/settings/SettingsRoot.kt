@@ -27,8 +27,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
@@ -339,36 +337,22 @@ private fun UnitSheet(model: AppModel, dismiss: () -> Unit) {
 @Composable
 private fun CurrencySheet(model: AppModel, dismiss: () -> Unit) {
     val locale = Locale.forLanguageTag(model.localeIdentifier)
-    val height = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
-    SettingsSheet(dismiss, tr("Currency"), tr("For prices next to your bitcoin.")) { close ->
-        val choose = rememberChoice(model, close)
-        val codes = FiatCurrency.supported.toList()
-        Column(Modifier.padding(top = 10.dp).heightIn(max = height * .56f).verticalScroll(rememberScrollState())) {
-            codes.forEachIndexed { index, code ->
-                val currency = java.util.Currency.getInstance(code)
-                RadioRow(currency.getDisplayName(locale), model.preferredCurrency == code, detail = "$code · ${currency.getSymbol(locale)}",
-                    divider = index < codes.lastIndex, modifier = Modifier.testTag("preference-$code")) {
-                    choose { model.preference("preferredCurrency", code) }
-                }
-            }
-        }
+    val codes = FiatCurrency.supported.toList()
+    LandscapeSheet(model, dismiss, tr("Currency"), tr("For prices next to your bitcoin."), LandscapeCity.currency(model.preferredCurrency),
+        codes, model.preferredCurrency, save = { model.preference("preferredCurrency", it) }) { code ->
+        val currency = java.util.Currency.getInstance(code)
+        currency.getDisplayName(locale) to "$code · ${currency.getSymbol(locale)}"
     }
 }
+
+internal val languageCodes = listOf("en", "es", "ja", "ko", "sv")
 
 /** Language: each language in its own name. */
 @Composable
 private fun LanguageSheet(model: AppModel, dismiss: () -> Unit) {
-    val languages = listOf("en", "es", "ja", "ko", "sv")
-    SettingsSheet(dismiss, tr("Language"), null) { close ->
-        val choose = rememberChoice(model, close)
-        Column(Modifier.padding(top = 10.dp)) {
-            languages.forEachIndexed { index, code ->
-                RadioRow(preferenceName(Preference.language, code, Locale.forLanguageTag(code)), model.localeIdentifier == code,
-                    detail = code.uppercase(Locale.ROOT), divider = index < languages.lastIndex, modifier = Modifier.testTag("preference-$code")) {
-                    choose { model.setLanguage(code) }
-                }
-            }
-        }
+    LandscapeSheet(model, dismiss, tr("Language"), null, LandscapeCity.language(model.localeIdentifier),
+        languageCodes, model.localeIdentifier, save = model::setLanguage) { code ->
+        preferenceName(Preference.language, code, Locale.forLanguageTag(code)) to code.uppercase(Locale.ROOT)
     }
 }
 

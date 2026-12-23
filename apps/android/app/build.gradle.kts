@@ -253,7 +253,7 @@ android {
     }
     sourceSets.getByName("main").res.directories += "../../assets/appearance"
     // Share the exact iOS snapshots; do not copy 7 MB into another source tree.
-    sourceSets.getByName("main").assets.directories += listOf("../../assets/btcmap", "../../assets/geonames")
+    sourceSets.getByName("main").assets.directories += listOf("../../assets/btcmap", "../../assets/geonames", "../../assets/landscapes")
     sourceSets.getByName("test").resources.directories += listOf("../../assets/btcmap", "../../assets/geonames")
     sourceSets.getByName("test").resources.directories += "../../fixtures"
     sourceSets.getByName("test").resources.directories += "../../../api"
