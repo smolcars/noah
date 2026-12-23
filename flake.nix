@@ -147,7 +147,6 @@
 
           darwinPackages = with pkgs; [
             (darwinDerivations.xcode-wrapper pkgs)
-            maestro
           ]
           # Native app work happens on macOS; elsewhere use `nix develop .#native-lint`.
           ++ nativeLintPackagesFor pkgs;
@@ -181,7 +180,7 @@
 
         in
         pkgs.mkShellNoCC {
-          buildInputs = if system == "aarch64-darwin" then basePackages ++ darwinPackages else basePackages ++ [ pkgs.maestro ];
+          buildInputs = if system == "aarch64-darwin" then basePackages ++ darwinPackages else basePackages;
 
           shellHook = if system == "aarch64-darwin" then darwinHook else linuxHook;
         };
@@ -229,13 +228,6 @@
                 jq
                 grpcurl
                 jdk17
-                (maestro.overrideAttrs {
-                  version = "2.11.0";
-                  src = fetchurl {
-                    url = "https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.11.0/maestro.zip";
-                    hash = "sha256-U4RZPLTnoQZInnWoIdFX3UP05Djfa8MIty6CxoXhKDo=";
-                  };
-                })
               ];
               shellHook = ''
                 export LC_ALL=en_US.UTF-8

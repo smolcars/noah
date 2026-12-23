@@ -1,7 +1,5 @@
 appId: com.noahwallet.regtest
 name: amountless-request
-tags:
-  - smoke
 env:
   # BIP-173's regtest vector; never paid.
   ONCHAIN: bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080

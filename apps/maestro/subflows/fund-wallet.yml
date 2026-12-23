@@ -28,4 +28,7 @@ appId: com.noahwallet.regtest
     id: receive-formats
 - tapOn:
     id: receive-copy-request
+# Android's "copied" overlay covers the tab bar for about 6 s.
+- tapOn:
+    id: com.android.systemui:id/dismiss_button
 - pressKey: BACK

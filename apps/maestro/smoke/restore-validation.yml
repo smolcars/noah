@@ -1,7 +1,5 @@
 appId: com.noahwallet.regtest
 name: restore-validation
-tags:
-  - smoke
 ---
 # Starts on Welcome, where delete-wallet leaves the app.
 - tapOn:

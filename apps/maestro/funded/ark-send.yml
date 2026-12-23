@@ -1,7 +1,5 @@
 appId: com.noahwallet.regtest
 name: ark-send
-tags:
-  - funded
 ---
 # Needs the runner: after subflows/fund-wallet.yml it pays the request's Lightning invoice from LND
 # and passes the request's Ark address (this wallet's own, a valid recipient on any stack) as ARK.
