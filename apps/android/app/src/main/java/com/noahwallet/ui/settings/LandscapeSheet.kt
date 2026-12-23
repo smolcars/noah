@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -20,7 +19,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -34,7 +32,6 @@ import com.noahwallet.ui.onboarding.OnboardingSheet
 import com.noahwallet.ui.onboarding.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.pow
 
@@ -54,39 +51,47 @@ private class Pick(val hold: Long)
 @Composable
 internal fun LandscapeSheet(model: AppModel, dismiss: () -> Unit, title: String, line: String?, city: LandscapeCity, codes: List<String>,
     selected: String, save: (String) -> Unit, label: (String) -> Pair<String, String>) {
-    val palette = LocalPalette.current
     val haptics = rememberHaptics()
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val height = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
-    // Larger text and short windows need the scene's room.
-    val scenic = LocalDensity.current.fontScale < 1.3f && height >= 480.dp
-    val still = LocalReduceMotion.current || !scenic
+    val reduceMotion = LocalReduceMotion.current
     var pick by remember { mutableStateOf<Pick?>(null) }
     LaunchedEffect(pick) { pick?.let { delay(it.hold); state.hide(); dismiss() } }
     OnboardingSheet(dismiss, state, padded = false) {
-        Box(Modifier.fillMaxWidth().then(if (scenic) Modifier.height((sceneHeight - handleHeight).dp) else Modifier)) {
-            if (scenic) LandscapeScene(city, Modifier.align(Alignment.BottomCenter))
-            Column(Modifier.padding(horizontal = NoahTokens.Space.screen)) {
-                Text(title, Modifier.semantics { heading() }, style = NoahTokens.Typography.sheetTitle, color = palette.foreground)
-                line?.let {
-                    Text(it, Modifier.padding(top = 6.dp).then(if (scenic) Modifier.widthIn(max = 160.dp) else Modifier), style = HomeType.line,
-                        color = palette.muted)
+        BoxWithConstraints {
+            // Larger text and short sheets (below a fold, or a phone on its side) need the scene's room.
+            val scenic = LocalDensity.current.fontScale < 1.3f && maxHeight >= 420.dp
+            val list = rememberLazyListState(if (scenic) codes.indexOf(selected).coerceAtLeast(0) else 0)
+            LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { if (it) pick = null } }
+            Column {
+                if (scenic) Box(Modifier.fillMaxWidth().height((sceneHeight - handleHeight).dp)) {
+                    LandscapeScene(city, Modifier.align(Alignment.BottomCenter))
+                    PickerTitle(title, line, Modifier.padding(horizontal = NoahTokens.Space.screen).widthIn(max = 160.dp))
+                }
+                LazyColumn(Modifier.weight(1f, fill = false).then(if (scenic) Modifier.heightIn(max = 432.dp) else Modifier), list,
+                    PaddingValues(start = NoahTokens.Space.screen, end = NoahTokens.Space.screen, top = if (scenic) 10.dp else 0.dp,
+                        bottom = NoahTokens.Space.xl)) {
+                    if (!scenic) item { PickerTitle(title, line, Modifier.padding(bottom = 10.dp)) }
+                    itemsIndexed(codes, { _, code -> code }) { index, code ->
+                        val (name, detail) = label(code)
+                        RadioRow(name, selected == code, detail = detail, divider = index < codes.lastIndex,
+                            modifier = Modifier.testTag("preference-$code")) {
+                            haptics.selection()
+                            val hold = if (code == selected || reduceMotion || !scenic) 260L else 1_760L
+                            model.action("Couldn't save your preference.") { save(code); pick = Pick(hold) }
+                        }
+                    }
                 }
             }
         }
-        val list = rememberLazyListState(codes.indexOf(selected).coerceAtLeast(0))
-        LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) pick = null } }
-        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 432.dp), list,
-            PaddingValues(start = NoahTokens.Space.screen, end = NoahTokens.Space.screen, top = 10.dp, bottom = NoahTokens.Space.xl)) {
-            itemsIndexed(codes, { _, code -> code }) { index, code ->
-                val (name, detail) = label(code)
-                RadioRow(name, selected == code, detail = detail, divider = index < codes.lastIndex, modifier = Modifier.testTag("preference-$code")) {
-                    haptics.selection()
-                    val hold = if (code == selected || still) 260L else 1_760L
-                    model.action("Couldn't save your preference.") { save(code); pick = Pick(hold) }
-                }
-            }
-        }
+    }
+}
+
+@Composable
+private fun PickerTitle(title: String, line: String?, modifier: Modifier) {
+    val palette = LocalPalette.current
+    Column(modifier) {
+        Text(title, Modifier.semantics { heading() }, style = NoahTokens.Typography.sheetTitle, color = palette.foreground)
+        line?.let { Text(it, Modifier.padding(top = 6.dp), style = HomeType.line, color = palette.muted) }
     }
 }
 
@@ -98,11 +103,11 @@ private fun LandscapeScene(city: LandscapeCity, modifier: Modifier) {
     val reduceMotion = LocalReduceMotion.current
     val elapsed = remember { Animatable(end) }
     var scene by remember { mutableStateOf<Landscape?>(null) }
-    var last by remember { mutableStateOf<Pair<Landscape, Float>?>(null) }
+    var last by remember { mutableStateOf<Pair<Landscape, LandscapePose>?>(null) }
     LaunchedEffect(city, dark) {
         val next = withContext(Dispatchers.IO) { Landscape.load(context, city, dark) }
         val travels = !reduceMotion && scene?.city != city
-        last = scene?.takeIf { travels }?.let { it to clock(elapsed.value) }
+        last = scene?.takeIf { travels }?.let { it to pose(elapsed.value, replacing = last != null) }
         elapsed.snapTo(if (travels) 0f else end)
         scene = next
         if (travels) elapsed.animateTo(end, tween(((if (last == null) 1_000 else 714) * end).toInt(), easing = LinearEasing))
@@ -114,10 +119,9 @@ private fun LandscapeScene(city: LandscapeCity, modifier: Modifier) {
         val time = elapsed.value
         scale(scale, Offset.Zero) {
             translate(margin) {
-                val delay = if (last == null) 0f else .11f
-                scene?.draw(this, margin, LandscapePose(clock(time), rise(time, delay, .54f), rise(time, delay + .18f, .52f)))
-                last?.takeIf { time < .26f }?.let { (scene, clock) ->
-                    scene.draw(this, margin, LandscapePose(clock, sink = 280 * time, opacity = 1 - time / .26f))
+                scene?.draw(this, margin, pose(time, replacing = last != null))
+                last?.takeIf { time < .26f }?.let { (scene, pose) ->
+                    scene.draw(this, margin, pose.copy(sink = 280 * time, opacity = 1 - time / .26f))
                 }
             }
         }
@@ -125,6 +129,11 @@ private fun LandscapeScene(city: LandscapeCity, modifier: Modifier) {
 }
 
 private const val end = 3.61f
+
+private fun pose(elapsed: Float, replacing: Boolean): LandscapePose {
+    val delay = if (replacing) .11f else 0f
+    return LandscapePose(clock(elapsed), rise(elapsed, delay, .54f), rise(elapsed, delay + .18f, .52f))
+}
 
 /** Travel slows to a stop after 2.65 s. */
 private fun clock(elapsed: Float): Float {

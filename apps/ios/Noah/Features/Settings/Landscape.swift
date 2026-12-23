@@ -86,7 +86,7 @@ struct Landscape: Sendable {
 
     /// How far each layer has risen (0 to 1), and where everything that travels is.
     struct Pose {
-        var clock = 3.13
+        var clock: Double
         var back = 1.0
         var front = 1.0
         var sink = 0.0
@@ -210,7 +210,7 @@ struct LandscapeView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scene: Landscape?
-    @State private var last: (scene: Landscape, clock: Double)?
+    @State private var last: (scene: Landscape, pose: Landscape.Pose)?
     @State private var start = Date.distantPast
     @State private var speed = 1.0
     @State private var moving = false
@@ -230,7 +230,10 @@ struct LandscapeView: View {
                 context.translateBy(x: margin, y: 0)
                 scene?.draw(context, margin: margin, pose: Self.pose(elapsed, replacing: last != nil))
                 if let last, elapsed < 0.26 {
-                    last.scene.draw(context, margin: margin, pose: .init(clock: last.clock, sink: 280 * elapsed, opacity: 1 - elapsed / 0.26))
+                    var pose = last.pose
+                    pose.sink = 280 * elapsed
+                    pose.opacity = 1 - elapsed / 0.26
+                    last.scene.draw(context, margin: margin, pose: pose)
                 }
             }
         }
@@ -243,9 +246,9 @@ struct LandscapeView: View {
     private func show(_ city: LandscapeCity, dark: Bool) async {
         let next = await Landscape.load(city, dark: dark)
         guard !Task.isCancelled else { return }
-        let clock = moving ? Self.clock(Date.now.timeIntervalSince(start) * speed) : Self.clock(.infinity)
+        let shown = Self.pose(moving ? max(0, Date.now.timeIntervalSince(start)) * speed : .infinity, replacing: last != nil)
         let travels = !reduceMotion && scene?.city != city
-        last = travels ? scene.map { ($0, clock) } : nil
+        last = travels ? scene.map { ($0, shown) } : nil
         scene = next
         start = .now
         speed = last == nil ? 1 : 1.4
@@ -280,6 +283,7 @@ struct LandscapeSheet<Rows: View>: View {
     @ViewBuilder let rows: (_ choose: @escaping (String, () -> Void) -> Void) -> Rows
     @Environment(\.settings) private var settings
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var haptics = OnboardingHaptics()
     @State private var pick: Pick?
@@ -289,8 +293,8 @@ struct LandscapeSheet<Rows: View>: View {
         let hold: Duration
     }
 
-    /// Larger text needs the scene's room.
-    private var scenic: Bool { typeSize < .xxLarge }
+    /// Larger text and a phone on its side need the scene's room.
+    private var scenic: Bool { typeSize < .xxLarge && heightClass != .compact }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -307,16 +311,7 @@ struct LandscapeSheet<Rows: View>: View {
             // A phone's sheet leaves 22 pt above its content, which the sky fills.
             .frame(maxWidth: .infinity, minHeight: scenic ? LandscapeView.height - (settings.wide ? 0 : 22) : nil, alignment: .topLeading)
             .background(alignment: .bottom) { if scenic { LandscapeView(city: city) } }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) { rows(choose) }.padding(.horizontal, NoahTokens.Space.screen)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: 380)
-                .onScrollPhaseChange { _, phase in if phase == .interacting { pick = nil } }
-                .onAppear { proxy.scrollTo(selected, anchor: .center) }
-            }
-            .padding(.top, 10)
+            list.padding(.top, 10)
         }
         .foregroundStyle(NoahTokens.Colors.foreground)
         .padding(.bottom, NoahTokens.Space.l)
@@ -325,6 +320,22 @@ struct LandscapeSheet<Rows: View>: View {
             guard let pick else { return }
             do { try await Task.sleep(for: pick.hold) } catch { return }
             close()
+        }
+    }
+
+    @ViewBuilder private var list: some View {
+        let rows = VStack(spacing: 0) { rows(choose) }.padding(.horizontal, NoahTokens.Space.screen)
+        if scenic {
+            // The rows scroll under the scene, so a pick far down still shows its city.
+            ScrollViewReader { proxy in
+                ScrollView { rows }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(maxHeight: 380)
+                    .onScrollPhaseChange { _, phase in if phase == .interacting { pick = nil } }
+                    .onAppear { proxy.scrollTo(selected, anchor: .center) }
+            }
+        } else {
+            rows
         }
     }
 

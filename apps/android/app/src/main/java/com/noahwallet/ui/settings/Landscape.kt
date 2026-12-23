@@ -58,7 +58,7 @@ internal enum class LandscapeCity(vararg val riders: Rider) {
 }
 
 /** How far each layer has risen (0 to 1), and where everything that travels is. */
-internal class LandscapePose(val clock: Float, val back: Float = 1f, val front: Float = 1f, val sink: Float = 0f, val opacity: Float = 1f)
+internal data class LandscapePose(val clock: Float, val back: Float = 1f, val front: Float = 1f, val sink: Float = 0f, val opacity: Float = 1f)
 
 /** One city's decoded layers. */
 internal class Landscape private constructor(val city: LandscapeCity, private val dark: Boolean, private val images: Map<String, ImageBitmap>) {
