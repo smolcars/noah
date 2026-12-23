@@ -99,12 +99,18 @@ internal class Landscape private constructor(val city: LandscapeCity, private va
             }
             weather(pose.clock, front)
         }
-        image("${city.name}_water", IntRect(-400, 222, 400, 252), back)
-        translate(4 * sin(2 * pose.clock)) { image("glints", IntRect(-410, 222, 410, 252), back) }
+        water(pose.clock, back)
+        // A pane in a desktop-sized window can be wider than the art: its open water continues mirrored.
+        if (margin > 400) scale(-1f, 1f, Offset(-400f, 0f)) { water(pose.clock, back) }
         if (city == LandscapeCity.stockholm) translate(381 - 55 * pose.clock) { image("ferry", IntRect(0, 204, 58, 231), back) }
         translate(-30 - margin + 63 * pose.clock, 238 + 1.1f * sin(4 * pose.clock)) {
             rotate(1.26f * sin(5 * pose.clock), Offset.Zero) { image("ship", IntRect(-50, -52, 40, 14), back) }
         }
+    }
+
+    private fun DrawScope.water(clock: Float, alpha: Float) {
+        image("${city.name}_water", IntRect(-400, 222, 400, 252), alpha)
+        translate(4 * sin(2 * clock)) { image("glints", IntRect(-410, 222, 410, 252), alpha) }
     }
 
     private fun DrawScope.image(name: String, box: IntRect, alpha: Float) {

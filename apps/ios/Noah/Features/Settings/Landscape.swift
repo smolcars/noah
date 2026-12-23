@@ -112,8 +112,18 @@ struct Landscape: Sendable {
 
         var sea = context
         sea.opacity = pose.opacity * pose.back
-        draw("\(city)_water", in: CGRect(x: -400, y: 222, width: 800, height: 30), sea)
-        draw("glints", in: CGRect(x: -410 + 4 * sin(2 * pose.clock), y: 222, width: 820, height: 30), sea)
+        func water(_ context: GraphicsContext) {
+            draw("\(city)_water", in: CGRect(x: -400, y: 222, width: 800, height: 30), context)
+            draw("glints", in: CGRect(x: -410 + 4 * sin(2 * pose.clock), y: 222, width: 820, height: 30), context)
+        }
+        water(sea)
+        // A pane on an external display can be wider than the art: its open water continues mirrored.
+        if margin > 400 {
+            var beyond = sea
+            beyond.translateBy(x: -800, y: 0)
+            beyond.scaleBy(x: -1, y: 1)
+            water(beyond)
+        }
         if city == .stockholm {
             draw("ferry", in: CGRect(x: 381 - 55 * pose.clock, y: 204, width: 58, height: 27), sea)
         }
@@ -214,6 +224,8 @@ struct LandscapeView: View {
     @State private var start = Date.distantPast
     @State private var speed = 1.0
     @State private var moving = false
+    /// A folded iPhone Duo keeps its clock beside the scene, which fades out before it.
+    @State private var beside = false
 
     private struct Request: Equatable {
         let city: LandscapeCity
@@ -235,9 +247,16 @@ struct LandscapeView: View {
                     pose.opacity = 1 - elapsed / 0.26
                     last.scene.draw(context, margin: margin, pose: pose)
                 }
+                if beside {
+                    let edge = CGRect(x: 400 - 40, y: 0, width: 40, height: 252)
+                    context.blendMode = .destinationOut
+                    context.fill(Path(edge), with: .linearGradient(Gradient(colors: [.clear, .black]), startPoint: edge.origin,
+                                                                   endPoint: CGPoint(x: edge.maxX, y: 0)))
+                }
             }
         }
         .frame(height: Self.height)
+        .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.trailing > 0 } action: { beside = $0 }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
         .task(id: Request(city: city, dark: colorScheme == .dark)) { await show(city, dark: colorScheme == .dark) }
