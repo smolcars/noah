@@ -32,6 +32,7 @@ import com.noahwallet.ui.onboarding.OnboardingSheet
 import com.noahwallet.ui.onboarding.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.pow
 
@@ -55,7 +56,9 @@ internal fun LandscapeSheet(model: AppModel, dismiss: () -> Unit, title: String,
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val reduceMotion = LocalReduceMotion.current
     var pick by remember { mutableStateOf<Pick?>(null) }
-    LaunchedEffect(pick) { pick?.let { delay(it.hold); state.hide(); dismiss() } }
+    val scope = rememberCoroutineScope()
+    // Once the sheet starts to leave, a touch on its list must not strand it halfway.
+    LaunchedEffect(pick) { pick?.let { delay(it.hold); scope.launch { state.hide() }.invokeOnCompletion { dismiss() } } }
     OnboardingSheet(dismiss, state, padded = false) {
         BoxWithConstraints {
             // Larger text and short sheets (below a fold, or a phone on its side) need the scene's room.
