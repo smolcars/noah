@@ -6,6 +6,52 @@ import Testing
 
 @MainActor
 struct ServerRegistrationTests {
+    actor PictureTransport: ClientTransport {
+        var taken = true
+
+        func send(_: HTTPRequest, body: HTTPBody?, baseURL _: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+            switch operationID {
+            case Operations.GenerateAvatar.id:
+                return (.init(status: .ok), HTTPBody(#"{"avatar_type":"boat_v1","avatar_seed":4500000000,"image_base64":"bmV3"}"#))
+            case Operations.UpdateAvatar.id:
+                let bytes = try await Data(collecting: #require(body), upTo: 1024)
+                let payload = try JSONDecoder().decode(Components.Schemas.UpdateAvatarPayload.self, from: bytes)
+                #expect(payload.avatarSeed == 4_500_000_000)
+                if taken {
+                    taken = false
+                    return (.init(status: .conflict), HTTPBody(#"{"status":"ERROR","code":"CONFLICT","message":"Taken","reason":"Taken"}"#))
+                }
+                return (.init(status: .ok), HTTPBody(#"{"success":true}"#))
+            case Operations.GetUserInfo.id:
+                return (.init(status: .ok), HTTPBody(#"{"lightning_address":"me@localhost","user_status":"active"}"#))
+            default:
+                throw URLError(.badURL)
+            }
+        }
+    }
+
+    @Test func onlySuccessfulAvatarSavesReplaceTheOfflinePicture() async throws {
+        SettingsStorage.bootstrap()
+        let root = FileManager.default.temporaryDirectory.appending(path: "picture-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let settings = try SettingsStorage(rootPath: root.path, instanceID: UUID().uuidString)
+        _ = try settings.updateServerState { $0.isRegisteredWithServer = true; $0.avatarBase64 = "b2xk" }
+        let url = try #require(URL(string: "http://localhost"))
+        let client = Client(serverURL: url, transport: PictureTransport())
+        let service = ServerRegistration(variant: .regtest, settings: settings, client: client)
+        let preview = try await service.generateAvatar()
+        #expect(service.state.avatarBase64 == "b2xk")
+        let rejected = try await service.saveAvatar(preview)
+        #expect(!rejected)
+        #expect(service.state.avatarBase64 == "b2xk")
+        let saved = try await service.saveAvatar(preview)
+        #expect(saved)
+        #expect(service.state.avatarBase64 == "bmV3")
+        try await service.refreshProfile() // An old server can omit the optional picture.
+        let restored = ServerRegistration(variant: .regtest, settings: settings, client: client)
+        #expect(restored.state.avatarBase64 == "bmV3")
+    }
+
     actor ResetTransport: ClientTransport {
         var paths: [String] = []
         let failMailbox: Bool

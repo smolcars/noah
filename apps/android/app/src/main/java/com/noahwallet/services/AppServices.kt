@@ -506,6 +506,7 @@ class AppServices private constructor(private val context: Context) {
 
     /** Called holding [startup]. */
     private suspend fun setUpServer() {
+        val returning = registration.state.isRegisteredWithServer == true
         registration.ensureRegistered()
         com.noahwallet.recurring.RecurringRuntime.shared(context).foreground()
         reconcileBackupTriggers()
@@ -517,6 +518,7 @@ class AppServices private constructor(private val context: Context) {
             sendBackupSetting()
             registration.reportLastLogin()
             started = true
+            if (returning) registration.refreshProfile()
         }
     }
 

@@ -717,6 +717,21 @@ async fn discard_reservation(store: &LnurlPayReceiveStore, id: Uuid, pubkey: &st
     }
 }
 
+async fn lnurl_pay_metadata(
+    address: &str,
+    avatar_type: &str,
+    seed: i64,
+) -> Result<String, ApiError> {
+    let mut entries = vec![
+        ("text/identifier", address.to_owned()),
+        ("text/plain", format!("Paying satoshis to {address}")),
+    ];
+    if let Some(avatar) = crate::avatar::profile(avatar_type, seed).await {
+        entries.push(("image/png;base64", avatar.image_base64));
+    }
+    serde_json::to_string(&entries).map_err(|e| ApiError::SerializeErr(e.to_string()))
+}
+
 /// Handles LNURL-pay requests.
 ///
 /// This endpoint manages the two-step LNURL-pay flow. The first request (without an amount)
@@ -770,14 +785,8 @@ pub async fn lnurlp_request(
     }
 
     if query.amount.is_none() {
-        let metadata = serde_json::json!([
-            ["text/identifier", lightning_address],
-            [
-                "text/plain",
-                format!("Paying satoshis to {}", lightning_address)
-            ]
-        ])
-        .to_string();
+        let metadata =
+            lnurl_pay_metadata(&lightning_address, &user.avatar_type, user.avatar_seed).await?;
 
         // Advertise payer data and comments only while the callback could pass them on.
         let receive_metadata_available = state.config.lnurl_pay_receive_metadata_advertised
@@ -1306,6 +1315,7 @@ pub async fn register(
             lightning_address: user.lightning_address,
             nostr_pubkey: user.nostr_pubkey,
             display_name: user.display_name,
+            avatar: crate::avatar::profile(&user.avatar_type, user.avatar_seed).await,
             email: user.email,
             is_email_verified: user.is_email_verified,
             user_status: user.status,
@@ -1341,31 +1351,34 @@ pub async fn register(
     )
     .await;
 
-    if let Err(e) = result {
-        tx.rollback().await?;
-        // Another first registration of this key got in between the lookup and the insert, so
-        // the user exists now: start over and answer as for a registered user.
-        if user_repo.exists_by_pubkey(&auth_payload.key).await? {
-            return Box::pin(register(
-                State(state),
-                Extension(auth_payload),
-                event,
-                Json(payload),
-            ))
-            .await;
+    let seed = match result {
+        Ok(seed) => seed,
+        Err(e) => {
+            tx.rollback().await?;
+            // Another first registration of this key got in between the lookup and the insert, so
+            // the user exists now: start over and answer as for a registered user.
+            if user_repo.exists_by_pubkey(&auth_payload.key).await? {
+                return Box::pin(register(
+                    State(state),
+                    Extension(auth_payload),
+                    event,
+                    Json(payload),
+                ))
+                .await;
+            }
+            if e.is::<crate::db::user_repo::LightningAddressTakenError>() {
+                return Err(ApiError::InvalidArgument(
+                    "Lightning address already taken".to_string(),
+                ));
+            }
+            if e.is::<crate::db::user_repo::DuplicateArkAddressError>() {
+                return Err(ApiError::InvalidArgument(
+                    "Ark address already taken".to_string(),
+                ));
+            }
+            return Err(e.into());
         }
-        if e.is::<crate::db::user_repo::LightningAddressTakenError>() {
-            return Err(ApiError::InvalidArgument(
-                "Lightning address already taken".to_string(),
-            ));
-        }
-        if e.is::<crate::db::user_repo::DuplicateArkAddressError>() {
-            return Err(ApiError::InvalidArgument(
-                "Ark address already taken".to_string(),
-            ));
-        }
-        return Err(e.into());
-    }
+    };
 
     if let Some(device_info) = payload.device_info {
         DeviceRepository::upsert(&mut tx, &auth_payload.key, &device_info).await?;
@@ -1380,6 +1393,7 @@ pub async fn register(
         lightning_address: Some(ln_address),
         nostr_pubkey: None,
         display_name: None,
+        avatar: crate::avatar::profile(crate::types::BOAT_TYPE, seed).await,
         email: None,
         is_email_verified: false,
         user_status: UserStatus::Active,
@@ -1595,6 +1609,22 @@ pub async fn verify_email(
 #[cfg(test)]
 mod lnurl_pay_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn discovery_keeps_text_when_the_picture_cannot_be_rendered() {
+        for (kind, seed) in [("future_avatar", 1), (crate::types::BOAT_TYPE, -1)] {
+            let metadata = lnurl_pay_metadata("boat@localhost", kind, seed)
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&metadata).unwrap(),
+                serde_json::json!([
+                    ["text/identifier", "boat@localhost"],
+                    ["text/plain", "Paying satoshis to boat@localhost"],
+                ])
+            );
+        }
+    }
 
     fn sensitive(payer_data: Option<&str>, comment: Option<&str>) -> LnurlPaySensitiveQuery {
         LnurlPaySensitiveQuery {

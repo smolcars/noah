@@ -11,15 +11,16 @@ use crate::wide_event::WideEventHandle;
 // use crate::push::{PushNotificationData, send_push_notification};
 use crate::s3_client::S3BackupClient;
 use crate::types::{
-    AuthorizeMailboxPayload, BackupInfo, BackupObjectDownloadResponse, BackupObjectInfo,
-    BackupSettingsPayload, CompleteBackupUploadPayload, CompleteUploadPayload,
+    AuthorizeMailboxPayload, BOAT_SEEDS, BOAT_TYPE, BackupInfo, BackupObjectDownloadResponse,
+    BackupObjectInfo, BackupSettingsPayload, CompleteBackupUploadPayload, CompleteUploadPayload,
     DefaultSuccessPayload, DeleteBackupObjectPayload, DeleteBackupPayload, DownloadUrlResponse,
-    GetBackupObjectDownloadPayload, GetDownloadUrlPayload, HeartbeatResponsePayload,
-    InitiateBackupUploadPayload, InitiateBackupUploadResponse, LightningAddressSuggestionsPayload,
-    LightningAddressSuggestionsResponse, LightningIdentityResponse,
-    LnurlPayReceiveMetadataListPayload, LnurlPayReceiveMetadataListResponse,
-    ReportJobStatusPayload, ReportLastLoginPayload, ReportStatus, SubmitInvoicePayload,
-    SubmitSupportTicketPayload, SubmitSupportTicketResponse, SyncRecurringPaymentsPayload,
+    GenerateAvatarPayload, GetBackupObjectDownloadPayload, GetDownloadUrlPayload,
+    HeartbeatResponsePayload, InitiateBackupUploadPayload, InitiateBackupUploadResponse,
+    LightningAddressSuggestionsPayload, LightningAddressSuggestionsResponse,
+    LightningIdentityResponse, LnurlPayReceiveMetadataListPayload,
+    LnurlPayReceiveMetadataListResponse, ProfileAvatar, ReportJobStatusPayload,
+    ReportLastLoginPayload, ReportStatus, SubmitInvoicePayload, SubmitSupportTicketPayload,
+    SubmitSupportTicketResponse, SyncRecurringPaymentsPayload, UpdateAvatarPayload,
     UpdateLightningIdentityPayload, UpdateProfilePayload, UserInfoResponse, UserStatus,
     is_valid_ln_username, normalize_nostr_pubkey,
 };
@@ -482,6 +483,7 @@ pub async fn get_user_info(
         lightning_address,
         nostr_pubkey: user.nostr_pubkey,
         display_name: user.display_name,
+        avatar: crate::avatar::profile(&user.avatar_type, user.avatar_seed).await,
         email: user.email,
         user_status: user.status,
     }))
@@ -549,6 +551,74 @@ pub async fn update_lightning_identity(
         lightning_address,
         nostr_pubkey,
     }))
+}
+
+/// Generate an unreserved avatar preview without changing the current profile.
+#[utoipa::path(
+    post, path = "/v0/avatar/generate",
+    description = "Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.",
+    request_body = GenerateAvatarPayload,
+    responses(
+        (status = 200, description = "Success", body = ProfileAvatar),
+        (status = 400, description = "Invalid input (ApiError), or malformed JSON/query (plain text)", content((crate::types::ApiErrorResponse = "application/json"), (String = "text/plain"))),
+        (status = 413, description = "Request body too large", body = String, content_type = "text/plain"),
+        (status = 415, description = "Expected application/json", body = String, content_type = "text/plain"),
+        (status = 422, description = "JSON does not match the request payload", body = String, content_type = "text/plain"),
+        (status = 401, description = "Missing, invalid or expired credentials; or user is not registered", body = crate::types::ApiErrorResponse),
+        (status = 429, description = "IP rate limit exceeded", body = String, content_type = "text/plain"),
+        (status = 500, description = "Internal server error", body = crate::types::ApiErrorResponse),
+    ),
+    security(("bearer" = [])),
+)]
+pub async fn generate_avatar(
+    State(state): State<AppState>,
+    Json(payload): Json<GenerateAvatarPayload>,
+) -> Result<Json<ProfileAvatar>, ApiError> {
+    if payload.avatar_type != BOAT_TYPE {
+        return Err(ApiError::InvalidArgument("Unsupported avatar type".into()));
+    }
+    let seed = UserRepository::new(&state.db_pool)
+        .available_avatar_seed()
+        .await?;
+    let avatar = crate::avatar::profile(BOAT_TYPE, seed)
+        .await
+        .ok_or_else(|| ApiError::ServerErr("Could not render avatar".into()))?;
+    Ok(Json(avatar))
+}
+
+/// Save the chosen avatar without modifying other profile fields.
+#[utoipa::path(
+    post, path = "/v0/avatar/update",
+    description = "Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.",
+    request_body = UpdateAvatarPayload,
+    responses(
+        (status = 200, description = "Success", body = DefaultSuccessPayload),
+        (status = 400, description = "Invalid input (ApiError), or malformed JSON/query (plain text)", content((crate::types::ApiErrorResponse = "application/json"), (String = "text/plain"))),
+        (status = 409, description = "Avatar already in use", body = crate::types::ApiErrorResponse),
+        (status = 413, description = "Request body too large", body = String, content_type = "text/plain"),
+        (status = 415, description = "Expected application/json", body = String, content_type = "text/plain"),
+        (status = 422, description = "JSON does not match the request payload", body = String, content_type = "text/plain"),
+        (status = 401, description = "Missing, invalid or expired credentials; or user is not registered", body = crate::types::ApiErrorResponse),
+        (status = 429, description = "IP rate limit exceeded", body = String, content_type = "text/plain"),
+        (status = 500, description = "Internal server error", body = crate::types::ApiErrorResponse),
+    ),
+    security(("bearer" = [])),
+)]
+pub async fn update_avatar(
+    State(state): State<AppState>,
+    Extension(auth): Extension<AuthenticatedUser>,
+    Json(payload): Json<UpdateAvatarPayload>,
+) -> Result<Json<DefaultSuccessPayload>, ApiError> {
+    if payload.avatar_type != BOAT_TYPE || !(0..BOAT_SEEDS).contains(&payload.avatar_seed) {
+        return Err(ApiError::InvalidArgument("Invalid avatar".into()));
+    }
+    if !UserRepository::new(&state.db_pool)
+        .update_avatar(&auth.key, payload.avatar_seed)
+        .await?
+    {
+        return Err(ApiError::Conflict("Avatar already in use".into()));
+    }
+    Ok(Json(DefaultSuccessPayload { success: true }))
 }
 
 /// Updates a user's profile fields.

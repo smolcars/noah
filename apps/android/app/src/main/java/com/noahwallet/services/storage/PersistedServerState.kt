@@ -1,5 +1,7 @@
 package com.noahwallet.services.storage
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
@@ -17,6 +19,7 @@ data class PersistedServerState(
     val isMailboxAuthorizationEnabled: Boolean? = null,
     val lastReportedDeviceFingerprint: String? = null,
     val lastDeviceReportAt: Double? = null,
+    val avatarBase64: String? = null,
 ) {
     companion object {
         const val key = "server-storage"
@@ -61,8 +64,14 @@ class ServerStateStorage(
     constructor(settings: SettingsStorage) : this(settings::string, { key, value -> settings.set(value, key) })
     val state: PersistedServerState get() = synchronized(lock) { PersistedServerState.decode(read(PersistedServerState.key)) }
 
+    private val avatar by lazy { MutableStateFlow(state.avatarBase64) }
+    val avatarChanges get() = synchronized(lock) { avatar.asStateFlow() }
+
     fun update(mutation: (PersistedServerState) -> PersistedServerState): PersistedServerState = synchronized(lock) {
-        mutation(state).also { write(PersistedServerState.key, PersistedServerState.encode(it)) }
+        mutation(state).also {
+            write(PersistedServerState.key, PersistedServerState.encode(it))
+            avatar.value = it.avatarBase64
+        }
     }
 
     fun setDisplayName(name: String) = synchronized(lock) {

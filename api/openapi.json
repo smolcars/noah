@@ -400,6 +400,17 @@
         ],
         "type": "object"
       },
+      "GenerateAvatarPayload": {
+        "properties": {
+          "avatar_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "avatar_type"
+        ],
+        "type": "object"
+      },
       "GetBackupObjectDownloadPayload": {
         "properties": {
           "backup_id": {
@@ -1308,6 +1319,27 @@
         ],
         "type": "object"
       },
+      "ProfileAvatar": {
+        "properties": {
+          "avatar_seed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "avatar_type": {
+            "type": "string"
+          },
+          "image_base64": {
+            "description": "A square 128 px PNG in standard base64.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "avatar_type",
+          "avatar_seed",
+          "image_base64"
+        ],
+        "type": "object"
+      },
       "PushProvider": {
         "description": "The service that delivers to a raw device token.",
         "enum": [
@@ -1449,6 +1481,30 @@
       "RegisterResponse": {
         "description": "Represents the response for an user registration.",
         "properties": {
+          "avatar": {
+            "properties": {
+              "avatar_seed": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "avatar_type": {
+                "type": "string"
+              },
+              "image_base64": {
+                "description": "A square 128 px PNG in standard base64.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "avatar_type",
+              "avatar_seed",
+              "image_base64"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "display_name": {
             "description": "The user's optional display name.",
             "type": [
@@ -1779,6 +1835,22 @@
         ],
         "type": "object"
       },
+      "UpdateAvatarPayload": {
+        "properties": {
+          "avatar_seed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "avatar_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "avatar_type",
+          "avatar_seed"
+        ],
+        "type": "object"
+      },
       "UpdateLightningIdentityPayload": {
         "description": "Defines the payload for atomically configuring a hosted Lightning identity.",
         "properties": {
@@ -1830,6 +1902,30 @@
       "UserInfoResponse": {
         "description": "Represents the response for a user's information.",
         "properties": {
+          "avatar": {
+            "properties": {
+              "avatar_seed": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "avatar_type": {
+                "type": "string"
+              },
+              "image_base64": {
+                "description": "A square 128 px PNG in standard base64.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "avatar_type",
+              "avatar_seed",
+              "image_base64"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "display_name": {
             "description": "The user's optional display name.",
             "type": [
@@ -2290,6 +2386,240 @@
         },
         "tags": [
           "public_api_v0"
+        ]
+      }
+    },
+    "/v0/avatar/generate": {
+      "post": {
+        "description": "Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.",
+        "operationId": "generate_avatar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateAvatarPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileAvatar"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Invalid input (ApiError), or malformed JSON/query (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired credentials; or user is not registered"
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "415": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Expected application/json"
+          },
+          "422": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "JSON does not match the request payload"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "IP rate limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Generate an unreserved avatar preview without changing the current profile.",
+        "tags": [
+          "gated_api_v0"
+        ]
+      }
+    },
+    "/v0/avatar/update": {
+      "post": {
+        "description": "Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.",
+        "operationId": "update_avatar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAvatarPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultSuccessPayload"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Invalid input (ApiError), or malformed JSON/query (plain text)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired credentials; or user is not registered"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Avatar already in use"
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Request body too large"
+          },
+          "415": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Expected application/json"
+          },
+          "422": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "JSON does not match the request payload"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "IP rate limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Internal server error"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save the chosen avatar without modifying other profile fields.",
+        "tags": [
+          "gated_api_v0"
         ]
       }
     },

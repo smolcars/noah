@@ -21,6 +21,7 @@ class ServerRegistration(
     private val mailboxAuthorization: suspend (Long) -> AuthorizeMailboxPayload = { throw ServerFailure("""Wallet unavailable""") },
 ) {
     val state get() = storage.state
+    val avatarChanges by lazy { storage.avatarChanges }
     private val version = MutableStateFlow<AppVersionInfo?>(null)
     val versionChanges = version.asStateFlow()
     val versionInfo get() = version.value
@@ -57,7 +58,8 @@ class ServerRegistration(
         // Write profile first so a failed write leaves registration retryable.
         storage.setDisplayName(response.displayName ?: "")
         storage.update { it.copy(isRegisteredWithServer = true, lightningAddress = response.lightningAddress,
-            nostrPubkey = response.nostrPubkey, isBackupEnabled = true, emailAddress = response.email,
+            nostrPubkey = response.nostrPubkey, avatarBase64 = response.avatar?.imageBase64,
+            isBackupEnabled = true, emailAddress = response.email,
             isEmailVerified = response.isEmailVerified, lastReportedDeviceFingerprint = DeviceInfo.fingerprint(info),
             lastDeviceReportAt = now().toDouble()) }
     }
@@ -102,7 +104,7 @@ class ServerRegistration(
     suspend fun resetRegistration() = registration.withLock { clearRegistration() }
 
     private fun clearRegistration() {
-        storage.update { it.copy(isRegisteredWithServer = false, lightningAddress = null, nostrPubkey = null,
+        storage.update { it.copy(isRegisteredWithServer = false, lightningAddress = null, nostrPubkey = null, avatarBase64 = null,
             isBackupEnabled = false, emailAddress = null, isEmailVerified = false, isEmailPromptDismissed = false,
             mailboxAuthorizationExpiry = null, lastReportedDeviceFingerprint = null, lastDeviceReportAt = null) }
     }
@@ -170,8 +172,28 @@ class ServerRegistration(
     }
 
     suspend fun refreshProfile() {
+        val previous = state.avatarBase64
         val info = V0UserInfoClient(client).getUserInfo().value()
-        storage.update { it.copy(emailAddress = info.email, nostrPubkey = info.nostrPubkey) }
+        storage.update {
+            // A late refresh must not undo a picture saved while the request was in flight.
+            val image = if (it.avatarBase64 == previous) info.avatar?.imageBase64 else null
+            it.copy(emailAddress = info.email, nostrPubkey = info.nostrPubkey, avatarBase64 = image ?: it.avatarBase64)
+        }
+    }
+
+    suspend fun generateAvatar(): ProfileAvatar =
+        V0AvatarGenerateClient(client).generateAvatar(GenerateAvatarPayload(avatarType = "boat_v1")).value()
+
+    /** A preview can be claimed by another account before Save. */
+    suspend fun saveAvatar(preview: ProfileAvatar): Boolean {
+        try {
+            V0AvatarUpdateClient(client).updateAvatar(UpdateAvatarPayload(preview.avatarSeed, preview.avatarType)).value()
+        } catch (failure: ServerFailure) {
+            if (failure.status == 409) return false
+            throw failure
+        }
+        storage.update { it.copy(avatarBase64 = preview.imageBase64) }
+        return true
     }
 
     private fun verifiedEmail(email: String) { storage.update { it.copy(emailAddress = email, isEmailVerified = true) } }

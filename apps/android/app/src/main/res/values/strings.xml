@@ -72,6 +72,7 @@
   <string name="gt_15ea390b9d935697">"Another Lightning payment is still in progress. Try again once it completes."</string>
   <string name="gt_c4e9b3d10877c72c">"Another wallet"</string>
   <string name="gt_75ff3fb1ac6ce5d1">"Anyone with this phone could see your phrase. Set a screen lock in Settings to protect it."</string>
+  <string name="gt_b7cd1d2238e7a9f5">"Anyone with your Lightning address can see this picture."</string>
   <string name="gt_0d04bfeb7d64b71c">"App"</string>
   <string name="gt_b0d015fdadc38e33">"App lock"</string>
   <string name="gt_3907fa7f80722a6f">"Appearance"</string>
@@ -296,6 +297,7 @@
   <string name="gt_22dad4fc40178cdc">"Couldn\'t export transactions. Please try again."</string>
   <string name="gt_f41da471fbfdefcb">"Couldn\'t finish setup. Please try again."</string>
   <string name="gt_1d8505ecfe54e3ec">"Couldn\'t finish wallet recovery. Your wallet files have been kept. Please try again."</string>
+  <string name="gt_e294278b86d55aad">"Couldn\'t generate a picture. Try again."</string>
   <string name="gt_75433c45038e4e69">"Couldn\'t list backups."</string>
   <string name="gt_64b871562593e23b">"Couldn\'t load a Noah wallet address. Try again when the wallet is ready."</string>
   <string name="gt_28c0fd81cb2b2864">"Couldn\'t load a deposit address. Close and try again when the wallet is ready."</string>
@@ -322,6 +324,7 @@
   <string name="gt_e25b19f7d22a2fdf">"Couldn\'t save debug setting."</string>
   <string name="gt_a23e74658fe15a8e">"Couldn\'t save this payment. Try again."</string>
   <string name="gt_f86a26a2b4cac899">"Couldn\'t save your name."</string>
+  <string name="gt_d78c8d8079b2eb8f">"Couldn\'t save your picture. Try again."</string>
   <string name="gt_de1c8e4d260f4c2f">"Couldn\'t save your preference."</string>
   <string name="gt_2ad14a344060b310">"Couldn\'t update backup settings."</string>
   <string name="gt_395881a9f3636129">"Couldn\'t update mailbox notifications."</string>
@@ -1015,6 +1018,7 @@
   <string name="gt_ba445cff3898a3f2">"Privacy policy"</string>
   <string name="gt_c8e3e92a62ecf181">"Processing"</string>
   <string name="gt_d696a35bdd1883da">"Profile"</string>
+  <string name="gt_a7acc4ebae2c0014">"Profile picture"</string>
   <string name="gt_4664827f8e890192">"Progress"</string>
   <string name="gt_93b6be13bec28482">"Progress exits"</string>
   <string name="gt_cca0f88917e1a64a">"Proof of payment"</string>
@@ -1237,6 +1241,7 @@
   <string name="gt_93749012e2444865">"Show recovery phrase"</string>
   <string name="gt_d8425d416f6d496d">"Show wallet balance"</string>
   <string name="gt_07f7360db556274d">"Shown to people you pay."</string>
+  <string name="gt_317cb3a7efadd989">"Shuffle"</string>
   <string name="gt_6e65049bf16d9dc9">"Signed transaction size"</string>
   <string name="gt_99eb08cbad43b0c6">"Signet"</string>
   <string name="gt_4f5664161ec4f520">"Signing with Ark"</string>
@@ -1397,6 +1402,7 @@
   <string name="gt_154bf57eb2583196">"This phone"</string>
   <string name="gt_dbf64e9803529181">"This phone’s on-chain wallet"</string>
   <string name="gt_40db1d4d49d0c277">"This phrase couldn\'t unlock the backup, or the backup is damaged. Check all 12 or 24 words and their order."</string>
+  <string name="gt_0defe7989b1d42e9">"This picture is already taken. Shuffle again."</string>
   <string name="gt_7d13ecdf60d28aa9">"This place may require another payment app"</string>
   <string name="gt_44f3e818daadd169">"This place provided an invalid link."</string>
   <string name="gt_cd13ab1455231d56">"This recipient accepts at least %1$s."</string>

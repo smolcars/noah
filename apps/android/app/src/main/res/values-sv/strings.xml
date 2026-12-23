@@ -72,6 +72,7 @@
   <string name="gt_15ea390b9d935697">"En annan Lightning-betalning pågår fortfarande. Försök igen när den är klar."</string>
   <string name="gt_c4e9b3d10877c72c">"En annan plånbok"</string>
   <string name="gt_75ff3fb1ac6ce5d1">"Den som har telefonen kan se din fras. Ställ in ett skärmlås i Inställningar för att skydda den."</string>
+  <string name="gt_b7cd1d2238e7a9f5">"Anyone with your Lightning address can see this picture."</string>
   <string name="gt_0d04bfeb7d64b71c">"App"</string>
   <string name="gt_b0d015fdadc38e33">"Applås"</string>
   <string name="gt_3907fa7f80722a6f">"Utseende"</string>
@@ -296,6 +297,7 @@
   <string name="gt_22dad4fc40178cdc">"Kunde inte exportera transaktioner. Försök igen."</string>
   <string name="gt_f41da471fbfdefcb">"Det gick inte att slutföra konfigurationen. Försök igen."</string>
   <string name="gt_1d8505ecfe54e3ec">"Kunde inte slutföra återställningen av plånboken. Dina plånboksfiler finns kvar. Försök igen."</string>
+  <string name="gt_e294278b86d55aad">"Couldn\'t generate a picture. Try again."</string>
   <string name="gt_75433c45038e4e69">"Kunde inte lista säkerhetskopior."</string>
   <string name="gt_64b871562593e23b">"Kunde inte läsa in en adress till Noah-plånboken. Försök igen när plånboken är redo."</string>
   <string name="gt_28c0fd81cb2b2864">"Kunde inte läsa in en insättningsadress. Stäng och försök igen när plånboken är redo."</string>
@@ -322,6 +324,7 @@
   <string name="gt_e25b19f7d22a2fdf">"Kunde inte spara felsökningsinställningen."</string>
   <string name="gt_a23e74658fe15a8e">"Kunde inte spara betalningen. Försök igen."</string>
   <string name="gt_f86a26a2b4cac899">"Det gick inte att spara ditt namn."</string>
+  <string name="gt_d78c8d8079b2eb8f">"Couldn\'t save your picture. Try again."</string>
   <string name="gt_de1c8e4d260f4c2f">"Kunde inte spara ditt val."</string>
   <string name="gt_2ad14a344060b310">"Kunde inte uppdatera inställningarna för säkerhetskopiering."</string>
   <string name="gt_395881a9f3636129">"Kunde inte uppdatera aviseringarna för brevlådan."</string>
@@ -1015,6 +1018,7 @@
   <string name="gt_ba445cff3898a3f2">"Integritetspolicy"</string>
   <string name="gt_c8e3e92a62ecf181">"Behandlas"</string>
   <string name="gt_d696a35bdd1883da">"Profil"</string>
+  <string name="gt_a7acc4ebae2c0014">"Profile picture"</string>
   <string name="gt_4664827f8e890192">"Gå vidare"</string>
   <string name="gt_93b6be13bec28482">"Gå vidare med nöduttag"</string>
   <string name="gt_cca0f88917e1a64a">"Betalningsbevis"</string>
@@ -1237,6 +1241,7 @@
   <string name="gt_93749012e2444865">"Visa återställningsfras"</string>
   <string name="gt_d8425d416f6d496d">"Visa plånbokens saldo"</string>
   <string name="gt_07f7360db556274d">"Visas för dem du betalar."</string>
+  <string name="gt_317cb3a7efadd989">"Shuffle"</string>
   <string name="gt_6e65049bf16d9dc9">"Den signerade transaktionens storlek"</string>
   <string name="gt_99eb08cbad43b0c6">"Signet"</string>
   <string name="gt_4f5664161ec4f520">"Signerar med Ark"</string>
@@ -1397,6 +1402,7 @@
   <string name="gt_154bf57eb2583196">"Den här telefonen"</string>
   <string name="gt_dbf64e9803529181">"Den här telefonens plånbok på blockkedjan"</string>
   <string name="gt_40db1d4d49d0c277">"Det gick inte att låsa upp säkerhetskopian med den här frasen, eller så är säkerhetskopian skadad. Kontrollera alla 12 eller 24 ord och deras ordning."</string>
+  <string name="gt_0defe7989b1d42e9">"This picture is already taken. Shuffle again."</string>
   <string name="gt_7d13ecdf60d28aa9">"Det här stället kan kräva en annan betalapp"</string>
   <string name="gt_44f3e818daadd169">"Den här platsen angav en ogiltig länk."</string>
   <string name="gt_cd13ab1455231d56">"Den här mottagaren accepterar minst %1$s."</string>

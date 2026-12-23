@@ -1620,3 +1620,124 @@ async fn test_register_rejects_address_on_another_domain() {
     .await;
     assert_eq!(status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn avatar_preview_save_rename_and_lightning_metadata() {
+    use crate::types::{BOAT_SEEDS, BOAT_TYPE};
+
+    let (app, state, _guard) = setup_test_app().await;
+    let token = TestUser::new().access_token(&state);
+    let post = async |path: &str, payload: serde_json::Value, expected: StatusCode| {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(http::Method::POST)
+                    .uri(path)
+                    .header(http::header::CONTENT_TYPE, "application/json")
+                    .header(http::header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(
+            status,
+            expected,
+            "{path}: {}",
+            String::from_utf8_lossy(&bytes)
+        );
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()
+    };
+    let ok = StatusCode::OK;
+    let bad = StatusCode::BAD_REQUEST;
+    let registered = post(
+        "/v0/register",
+        json!({"ln_address":"captain@localhost"}),
+        ok,
+    )
+    .await;
+    let original = &registered["avatar"];
+    assert_eq!(original["avatar_type"], BOAT_TYPE);
+    post("/v0/update_profile", json!({"display_name": "Sailor"}), ok).await;
+    let preview = post("/v0/avatar/generate", json!({"avatar_type": BOAT_TYPE}), ok).await;
+    assert_ne!(preview["avatar_seed"], original["avatar_seed"]);
+    assert_eq!(
+        &post("/v0/user_info", json!({}), ok).await["avatar"],
+        original
+    );
+    post(
+        "/v0/avatar/update",
+        json!({"avatar_type": BOAT_TYPE, "avatar_seed": preview["avatar_seed"]}),
+        ok,
+    )
+    .await;
+    post(
+        "/v0/avatar/generate",
+        json!({"avatar_type":"unsupported"}),
+        bad,
+    )
+    .await;
+    for (kind, seed) in [("unsupported", 0), (BOAT_TYPE, -1), (BOAT_TYPE, BOAT_SEEDS)] {
+        post(
+            "/v0/avatar/update",
+            json!({"avatar_type":kind, "avatar_seed":seed}),
+            bad,
+        )
+        .await;
+    }
+    post(
+        "/v0/update_lightning_identity",
+        json!({"username":"sailor"}),
+        ok,
+    )
+    .await;
+    for path in ["/v0/register", "/v0/user_info"] {
+        let profile = post(path, json!({}), ok).await;
+        assert_eq!(profile["avatar"], preview);
+        assert_eq!(profile["display_name"], "Sailor");
+        assert_eq!(profile["lightning_address"], "sailor@localhost");
+    }
+
+    // Reusing the old address does not transfer the picture to its next owner.
+    let next = TestUser::new_with_key(&[0x25; 32]);
+    let status = register(
+        &app,
+        &next.access_token(&state),
+        json!({"ln_address":"captain@localhost"}),
+    )
+    .await;
+    assert_eq!(status, ok);
+    let owner = UserRepository::new(&state.db_pool)
+        .find_by_lightning_address("captain@localhost")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_ne!(owner.avatar_seed, preview["avatar_seed"]);
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/.well-known/lnurlp/sailor")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), ok);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert!(body.len() < 64 * 1024);
+    let discovery: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let entries: serde_json::Value =
+        serde_json::from_str(discovery["metadata"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        entries,
+        json!([
+            ["text/identifier", "sailor@localhost"],
+            ["text/plain", "Paying satoshis to sailor@localhost"],
+            ["image/png;base64", preview["image_base64"]]
+        ])
+    );
+}

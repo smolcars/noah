@@ -63,6 +63,7 @@ final class ServerRegistration {
     func apply(_ response: Components.Schemas.RegisterResponse, device: Components.Schemas.DeviceInfo) throws {
         try update {
             $0.isRegisteredWithServer = true
+            $0.avatarBase64 = response.avatar?.imageBase64
             $0.lightningAddress = response.lightningAddress
             $0.nostrPubkey = response.nostrPubkey
             $0.isBackupEnabled = true
@@ -122,6 +123,7 @@ final class ServerRegistration {
     func resetRegistration() throws {
         try update {
             $0.isRegisteredWithServer = false
+            $0.avatarBase64 = nil
             $0.lightningAddress = nil
             $0.nostrPubkey = nil
             $0.isBackupEnabled = false
@@ -230,8 +232,27 @@ final class ServerRegistration {
     }
 
     func refreshProfile() async throws {
+        let previous = state.avatarBase64
         let info = try await client.getUserInfo().ok.body.json
-        try update { $0.emailAddress = info.email; $0.nostrPubkey = info.nostrPubkey }
+        try update {
+            $0.emailAddress = info.email
+            $0.nostrPubkey = info.nostrPubkey
+            // A late refresh must not undo a picture saved while the request was in flight.
+            if $0.avatarBase64 == previous, let image = info.avatar?.imageBase64 { $0.avatarBase64 = image }
+        }
+    }
+
+    func generateAvatar() async throws -> Components.Schemas.ProfileAvatar {
+        try await client.generateAvatar(body: .json(.init(avatarType: "boat_v1"))).ok.body.json
+    }
+
+    /// A preview can be claimed by another account before Save.
+    func saveAvatar(_ preview: Components.Schemas.ProfileAvatar) async throws -> Bool {
+        let result = try await client.updateAvatar(body: .json(.init(avatarSeed: preview.avatarSeed, avatarType: preview.avatarType)))
+        if case .conflict = result { return false }
+        _ = try result.ok
+        try update { $0.avatarBase64 = preview.imageBase64 }
+        return true
     }
 
     private func verifiedEmail(_ email: String) throws {

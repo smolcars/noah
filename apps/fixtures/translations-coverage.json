@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1644,
-  "sourceKeys": 1688,
+  "catalogEntries": 1650,
+  "sourceKeys": 1694,
   "coverage": {
     "ios": {
       "used": [
@@ -75,6 +75,7 @@
         "Another Lightning payment is still in progress. Try again once it completes.",
         "Another wallet",
         "Anyone with this phone could see your phrase. Set a screen lock in Settings to protect it.",
+        "Anyone with your Lightning address can see this picture.",
         "App",
         "App lock",
         "Appearance",
@@ -277,6 +278,7 @@
         "Couldn't delete backup.",
         "Couldn't delete wallet. Restart Noah and try again.",
         "Couldn't export transactions. Please try again.",
+        "Couldn't generate a picture. Try again.",
         "Couldn't list backups.",
         "Couldn't load a Noah wallet address. Try again when the wallet is ready.",
         "Couldn't load a deposit address. Close and try again when the wallet is ready.",
@@ -297,6 +299,7 @@
         "Couldn't save auto-board preference.",
         "Couldn't save debug setting.",
         "Couldn't save your name.",
+        "Couldn't save your picture. Try again.",
         "Couldn't save your preference.",
         "Couldn't update backup settings.",
         "Couldn't update mailbox notifications.",
@@ -890,6 +893,7 @@
         "Privacy policy",
         "Processing",
         "Profile",
+        "Profile picture",
         "Progress",
         "Progress exits",
         "Proof of payment",
@@ -1082,6 +1086,7 @@
         "Show less",
         "Show wallet balance",
         "Shown to people you pay.",
+        "Shuffle",
         "Signed transaction size",
         "Signet",
         "Signing with Ark",
@@ -1231,6 +1236,7 @@
         "This phone",
         "This phone’s on-chain wallet",
         "This phrase couldn't unlock the backup, or the backup is damaged. Check all 12 or 24 words and their order.",
+        "This picture is already taken. Shuffle again.",
         "This place may require another payment app",
         "This recipient accepts at least {amount}.",
         "This recipient accepts at most {amount}.",
@@ -1487,10 +1493,38 @@
         "₿1 = 1 sat."
       ],
       "untranslated": {
-        "es": [],
-        "ja": [],
-        "ko": [],
-        "sv": []
+        "es": [
+          "gt_0defe7989b1d42e9",
+          "gt_317cb3a7efadd989",
+          "gt_a7acc4ebae2c0014",
+          "gt_b7cd1d2238e7a9f5",
+          "gt_d78c8d8079b2eb8f",
+          "gt_e294278b86d55aad"
+        ],
+        "ja": [
+          "gt_0defe7989b1d42e9",
+          "gt_317cb3a7efadd989",
+          "gt_a7acc4ebae2c0014",
+          "gt_b7cd1d2238e7a9f5",
+          "gt_d78c8d8079b2eb8f",
+          "gt_e294278b86d55aad"
+        ],
+        "ko": [
+          "gt_0defe7989b1d42e9",
+          "gt_317cb3a7efadd989",
+          "gt_a7acc4ebae2c0014",
+          "gt_b7cd1d2238e7a9f5",
+          "gt_d78c8d8079b2eb8f",
+          "gt_e294278b86d55aad"
+        ],
+        "sv": [
+          "gt_0defe7989b1d42e9",
+          "gt_317cb3a7efadd989",
+          "gt_a7acc4ebae2c0014",
+          "gt_b7cd1d2238e7a9f5",
+          "gt_d78c8d8079b2eb8f",
+          "gt_e294278b86d55aad"
+        ]
       }
     },
     "android": {
@@ -1562,6 +1596,7 @@
         "Another Lightning payment is still in progress. Try again once it completes.",
         "Another wallet",
         "Anyone with this phone could see your phrase. Set a screen lock in Settings to protect it.",
+        "Anyone with your Lightning address can see this picture.",
         "App",
         "App lock",
         "Appearance",
@@ -1761,6 +1796,7 @@
         "Couldn't export transactions. Please try again.",
         "Couldn't finish setup. Please try again.",
         "Couldn't finish wallet recovery. Your wallet files have been kept. Please try again.",
+        "Couldn't generate a picture. Try again.",
         "Couldn't list backups.",
         "Couldn't load a Noah wallet address. Try again when the wallet is ready.",
         "Couldn't load a deposit address. Close and try again when the wallet is ready.",
@@ -1786,6 +1822,7 @@
         "Couldn't save auto-board preference.",
         "Couldn't save this payment. Try again.",
         "Couldn't save your name.",
+        "Couldn't save your picture. Try again.",
         "Couldn't save your preference.",
         "Couldn't update backup settings.",
         "Couldn't update mailbox notifications.",
@@ -2384,6 +2421,7 @@
         "Privacy policy",
         "Processing",
         "Profile",
+        "Profile picture",
         "Progress",
         "Progress exits",
         "Proof of payment",
@@ -2579,6 +2617,7 @@
         "Show recovery phrase",
         "Show wallet balance",
         "Shown to people you pay.",
+        "Shuffle",
         "Signed transaction size",
         "Signet",
         "Signing with Ark",
@@ -2719,6 +2758,7 @@
         "This phone",
         "This phone’s on-chain wallet",
         "This phrase couldn't unlock the backup, or the backup is damaged. Check all 12 or 24 words and their order.",
+        "This picture is already taken. Shuffle again.",
         "This place may require another payment app",
         "This place provided an invalid link.",
         "This recipient accepts at least {amount}.",
@@ -2991,10 +3031,38 @@
         "₿1 = 1 sat."
       ],
       "untranslated": {
-        "es": [],
-        "ja": [],
-        "ko": [],
-        "sv": []
+        "es": [
+          "gt_0defe7989b1d42e9",
+          "gt_317cb3a7efadd989",
+          "gt_a7acc4ebae2c0014",
+          "gt_b7cd1d2238e7a9f5",
+          "gt_d78c8d8079b2eb8f",
+          "gt_e294278b86d55aad"
+        ],
+        "ja": [
+          "gt_0defe7989b1d42e9",
+          "gt_317cb3a7efadd989",
+          "gt_a7acc4ebae2c0014",
+          "gt_b7cd1d2238e7a9f5",
+          "gt_d78c8d8079b2eb8f",
+          "gt_e294278b86d55aad"
+        ],
+        "ko": [
+          "gt_0defe7989b1d42e9",
+          "gt_317cb3a7efadd989",
+          "gt_a7acc4ebae2c0014",
+          "gt_b7cd1d2238e7a9f5",
+          "gt_d78c8d8079b2eb8f",
+          "gt_e294278b86d55aad"
+        ],
+        "sv": [
+          "gt_0defe7989b1d42e9",
+          "gt_317cb3a7efadd989",
+          "gt_a7acc4ebae2c0014",
+          "gt_b7cd1d2238e7a9f5",
+          "gt_d78c8d8079b2eb8f",
+          "gt_e294278b86d55aad"
+        ]
       }
     }
   }

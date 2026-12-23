@@ -73,6 +73,7 @@
   <string name="gt_15ea390b9d935697">"Hay otro pago de Lightning en curso. Inténtalo de nuevo cuando termine."</string>
   <string name="gt_c4e9b3d10877c72c">"Otra billetera"</string>
   <string name="gt_75ff3fb1ac6ce5d1">"Cualquiera con este teléfono podría ver tu frase. Configura un bloqueo de pantalla en Ajustes para protegerla."</string>
+  <string name="gt_b7cd1d2238e7a9f5">"Anyone with your Lightning address can see this picture."</string>
   <string name="gt_0d04bfeb7d64b71c">"Aplicación"</string>
   <string name="gt_b0d015fdadc38e33">"Bloqueo de app"</string>
   <string name="gt_3907fa7f80722a6f">"Apariencia"</string>
@@ -298,6 +299,7 @@
   <string name="gt_22dad4fc40178cdc">"No se pudieron exportar las transacciones. Inténtalo de nuevo."</string>
   <string name="gt_f41da471fbfdefcb">"No se pudo completar la configuración. Inténtalo de nuevo."</string>
   <string name="gt_1d8505ecfe54e3ec">"No se pudo completar la recuperación de la billetera. Se han conservado los archivos de tu billetera. Inténtalo de nuevo."</string>
+  <string name="gt_e294278b86d55aad">"Couldn\'t generate a picture. Try again."</string>
   <string name="gt_75433c45038e4e69">"No se pudo obtener la lista de copias de seguridad."</string>
   <string name="gt_64b871562593e23b">"No se pudo cargar una dirección de la billetera Noah. Inténtalo de nuevo cuando la billetera esté lista."</string>
   <string name="gt_28c0fd81cb2b2864">"No se pudo cargar una dirección de depósito. Cierra e inténtalo de nuevo cuando la billetera esté lista."</string>
@@ -324,6 +326,7 @@
   <string name="gt_e25b19f7d22a2fdf">"No se pudo guardar el ajuste de depuración."</string>
   <string name="gt_a23e74658fe15a8e">"No se pudo guardar este pago. Inténtalo de nuevo."</string>
   <string name="gt_f86a26a2b4cac899">"No se pudo guardar tu nombre."</string>
+  <string name="gt_d78c8d8079b2eb8f">"Couldn\'t save your picture. Try again."</string>
   <string name="gt_de1c8e4d260f4c2f">"No se pudo guardar tu preferencia."</string>
   <string name="gt_2ad14a344060b310">"No se pudo actualizar la configuración de las copias de seguridad."</string>
   <string name="gt_395881a9f3636129">"No se pudieron actualizar las notificaciones del buzón."</string>
@@ -1029,6 +1032,7 @@
   <string name="gt_ba445cff3898a3f2">"Política de privacidad"</string>
   <string name="gt_c8e3e92a62ecf181">"Procesando"</string>
   <string name="gt_d696a35bdd1883da">"Perfil"</string>
+  <string name="gt_a7acc4ebae2c0014">"Profile picture"</string>
   <string name="gt_4664827f8e890192">"Avanzar"</string>
   <string name="gt_93b6be13bec28482">"Avanzar salidas"</string>
   <string name="gt_cca0f88917e1a64a">"Prueba de pago"</string>
@@ -1253,6 +1257,7 @@
   <string name="gt_93749012e2444865">"Mostrar frase de recuperación"</string>
   <string name="gt_d8425d416f6d496d">"Mostrar saldo de la billetera"</string>
   <string name="gt_07f7360db556274d">"Lo verán las personas a las que pagues."</string>
+  <string name="gt_317cb3a7efadd989">"Shuffle"</string>
   <string name="gt_6e65049bf16d9dc9">"Tamaño de la transacción firmada"</string>
   <string name="gt_99eb08cbad43b0c6">"Signet"</string>
   <string name="gt_4f5664161ec4f520">"Firmando con Ark"</string>
@@ -1414,6 +1419,7 @@
   <string name="gt_154bf57eb2583196">"Este teléfono"</string>
   <string name="gt_dbf64e9803529181">"Billetera en cadena de este teléfono"</string>
   <string name="gt_40db1d4d49d0c277">"No se pudo desbloquear la copia de seguridad con esta frase, o la copia está dañada. Comprueba las 12 o 24 palabras y su orden."</string>
+  <string name="gt_0defe7989b1d42e9">"This picture is already taken. Shuffle again."</string>
   <string name="gt_7d13ecdf60d28aa9">"Puede que necesites otra aplicación de pago en este lugar"</string>
   <string name="gt_44f3e818daadd169">"El enlace proporcionado por este lugar no es válido."</string>
   <string name="gt_cd13ab1455231d56">"Este destinatario acepta como mínimo %1$s."</string>

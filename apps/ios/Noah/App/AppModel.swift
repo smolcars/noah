@@ -757,6 +757,7 @@ extension AppModel {
             await pushPermission.refresh()
             guard !pushPermission.blocksWallet(initialized: true) else { return }
         }
+        let returning = server.state.isRegisteredWithServer == true
         do {
             try await server.ensureRegistered()
             // Registration may have switched backups on.
@@ -764,14 +765,12 @@ extension AppModel {
             try await server.reportLastLogin()
             try? await server.refreshMailboxIfNeeded()
             await sendBackupSetting()
-        } catch {
-            log.w("Server setup failed; it can be retried from onboarding or Home")
-            return
-        }
+        } catch { log.w("Server setup failed; it can be retried from onboarding or Home"); return }
         await registerPush()
         guard !pushPermission.blocksWallet(initialized: phase == .wallet) else { return }
         startBackupTriggers()
         await ForegroundExecution.run { await RecurringExecutor.shared.execute() }
+        if returning { try? await server.refreshProfile() }
     }
 
     /// Like RN's `usePushNotifications`: only once onboarding is finished and

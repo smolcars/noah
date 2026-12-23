@@ -72,6 +72,7 @@
   <string name="gt_15ea390b9d935697">"別のライトニング支払いがまだ処理中です。完了してからもう一度お試しください。"</string>
   <string name="gt_c4e9b3d10877c72c">"別のウォレット"</string>
   <string name="gt_75ff3fb1ac6ce5d1">"このスマートフォンを手にした人なら誰でもフレーズを見られます。保護するには、設定で画面ロックを設定してください。"</string>
+  <string name="gt_b7cd1d2238e7a9f5">"Anyone with your Lightning address can see this picture."</string>
   <string name="gt_0d04bfeb7d64b71c">"アプリ"</string>
   <string name="gt_b0d015fdadc38e33">"アプリのロック"</string>
   <string name="gt_3907fa7f80722a6f">"外観"</string>
@@ -296,6 +297,7 @@
   <string name="gt_22dad4fc40178cdc">"取引履歴をエクスポートできませんでした。もう一度お試しください。"</string>
   <string name="gt_f41da471fbfdefcb">"設定を完了できませんでした。もう一度お試しください。"</string>
   <string name="gt_1d8505ecfe54e3ec">"ウォレットの復旧を完了できませんでした。ウォレットのファイルは保持されています。もう一度お試しください。"</string>
+  <string name="gt_e294278b86d55aad">"Couldn\'t generate a picture. Try again."</string>
   <string name="gt_75433c45038e4e69">"バックアップの一覧を取得できませんでした。"</string>
   <string name="gt_64b871562593e23b">"Noahウォレットのアドレスを読み込めませんでした。ウォレットの準備ができてから、もう一度お試しください。"</string>
   <string name="gt_28c0fd81cb2b2864">"入金アドレスを読み込めませんでした。この画面を閉じ、ウォレットの準備ができてから再試行してください。"</string>
@@ -322,6 +324,7 @@
   <string name="gt_e25b19f7d22a2fdf">"デバッグ設定を保存できませんでした。"</string>
   <string name="gt_a23e74658fe15a8e">"この支払いを保存できませんでした。もう一度お試しください。"</string>
   <string name="gt_f86a26a2b4cac899">"名前を保存できませんでした。"</string>
+  <string name="gt_d78c8d8079b2eb8f">"Couldn\'t save your picture. Try again."</string>
   <string name="gt_de1c8e4d260f4c2f">"設定を保存できませんでした。"</string>
   <string name="gt_2ad14a344060b310">"バックアップ設定を更新できませんでした。"</string>
   <string name="gt_395881a9f3636129">"メールボックスの通知を更新できませんでした。"</string>
@@ -1015,6 +1018,7 @@
   <string name="gt_ba445cff3898a3f2">"プライバシーポリシー"</string>
   <string name="gt_c8e3e92a62ecf181">"処理中"</string>
   <string name="gt_d696a35bdd1883da">"プロフィール"</string>
+  <string name="gt_a7acc4ebae2c0014">"Profile picture"</string>
   <string name="gt_4664827f8e890192">"出金処理を進める"</string>
   <string name="gt_93b6be13bec28482">"出金処理を進める"</string>
   <string name="gt_cca0f88917e1a64a">"支払いの証明"</string>
@@ -1237,6 +1241,7 @@
   <string name="gt_93749012e2444865">"復元フレーズを表示"</string>
   <string name="gt_d8425d416f6d496d">"ウォレットの残高を表示"</string>
   <string name="gt_07f7360db556274d">"支払い相手に表示されます。"</string>
+  <string name="gt_317cb3a7efadd989">"Shuffle"</string>
   <string name="gt_6e65049bf16d9dc9">"署名済み取引のサイズ"</string>
   <string name="gt_99eb08cbad43b0c6">"Signet"</string>
   <string name="gt_4f5664161ec4f520">"Arkと署名中"</string>
@@ -1397,6 +1402,7 @@
   <string name="gt_154bf57eb2583196">"この端末"</string>
   <string name="gt_dbf64e9803529181">"この端末のオンチェーンウォレット"</string>
   <string name="gt_40db1d4d49d0c277">"このフレーズではバックアップのロックを解除できないか、バックアップが破損しています。12個または24個すべての単語とその順序を確認してください。"</string>
+  <string name="gt_0defe7989b1d42e9">"This picture is already taken. Shuffle again."</string>
   <string name="gt_7d13ecdf60d28aa9">"この店舗では別の決済アプリが必要な場合があります"</string>
   <string name="gt_44f3e818daadd169">"この場所に登録されているリンクは無効です。"</string>
   <string name="gt_cd13ab1455231d56">"この受取人が受け取れる金額は%1$s以上です。"</string>
