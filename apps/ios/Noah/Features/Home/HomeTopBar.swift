@@ -170,8 +170,7 @@ struct HomePillStyle: ButtonStyle {
             if prominent || !enabled {
                 content.pillFill(enabled: enabled, tint: NoahTokens.Colors.foreground)
             } else {
-                content.glassCompat(in: Capsule(), interactive: enabled)
-                    .overlay { Capsule().strokeBorder(NoahTokens.Colors.hairline, lineWidth: 1) }
+                content.glassCompat(in: Capsule(), interactive: enabled, fallbackBorder: NoahTokens.Colors.hairline)
             }
         }
     }
