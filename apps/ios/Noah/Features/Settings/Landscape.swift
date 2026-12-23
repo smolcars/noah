@@ -117,11 +117,12 @@ struct Landscape: Sendable {
             draw("glints", in: CGRect(x: -410 + 4 * sin(2 * pose.clock), y: 222, width: 820, height: 30), context)
         }
         water(sea)
-        // A pane on an external display can be wider than the art: its open water continues mirrored.
+        // A pane on an external display can be wider than the art: its open water continues mirrored, stretched to fill.
         if margin > 400 {
+            let stretch = max(1, (margin - 400) / 800)
             var beyond = sea
-            beyond.translateBy(x: -800, y: 0)
-            beyond.scaleBy(x: -1, y: 1)
+            beyond.translateBy(x: -400 * (1 + stretch), y: 0)
+            beyond.scaleBy(x: -stretch, y: 1)
             water(beyond)
         }
         if city == .stockholm {
