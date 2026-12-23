@@ -5,22 +5,27 @@ import SwiftUI
 /// `glassEffect` directly so every surface degrades the same way.
 /// A tint makes prominent glass; before iOS 26 and under Reduce Transparency
 /// it becomes a solid fill of that colour.
-struct GlassCompat<S: Shape>: ViewModifier {
+struct GlassCompat<S: InsettableShape>: ViewModifier {
     let shape: S
     var interactive = false
     var tint: Color?
+    /// Hairline edge drawn only on the non-Liquid-Glass fallbacks (Reduce Transparency and iOS 18–25).
+    /// Liquid Glass provides its own edge and stretches on drag, so a separate stroke overlay would detach.
+    var fallbackBorder: Color?
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
         if reduceTransparency {
             content.background(tint ?? Color(uiColor: .secondarySystemBackground), in: shape)
+                .overlay { if let fallbackBorder { shape.strokeBorder(fallbackBorder, lineWidth: 1) } }
         } else if #available(iOS 26, *) {
             content.glassEffect(glass, in: shape)
         } else if let tint {
             content.background(tint, in: shape)
         } else {
             content.background(.regularMaterial, in: shape)
+                .overlay { if let fallbackBorder { shape.strokeBorder(fallbackBorder, lineWidth: 1) } }
         }
     }
 
@@ -49,8 +54,9 @@ struct GlassGroup<Content: View>: View {
 
 extension View {
     /// Apply after sizing and padding.
-    func glassCompat(in shape: some Shape, interactive: Bool = false, tint: Color? = nil) -> some View {
-        modifier(GlassCompat(shape: shape, interactive: interactive, tint: tint))
+    func glassCompat(in shape: some InsettableShape, interactive: Bool = false, tint: Color? = nil,
+                     fallbackBorder: Color? = nil) -> some View {
+        modifier(GlassCompat(shape: shape, interactive: interactive, tint: tint, fallbackBorder: fallbackBorder))
     }
 
     /// A filled pill: prominent glass in `tint` while enabled. Disabled, an opaque soft fill with a hairline

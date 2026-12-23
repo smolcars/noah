@@ -134,9 +134,7 @@ struct OnboardingSecondaryButtonStyle: ButtonStyle {
                 .padding(.horizontal, NoahTokens.Space.xl)
                 .frame(maxWidth: .infinity, minHeight: height)
                 .contentShape(Capsule())
-                .glassCompat(in: Capsule(), interactive: isEnabled)
-                // Its edge on white, so it never reads as part of a neighbouring button.
-                .overlay { Capsule().strokeBorder(NoahTokens.Colors.hairline, lineWidth: 1) }
+                .glassCompat(in: Capsule(), interactive: isEnabled, fallbackBorder: NoahTokens.Colors.hairline)
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
                 .animation(NoahTokens.Motion.tap, value: configuration.isPressed)
         }
