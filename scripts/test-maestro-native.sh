@@ -13,9 +13,10 @@ output="${MAESTRO_DEBUG_OUTPUT:-${TMPDIR:-/tmp}/noah-native-maestro-$device}"
 [[ "$platform" == android ]] || { echo 'The native Maestro flows run on Android only.' >&2; exit 2; }
 case "$suite" in all|smoke|funded) ;; *) echo "Unknown suite: $suite" >&2; exit 2 ;; esac
 mkdir -p "$output"
+rm -rf "$output/agent-device" "$output/failure.png"
 
 command -v adb >/dev/null
-[[ -x "$agent_device" ]] || { echo 'Run `just install` first: agent-device comes from package.json.' >&2; exit 2; }
+[[ -x "$agent_device" ]] || { echo 'Run "just install" first: agent-device comes from package.json.' >&2; exit 2; }
 [[ "$device" == emulator-* ]] || { echo 'Use an emulator serial.' >&2; exit 2; }
 deadline=$((SECONDS + 300))
 until [[ "$(adb -s "$device" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; do
@@ -36,7 +37,8 @@ AGENT_DEVICE_STATE_DIR="$(mktemp -d)"
 export AGENT_DEVICE_STATE_DIR
 collect_logs() {
   "$agent_device" daemon stop >/dev/null 2>&1 || true
-  cp -R "$AGENT_DEVICE_STATE_DIR/sessions" "$output/agent-device-sessions" 2>/dev/null || true
+  mkdir -p "$output/agent-device"
+  cp -R "$AGENT_DEVICE_STATE_DIR/daemon.log" "$AGENT_DEVICE_STATE_DIR/sessions" "$output/agent-device" 2>/dev/null || true
   rm -rf "$AGENT_DEVICE_STATE_DIR"
   adb -s "$device" logcat -d > "$output/logcat.txt" 2>&1 || true
 }
@@ -90,7 +92,7 @@ run_funded() {
   run_flows "ARK=$ark" "${funded_flows[@]}"
 }
 
-# Each group uses one wallet, so order matters: delete-wallet leaves the app on Welcome for restore-validation.
+# Each run uses one wallet, so order matters: delete-wallet leaves the app on Welcome for restore-validation.
 smoke_pre=(apps/maestro/smoke/onboard-and-receive.yml apps/maestro/smoke/amountless-request.yml)
 smoke_post=(apps/maestro/smoke/delete-wallet.yml apps/maestro/smoke/restore-validation.yml)
 funded_flows=(apps/maestro/funded/*.yml)

@@ -8,7 +8,8 @@ name: onboard-and-receive
 - assertVisible: "tark1.*"
 - tapOn:
     id: receive-copy-ark
-# Android's "copied" overlay covers the tab bar for about 6 s.
+# Android's "copied" overlay covers the tab bar for about 6 s; a slow run can outlast it.
 - tapOn:
     id: com.android.systemui:id/dismiss_button
+    optional: true
 - pressKey: BACK

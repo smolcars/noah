@@ -13,4 +13,4 @@ name: restore-validation
     id: restore-submit
 - assertVisible:
     id: restore-error
-    text: ".+"
+    text: "These words don’t form a valid phrase\\."

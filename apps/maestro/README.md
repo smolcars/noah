@@ -6,7 +6,7 @@ These flows target **only** `com.noahwallet.regtest`, installed from `apps/andro
 
 ## Flows
 
-Every PR that touches the native Android paths (see `.github/workflows/native-android.yml`) runs both groups in one CI job, on one emulator and regtest stack: smoke first, then funded. CI installs the R8-minified regtest release, debug-signed (`CI_DEBUG_SIGNING=true ./gradlew :app:assembleRegtestRelease`), so a missing keep rule fails the PR instead of crashing release builds. Each group creates **one wallet** and reuses it, so its flows run in order and can't be split across shards.
+Every PR that touches the native Android paths (see `.github/workflows/native-android.yml`) runs both groups in one CI job (`all`), on one emulator, regtest stack and wallet: onboarding and receive, then the funded send, then delete and restore. CI installs the R8-minified regtest release, debug-signed (`CI_DEBUG_SIGNING=true ./gradlew :app:assembleRegtestRelease`), so a missing keep rule fails the PR instead of crashing release builds. Each run creates **one wallet** and reuses it, so its flows run in order and can't be split across shards.
 
 | Flow | Group | Covers | Time |
 | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ The funded group is three steps in `scripts/test-maestro-native.sh`: `fund-walle
 
 ## Speed
 
-- **One wallet per group** and onboarding once; no `clearState` after the first flow.
+- **One wallet per run** and onboarding once; no `clearState` after the first flow.
 - **Deep links** (`openLink: bitcoin:…`) start Send at the state a flow needs.
 - **No sleeps.** Only element waits, at most 30 s (a Lightning or Ark round trip).
 - **No animations.** The script sets the emulator's animation scales to 0, which also gives the app's reduced-motion path. It turns Wi-Fi off too: the emulator's Wi-Fi reconnected mid-send once locally, which left the payment's outcome uncertain; mobile data reaches the stack the same way.
@@ -33,7 +33,7 @@ The funded group is three steps in `scripts/test-maestro-native.sh`: `fund-walle
 
 ## Running locally
 
-Prerequisites: the Android SDK and the repository's `android-ci` Nix shell, which provides `grpcurl`, `jq` and `just`. `just install` installs agent-device. If Maestro ever ran on the emulator, stop its driver first (`adb -s <serial> shell am force-stop dev.mobile.maestro`): Android allows one UI Automator connection at a time. CI doesn't use Nix; it installs the same tools directly. The funded group also needs a regtest stack whose LND has a channel to CLN. The script never starts, stops or mines the stack.
+Prerequisites: the Android SDK and the repository's `android-ci` Nix shell, which provides Node, Bun, `grpcurl`, `jq` and `just`. `just install` installs agent-device. If Maestro ever ran on the emulator, stop its driver first (`adb -s <serial> shell am force-stop dev.mobile.maestro`): Android allows one UI Automator connection at a time. CI doesn't use Nix; it installs the same tools directly. The funded group also needs a regtest stack whose LND has a channel to CLN. The script never starts, stops or mines the stack.
 
 ```sh
 export ANDROID_HOME="$HOME/Library/Android/sdk"
@@ -50,7 +50,7 @@ MAESTRO_EMULATOR_GRPC_PORT=8592 nix develop .#android-ci --command \
   scripts/test-maestro-native.sh android "$apk" emulator-5592 funded
 ```
 
-The suite is `smoke`, `funded` or `all` (both, one after the other). Logs (agent-device, logcat and the failure screenshot) go to `MAESTRO_DEBUG_OUTPUT`, or the system temporary directory.
+The suite is `smoke`, `funded` or `all`. Logs (agent-device, logcat and the failure screenshot) go to `MAESTRO_DEBUG_OUTPUT`, or the system temporary directory.
 
 For a second stack on other ports, build with its endpoints, as the `noah-bark08` stack needs (from the emulator the host is `10.0.2.2`): `-PnoahRegtestServerURL=http://10.0.2.2:13000 -PnoahRegtestArkURL=http://10.0.2.2:13535 -PnoahRegtestBitcoindURL=http://10.0.2.2:28443`, and point the script at that stack's LND with `MAESTRO_LNCLI="docker exec noah-bark08-lnd-1 lncli --network=regtest"`.
 
