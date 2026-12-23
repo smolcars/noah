@@ -47,6 +47,19 @@ struct AppAppearanceTests {
     }
 }
 
+struct LandscapeTests {
+    /// A missing layer would only show as a hole in the scene.
+    @Test func everyPickHasItsOwnCityAndArtwork() {
+        #expect(Set(FiatCurrency.supported.map(LandscapeCity.init(currency:))).count == FiatCurrency.supported.count)
+        #expect(Set(SettingsLanguageSheet.codes.map(LandscapeCity.init(language:))).count == SettingsLanguageSheet.codes.count)
+        for city in LandscapeCity.allCases {
+            for name in [false, true].flatMap({ Landscape.files(city, dark: $0).values }) {
+                #expect(Bundle.main.url(forResource: name, withExtension: "webp") != nil, "\(name)")
+            }
+        }
+    }
+}
+
 struct BiometricLockPolicyTests {
     @Test func onlyMissingPasscodeAllowsRecoveryPhraseWarning() {
         #expect(RecoveryPhraseAuthentication.unavailable(NSError(domain: LAError.errorDomain,

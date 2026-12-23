@@ -511,24 +511,17 @@ private struct SettingsCurrencySheet: View {
     let close: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.locale) private var locale
-    @State private var haptics = OnboardingHaptics()
 
     var body: some View {
-        SettingsSheetBody(title: L10n.text("Currency", locale: locale.identifier),
-                          line: L10n.text("For prices next to your bitcoin.", locale: locale.identifier)) {
-            VStack(spacing: 0) {
-                ForEach(FiatCurrency.supported, id: \.self) { code in
-                    SettingsOption(title: locale.localizedString(forCurrencyCode: code) ?? code, detail: "\(code) · \(symbol(code))",
-                                   on: app.preferredCurrency == code, id: "preference-\(code)") {
-                        haptics.play(.selection)
-                        try? app.updateProfile { $0.preferredCurrency = code }
-                        Task { try? await Task.sleep(for: .milliseconds(260)); close() }
-                    }
+        LandscapeSheet(title: L10n.text("Currency", locale: locale.identifier), line: L10n.text("For prices next to your bitcoin.", locale: locale.identifier),
+                       city: LandscapeCity(currency: app.preferredCurrency), selected: app.preferredCurrency, close: close) { choose in
+            ForEach(FiatCurrency.supported, id: \.self) { code in
+                SettingsOption(title: locale.localizedString(forCurrencyCode: code) ?? code, detail: "\(code) · \(symbol(code))",
+                               on: app.preferredCurrency == code, id: "preference-\(code)") {
+                    choose(code) { try? app.updateProfile { $0.preferredCurrency = code } }
                 }
             }
-            .padding(.top, 10)
-        } actions: { EmptyView() }
-            .onboardingHaptics(haptics)
+        }
     }
 
     private func symbol(_ code: String) -> String {
@@ -544,7 +537,6 @@ struct SettingsLanguageSheet: View {
     static let codes = ["en", "es", "ja", "ko", "sv"]
     let close: () -> Void
     @Environment(AppModel.self) private var app
-    @State private var haptics = OnboardingHaptics()
 
     /// Each language in its own words.
     static func name(_ code: String) -> String {
@@ -554,20 +546,16 @@ struct SettingsLanguageSheet: View {
     }
 
     var body: some View {
-        SettingsSheetBody(title: L10n.text("Language", locale: app.localeIdentifier)) {
-            VStack(spacing: 0) {
-                ForEach(Self.codes, id: \.self) { code in
-                    SettingsOption(title: Self.name(code), detail: code.uppercased(), on: app.localeIdentifier.hasPrefix(code), id: "preference-\(code)") {
-                        haptics.play(.selection)
-                        app.setLanguage(code)
-                        Task { try? await Task.sleep(for: .milliseconds(260)); close() }
-                    }
-                    .environment(\.locale, Locale(identifier: code))
+        let selected = String(app.localeIdentifier.prefix(2))
+        LandscapeSheet(title: L10n.text("Language", locale: app.localeIdentifier), city: LandscapeCity(language: selected), selected: selected,
+                       close: close) { choose in
+            ForEach(Self.codes, id: \.self) { code in
+                SettingsOption(title: Self.name(code), detail: code.uppercased(), on: selected == code, id: "preference-\(code)") {
+                    choose(code) { app.setLanguage(code) }
                 }
+                .environment(\.locale, Locale(identifier: code))
             }
-            .padding(.top, 10)
-        } actions: { EmptyView() }
-            .onboardingHaptics(haptics)
+        }
     }
 }
 
