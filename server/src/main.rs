@@ -6,6 +6,7 @@ use axum::{
     routing::{get, post},
 };
 mod auth;
+mod avatar;
 mod barkd_client;
 mod cache;
 mod config;

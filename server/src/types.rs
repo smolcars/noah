@@ -101,6 +101,17 @@ pub enum AuthEvent {
     Registered,
 }
 
+pub const BOAT_TYPE: &str = "boat_v1";
+pub const BOAT_SEEDS: i64 = 4_529_848_320;
+
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ProfileAvatar {
+    pub avatar_type: String,
+    pub avatar_seed: i64,
+    /// A square 128 px PNG in standard base64.
+    pub image_base64: String,
+}
+
 /// Represents the response for an user registration.
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RegisterResponse {
