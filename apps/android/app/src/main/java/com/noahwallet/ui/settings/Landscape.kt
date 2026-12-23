@@ -104,7 +104,7 @@ internal class Landscape private constructor(val city: LandscapeCity, private va
         if (margin > 400) scale(-((margin - 400) / 800).coerceAtLeast(1f), 1f, Offset(-400f, 0f)) { water(pose.clock, back) }
         if (city == LandscapeCity.stockholm) translate(381 - 55 * pose.clock) { image("ferry", IntRect(0, 204, 58, 231), back) }
         translate(-30 - margin + 63 * pose.clock, 238 + 1.1f * sin(4 * pose.clock)) {
-            rotate(1.26f * sin(5 * pose.clock), Offset.Zero) { image("ship", IntRect(-50, -52, 40, 14), back) }
+            rotate(1.26f * sin(5 * pose.clock), Offset.Zero) { image("ship", IntRect(-50, -62, 40, 14), back) }
         }
     }
 
