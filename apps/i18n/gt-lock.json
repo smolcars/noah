@@ -4,23 +4,23 @@
   "entries": [
     {
       "fileId": "fae2231582f991296afb301145218c8e383d824654ccef8d09e78a2219ee6902",
-      "versionId": "391717f936526d5a9197a60b8440b0a384b5fe6aa5b11d7c50f5dcf7406e666e",
+      "versionId": "a1f6cd5e676caf934d556d997d167ac4189fa1c1b1e7e815a03c16dd5cdd4d2b",
       "translations": {
         "es": {
-          "updatedAt": "2026-12-13T14:09:53.301Z",
-          "postProcessHash": "5b278341c75daea48a1ace21eaf66e37b583d4ba17975329c1946d6267f44a8e"
+          "updatedAt": "2026-12-24T18:49:51.056Z",
+          "postProcessHash": "4f3f295d1bdc012250e8517171fbfb1d1703a1a8cf421c55e710eb3d45f0dd27"
         },
         "ja": {
-          "updatedAt": "2026-12-13T14:09:53.301Z",
-          "postProcessHash": "11396a7128d58bec24965df7a03a5abdd240ac9871d9d7e7a5d5b17b02c5d8d4"
+          "updatedAt": "2026-12-24T18:49:51.056Z",
+          "postProcessHash": "132142162c74ddeb372e9d886178ab35aa1832358ee1015615076433660f6887"
         },
         "ko": {
-          "updatedAt": "2026-12-13T14:09:53.301Z",
-          "postProcessHash": "7e4a14ae9c64c497f7ce16999286d539794644982222b919e5484ccea49f5448"
+          "updatedAt": "2026-12-24T18:49:51.056Z",
+          "postProcessHash": "dea36eb981b934d8f201af3a8b15c4d102f059de96417408a812bc6ff159d96d"
         },
         "sv": {
-          "updatedAt": "2026-12-13T14:09:53.301Z",
-          "postProcessHash": "abbb6cab8c0c06139c4f4991781e8f8fa16eff70457e890748515bf9a82f5af8"
+          "updatedAt": "2026-12-24T18:49:51.056Z",
+          "postProcessHash": "0d0e992ee089617e863ef8b3ca05d2cec33c6d56a36de33a0eafe77e6005e11e"
         }
       }
     }
