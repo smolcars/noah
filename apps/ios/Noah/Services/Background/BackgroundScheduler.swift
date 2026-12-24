@@ -19,6 +19,7 @@ import UIKit
         var isForeground: @MainActor () -> Bool
         var perform: @Sendable (Kind) async throws -> Void
         var now: @MainActor () -> Date = { Date() }
+        var launchMode: @MainActor () -> BackgroundJobLaunchMode = { .headless }
         var history: BackgroundJobHistory?
     }
 
@@ -91,8 +92,11 @@ import UIKit
             }
             completion(success)
         }) { [d] in
-            guard await MainActor.run(body: { !d.isForeground() && d.eligible() }) else { return }
-            let id = history?.recordStarted(jobType: jobType, trigger: .scheduled)
+            guard let launchMode: BackgroundJobLaunchMode = await MainActor.run(body: {
+                guard !d.isForeground(), d.eligible() else { return nil }
+                return d.launchMode()
+            }) else { return }
+            let id = history?.recordStarted(jobType: jobType, trigger: .scheduled, launchMode: launchMode)
             activeID.set(id)
             do {
                 try BackgroundExecution.checkActive()
@@ -147,6 +151,7 @@ extension BackgroundScheduler.Dependencies {
                          }))
                  }
              },
+             launchMode: { AppDelegate.currentLaunchMode() },
              history: .shared)
     }
 }

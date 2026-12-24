@@ -39,8 +39,11 @@ struct PushJobs: Sendable {
     var history: BackgroundJobHistory?
     private let log = AppLog("pushJobs")
 
-    func handle(_ notification: NotificationData, recordID: String? = nil, trigger: BackgroundJobTrigger = .apns) async throws {
-        let id = history?.recordStarted(jobType: BackgroundJobType(notification), trigger: trigger, id: recordID ?? UUID().uuidString)
+    func handle(_ notification: NotificationData, recordID: String? = nil,
+                trigger: BackgroundJobTrigger = .apns, launchMode: BackgroundJobLaunchMode? = nil) async throws {
+        let id = history?.recordStarted(
+            jobType: BackgroundJobType(notification), trigger: trigger,
+            launchMode: launchMode, id: recordID ?? UUID().uuidString)
         do {
             try await dependencies.withWalletAccess { try await handleAction(notification, recordID: id) }
             if let id {

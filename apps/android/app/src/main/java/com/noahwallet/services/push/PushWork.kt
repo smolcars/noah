@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.*
 import com.noahwallet.api.generated.models.NotificationData
 import com.noahwallet.services.AppServices
+import com.noahwallet.services.background.AppProcessState
 import com.noahwallet.services.background.BackgroundJobHistory
 import com.noahwallet.services.background.BackgroundJobTrigger
 import com.noahwallet.services.background.BackgroundJobType
@@ -30,6 +31,7 @@ object PushWork {
             jobType = BackgroundJobType.from(notification),
             trigger = trigger,
             workKey = workKey,
+            launchMode = AppProcessState.currentLaunchMode(),
         )
         val work = OneTimeWorkRequestBuilder<PushWorker>().addTag("noah-push")
             .setInputData(workDataOf(PAYLOAD to payload, RECORD_ID to recordId, TRIGGER to trigger.wireName, WORK_KEY to workKey))

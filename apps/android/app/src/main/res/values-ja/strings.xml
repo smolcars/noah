@@ -533,6 +533,7 @@
   <string name="gt_8aa38c1af4a2e0e9">"ビットコインの横に表示する価格の通貨です。"</string>
   <string name="gt_16e335b86c93460e">"ウォレットの緊急通知用"</string>
   <string name="gt_fa455979bb8dbab9">"%1$s 専用"</string>
+  <string name="gt_ad4e241834eccd5c">"Foreground"</string>
   <string name="gt_db31b5552174642e">"この試行の記録を削除しても、Barkに保存されたトランザクションや、今後のブロードキャストの再試行は取り消されません。この支払いは今後完了する可能性があります。まずウォレットの全履歴を確認し、受取人にも確認してください。再送すると二重払いになる可能性があり、最初の支払いは取り消せません。"</string>
   <string name="gt_f411a1fb62758b4c">"無料"</string>
   <string name="gt_218197693424e015">"送信元"</string>
@@ -558,6 +559,7 @@
   <string name="gt_0c3587820d4cdb77">"Google Play開発者サービスを利用できません。通知を受け取るには、ntfyなどのUnifiedPush配信アプリを使用してください。"</string>
   <string name="gt_5ad3dbd1242a4cea">"わかりました"</string>
   <string name="gt_0a5639302aa6c182">"確認しましたか？"</string>
+  <string name="gt_af9bfb722e579bf5">"Headless"</string>
   <string name="gt_9df89427a7c806fb">"ハートビート"</string>
   <string name="gt_b79cac926e0b2e34">"ヘルプ"</string>
   <string name="gt_90eb91beacd18ab3">"新しいArkアドレスです。"</string>
@@ -723,6 +725,7 @@
   <string name="gt_ae878140e63d1e46">"最大%1$s"</string>
   <string name="gt_2f77668a9dfbf8d5">"メッセージ"</string>
   <string name="gt_9eddf573cb509f1f">"メタデータ"</string>
+  <string name="gt_9960a4ce30101dc1">"Minimized"</string>
   <string name="gt_564f052920ffb00f">"最低%1$s"</string>
   <string name="gt_9b11f6b707d2a03e">"毎月"</string>
   <string name="gt_d47d7cb0e4f8fd2b">"その他"</string>

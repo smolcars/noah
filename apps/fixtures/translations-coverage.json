@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1644,
-  "sourceKeys": 1688,
+  "catalogEntries": 1647,
+  "sourceKeys": 1691,
   "coverage": {
     "ios": {
       "used": [
@@ -478,6 +478,7 @@
         "For prices next to your bitcoin.",
         "For urgent wallet alerts",
         "For {amount} only",
+        "Foreground",
         "Forgetting this attempt does not cancel Bark’s stored transaction or its future broadcast retries. This payment may still complete. Check your full wallet history and confirm with the recipient first. Sending again may spend twice and cannot undo the first payment.",
         "Free",
         "From",
@@ -499,6 +500,7 @@
         "Give this payment a short name (max 64 characters).",
         "Got it",
         "Have you checked?",
+        "Headless",
         "Heartbeat",
         "Help",
         "Here's a new Ark address.",
@@ -638,6 +640,7 @@
         "Maximum {amount}",
         "Message",
         "Metadata",
+        "Minimized",
         "Minimum {amount}",
         "Monthly",
         "More",
@@ -1487,10 +1490,26 @@
         "₿1 = 1 sat."
       ],
       "untranslated": {
-        "es": [],
-        "ja": [],
-        "ko": [],
-        "sv": []
+        "es": [
+          "gt_9960a4ce30101dc1",
+          "gt_ad4e241834eccd5c",
+          "gt_af9bfb722e579bf5"
+        ],
+        "ja": [
+          "gt_9960a4ce30101dc1",
+          "gt_ad4e241834eccd5c",
+          "gt_af9bfb722e579bf5"
+        ],
+        "ko": [
+          "gt_9960a4ce30101dc1",
+          "gt_ad4e241834eccd5c",
+          "gt_af9bfb722e579bf5"
+        ],
+        "sv": [
+          "gt_9960a4ce30101dc1",
+          "gt_ad4e241834eccd5c",
+          "gt_af9bfb722e579bf5"
+        ]
       }
     },
     "android": {
@@ -1965,6 +1984,7 @@
         "For prices next to your bitcoin.",
         "For urgent wallet alerts",
         "For {amount} only",
+        "Foreground",
         "Forgetting this attempt does not cancel Bark’s stored transaction or its future broadcast retries. This payment may still complete. Check your full wallet history and confirm with the recipient first. Sending again may spend twice and cannot undo the first payment.",
         "Free",
         "From",
@@ -1987,6 +2007,7 @@
         "Google Play Services is not available. To receive notifications, please use a UnifiedPush distributor (like ntfy).",
         "Got it",
         "Have you checked?",
+        "Headless",
         "Heartbeat",
         "Help",
         "Here's a new Ark address.",
@@ -2129,6 +2150,7 @@
         "Maximum {amount}",
         "Message",
         "Metadata",
+        "Minimized",
         "Minimum {amount}",
         "Monthly",
         "More",
@@ -2991,10 +3013,26 @@
         "₿1 = 1 sat."
       ],
       "untranslated": {
-        "es": [],
-        "ja": [],
-        "ko": [],
-        "sv": []
+        "es": [
+          "gt_9960a4ce30101dc1",
+          "gt_ad4e241834eccd5c",
+          "gt_af9bfb722e579bf5"
+        ],
+        "ja": [
+          "gt_9960a4ce30101dc1",
+          "gt_ad4e241834eccd5c",
+          "gt_af9bfb722e579bf5"
+        ],
+        "ko": [
+          "gt_9960a4ce30101dc1",
+          "gt_ad4e241834eccd5c",
+          "gt_af9bfb722e579bf5"
+        ],
+        "sv": [
+          "gt_9960a4ce30101dc1",
+          "gt_ad4e241834eccd5c",
+          "gt_af9bfb722e579bf5"
+        ]
       }
     }
   }
