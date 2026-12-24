@@ -39,6 +39,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         AppearanceWindows.start()
         NotificationCenter.default.addObserver(self, selector: #selector(windowBecameVisible),
                                                name: UIWindow.didBecomeVisibleNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(sceneDidActivate),
+                                               name: UIScene.didActivateNotification, object: nil)
         BackgroundScheduler.shared.register()
         NoahAppShortcuts.updateAppShortcutParameters()
         Task { await BackgroundScheduler.shared.schedule() }
@@ -63,8 +65,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     @objc func windowBecameVisible(_ notification: Notification) {
-        Self.hasShownUI = true
+        if UIApplication.shared.applicationState != .background { Self.hasShownUI = true }
         if let window = notification.object as? UIWindow { AppearanceWindows.adopt(window) }
+    }
+
+    @objc private func sceneDidActivate() {
+        Self.hasShownUI = true
     }
 
     @objc func drainLifecycleLogs() {

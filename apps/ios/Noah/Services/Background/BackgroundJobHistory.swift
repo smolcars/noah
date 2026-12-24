@@ -254,7 +254,7 @@ final class BackgroundJobHistory: Sendable {
             var stored = loadUnsafe()
             if let index = stored.firstIndex(where: { $0.id == id }) {
                 stored[index].startedAtMs = stored[index].startedAtMs ?? atMs
-                if stored[index].launchMode == nil { stored[index].launchMode = launchMode }
+                if let launchMode { stored[index].launchMode = launchMode }
                 if stored[index].status == .queued { stored[index].status = .inProgress }
             } else {
                 let record = BackgroundJobRecord(

@@ -110,7 +110,7 @@ class BackgroundJobHistoryTest {
                 BackgroundJobType.maintenance,
                 BackgroundJobTrigger.fcm,
                 workKey = "push-a",
-                launchMode = BackgroundJobLaunchMode.headless,
+                launchMode = BackgroundJobLaunchMode.foreground,
                 atMs = 1_000L,
             )
             // Simulate a process restart (new instance reading the persisted history) receiving a duplicate delivery while still queued.
@@ -119,8 +119,16 @@ class BackgroundJobHistoryTest {
             assertEquals(firstId, duplicateId)
             assertEquals(1, restarted.records().size)
             assertEquals(BackgroundJobStatus.queued, restarted.records().first().status)
+            assertEquals(BackgroundJobLaunchMode.foreground, restarted.records().first().launchMode)
 
-            history.recordStarted(id = firstId, jobType = BackgroundJobType.maintenance, trigger = BackgroundJobTrigger.fcm, atMs = 13_000L)
+            // When the worker actually starts after a restart, execution-time launch mode replaces the enqueue-time mode.
+            history.recordStarted(
+                id = firstId,
+                jobType = BackgroundJobType.maintenance,
+                trigger = BackgroundJobTrigger.fcm,
+                launchMode = BackgroundJobLaunchMode.headless,
+                atMs = 13_000L,
+            )
             history.recordServerReport(firstId, BackgroundJobServerReport.reported)
             history.recordFinished(firstId, BackgroundJobStatus.succeeded, atMs = 16_500L)
             history.releaseWorkKey("push-a")

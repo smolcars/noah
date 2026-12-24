@@ -361,7 +361,7 @@ class BackgroundJobHistory(private val file: File) {
             val current = stored[index]
             stored[index] = current.copy(
                 startedAtMs = current.startedAtMs ?: atMs,
-                launchMode = current.launchMode ?: launchMode,
+                launchMode = launchMode ?: current.launchMode,
                 status = if (current.status == BackgroundJobStatus.queued) BackgroundJobStatus.inProgress else current.status,
             )
         } else {
