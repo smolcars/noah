@@ -37,7 +37,7 @@ struct ServerRegistrationTests {
         let settings = try SettingsStorage(rootPath: root.path, instanceID: UUID().uuidString)
         _ = try settings.updateServerState { $0.isRegisteredWithServer = true; $0.avatarBase64 = "b2xk" }
         let url = try #require(URL(string: "http://localhost"))
-        let client = Client(serverURL: url, transport: PictureTransport())
+        let client = Client(serverURL: url, transport: PictureTransport(), middlewares: [ServerFailureMiddleware()])
         let service = ServerRegistration(variant: .regtest, settings: settings, client: client)
         let preview = try await service.generateAvatar()
         #expect(service.state.avatarBase64 == "b2xk")
@@ -50,6 +50,9 @@ struct ServerRegistrationTests {
         try await service.refreshProfile() // An old server can omit the optional picture.
         let restored = ServerRegistration(variant: .regtest, settings: settings, client: client)
         #expect(restored.state.avatarBase64 == "bmV3")
+        try service.resetRegistration()
+        let reset = ServerRegistration(variant: .regtest, settings: settings, client: client)
+        #expect(reset.state.avatarBase64 == nil)
     }
 
     actor ResetTransport: ClientTransport {

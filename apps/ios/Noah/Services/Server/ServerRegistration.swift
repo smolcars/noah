@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OpenAPIRuntime
 
 /// Shared by launch, onboarding and Home. Mutations persist the RN zustand state.
 @MainActor
@@ -248,9 +249,9 @@ final class ServerRegistration {
 
     /// A preview can be claimed by another account before Save.
     func saveAvatar(_ preview: Components.Schemas.ProfileAvatar) async throws -> Bool {
-        let result = try await client.updateAvatar(body: .json(.init(avatarSeed: preview.avatarSeed, avatarType: preview.avatarType)))
-        if case .conflict = result { return false }
-        _ = try result.ok
+        do {
+            _ = try await client.updateAvatar(body: .json(.init(avatarSeed: preview.avatarSeed, avatarType: preview.avatarType))).ok
+        } catch let error as ClientError where (error.underlyingError as? ServerFailure)?.statusCode == 409 { return false }
         try update { $0.avatarBase64 = preview.imageBase64 }
         return true
     }

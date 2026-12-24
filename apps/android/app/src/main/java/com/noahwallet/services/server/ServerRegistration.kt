@@ -22,6 +22,7 @@ class ServerRegistration(
 ) {
     val state get() = storage.state
     val avatarChanges by lazy { storage.avatarChanges }
+    fun reloadAvatar() = storage.reloadAvatar()
     private val version = MutableStateFlow<AppVersionInfo?>(null)
     val versionChanges = version.asStateFlow()
     val versionInfo get() = version.value

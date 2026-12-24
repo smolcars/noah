@@ -74,6 +74,9 @@ class ServerStateStorage(
         }
     }
 
+    /** Deleting the wallet clears the settings without going through [update]. */
+    fun reloadAvatar() = synchronized(lock) { avatar.value = state.avatarBase64 }
+
     fun setDisplayName(name: String) = synchronized(lock) {
         val envelope = read("profile-storage")?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
         val state = (envelope?.get("state") as? JsonObject).orEmpty()

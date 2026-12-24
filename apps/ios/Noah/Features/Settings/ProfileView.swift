@@ -203,7 +203,7 @@ private struct ProfilePictureSheet: View {
                 .frame(maxWidth: .infinity).padding(.top, 20)
             Button(action: shuffle) {
                 HStack(spacing: 8) {
-                    if draft.shuffling { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                    if draft.shuffling { ProgressView() } else { Image(systemName: "arrow.clockwise").accessibilityHidden(true) }
                     Text(verbatim: L10n.text("Shuffle", locale: locale.identifier))
                 }
             }

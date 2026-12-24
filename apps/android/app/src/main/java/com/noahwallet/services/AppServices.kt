@@ -148,6 +148,7 @@ class AppServices private constructor(private val context: Context) {
         clearToken = tokens::clear,
         clearSettings = {
             settings.removeAll()
+            registration.reloadAvatar()
             backupCoordinator.reloadStatus()
             check(context.getSharedPreferences("gt_store", Context.MODE_PRIVATE).commitEdit { clear() })
         },
@@ -517,8 +518,8 @@ class AppServices private constructor(private val context: Context) {
         if (!started) {
             sendBackupSetting()
             registration.reportLastLogin()
-            started = true
             if (returning) registration.refreshProfile()
+            started = true
         }
     }
 
