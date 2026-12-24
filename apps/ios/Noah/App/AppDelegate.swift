@@ -5,8 +5,17 @@ import UserNotifications
 /// Hosts the UIKit callbacks SwiftUI does not expose (APNs registration,
 /// background remote notifications). Push handling lands in Phase 0.6.
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    @MainActor private static var hasShownUI = false
     private let logFile: LogFile
     private var lifecycleDrain: BackgroundExecution?
+
+    @MainActor static func currentLaunchMode() -> BackgroundJobLaunchMode {
+        if UIApplication.shared.applicationState != .background {
+            hasShownUI = true
+            return .foreground
+        }
+        return hasShownUI ? .minimized : .headless
+    }
 
     override init() {
         logFile = .shared
@@ -54,6 +63,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     @objc func windowBecameVisible(_ notification: Notification) {
+        Self.hasShownUI = true
         if let window = notification.object as? UIWindow { AppearanceWindows.adopt(window) }
     }
 
@@ -84,6 +94,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationWillEnterForeground(_: UIApplication) {
+        Self.hasShownUI = true
         BackgroundExecution.foregroundWillEnter()
     }
 
@@ -140,10 +151,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         _: UIApplication,
         didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
         guard let notification = PushPayload.parse(userInfo) else { return .noData }
-        let recordID = BackgroundJobHistory.shared.recordStarted(jobType: BackgroundJobType(notification), trigger: .apns)
+        let launchMode = Self.currentLaunchMode()
+        let recordID = BackgroundJobHistory.shared.recordStarted(
+            jobType: BackgroundJobType(notification), trigger: .apns, launchMode: launchMode)
         let jobs = PushJobs(dependencies: .live(.shared), history: .shared)
         let result = await Self.completeWithin(.seconds(25)) {
-            try await jobs.handle(notification, recordID: recordID, trigger: .apns)
+            try await jobs.handle(notification, recordID: recordID, trigger: .apns, launchMode: launchMode)
         }
         if result == .failed {
             BackgroundJobHistory.shared.markTimedOutIfInProgress(id: recordID)

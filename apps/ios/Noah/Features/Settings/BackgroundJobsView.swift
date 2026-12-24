@@ -329,15 +329,11 @@ struct BackgroundJobsView: View {
     }
 
     private func recordCardMeta(_ record: BackgroundJobRecord) -> some View {
-        HStack(spacing: 6) {
-            Text(verbatim: timestampLabel(record.receivedAtMs))
-            Text(verbatim: "·")
-            Text(verbatim: record.durationMs.map { BackgroundJobReport.formatDuration(ms: $0) } ?? "—")
-            Text(verbatim: "·")
-            Text(verbatim: triggerTitle(record.trigger))
-        }
-        .font(.system(size: 12, design: .monospaced))
-        .foregroundStyle(NoahTokens.Colors.muted)
+        let duration = record.durationMs.map { BackgroundJobReport.formatDuration(ms: $0) } ?? "—"
+        let suffix = record.launchMode.map { " · \(launchModeTitle($0))" } ?? ""
+        return Text(verbatim: "\(timestampLabel(record.receivedAtMs)) · \(duration) · \(triggerTitle(record.trigger))\(suffix)")
+            .font(.system(size: 12, design: .monospaced))
+            .foregroundStyle(NoahTokens.Colors.muted)
     }
 
     @ViewBuilder
@@ -473,6 +469,14 @@ struct BackgroundJobsView: View {
         switch trigger {
         case .scheduled: L10n.text("Scheduled", locale: language)
         default: trigger.label
+        }
+    }
+
+    private func launchModeTitle(_ mode: BackgroundJobLaunchMode) -> String {
+        switch mode {
+        case .foreground: L10n.text("Foreground", locale: language)
+        case .minimized: L10n.text("Minimized", locale: language)
+        case .headless: L10n.text("Headless", locale: language)
         }
     }
 

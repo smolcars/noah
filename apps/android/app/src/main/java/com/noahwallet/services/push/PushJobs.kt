@@ -1,7 +1,9 @@
 package com.noahwallet.services.push
 
 import com.noahwallet.api.generated.models.*
+import com.noahwallet.services.background.AppProcessState
 import com.noahwallet.services.background.BackgroundJobHistory
+import com.noahwallet.services.background.BackgroundJobLaunchMode
 import com.noahwallet.services.background.BackgroundJobServerReport
 import com.noahwallet.services.background.BackgroundJobStatus
 import com.noahwallet.services.background.BackgroundJobTrigger
@@ -57,6 +59,7 @@ class PushJobs(
         notification: NotificationData,
         recordId: String? = null,
         trigger: BackgroundJobTrigger = BackgroundJobTrigger.fcm,
+        launchMode: BackgroundJobLaunchMode = AppProcessState.currentLaunchMode(),
     ) = withContext(
         currentCoroutineContext()[WalletExecutionBudget] ?: WalletExecutionBudget(com.noahwallet.recurring.RecurringBudget.push())
     ) {
@@ -64,6 +67,7 @@ class PushJobs(
             id = recordId ?: java.util.UUID.randomUUID().toString(),
             jobType = BackgroundJobType.from(notification),
             trigger = trigger,
+            launchMode = launchMode,
         )
         try {
             val softFailure = com.noahwallet.services.wallet.WalletBackgroundActivity.exclusive { handleNotification(notification, id) }

@@ -106,10 +106,16 @@ class BackgroundJobHistoryTest {
         try {
             val file = File(folder, "background-job-history.json")
             val history = BackgroundJobHistory(file)
-            val firstId = history.recordQueued(BackgroundJobType.maintenance, BackgroundJobTrigger.fcm, workKey = "push-a", id = "q1", atMs = 1_000L)
+            val firstId = history.recordQueued(
+                BackgroundJobType.maintenance,
+                BackgroundJobTrigger.fcm,
+                workKey = "push-a",
+                launchMode = BackgroundJobLaunchMode.headless,
+                atMs = 1_000L,
+            )
             // Simulate a process restart (new instance reading the persisted history) receiving a duplicate delivery while still queued.
             val restarted = BackgroundJobHistory(file)
-            val duplicateId = restarted.recordQueued(BackgroundJobType.maintenance, BackgroundJobTrigger.fcm, workKey = "push-a", id = "q2", atMs = 1_500L)
+            val duplicateId = restarted.recordQueued(BackgroundJobType.maintenance, BackgroundJobTrigger.fcm, workKey = "push-a", atMs = 1_500L)
             assertEquals(firstId, duplicateId)
             assertEquals(1, restarted.records().size)
             assertEquals(BackgroundJobStatus.queued, restarted.records().first().status)
@@ -124,6 +130,17 @@ class BackgroundJobHistoryTest {
             assertEquals(3_500L, record.durationMs)
             assertEquals(BackgroundJobStatus.succeeded, record.status)
             assertEquals(BackgroundJobServerReport.reported, record.serverReport)
+            assertEquals(BackgroundJobLaunchMode.headless, record.launchMode)
+
+            AppProcessState.resetForTest()
+            assertEquals(BackgroundJobLaunchMode.headless, AppProcessState.currentLaunchMode())
+            AppProcessState.onActivityCreated()
+            assertEquals(BackgroundJobLaunchMode.minimized, AppProcessState.currentLaunchMode())
+            AppProcessState.onActivityStarted()
+            assertEquals(BackgroundJobLaunchMode.foreground, AppProcessState.currentLaunchMode())
+            AppProcessState.onActivityStopped()
+            assertEquals(BackgroundJobLaunchMode.minimized, AppProcessState.currentLaunchMode())
+            AppProcessState.resetForTest()
 
             for (index in 0 until BackgroundJobHistory.MAX_RECORDS + 10) {
                 val id = history.recordStarted(id = "p-$index", jobType = BackgroundJobType.heartbeat, atMs = 20_000L + index)

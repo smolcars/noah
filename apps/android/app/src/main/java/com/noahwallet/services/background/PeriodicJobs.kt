@@ -39,6 +39,7 @@ class PeriodicJobs(private val d: Dependencies, private val history: BackgroundJ
                     val recordId = history?.recordStarted(
                         jobType = BackgroundJobType.from(kind),
                         trigger = BackgroundJobTrigger.scheduled,
+                        launchMode = AppProcessState.currentLaunchMode(),
                     )
                     try {
                         checkStage()

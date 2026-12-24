@@ -533,6 +533,7 @@
   <string name="gt_8aa38c1af4a2e0e9">"비트코인 옆에 표시할 가격의 통화예요."</string>
   <string name="gt_16e335b86c93460e">"긴급 지갑 알림용"</string>
   <string name="gt_fa455979bb8dbab9">"%1$s 전용"</string>
+  <string name="gt_ad4e241834eccd5c">"Foreground"</string>
   <string name="gt_db31b5552174642e">"이 시도 기록을 삭제해도 Bark에 저장된 거래나 향후 전파 재시도는 취소되지 않습니다. 이 결제는 여전히 완료될 수 있습니다. 먼저 지갑의 전체 내역을 확인하고 받는 사람에게도 확인하세요. 다시 전송하면 두 번 결제될 수 있으며 첫 결제는 되돌릴 수 없습니다."</string>
   <string name="gt_f411a1fb62758b4c">"무료"</string>
   <string name="gt_218197693424e015">"보낸 사람"</string>
@@ -558,6 +559,7 @@
   <string name="gt_0c3587820d4cdb77">"Google Play 서비스를 사용할 수 없습니다. 알림을 받으려면 UnifiedPush 배포 앱(예: ntfy)을 사용하세요."</string>
   <string name="gt_5ad3dbd1242a4cea">"확인"</string>
   <string name="gt_0a5639302aa6c182">"확인하셨나요?"</string>
+  <string name="gt_af9bfb722e579bf5">"Headless"</string>
   <string name="gt_9df89427a7c806fb">"연결 상태 확인"</string>
   <string name="gt_b79cac926e0b2e34">"도움말"</string>
   <string name="gt_90eb91beacd18ab3">"새 Ark 주소입니다."</string>
@@ -723,6 +725,7 @@
   <string name="gt_ae878140e63d1e46">"최대 %1$s"</string>
   <string name="gt_2f77668a9dfbf8d5">"메시지"</string>
   <string name="gt_9eddf573cb509f1f">"메타데이터"</string>
+  <string name="gt_9960a4ce30101dc1">"Minimized"</string>
   <string name="gt_564f052920ffb00f">"최소 %1$s"</string>
   <string name="gt_9b11f6b707d2a03e">"매월"</string>
   <string name="gt_d47d7cb0e4f8fd2b">"더 보기"</string>
