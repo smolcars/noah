@@ -173,12 +173,14 @@ class ServerRegistration(
     }
 
     suspend fun refreshProfile() {
-        val previous = state.avatarBase64
+        val previous = state
         val info = V0UserInfoClient(client).getUserInfo().value()
         storage.update {
-            // A late refresh must not undo a picture saved while the request was in flight.
-            val image = if (it.avatarBase64 == previous) info.avatar?.imageBase64 else null
-            it.copy(emailAddress = info.email, nostrPubkey = info.nostrPubkey, avatarBase64 = image ?: it.avatarBase64)
+            // A late refresh must not undo a change saved while the request was in flight.
+            val image = if (it.avatarBase64 == previous.avatarBase64) info.avatar?.imageBase64 else null
+            it.copy(emailAddress = if (it.emailAddress == previous.emailAddress) info.email else it.emailAddress,
+                nostrPubkey = if (it.nostrPubkey == previous.nostrPubkey) info.nostrPubkey else it.nostrPubkey,
+                avatarBase64 = image ?: it.avatarBase64)
         }
     }
 

@@ -233,13 +233,13 @@ final class ServerRegistration {
     }
 
     func refreshProfile() async throws {
-        let previous = state.avatarBase64
+        let previous = state
         let info = try await client.getUserInfo().ok.body.json
         try update {
-            $0.emailAddress = info.email
-            $0.nostrPubkey = info.nostrPubkey
-            // A late refresh must not undo a picture saved while the request was in flight.
-            if $0.avatarBase64 == previous, let image = info.avatar?.imageBase64 { $0.avatarBase64 = image }
+            // A late refresh must not undo a change saved while the request was in flight.
+            if $0.emailAddress == previous.emailAddress { $0.emailAddress = info.email }
+            if $0.nostrPubkey == previous.nostrPubkey { $0.nostrPubkey = info.nostrPubkey }
+            if $0.avatarBase64 == previous.avatarBase64, let image = info.avatar?.imageBase64 { $0.avatarBase64 = image }
         }
     }
 
