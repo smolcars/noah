@@ -2,6 +2,24 @@ use anyhow::Result;
 use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 
+/// A payment counted in `daily_payment_counts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaymentKind {
+    ArkReceive,
+    LightningReceive,
+    LightningSend,
+}
+
+impl PaymentKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::ArkReceive => "ark_receive",
+            Self::LightningReceive => "lightning_receive",
+            Self::LightningSend => "lightning_send",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
 pub struct ActiveMailboxAuthorization {
     pub pubkey: String,
@@ -255,28 +273,53 @@ impl<'a> MailboxAuthorizationRepository<'a> {
         Ok(record)
     }
 
+    /// Moves the checkpoint and, in the same statement, counts the message's payment. A replayed
+    /// message whose checkpoint had not moved is therefore counted once.
     pub async fn update_checkpoint(
         &self,
         pubkey: &str,
         checkpoint: i64,
         auth_version: i64,
         worker_id: &str,
+        payment: Option<PaymentKind>,
     ) -> Result<bool> {
-        let result = sqlx::query(
-            "UPDATE mailbox_authorizations
-             SET last_checkpoint = $2, updated_at = now()
-             WHERE pubkey = $1
-               AND auth_version = $3
-               AND lease_owner = $4",
+        let updated = sqlx::query_scalar::<_, i64>(
+            "WITH advanced AS (
+                 UPDATE mailbox_authorizations
+                 SET last_checkpoint = $2, updated_at = now()
+                 WHERE pubkey = $1
+                   AND auth_version = $3
+                   AND lease_owner = $4
+                 RETURNING pubkey
+             ), counted AS (
+                 INSERT INTO daily_payment_counts (day, kind, count)
+                 SELECT (now() AT TIME ZONE 'UTC')::date, $5::text, 1
+                 FROM advanced
+                 WHERE $5::text IS NOT NULL
+                 ON CONFLICT (day, kind)
+                 DO UPDATE SET count = daily_payment_counts.count + 1
+             )
+             SELECT count(*) FROM advanced",
         )
         .bind(pubkey)
         .bind(checkpoint)
         .bind(auth_version)
         .bind(worker_id)
-        .execute(self.pool)
+        .bind(payment.map(PaymentKind::as_str))
+        .fetch_one(self.pool)
         .await?;
 
-        Ok(result.rows_affected() > 0)
+        Ok(updated > 0)
+    }
+
+    #[cfg(test)]
+    pub async fn payment_counts_for_test(&self) -> Result<Vec<(String, i64)>> {
+        // Summed over days, so a test that runs across midnight UTC sees the same totals.
+        Ok(sqlx::query_as(
+            "SELECT kind, sum(count)::bigint FROM daily_payment_counts GROUP BY kind ORDER BY kind",
+        )
+        .fetch_all(self.pool)
+        .await?)
     }
 
     pub async fn current_failure_count(&self, pubkey: &str) -> Result<i32> {

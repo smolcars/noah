@@ -105,7 +105,7 @@ impl ForwardingInvoiceProvider for ForwardingBarkd {
 }
 
 /// The VTXO barkd delivers: a test vector Arkoor VTXO.
-fn delivered_vtxo() -> &'static Vtxo<Full> {
+pub(super) fn delivered_vtxo() -> &'static Vtxo<Full> {
     &VTXO_VECTORS.arkoor2_vtxo
 }
 

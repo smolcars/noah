@@ -48,7 +48,9 @@ use crate::{
     config::ARK_USER_AGENT,
     db::{
         fiat_rate_repo::{FiatRate, FiatRateRepository},
-        mailbox_authorization_repo::{ActiveMailboxAuthorization, MailboxAuthorizationRepository},
+        mailbox_authorization_repo::{
+            ActiveMailboxAuthorization, MailboxAuthorizationRepository, PaymentKind,
+        },
     },
     errors::ApiError,
     lnurl_pay_notification::{self, LnurlPayReceiveNotification},
@@ -1138,6 +1140,8 @@ pub(crate) async fn process_mailbox_message(
         };
     }
 
+    // Counted with the checkpoint below. A first catch-up replays old messages, so it counts none.
+    let mut payment = None;
     match &message.message {
         Some(Message::IncomingLightningPayment(lightning_payment)) if send_notifications => {
             let payment_hash = hex::encode(&lightning_payment.payment_hash);
@@ -1163,6 +1167,7 @@ pub(crate) async fn process_mailbox_message(
                 Some(mailbox.pubkey.to_string()),
             )
             .await?;
+            payment = Some(PaymentKind::LightningReceive);
         }
         Some(Message::LightningSendFinished(finished)) if send_notifications => {
             tracing::info!(
@@ -1182,6 +1187,10 @@ pub(crate) async fn process_mailbox_message(
                 Some(mailbox.pubkey.to_string()),
             )
             .await?;
+            payment = finished
+                .preimage
+                .is_some()
+                .then_some(PaymentKind::LightningSend);
         }
         Some(Message::Arkoor(arkoor)) if send_notifications && !arkoor.vtxos.is_empty() => {
             tracing::info!(
@@ -1217,6 +1226,7 @@ pub(crate) async fn process_mailbox_message(
                     Some(mailbox.pubkey.to_string()),
                 )
                 .await?;
+                payment = Some(PaymentKind::ArkReceive);
             }
         }
         _ => {}
@@ -1227,6 +1237,7 @@ pub(crate) async fn process_mailbox_message(
         checkpoint,
         mailbox.auth_version,
         &session.worker_id,
+        payment,
     )
     .await
     .map_err(ApiError::from)
