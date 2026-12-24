@@ -533,7 +533,7 @@
   <string name="gt_8aa38c1af4a2e0e9">"För priser bredvid din bitcoin."</string>
   <string name="gt_16e335b86c93460e">"För brådskande plånboksvarningar"</string>
   <string name="gt_fa455979bb8dbab9">"Endast för %1$s"</string>
-  <string name="gt_ad4e241834eccd5c">"Foreground"</string>
+  <string name="gt_ad4e241834eccd5c">"Förgrund"</string>
   <string name="gt_db31b5552174642e">"Om du tar bort det här försöket avbryts varken Barks lagrade transaktion eller framtida försök att sända den. Betalningen kan fortfarande slutföras. Kontrollera först hela plånbokshistoriken och stäm av med mottagaren. Om du skickar igen kan du betala två gånger, och det går inte att ångra den första betalningen."</string>
   <string name="gt_f411a1fb62758b4c">"Gratis"</string>
   <string name="gt_218197693424e015">"Från"</string>
@@ -559,7 +559,7 @@
   <string name="gt_0c3587820d4cdb77">"Google Play Services är inte tillgängligt. Använd en UnifiedPush-distributör (till exempel ntfy) för att få aviseringar."</string>
   <string name="gt_5ad3dbd1242a4cea">"Uppfattat"</string>
   <string name="gt_0a5639302aa6c182">"Har du kontrollerat?"</string>
-  <string name="gt_af9bfb722e579bf5">"Headless"</string>
+  <string name="gt_af9bfb722e579bf5">"Utan grafiskt gränssnitt"</string>
   <string name="gt_9df89427a7c806fb">"Livstecken"</string>
   <string name="gt_b79cac926e0b2e34">"Hjälp"</string>
   <string name="gt_90eb91beacd18ab3">"Här är en ny Ark-adress."</string>
@@ -725,7 +725,7 @@
   <string name="gt_ae878140e63d1e46">"Högst %1$s"</string>
   <string name="gt_2f77668a9dfbf8d5">"Meddelande"</string>
   <string name="gt_9eddf573cb509f1f">"Metadata"</string>
-  <string name="gt_9960a4ce30101dc1">"Minimized"</string>
+  <string name="gt_9960a4ce30101dc1">"Minimerad"</string>
   <string name="gt_564f052920ffb00f">"Minst %1$s"</string>
   <string name="gt_9b11f6b707d2a03e">"Varje månad"</string>
   <string name="gt_d47d7cb0e4f8fd2b">"Mer"</string>

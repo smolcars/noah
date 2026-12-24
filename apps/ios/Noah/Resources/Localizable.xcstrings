@@ -18830,25 +18830,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Foreground"
+            "value": "En primer plano"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Foreground"
+            "value": "フォアグラウンド"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Foreground"
+            "value": "포그라운드"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Foreground"
+            "value": "Förgrund"
           }
         }
       }
@@ -19718,25 +19718,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Headless"
+            "value": "Sin interfaz gráfica"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Headless"
+            "value": "ヘッドレス"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Headless"
+            "value": "화면 없이 실행"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Headless"
+            "value": "Utan grafiskt gränssnitt"
           }
         }
       }
@@ -25550,25 +25550,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Minimized"
+            "value": "Minimizado"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Minimized"
+            "value": "最小化"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Minimized"
+            "value": "최소화됨"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Minimized"
+            "value": "Minimerad"
           }
         }
       }
