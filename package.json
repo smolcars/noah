@@ -7,6 +7,7 @@
   },
   "devDependencies": {
     "@types/node": "26.2.0",
+    "agent-device": "0.21.48",
     "bip-321": "0.0.11",
     "gt": "2.25.2",
     "husky": "9.1.7",

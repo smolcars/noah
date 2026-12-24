@@ -296,6 +296,7 @@ async fn reset_database(pool: &PgPool) -> sqlx::Result<()> {
     sqlx::query(
         r#"
         TRUNCATE TABLE
+            daily_payment_counts,
             fiat_rates,
             heartbeat_notifications,
             job_status_reports,

@@ -1,7 +1,5 @@
 appId: com.noahwallet.regtest
 name: delete-wallet
-tags:
-  - smoke
 ---
 - tapOn: "Home"
 - tapOn:
