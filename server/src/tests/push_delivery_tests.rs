@@ -1,5 +1,6 @@
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
+use ark::ProtocolEncoding;
 use chrono::Utc;
 use expo_push_notification_client::Priority;
 use serde_json::Value;
@@ -16,11 +17,16 @@ use uuid::Uuid;
 use crate::{
     AppState, AppStruct,
     db::{
-        mailbox_authorization_repo::{ActiveMailboxAuthorization, MailboxAuthorizationRepository},
+        mailbox_authorization_repo::{
+            ActiveMailboxAuthorization, MailboxAuthorizationRepository, PaymentKind,
+        },
         push_token_repo::PushTokenRepository,
     },
     mailbox_worker::{MailboxSessionContext, process_mailbox_message},
-    tests::common::{TestUser, create_test_user, setup_test_app},
+    tests::{
+        common::{TestUser, create_test_user, setup_test_app},
+        lnurl_pay_receive_tests::delivered_vtxo,
+    },
     types::{NotificationData, PushProvider},
 };
 
@@ -359,6 +365,78 @@ async fn mailbox_catch_up_sends_no_lightning_send_finished_push() {
             .last_checkpoint,
         8
     );
+}
+
+/// Each payment is counted once, with its checkpoint. A failed send, a first catch-up and a
+/// worker that lost the lease count nothing.
+#[tokio::test]
+async fn mailbox_payments_are_counted_once_with_their_checkpoint() {
+    let (_, state, _guard) = setup_test_app().await;
+    let (sender, _deliveries) = tokio::sync::mpsc::unbounded_channel();
+    let state = Arc::new(AppStruct {
+        push_deliveries: Some(sender),
+        ..(*state).clone()
+    });
+    let user = TestUser::new();
+    create_test_user(&state, &user, None).await;
+    let pubkey = user.pubkey().to_string();
+    PushTokenRepository::new(&state.db_pool)
+        .upsert(&pubkey, "ExpoPushToken[test-token]")
+        .await
+        .unwrap();
+    let repo = MailboxAuthorizationRepository::new(&state.db_pool);
+    let session = mailbox_session();
+    let mailbox = claim_mailbox(&state, &pubkey, &session).await;
+    let ark_receive = |checkpoint| MailboxMessage {
+        checkpoint,
+        message: Some(Message::Arkoor(ArkoorMessage {
+            vtxos: vec![delivered_vtxo().serialize()],
+        })),
+    };
+    let lightning_receive = MailboxMessage {
+        checkpoint: 4,
+        message: Some(Message::IncomingLightningPayment(
+            IncomingLightningPaymentMessage {
+                payment_hash: vec![0x12; 32],
+                amount_msat: 42000,
+            },
+        )),
+    };
+
+    for (message, notify) in [
+        (ark_receive(1), false),
+        (ark_receive(2), true),
+        (ark_receive(3), true),
+        (lightning_receive, true),
+        (lightning_send_finished(5, true), true),
+        (lightning_send_finished(6, false), true),
+    ] {
+        assert!(
+            process_mailbox_message(&state, &mailbox, &session, &message, notify)
+                .await
+                .unwrap()
+        );
+    }
+    let expected = vec![
+        ("ark_receive".to_string(), 2),
+        ("lightning_receive".to_string(), 1),
+        ("lightning_send".to_string(), 1),
+    ];
+    assert_eq!(repo.payment_counts_for_test().await.unwrap(), expected);
+
+    assert!(
+        !repo
+            .update_checkpoint(
+                &pubkey,
+                7,
+                mailbox.auth_version,
+                "another-worker",
+                Some(PaymentKind::ArkReceive),
+            )
+            .await
+            .unwrap()
+    );
+    assert_eq!(repo.payment_counts_for_test().await.unwrap(), expected);
 }
 
 #[tokio::test]
