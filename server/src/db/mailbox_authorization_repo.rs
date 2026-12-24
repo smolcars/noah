@@ -314,11 +314,12 @@ impl<'a> MailboxAuthorizationRepository<'a> {
 
     #[cfg(test)]
     pub async fn payment_counts_for_test(&self) -> Result<Vec<(String, i64)>> {
-        Ok(
-            sqlx::query_as("SELECT kind, count FROM daily_payment_counts ORDER BY kind")
-                .fetch_all(self.pool)
-                .await?,
+        // Summed over days, so a test that runs across midnight UTC sees the same totals.
+        Ok(sqlx::query_as(
+            "SELECT kind, sum(count)::bigint FROM daily_payment_counts GROUP BY kind ORDER BY kind",
         )
+        .fetch_all(self.pool)
+        .await?)
     }
 
     pub async fn current_failure_count(&self, pubkey: &str) -> Result<i32> {

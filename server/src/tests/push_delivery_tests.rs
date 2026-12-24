@@ -409,7 +409,8 @@ async fn mailbox_payments_are_counted_once_with_their_checkpoint() {
         (ark_receive(3), true),
         (lightning_receive, true),
         (lightning_send_finished(5, true), true),
-        (lightning_send_finished(6, false), true),
+        (lightning_send_finished(6, true), true),
+        (lightning_send_finished(7, false), true),
     ] {
         assert!(
             process_mailbox_message(&state, &mailbox, &session, &message, notify)
@@ -420,7 +421,7 @@ async fn mailbox_payments_are_counted_once_with_their_checkpoint() {
     let expected = vec![
         ("ark_receive".to_string(), 2),
         ("lightning_receive".to_string(), 1),
-        ("lightning_send".to_string(), 1),
+        ("lightning_send".to_string(), 2),
     ];
     assert_eq!(repo.payment_counts_for_test().await.unwrap(), expected);
 
@@ -428,7 +429,7 @@ async fn mailbox_payments_are_counted_once_with_their_checkpoint() {
         !repo
             .update_checkpoint(
                 &pubkey,
-                7,
+                8,
                 mailbox.auth_version,
                 "another-worker",
                 Some(PaymentKind::ArkReceive),
