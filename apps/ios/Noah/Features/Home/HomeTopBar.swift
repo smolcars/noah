@@ -39,6 +39,7 @@ extension AnyTransition {
 struct HomeTopBar: View {
     let address: String?
     let variant: AppVariant
+    var avatarBase64: String?
     var tucked: String?
     var tuckShown = false
     let onProfile: () -> Void
@@ -83,15 +84,7 @@ struct HomeTopBar: View {
     private var profileButton: some View {
         Button(action: onProfile) {
             HStack(spacing: 8) {
-                ZStack {
-                    Circle().strokeBorder(NoahTokens.Colors.orange, lineWidth: 1.5)
-                    if let name, let initial = name.first {
-                        Text(verbatim: String(initial).lowercased()).noahText(HomeText.chipInitial)
-                    } else {
-                        Image(systemName: "person").accessibilityHidden(true).font(.system(size: 14, weight: .semibold))
-                    }
-                }
-                .frame(width: 30, height: 30)
+                SettingsInitial(name: name, size: 30, avatarBase64: avatarBase64)
                 if let name { Text(verbatim: name).noahText(HomeText.strong).lineLimit(1) }
                 if let badge = variant.badge {
                     Text(verbatim: badge).noahText(HomeText.badge)

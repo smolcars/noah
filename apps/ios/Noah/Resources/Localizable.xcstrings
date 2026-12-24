@@ -2509,6 +2509,42 @@
         }
       }
     },
+    "Anyone with your Lightning address can see this picture.": {
+      "comment": "GT gt_b7cd1d2238e7a9f5; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with your Lightning address can see this picture."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with your Lightning address can see this picture."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with your Lightning address can see this picture."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with your Lightning address can see this picture."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone with your Lightning address can see this picture."
+          }
+        }
+      }
+    },
     "App": {
       "comment": "GT gt_0d04bfeb7d64b71c; arguments: none",
       "extractionState": "manual",
@@ -10525,6 +10561,42 @@
         }
       }
     },
+    "Couldn't generate a picture. Try again.": {
+      "comment": "GT gt_e294278b86d55aad; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't generate a picture. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't generate a picture. Try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't generate a picture. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't generate a picture. Try again."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't generate a picture. Try again."
+          }
+        }
+      }
+    },
     "Couldn't list backups.": {
       "comment": "GT gt_75433c45038e4e69; arguments: none",
       "extractionState": "manual",
@@ -11457,6 +11529,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Det gick inte att spara ditt namn."
+          }
+        }
+      }
+    },
+    "Couldn't save your picture. Try again.": {
+      "comment": "GT gt_d78c8d8079b2eb8f; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save your picture. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save your picture. Try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save your picture. Try again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save your picture. Try again."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't save your picture. Try again."
           }
         }
       }
@@ -35833,6 +35941,42 @@
         }
       }
     },
+    "Profile picture": {
+      "comment": "GT gt_a7acc4ebae2c0014; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile picture"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile picture"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile picture"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile picture"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile picture"
+          }
+        }
+      }
+    },
     "Progress": {
       "comment": "GT gt_4664827f8e890192; arguments: none",
       "extractionState": "manual",
@@ -43729,6 +43873,42 @@
         }
       }
     },
+    "Shuffle": {
+      "comment": "GT gt_317cb3a7efadd989; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shuffle"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shuffle"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shuffle"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shuffle"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shuffle"
+          }
+        }
+      }
+    },
     "Signed transaction size": {
       "comment": "GT gt_6e65049bf16d9dc9; arguments: none",
       "extractionState": "manual",
@@ -49437,6 +49617,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Det gick inte att låsa upp säkerhetskopian med den här frasen, eller så är säkerhetskopian skadad. Kontrollera alla 12 eller 24 ord och deras ordning."
+          }
+        }
+      }
+    },
+    "This picture is already taken. Shuffle again.": {
+      "comment": "GT gt_0defe7989b1d42e9; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This picture is already taken. Shuffle again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This picture is already taken. Shuffle again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This picture is already taken. Shuffle again."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This picture is already taken. Shuffle again."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This picture is already taken. Shuffle again."
           }
         }
       }

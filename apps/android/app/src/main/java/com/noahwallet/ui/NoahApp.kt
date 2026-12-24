@@ -30,6 +30,7 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.noahwallet.localization.tr
+import com.noahwallet.ui.send.rememberAvatar
 import com.noahwallet.ui.settings.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.contentOrNull
@@ -67,6 +68,8 @@ fun NoahApp(model: AppModel, links: PaymentLinks? = null) {
     val preview = model.showsLaunchPreview
     val (selectedTab, homeStack) = if (preview) Destination.Home to listOf<NavKey>(Destination.Home) else tab.value to backStack
     val tabState = rememberSaveableStateHolder()
+    // Returning screens need the decoded picture on the first frame of the shared avatar transition.
+    val avatar = rememberAvatar(model.server.avatarChanges.collectAsState().value)
     BackHandler(enabled = selectedTab != Destination.Home) { nav.goBack() }
     // Leaving Activity forgets a notification's payment it hasn't opened yet; a rotation keeps the tab, and the payment.
     // The live tab: a tap delivered in this same frame has already moved it to Activity.
@@ -93,10 +96,9 @@ fun NoahApp(model: AppModel, links: PaymentLinks? = null) {
         AdaptiveNavigation(selectedTab, { tab.value = it }, fullWindow = homeOwnsWindow, showBar = !barHidden && !settingsVisible) { padding ->
             tabState.SaveableStateProvider(selectedTab) {
                 SharedTransitionLayout {
-                    CompositionLocalProvider(LocalAppShared provides this) {
+                    CompositionLocalProvider(LocalAppShared provides this, LocalAccountAvatar provides avatar) {
                         NavDisplay(
-                            backStack = mainTabEntries(selectedTab, homeStack),
-                            modifier = Modifier.padding(padding),
+                            backStack = mainTabEntries(selectedTab, homeStack), modifier = Modifier.padding(padding),
                             onBack = { nav.goBack() },
                             sizeTransform = null,
                             transitionSpec = { stackTransition(predictive = false, reduceMotion = reduceMotion) },

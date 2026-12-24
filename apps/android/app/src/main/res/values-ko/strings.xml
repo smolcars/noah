@@ -72,6 +72,7 @@
   <string name="gt_15ea390b9d935697">"다른 Lightning 결제가 아직 진행 중입니다. 완료된 후 다시 시도하세요."</string>
   <string name="gt_c4e9b3d10877c72c">"다른 지갑"</string>
   <string name="gt_75ff3fb1ac6ce5d1">"이 휴대폰을 가진 사람은 누구나 문구를 볼 수 있어요. 보호하려면 설정에서 화면 잠금을 설정하세요."</string>
+  <string name="gt_b7cd1d2238e7a9f5">"Anyone with your Lightning address can see this picture."</string>
   <string name="gt_0d04bfeb7d64b71c">"앱"</string>
   <string name="gt_b0d015fdadc38e33">"앱 잠금"</string>
   <string name="gt_3907fa7f80722a6f">"화면 모드"</string>
@@ -296,6 +297,7 @@
   <string name="gt_22dad4fc40178cdc">"거래를 내보내지 못했습니다. 다시 시도해 주세요."</string>
   <string name="gt_f41da471fbfdefcb">"설정을 완료하지 못했습니다. 다시 시도하세요."</string>
   <string name="gt_1d8505ecfe54e3ec">"지갑 복구를 완료하지 못했습니다. 지갑 파일은 그대로 보관되어 있습니다. 다시 시도하세요."</string>
+  <string name="gt_e294278b86d55aad">"Couldn\'t generate a picture. Try again."</string>
   <string name="gt_75433c45038e4e69">"백업 목록을 불러오지 못했습니다."</string>
   <string name="gt_64b871562593e23b">"Noah 지갑 주소를 불러오지 못했습니다. 지갑이 준비되면 다시 시도하세요."</string>
   <string name="gt_28c0fd81cb2b2864">"입금 주소를 불러오지 못했습니다. 이 화면을 닫고 지갑이 준비되면 다시 시도해 주세요."</string>
@@ -322,6 +324,7 @@
   <string name="gt_e25b19f7d22a2fdf">"디버그 설정을 저장하지 못했습니다."</string>
   <string name="gt_a23e74658fe15a8e">"이 결제를 저장하지 못했습니다. 다시 시도해 주세요."</string>
   <string name="gt_f86a26a2b4cac899">"이름을 저장하지 못했습니다."</string>
+  <string name="gt_d78c8d8079b2eb8f">"Couldn\'t save your picture. Try again."</string>
   <string name="gt_de1c8e4d260f4c2f">"환경설정을 저장하지 못했습니다."</string>
   <string name="gt_2ad14a344060b310">"백업 설정을 업데이트하지 못했습니다."</string>
   <string name="gt_395881a9f3636129">"우편함 알림을 업데이트하지 못했습니다."</string>
@@ -1015,6 +1018,7 @@
   <string name="gt_ba445cff3898a3f2">"개인정보 처리방침"</string>
   <string name="gt_c8e3e92a62ecf181">"처리 중"</string>
   <string name="gt_d696a35bdd1883da">"프로필"</string>
+  <string name="gt_a7acc4ebae2c0014">"Profile picture"</string>
   <string name="gt_4664827f8e890192">"진행하기"</string>
   <string name="gt_93b6be13bec28482">"출금 진행하기"</string>
   <string name="gt_cca0f88917e1a64a">"결제 증명"</string>
@@ -1237,6 +1241,7 @@
   <string name="gt_93749012e2444865">"복구 구문 보기"</string>
   <string name="gt_d8425d416f6d496d">"지갑 잔액 표시"</string>
   <string name="gt_07f7360db556274d">"결제 상대에게 표시돼요."</string>
+  <string name="gt_317cb3a7efadd989">"Shuffle"</string>
   <string name="gt_6e65049bf16d9dc9">"서명된 거래 크기"</string>
   <string name="gt_99eb08cbad43b0c6">"Signet"</string>
   <string name="gt_4f5664161ec4f520">"Ark와 서명 중"</string>
@@ -1397,6 +1402,7 @@
   <string name="gt_154bf57eb2583196">"이 휴대폰"</string>
   <string name="gt_dbf64e9803529181">"이 휴대폰의 온체인 지갑"</string>
   <string name="gt_40db1d4d49d0c277">"이 문구로 백업의 잠금을 해제할 수 없거나 백업이 손상되었습니다. 12개 또는 24개 단어와 순서를 모두 확인하세요."</string>
+  <string name="gt_0defe7989b1d42e9">"This picture is already taken. Shuffle again."</string>
   <string name="gt_7d13ecdf60d28aa9">"이곳에서는 다른 결제 앱이 필요할 수 있습니다"</string>
   <string name="gt_44f3e818daadd169">"이 장소에서 제공한 링크가 유효하지 않습니다."</string>
   <string name="gt_cd13ab1455231d56">"받는 사람은 %1$s 이상만 받을 수 있습니다."</string>

@@ -148,6 +148,7 @@ class AppServices private constructor(private val context: Context) {
         clearToken = tokens::clear,
         clearSettings = {
             settings.removeAll()
+            registration.reloadAvatar()
             backupCoordinator.reloadStatus()
             check(context.getSharedPreferences("gt_store", Context.MODE_PRIVATE).commitEdit { clear() })
         },
@@ -506,6 +507,7 @@ class AppServices private constructor(private val context: Context) {
 
     /** Called holding [startup]. */
     private suspend fun setUpServer() {
+        val returning = registration.state.isRegisteredWithServer == true
         registration.ensureRegistered()
         com.noahwallet.recurring.RecurringRuntime.shared(context).foreground()
         reconcileBackupTriggers()
@@ -516,6 +518,7 @@ class AppServices private constructor(private val context: Context) {
         if (!started) {
             sendBackupSetting()
             registration.reportLastLogin()
+            if (returning) registration.refreshProfile()
             started = true
         }
     }

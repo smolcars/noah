@@ -127,7 +127,7 @@ async fn every_operation_is_served_behind_its_documented_gates() {
             .values()
             .map(|item| item.as_object().unwrap().len())
             .sum::<usize>(),
-        39
+        41
     );
 
     for (path, item) in paths {
@@ -216,7 +216,12 @@ async fn every_operation_is_served_behind_its_documented_gates() {
 /// Gated operations whose request names a stored object (an ID, key or name another user can
 /// hold), with all their request fields. `true` marks one that may still succeed when it names
 /// another user's object, because it then acts only on the caller's own.
-const OBJECT_FIELDS: [(&str, &[&str], bool); 14] = [
+const OBJECT_FIELDS: [(&str, &[&str], bool); 15] = [
+    (
+        "post /v0/avatar/update",
+        &["avatar_seed", "avatar_type"],
+        false,
+    ),
     (
         "post /v0/backup/complete_upload",
         &["backup_size", "backup_version", "s3_key"],
@@ -277,7 +282,8 @@ const OBJECT_FIELDS: [(&str, &[&str], bool); 14] = [
 ];
 
 /// Gated operations whose request fields were reviewed as naming nothing another user owns.
-const CALLER_ONLY_FIELDS: [(&str, &[&str]); 17] = [
+const CALLER_ONLY_FIELDS: [(&str, &[&str]); 18] = [
+    ("post /v0/avatar/generate", &["avatar_type"]),
     ("post /v0/backup/list", &[]),
     ("post /v0/backup/settings", &["backup_enabled"]),
     ("post /v0/backup/v2/list", &[]),
@@ -335,7 +341,9 @@ const CALLER_ONLY_FIELDS: [(&str, &[&str]); 17] = [
 
 /// Whether each gated operation's answer carries data the caller holds. Those that do are sent
 /// by the read probe, unless UNPROBED_READS says why not.
-const RETURNS_CALLER_DATA: [(&str, bool); 31] = [
+const RETURNS_CALLER_DATA: [(&str, bool); 33] = [
+    ("post /v0/avatar/generate", false),
+    ("post /v0/avatar/update", false),
     ("post /v0/backup/complete_upload", false),
     ("post /v0/backup/delete", false),
     ("post /v0/backup/download_url", true),
@@ -423,26 +431,33 @@ const READ_BASELINES: [(&str, u16, &str); 7] = [
         "post /v0/register",
         200,
         r#"{"status": "OK", "event": null, "reason": "User already registered",
-            "lightning_address": "{lightning_address}", "nostr_pubkey": null, "display_name": null,
+            "avatar": {avatar}, "lightning_address": "{lightning_address}", "nostr_pubkey": null, "display_name": null,
             "email": null, "is_email_verified": false, "user_status": "active"}"#,
     ),
     (
         "post /v0/user_info",
         200,
-        r#"{"lightning_address": "{lightning_address}", "nostr_pubkey": null, "display_name": null,
+        r#"{"avatar": {avatar}, "lightning_address": "{lightning_address}", "nostr_pubkey": null, "display_name": null,
             "email": null, "user_status": "active"}"#,
     ),
 ];
 
 #[allow(clippy::type_complexity)]
-fn assert_read_baselines(
+async fn assert_read_baselines(
     reads: &[(&str, (axum::http::StatusCode, Vec<String>, Value))],
     lightning_address: &str,
+    seed: i64,
 ) {
+    let avatar = crate::avatar::profile(crate::types::BOAT_TYPE, seed)
+        .await
+        .unwrap();
+    let avatar = serde_json::to_string(&avatar).unwrap();
     let expected = READ_BASELINES
         .iter()
         .map(|(operation, status, body)| {
-            let body = body.replace("{lightning_address}", lightning_address);
+            let body = body
+                .replace("{lightning_address}", lightning_address)
+                .replace("{avatar}", &avatar);
             (
                 *operation,
                 *status,
@@ -801,8 +816,14 @@ const PARTIAL_PROBES: [(&str, &[&str], bool); 3] = [
 ];
 
 /// Probes whose answer tells the caller that B's object exists, why that is by design, and the
-/// one answer allowed: a 400 with this message and nothing else, so none of B's data rides along.
-const DISTINGUISHABLE: [(&str, &str, &str, &str); 3] = [
+/// one answer allowed with this message and nothing else, so none of B's data rides along.
+const DISTINGUISHABLE: [(&str, &str, &str, &str); 4] = [
+    (
+        "post /v0/avatar/update",
+        "user A",
+        "a saved avatar cannot be claimed by another user",
+        "Avatar already in use",
+    ),
     (
         "post /v0/register",
         "user A",
@@ -877,24 +898,28 @@ async fn no_gated_operation_acts_on_an_object_another_user_holds() {
     let ark_b = "tark1qbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     let create = async |user: &TestUser, ln_address, ark_address| {
         let mut tx = state.db_pool.begin().await.unwrap();
-        UserRepository::create(&mut tx, &user.pubkey().to_string(), ln_address, ark_address)
-            .await
-            .unwrap();
+        let seed =
+            UserRepository::create(&mut tx, &user.pubkey().to_string(), ln_address, ark_address)
+                .await
+                .unwrap();
         tx.commit().await.unwrap();
+        seed
     };
-    create(&a, "a@localhost", None).await;
+    let seed_a = create(&a, "a@localhost", None).await;
     let token_a = a.access_token(&state);
     // What A reads of its own while B holds nothing, to compare once B holds one of everything.
     let alone = caller_reads(&app, &token_a, &mut peer).await;
-    assert_read_baselines(&alone, "a@localhost");
-    create(&b, "b@localhost", Some(ark_b)).await;
+    assert_read_baselines(&alone, "a@localhost", seed_a).await;
+    let seed_b = create(&b, "b@localhost", Some(ark_b)).await;
     let pubkey_b = b.pubkey().to_string();
     let token_b = b.access_token(&state);
     // A read that finds its user by anything but the caller would answer B with A's profile.
     assert_read_baselines(
         &caller_reads(&app, &token_b, &mut peer).await,
         "b@localhost",
-    );
+        seed_b,
+    )
+    .await;
 
     let (status, _, body) = exchange(
         &app,
@@ -1000,6 +1025,8 @@ async fn no_gated_operation_acts_on_an_object_another_user_holds() {
 
     // User B's identifier for every field in OBJECT_FIELDS, and a valid value for the rest.
     let named = json!({
+        "avatar_seed": seed_b,
+        "avatar_type": crate::types::BOAT_TYPE,
         "s3_key": format!("{pubkey_b}/backup_v1.db"),
         "backup_version": 1,
         "backup_size": 2048,
@@ -1152,12 +1179,17 @@ async fn no_gated_operation_acts_on_an_object_another_user_holds() {
             .iter()
             .find(|(op, by, _, _)| *op == operation && *by == caller)
         {
+            let (expected, code) = if operation == "post /v0/avatar/update" {
+                (axum::http::StatusCode::CONFLICT, "CONFLICT")
+            } else {
+                (axum::http::StatusCode::BAD_REQUEST, "INVALID_ARGUMENT")
+            };
             assert_eq!(
                 answer(operation, (status, headers, response)),
                 (
-                    axum::http::StatusCode::BAD_REQUEST,
+                    expected,
                     vec![r#"content-type: "application/json""#.to_string()],
-                    json!({"status": "ERROR", "code": "INVALID_ARGUMENT", "message": message, "reason": message}),
+                    json!({"status": "ERROR", "code": code, "message": message, "reason": message}),
                 ),
                 "{operation} with user B's identifiers answers {caller} with more than the conflict"
             );
@@ -1259,7 +1291,7 @@ fn all_schema_types_and_unsigned_fields_have_schemas() {
             }
         }
     }
-    assert_eq!(schema_types, 79);
+    assert_eq!(schema_types, 82);
     let amount = &doc["paths"]["/.well-known/lnurlp/{username}"]["get"]["parameters"][1]["schema"];
     assert_eq!(amount["format"], "int64");
     assert_eq!(amount["minimum"].as_f64(), Some(0.0));

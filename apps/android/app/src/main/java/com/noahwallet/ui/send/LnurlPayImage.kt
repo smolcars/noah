@@ -16,11 +16,17 @@ import kotlin.io.encoding.Base64
 
 /** Key the state itself so changing recipients clears the old picture before the next frame. */
 @Composable
-internal fun rememberLnurlPayImage(metadata: String?): ImageBitmap? {
-    if (metadata == null) return null
-    return key(metadata) {
+internal fun rememberLnurlPayImage(metadata: String?) = rememberPicture(metadata, LnurlPayImage::decode)
+
+@Composable
+internal fun rememberAvatar(encoded: String?) = rememberPicture(encoded, LnurlPayImage::decodeBase64)
+
+@Composable
+private fun rememberPicture(source: String?, decode: (String) -> ImageBitmap?): ImageBitmap? {
+    if (source == null) return null
+    return key(source) {
         produceState<ImageBitmap?>(null) {
-            value = withContext(Dispatchers.Default) { LnurlPayImage.decode(metadata) }
+            value = withContext(Dispatchers.Default) { decode(source) }
         }.value
     }
 }
@@ -37,7 +43,11 @@ internal object LnurlPayImage {
         val entries = Json.parseToJsonElement(metadata) as? JsonArray ?: return null
         // Other metadata types can carry arbitrary JSON values.
         val entry = entries.filterIsInstance<JsonArray>().singleOrNull { it.text(0) in types } ?: return null
-        val encoded = entry.text(1)?.takeIf { it.length in 1..MAX_CHARACTERS } ?: return null
+        decodeBase64(entry.text(1) ?: return null)
+    }.getOrNull()
+
+    fun decodeBase64(encoded: String): ImageBitmap? = runCatching {
+        if (encoded.length !in 1..MAX_CHARACTERS) return null
         val bytes = Base64.decode(encoded)
         if (bytes.size > MAX_BYTES) return null
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }

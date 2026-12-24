@@ -101,6 +101,28 @@ pub enum AuthEvent {
     Registered,
 }
 
+pub const BOAT_TYPE: &str = "boat_v1";
+pub const BOAT_SEEDS: i64 = 4_529_848_320;
+
+#[derive(Serialize, Deserialize, utoipa::ToSchema)]
+pub struct ProfileAvatar {
+    pub avatar_type: String,
+    pub avatar_seed: i64,
+    /// A square 128 px PNG in standard base64.
+    pub image_base64: String,
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct GenerateAvatarPayload {
+    pub avatar_type: String,
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+pub struct UpdateAvatarPayload {
+    pub avatar_type: String,
+    pub avatar_seed: i64,
+}
+
 /// Represents the response for an user registration.
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct RegisterResponse {
@@ -116,6 +138,8 @@ pub struct RegisterResponse {
     pub nostr_pubkey: Option<String>,
     /// The user's optional display name.
     pub display_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<ProfileAvatar>,
     /// The user's optional emergency email address.
     pub email: Option<String>,
     /// Whether the user's email is verified.
@@ -237,6 +261,8 @@ pub struct UserInfoResponse {
     pub nostr_pubkey: Option<String>,
     /// The user's optional display name.
     pub display_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<ProfileAvatar>,
     /// The user's optional emergency email address.
     pub email: Option<String>,
     /// The user's current operational lifecycle status.

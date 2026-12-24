@@ -10,6 +10,7 @@ struct PersistedServerState: Codable, Equatable, Sendable {
     var isRegisteredWithServer: Bool?
     var lightningAddress: String?
     var nostrPubkey: String?
+    var avatarBase64: String?
     // swiftlint:disable:next discouraged_optional_boolean - RN's persisted JSON omits unset flags
     var isBackupEnabled: Bool?
     var emailAddress: String?
@@ -29,6 +30,7 @@ struct PersistedServerState: Codable, Equatable, Sendable {
         case isRegisteredWithServer
         case lightningAddress
         case nostrPubkey
+        case avatarBase64
         case isBackupEnabled
         case emailAddress
         case isEmailVerified
@@ -44,6 +46,7 @@ struct PersistedServerState: Codable, Equatable, Sendable {
         isRegisteredWithServer = try? values.decode(Bool.self, forKey: .isRegisteredWithServer)
         lightningAddress = try? values.decode(String.self, forKey: .lightningAddress)
         nostrPubkey = try? values.decode(String.self, forKey: .nostrPubkey)
+        avatarBase64 = try? values.decode(String.self, forKey: .avatarBase64)
         isBackupEnabled = try? values.decode(Bool.self, forKey: .isBackupEnabled)
         emailAddress = try? values.decode(String.self, forKey: .emailAddress)
         isEmailVerified = try? values.decode(Bool.self, forKey: .isEmailVerified)
@@ -59,6 +62,7 @@ struct PersistedServerState: Codable, Equatable, Sendable {
         try values.encodeIfPresent(isRegisteredWithServer, forKey: .isRegisteredWithServer)
         try values.encode(lightningAddress, forKey: .lightningAddress)
         try values.encode(nostrPubkey, forKey: .nostrPubkey)
+        try values.encodeIfPresent(avatarBase64, forKey: .avatarBase64)
         try values.encodeIfPresent(isBackupEnabled, forKey: .isBackupEnabled)
         try values.encode(emailAddress, forKey: .emailAddress)
         try values.encodeIfPresent(isEmailVerified, forKey: .isEmailVerified)

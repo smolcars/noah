@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Profile: you, then Name, Lightning address, Email, your Nostr key, the wallet key and My code.
 struct ProfileView: View {
-    private enum Sheet: String, Identifiable { case name; var id: Self { self } }
+    private enum Sheet: String, Identifiable { case name, picture; var id: Self { self } }
 
     @Environment(AppModel.self) private var model
     @Environment(\.settings) private var settings
@@ -13,6 +13,7 @@ struct ProfileView: View {
     @State private var sheet: Sheet?
     /// The name being edited lives here, not in the sheet: rotating rebuilds the sheet.
     @State private var nameDraft = ProfileNameDraft()
+    @State private var pictureDraft = ProfilePictureDraft()
     @State private var message: String?
     @State private var haptics = OnboardingHaptics()
     @Environment(\.settingsFixture) private var fixture
@@ -32,10 +33,15 @@ struct ProfileView: View {
         }
         .settingsChrome(nil)
         .onboardingHaptics(haptics)
-        .settingsSheet(item: $sheet, locked: nameDraft.busy) { _ in
-            ProfileNameSheet(draft: nameDraft) { saved in
-                sheet = nil
-                if let saved { name = saved }
+        .settingsSheet(item: $sheet, locked: nameDraft.busy || pictureDraft.busy) { page in
+            switch page {
+            case .name:
+                ProfileNameSheet(draft: nameDraft) { saved in
+                    sheet = nil
+                    if let saved { name = saved }
+                }
+            case .picture:
+                ProfilePictureSheet(draft: pictureDraft, username: username) { sheet = nil }
             }
         }
         .task {
@@ -51,14 +57,27 @@ struct ProfileView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsInitial(name: username, size: 84).padding(.top, 6)
+            Button {
+                pictureDraft = ProfilePictureDraft()
+                sheet = .picture
+            } label: {
+                SettingsInitial(name: username, size: 84, avatarBase64: server.avatarBase64)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(NoahTokens.Colors.background).frame(width: 28, height: 28)
+                            .background(NoahTokens.Colors.foreground, in: Circle())
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: L10n.text("Profile picture", locale: language)))
+            .accessibilityIdentifier("profile-picture")
+            .padding(.top, 6)
             Text(verbatim: name.isEmpty ? (username ?? L10n.text("Profile", locale: language)) : name)
                 .noahText(SettingsText.heroName).padding(.top, 16)
             if let address = server.lightningAddress {
                 Text(verbatim: address).noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted).padding(.top, 2)
             }
         }
-        .accessibilityElement(children: .combine)
     }
 
     private var details: some View {
@@ -154,6 +173,81 @@ final class ProfileNameDraft {
         } catch {
             self.error = "Couldn't save your name."
             return nil
+        }
+    }
+}
+
+/// Owned by Profile so a sheet rebuild on rotation keeps the unsaved preview.
+@MainActor @Observable
+private final class ProfilePictureDraft {
+    var preview: Components.Schemas.ProfileAvatar?
+    var error: String?
+    var shuffling = false
+    var saving = false
+    var busy: Bool { shuffling || saving }
+}
+
+private struct ProfilePictureSheet: View {
+    let draft: ProfilePictureDraft
+    let username: String?
+    let done: () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.settings) private var settings
+    @Environment(\.locale) private var locale
+    @State private var haptics = OnboardingHaptics()
+
+    var body: some View {
+        SettingsSheetBody(title: L10n.text("Profile picture", locale: locale.identifier),
+                          line: L10n.text("Anyone with your Lightning address can see this picture.", locale: locale.identifier)) {
+            SettingsInitial(name: username, size: 168, avatarBase64: draft.preview?.imageBase64 ?? model.server.state.avatarBase64)
+                .frame(maxWidth: .infinity).padding(.top, 20)
+            Button(action: shuffle) {
+                HStack(spacing: 8) {
+                    if draft.shuffling { ProgressView() } else { Image(systemName: "arrow.clockwise").accessibilityHidden(true) }
+                    Text(verbatim: L10n.text("Shuffle", locale: locale.identifier))
+                }
+            }
+            .buttonStyle(OnboardingSecondaryButtonStyle(height: NoahTokens.Size.button))
+            .disabled(draft.busy)
+            .accessibilityIdentifier("profile-picture-shuffle")
+            .padding(.top, 16)
+            if let error = draft.error { SettingsFine(text: L10n.text(error, locale: locale.identifier), failure: true) }
+        } actions: {
+            SettingsSheetButtons(cancel: L10n.text("Cancel", locale: locale.identifier), action: L10n.text("Save", locale: locale.identifier),
+                                 enabled: draft.preview != nil, busy: draft.saving, actionID: "profile-picture-save", onCancel: done, onAction: save)
+                .disabled(draft.shuffling)
+        }
+        .onboardingHaptics(haptics)
+        .interactiveDismissDisabled(draft.busy)
+    }
+
+    private func shuffle() {
+        guard !draft.busy else { return }
+        draft.error = nil
+        draft.shuffling = true
+        Task {
+            defer { draft.shuffling = false }
+            do { draft.preview = try await model.server.generateAvatar() }
+            catch { draft.error = "Couldn't generate a picture. Try again." }
+        }
+    }
+
+    private func save() {
+        guard !draft.busy, let preview = draft.preview else { return }
+        draft.error = nil
+        draft.saving = true
+        Task {
+            defer { draft.saving = false }
+            do {
+                guard try await model.server.saveAvatar(preview) else {
+                    draft.preview = nil
+                    draft.error = "This picture is already taken. Shuffle again."
+                    return
+                }
+                haptics.play(.success)
+                settings.toast("Saved")
+                done()
+            } catch { draft.error = "Couldn't save your picture. Try again." }
         }
     }
 }
