@@ -126,6 +126,8 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/noah_test
           TEST_REDIS_URL: redis://127.0.0.1:6379
+          # CI provisions dedicated ephemeral Postgres and Dragonfly containers per job.
+          NOAH_TEST_PARALLEL_SLOTS: "1"
         run: cargo test
       - name: 🔨 Compile tests
         if: github.event_name != 'pull_request'

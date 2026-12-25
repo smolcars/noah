@@ -5,7 +5,7 @@ use aws_sdk_sesv2::types::{Body, Content, Destination, EmailContent, Message};
 
 #[derive(Clone)]
 pub struct EmailClient {
-    client: Client,
+    client: Option<Client>,
     from_address: String,
     dev_mode: bool,
 }
@@ -14,6 +14,11 @@ impl EmailClient {
     pub async fn new(from_address: String, dev_mode: bool) -> Result<Self, anyhow::Error> {
         if dev_mode {
             tracing::info!("Email client running in DEV MODE - emails will be logged, not sent");
+            return Ok(Self {
+                client: None,
+                from_address,
+                dev_mode,
+            });
         }
 
         let region_provider = RegionProviderChain::default_provider().or_else("us-east-2");
@@ -23,7 +28,7 @@ impl EmailClient {
             .await;
         let client = Client::new(&config);
         Ok(Self {
-            client,
+            client: Some(client),
             from_address,
             dev_mode,
         })
@@ -99,8 +104,12 @@ impl EmailClient {
 
         let destination = Destination::builder().to_addresses(to_address).build();
 
-        match self
+        let client = self
             .client
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("SES client not initialized"))?;
+
+        match client
             .send_email()
             .from_email_address(&self.from_address)
             .destination(destination)

@@ -2,3 +2,17 @@
 [workspace]
 members = ["server"]
 resolver = "2"
+
+# Compile hot crypto/auth crates with optimizations in dev/test builds so SCRAM-SHA-256
+# Postgres handshakes and secp256k1 operations don't run at opt-level=0 in tests.
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.hmac]
+opt-level = 3
+
+[profile.dev.package.secp256k1-sys]
+opt-level = 3
+
+[profile.dev.package.sqlx-postgres]
+opt-level = 2

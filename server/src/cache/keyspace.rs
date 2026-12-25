@@ -8,6 +8,8 @@ const NAMESPACES: [&str; 5] = [
     "maintenance:",
     "lnurl_pay_receive:",
 ];
+#[cfg(test)]
+pub(super) const TEST_NAMESPACES: &[&str] = &NAMESPACES;
 const K1: &str = NAMESPACES[0];
 const LNURL_INVOICE: &str = NAMESPACES[1];
 const EMAIL_VERIFICATION: &str = NAMESPACES[2];

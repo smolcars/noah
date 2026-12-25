@@ -927,10 +927,9 @@ async fn no_gated_operation_acts_on_an_object_another_user_holds() {
     ]);
     let grant = |mailbox: u8| {
         use ark::ProtocolEncoding;
-        let secp = bitcoin::secp256k1::Secp256k1::new();
         let key = bitcoin::secp256k1::SecretKey::from_slice(&[mailbox; 32]).unwrap();
         let grant = ark::mailbox::MailboxAuthorization::new(
-            &bitcoin::secp256k1::Keypair::from_secret_key(&secp, &key),
+            &bitcoin::secp256k1::Keypair::from_secret_key(&crate::utils::SECP, &key),
             jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1),
         );
         json!({
