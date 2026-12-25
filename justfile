@@ -52,18 +52,63 @@ workflow-lint:
     bun scripts/check_workflows.ts
 
 # Native lint and format (apps/ios, apps/android). Tools come from the Nix shell; the pre-commit hook runs the same checks.
-native-lint: ios-native-lint android-native-lint
+native-lint:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    just ios-native-lint >"$tmp/ios.log" 2>&1 & p_ios=$!
+    just android-native-lint >"$tmp/android.log" 2>&1 & p_android=$!
+    status=0
+    wait "$p_ios" || status=1
+    wait "$p_android" || status=1
+    cat "$tmp/ios.log"
+    cat "$tmp/android.log"
+    exit "$status"
 
 native-format:
-    cd apps/ios && swiftformat .
-    cd apps/android && ktlint --format --relative "**/*.kt" "**/*.kts" "!**/build/**" "!**/generated/**"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    (cd apps/ios && swiftformat .) >"$tmp/ios.log" 2>&1 & p_ios=$!
+    (cd apps/android && ktlint --format --relative "**/*.kt" "**/*.kts" "!**/build/**" "!**/generated/**") >"$tmp/android.log" 2>&1 & p_android=$!
+    status=0
+    wait "$p_ios" || status=1
+    wait "$p_android" || status=1
+    cat "$tmp/ios.log"
+    cat "$tmp/android.log"
+    exit "$status"
 
 ios-native-lint:
-    cd apps/ios && swiftformat --lint . && swiftlint lint --strict
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    cd apps/ios
+    swiftformat --lint . >"$tmp/swiftformat.log" 2>&1 & p_fmt=$!
+    swiftlint lint --strict >"$tmp/swiftlint.log" 2>&1 & p_lint=$!
+    status=0
+    wait "$p_fmt" || status=1
+    wait "$p_lint" || status=1
+    cat "$tmp/swiftformat.log"
+    cat "$tmp/swiftlint.log"
+    exit "$status"
 
 android-native-lint:
-    cd apps/android && ktlint --relative "**/*.kt" "**/*.kts" "!**/build/**" "!**/generated/**"
-    cd apps/android && detekt --input . --excludes "**/build/**,**/generated/**" --build-upon-default-config --all-rules --config Config/detekt/detekt.yml
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    cd apps/android
+    ktlint --relative "**/*.kt" "**/*.kts" "!**/build/**" "!**/generated/**" >"$tmp/ktlint.log" 2>&1 & p_kt=$!
+    detekt --parallel --input . --excludes "**/build/**,**/generated/**" --build-upon-default-config --all-rules --config Config/detekt/detekt.yml >"$tmp/detekt.log" 2>&1 & p_detekt=$!
+    status=0
+    wait "$p_kt" || status=1
+    wait "$p_detekt" || status=1
+    cat "$tmp/ktlint.log"
+    cat "$tmp/detekt.log"
+    exit "$status"
 
 # Server commands
 server:
