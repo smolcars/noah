@@ -27,10 +27,12 @@ jobs:
   ios:
     name: iOS ${{ matrix.flavor }} archive
     # Self-hosted with signing: the same runner, identity and Xcode account as native-telegram-ios.yml.
+    # Run flavors one at a time so two Release archives never contend on the Mac mini and reuse SPM + DerivedData.
     runs-on: macOS
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - { flavor: signet, scheme: Noah-Signet, configuration: Release-Signet }
@@ -51,8 +53,32 @@ jobs:
       - name: Install XcodeGen
         run: command -v xcodegen || brew install xcodegen
 
-      - name: Prepare temporary archive directory
-        run: echo "IOS_TEMP=$(mktemp -d /private/tmp/noah-${{ matrix.flavor }}-release-XXXXXX)" >> "$GITHUB_ENV"
+      - name: Prepare temporary archive and cache directories
+        run: |
+          set -euo pipefail
+          ios_temp="$(mktemp -d /private/tmp/noah-${{ matrix.flavor }}-release-XXXXXX)"
+          cache_root="$HOME/.cache/noah/ios-ci/release"
+          runner_key="$(printf '%s' "${RUNNER_NAME:-default}" | tr -cs 'A-Za-z0-9._-' '_')"
+          runner_cache="$cache_root/$runner_key"
+          derived_data="$runner_cache/DerivedData"
+          lockfile="apps/ios/Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          spm_key="$(shasum -a 256 "$lockfile" apps/ios/Packages/SentryBinary/Package.swift | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
+          spm_dir="$runner_cache/SourcePackages-$spm_key"
+          mkdir -p "$runner_cache"
+          for old in "$runner_cache"/SourcePackages-*; do
+            if [[ -d "$old" && "$old" != "$spm_dir" ]]; then
+              rm -rf "$old"
+            fi
+          done
+          if [[ -d "$derived_data" ]] && (( $(du -sm "$derived_data" | awk '{print $1}') > 4096 )); then
+            echo "DerivedData exceeded 4096 MB; pruning for a clean rebuild"
+            rm -rf "$derived_data"
+          fi
+          {
+            echo "IOS_TEMP=$ios_temp"
+            echo "IOS_SPM_DIR=$spm_dir"
+            echo "IOS_DERIVED_DATA=$derived_data"
+          } >> "$GITHUB_ENV"
 
       - name: Generate Xcode project
         working-directory: apps/ios
@@ -67,8 +93,9 @@ jobs:
         run: |
           nix shell --inputs-from ../.. nixpkgs#sentry-cli --command xcodebuild \
             -project Noah.xcodeproj -scheme "${{ matrix.scheme }}" -configuration "${{ matrix.configuration }}" \
-            -destination 'generic/platform=iOS' -jobs 2 -allowProvisioningUpdates \
-            -derivedDataPath "$IOS_TEMP/DerivedData" \
+            -destination 'generic/platform=iOS' -jobs 4 -allowProvisioningUpdates \
+            -clonedSourcePackagesDirPath "$IOS_SPM_DIR" \
+            -derivedDataPath "$IOS_DERIVED_DATA" \
             -archivePath "$IOS_TEMP/noah-${{ matrix.flavor }}.xcarchive" archive
 
       - name: Package archive
@@ -81,7 +108,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Remove archive and DerivedData
+      - name: Remove temporary archive directory
         if: always() && env.IOS_TEMP != ''
         run: rm -rf "$IOS_TEMP"
 

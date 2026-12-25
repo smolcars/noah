@@ -5,7 +5,8 @@ on:
     branches: [master]
     paths:
       - "apps/ios/**"
-      - "apps/fixtures/**"
+      - "!apps/ios/*Tests/**"
+      - "!apps/ios/Tools/**"
       - ".github/workflows/native-telegram-ios.yml"
       - "!**/*.md"
   workflow_dispatch:
@@ -16,6 +17,10 @@ on:
 permissions:
   contents: read
   pull-requests: read # the post lists the PR's commits
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NIX_CONFIG: |
@@ -29,42 +34,56 @@ jobs:
     if: github.event_name != 'pull_request' || (github.event.label.name == 'send-to-telegram' && github.event.pull_request.head.repo.full_name == github.repository)
     # Like ios-device-build.yml, use the existing runner's signing identity,
     # unlocked keychain and Xcode account/profiles for team AT26Z24V2Q.
+    # Build signet then mainnet sequentially in one job so two Release archives never saturate the Mac mini
+    # at once and both share a warm SwiftPM checkout and runner-local DerivedData.
     runs-on: macOS
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { flavor: signet, label: Signet, scheme: Noah-Signet, configuration: Release-Signet }
-          - { flavor: mainnet, label: Mainnet, scheme: Noah, configuration: Release-Mainnet }
     steps:
       - uses: actions/checkout@v6
 
       - name: Install XcodeGen
         run: command -v xcodegen || brew install xcodegen
 
-      - name: Prepare temporary archive directory
-        run: echo "IOS_TEMP=$(mktemp -d /private/tmp/noah-${{ matrix.flavor }}-ci-XXXXXX)" >> "$GITHUB_ENV"
+      - name: Prepare archive and cache directories
+        run: |
+          set -euo pipefail
+          ios_temp="$(mktemp -d /private/tmp/noah-telegram-ci-XXXXXX)"
+          cache_root="$HOME/.cache/noah/ios-ci/telegram"
+          runner_key="$(printf '%s' "${RUNNER_NAME:-default}" | tr -cs 'A-Za-z0-9._-' '_')"
+          runner_cache="$cache_root/$runner_key"
+          derived_data="$runner_cache/DerivedData"
+          lockfile="apps/ios/Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          spm_key="$(shasum -a 256 "$lockfile" apps/ios/Packages/SentryBinary/Package.swift | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
+          spm_dir="$runner_cache/SourcePackages-$spm_key"
+          mkdir -p "$runner_cache"
+          # Prune stale SPM clones from older Package.resolved hashes and oversized DerivedData.
+          for old in "$runner_cache"/SourcePackages-*; do
+            if [[ -d "$old" && "$old" != "$spm_dir" ]]; then
+              rm -rf "$old"
+            fi
+          done
+          if [[ -d "$derived_data" ]] && (( $(du -sm "$derived_data" | awk '{print $1}') > 4096 )); then
+            echo "DerivedData exceeded 4096 MB; pruning for a clean rebuild"
+            rm -rf "$derived_data"
+          fi
+          {
+            echo "IOS_TEMP=$ios_temp"
+            echo "IOS_SPM_DIR=$spm_dir"
+            echo "IOS_DERIVED_DATA=$derived_data"
+          } >> "$GITHUB_ENV"
 
       - name: Generate Xcode project
         working-directory: apps/ios
         run: xcodegen generate
 
-      - name: Archive ${{ matrix.scheme }}
+      - name: Archive and export Signet and Mainnet IPAs
         working-directory: apps/ios
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: dunder-rn
           SENTRY_PROJECT: react-native
         run: |
-          nix shell --inputs-from ../.. nixpkgs#sentry-cli --command xcodebuild \
-            -project Noah.xcodeproj -scheme "${{ matrix.scheme }}" -configuration "${{ matrix.configuration }}" \
-            -destination 'generic/platform=iOS' -jobs 2 -allowProvisioningUpdates \
-            -derivedDataPath "$IOS_TEMP/DerivedData" \
-            -archivePath "$IOS_TEMP/Noah.xcarchive" archive
-
-      - name: Export ad-hoc IPA
-        run: |
+          set -euo pipefail
           cat > "$IOS_TEMP/ExportOptions.plist" <<'PLIST'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -75,19 +94,38 @@ jobs:
             <key>manageAppVersionAndBuildNumber</key><false/>
           </dict></plist>
           PLIST
-          xcodebuild -exportArchive -allowProvisioningUpdates \
-            -archivePath "$IOS_TEMP/Noah.xcarchive" \
-            -exportOptionsPlist "$IOS_TEMP/ExportOptions.plist" \
-            -exportPath "$IOS_TEMP/export"
-          cp "$IOS_TEMP/export/Noah.ipa" "$IOS_TEMP/noah-native-${{ matrix.flavor }}.ipa"
+
+          for entry in "signet:Noah-Signet:Release-Signet" "mainnet:Noah:Release-Mainnet"; do
+            IFS=':' read -r flavor scheme configuration <<< "$entry"
+            echo "::group::Archive and export $scheme ($configuration)"
+            nix shell --inputs-from ../.. nixpkgs#sentry-cli --command xcodebuild \
+              -project Noah.xcodeproj -scheme "$scheme" -configuration "$configuration" \
+              -destination 'generic/platform=iOS' -jobs 4 -allowProvisioningUpdates \
+              -clonedSourcePackagesDirPath "$IOS_SPM_DIR" \
+              -derivedDataPath "$IOS_DERIVED_DATA" \
+              -archivePath "$IOS_TEMP/Noah-$flavor.xcarchive" archive
+            xcodebuild -exportArchive -allowProvisioningUpdates \
+              -archivePath "$IOS_TEMP/Noah-$flavor.xcarchive" \
+              -exportOptionsPlist "$IOS_TEMP/ExportOptions.plist" \
+              -exportPath "$IOS_TEMP/export-$flavor"
+            cp "$IOS_TEMP/export-$flavor/Noah.ipa" "$IOS_TEMP/noah-native-$flavor.ipa"
+            rm -rf "$IOS_TEMP/Noah-$flavor.xcarchive" "$IOS_TEMP/export-$flavor"
+            echo "::endgroup::"
+          done
 
       - uses: actions/upload-artifact@v7
         with:
-          name: noah-native-${{ matrix.flavor }}-ios-${{ github.sha }}
-          path: ${{ env.IOS_TEMP }}/noah-native-${{ matrix.flavor }}.ipa
+          name: noah-native-signet-ios-${{ github.sha }}
+          path: ${{ env.IOS_TEMP }}/noah-native-signet.ipa
           if-no-files-found: error
 
-      - name: Remove archive and DerivedData
+      - uses: actions/upload-artifact@v7
+        with:
+          name: noah-native-mainnet-ios-${{ github.sha }}
+          path: ${{ env.IOS_TEMP }}/noah-native-mainnet.ipa
+          if-no-files-found: error
+
+      - name: Remove temporary archive directory
         if: always() && env.IOS_TEMP != ''
         run: rm -rf "$IOS_TEMP"
 
