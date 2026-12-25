@@ -28,23 +28,119 @@ geonames-snapshot:
 
 # Native iOS app (apps/ios). variant: Regtest | Signet | Mainnet
 ios-native-generate:
-    cd apps/ios && xcodegen generate
+    cd apps/ios && xcodegen generate --use-cache
 
-ios-native-build variant="Regtest": ios-native-generate
-    cd apps/ios && xcodebuild -project Noah.xcodeproj -scheme {{ if variant == "Mainnet" { "Noah" } else { "Noah-" + variant } }} -destination "generic/platform=iOS Simulator" -derivedDataPath build/DerivedData build
+ios-native-build variant="Regtest" *args: ios-native-generate
+    #!/usr/bin/env bash
+    set -euo pipefail
+    variant="$1"; shift
+    scheme=$([[ "$variant" == "Mainnet" ]] && echo "Noah" || echo "Noah-$variant")
+    cache_dir="${NOAH_IOS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/noah/ios}"
+    mkdir -p "$cache_dir"
+    cd apps/ios
+    lockfile="Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+    if [[ ! -f "$lockfile" ]]; then
+        echo "Missing $lockfile; restore it with: git checkout -- apps/ios/$lockfile" >&2
+        exit 1
+    fi
+    spm_key="$(shasum -a 256 "$lockfile" Packages/SentryBinary/Package.swift | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
+    xcodebuild -project Noah.xcodeproj -scheme "$scheme" \
+        -destination "generic/platform=iOS Simulator" \
+        -clonedSourcePackagesDirPath "$cache_dir/SourcePackages-$spm_key" \
+        -derivedDataPath build/DerivedData \
+        ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES \
+        DEBUG_INFORMATION_FORMAT=dwarf ENABLE_DEBUG_DYLIB=NO \
+        COMPILATION_CACHE_ENABLE_CACHING=YES \
+        "COMPILATION_CACHE_CAS_PATH=$cache_dir/CompilationCache.noindex" \
+        build "$@"
 
-ios-native-test variant="Regtest" device="iPhone 17": ios-native-generate
-    cd apps/ios && xcodebuild -project Noah.xcodeproj -scheme {{ if variant == "Mainnet" { "Noah" } else { "Noah-" + variant } }} -destination "platform=iOS Simulator,name={{ device }}" -derivedDataPath build/DerivedData test
+# Runs NoahTests on a simulator. Set NOAH_REGTEST_LIVE=0 to skip live regtest checks (or =1 to require them).
+ios-native-test variant="Regtest" device="iPhone 17" *args: ios-native-generate
+    #!/usr/bin/env bash
+    set -euo pipefail
+    variant="$1"; device="$2"; shift 2
+    scheme=$([[ "$variant" == "Mainnet" ]] && echo "Noah" || echo "Noah-$variant")
+    cache_dir="${NOAH_IOS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/noah/ios}"
+    mkdir -p "$cache_dir"
+    cd apps/ios
+    lockfile="Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+    if [[ ! -f "$lockfile" ]]; then
+        echo "Missing $lockfile; restore it with: git checkout -- apps/ios/$lockfile" >&2
+        exit 1
+    fi
+    spm_key="$(shasum -a 256 "$lockfile" Packages/SentryBinary/Package.swift | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
+    export TEST_RUNNER_NOAH_TEST_FSYNC="${TEST_RUNNER_NOAH_TEST_FSYNC:-${NOAH_TEST_FSYNC:-1}}"
+    if [[ -n "${TEST_RUNNER_NOAH_REGTEST_LIVE:-}" ]]; then
+        export TEST_RUNNER_NOAH_REGTEST_LIVE
+    elif [[ -n "${NOAH_REGTEST_LIVE:-}" ]]; then
+        export TEST_RUNNER_NOAH_REGTEST_LIVE="$NOAH_REGTEST_LIVE"
+    fi
+    xcodebuild -project Noah.xcodeproj -scheme "$scheme" \
+        -destination "platform=iOS Simulator,name=$device" \
+        -clonedSourcePackagesDirPath "$cache_dir/SourcePackages-$spm_key" \
+        -derivedDataPath build/DerivedData \
+        -parallel-testing-enabled NO \
+        -collect-test-diagnostics never \
+        DEBUG_INFORMATION_FORMAT=dwarf ENABLE_DEBUG_DYLIB=NO \
+        COMPILATION_CACHE_ENABLE_CACHING=YES \
+        "COMPILATION_CACHE_CAS_PATH=$cache_dir/CompilationCache.noindex" \
+        test "$@"
 
 # Native Android app (apps/android). variant: Regtest | Signet | Mainnet
-android-native-build variant="Regtest":
-    cd apps/android && ./gradlew :app:assemble{{ variant }}Debug
+android-native-build variant="Regtest" *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    variant="$1"; shift
+    has_abi=false
+    for arg in "$@"; do
+        [[ "$arg" == -PnoahAbis=* ]] && has_abi=true
+    done
+    abi_args=()
+    if [[ "$has_abi" == false && -n "${NOAH_ABIS:-}" ]]; then
+        abi_args=("-PnoahAbis=$NOAH_ABIS")
+    fi
+    cd apps/android
+    ./gradlew ${abi_args[@]+"${abi_args[@]}"} ":app:assemble${variant}Debug" "$@"
 
-android-native-install variant="Regtest":
-    cd apps/android && ./gradlew :app:install{{ variant }}Debug
+android-native-install variant="Regtest" *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    variant="$1"; shift
+    has_abi=false
+    for arg in "$@"; do
+        [[ "$arg" == -PnoahAbis=* ]] && has_abi=true
+    done
+    abi_args=()
+    if [[ "$has_abi" == false ]]; then
+        if [[ -n "${NOAH_ABIS:-}" ]]; then
+            abi_args=("-PnoahAbis=$NOAH_ABIS")
+        else
+            target_abi=""
+            if command -v adb >/dev/null 2>&1; then
+                if [[ -n "${ANDROID_SERIAL:-}" ]]; then
+                    target_abi="$(adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r' || true)"
+                else
+                    adb_devices="$(adb devices 2>/dev/null || true)"
+                    device_count="$(printf '%s\n' "$adb_devices" | awk 'NR>1 && $2=="device" {c++} END {print c+0}')"
+                    if [[ "$device_count" == "1" ]]; then
+                        target_abi="$(adb shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r' || true)"
+                    fi
+                fi
+            fi
+            case "$target_abi" in
+                arm64-v8a|x86_64) abi_args=("-PnoahAbis=$target_abi") ;;
+                *) abi_args=("-PnoahAbis=arm64-v8a,x86_64") ;;
+            esac
+        fi
+    fi
+    cd apps/android
+    ./gradlew ${abi_args[@]+"${abi_args[@]}"} ":app:install${variant}Debug" "$@"
 
-android-native-test:
-    cd apps/android && ./gradlew :app:testRegtestDebugUnitTest
+android-native-test *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd apps/android
+    ./gradlew :app:testRegtestDebugUnitTest "$@"
 
 # GitHub workflows: actionlint, then the checks for path filters, conditions and concurrency groups.
 workflow-lint:

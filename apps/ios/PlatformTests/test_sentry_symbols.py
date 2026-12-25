@@ -75,7 +75,8 @@ class SentrySymbolsTests(unittest.TestCase):
         configs = objects[target["buildConfigurationList"]]["buildConfigurations"]
         for key in configs:
             config = objects[key]
-            self.assertEqual(config["buildSettings"]["DEBUG_INFORMATION_FORMAT"], "dwarf-with-dsym")
+            expected = "dwarf-with-dsym" if config["name"].startswith("Release-") else "dwarf"
+            self.assertEqual(config["buildSettings"]["DEBUG_INFORMATION_FORMAT"], expected)
 
 
 if __name__ == "__main__":
