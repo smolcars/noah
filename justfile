@@ -37,14 +37,88 @@ ios-native-test variant="Regtest" device="iPhone 17": ios-native-generate
     cd apps/ios && xcodebuild -project Noah.xcodeproj -scheme {{ if variant == "Mainnet" { "Noah" } else { "Noah-" + variant } }} -destination "platform=iOS Simulator,name={{ device }}" -derivedDataPath build/DerivedData test
 
 # Native Android app (apps/android). variant: Regtest | Signet | Mainnet
-android-native-build variant="Regtest":
-    cd apps/android && ./gradlew :app:assemble{{ variant }}Debug
+android-native-build variant="Regtest" *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    variant="$1"; shift
+    abi_args=()
+    has_abi=false
+    for arg in "$@"; do
+        case "$arg" in
+            -PnoahAbis=*|-PnoahAbis) has_abi=true ;;
+        esac
+    done
+    if [[ "$has_abi" == false ]]; then
+        if [[ -n "${NOAH_ABIS:-}" ]]; then
+            abi_args=("-PnoahAbis=$NOAH_ABIS")
+        else
+            case "$(uname -m)" in
+                arm64|aarch64) abi_args=("-PnoahAbis=arm64-v8a") ;;
+                x86_64|amd64) abi_args=("-PnoahAbis=x86_64") ;;
+            esac
+        fi
+    fi
+    cd apps/android
+    ./gradlew "${abi_args[@]}" ":app:assemble${variant}Debug" "$@"
 
-android-native-install variant="Regtest":
-    cd apps/android && ./gradlew :app:install{{ variant }}Debug
+android-native-install variant="Regtest" *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    variant="$1"; shift
+    abi_args=()
+    has_abi=false
+    for arg in "$@"; do
+        case "$arg" in
+            -PnoahAbis=*|-PnoahAbis) has_abi=true ;;
+        esac
+    done
+    if [[ "$has_abi" == false ]]; then
+        if [[ -n "${NOAH_ABIS:-}" ]]; then
+            abi_args=("-PnoahAbis=$NOAH_ABIS")
+        else
+            target_abi=""
+            if command -v adb >/dev/null 2>&1; then
+                if [[ -n "${ANDROID_SERIAL:-}" ]]; then
+                    target_abi="$(adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r' || true)"
+                else
+                    device_count="$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {c++} END {print c+0}')"
+                    if [[ "$device_count" == "1" ]]; then
+                        target_abi="$(adb shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r' || true)"
+                    fi
+                fi
+            fi
+            case "$target_abi" in
+                arm64-v8a|x86_64) abi_args=("-PnoahAbis=$target_abi") ;;
+                *)
+                    case "$(uname -m)" in
+                        arm64|aarch64) abi_args=("-PnoahAbis=arm64-v8a") ;;
+                    esac
+                    ;;
+            esac
+        fi
+    fi
+    cd apps/android
+    ./gradlew "${abi_args[@]}" ":app:install${variant}Debug" "$@"
 
-android-native-test:
-    cd apps/android && ./gradlew :app:testRegtestDebugUnitTest
+android-native-test *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    fork_args=()
+    has_forks=false
+    for arg in "$@"; do
+        case "$arg" in
+            -PnoahTestForks=*|-PnoahTestForks) has_forks=true ;;
+        esac
+    done
+    if [[ "$has_forks" == false ]]; then
+        cpus="$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 6)"
+        forks=$(( cpus / 2 ))
+        (( forks < 3 )) && forks=3
+        (( forks > 6 )) && forks=6
+        fork_args=("-PnoahTestForks=$forks")
+    fi
+    cd apps/android
+    ./gradlew "${fork_args[@]}" :app:testRegtestDebugUnitTest "$@"
 
 # GitHub workflows: actionlint, then the checks for path filters, conditions and concurrency groups.
 workflow-lint:
