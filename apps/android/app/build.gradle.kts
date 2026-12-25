@@ -108,14 +108,15 @@ gradle.taskGraph.whenReady {
 }
 
 android {
-    // Map limit tests build caches near the 32 MiB cap; Gradle's default 512 MiB worker can run out.
+    // Map limit tests build caches near the 32 MiB cap; Gradle's default 512 MiB worker can run out, while 1g has
+    // ample headroom without claiming 10+ GB across parallel forks on a 24 GB dev host.
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        // Scale JVM unit test forks to half the host CPUs (clamped 3..6); 8-vCPU CI passes -PnoahTestForks=4.
-        val defaultTestForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(3, 6)
+        // Scale JVM unit test forks to a third of host CPUs (clamped 2..4); 8-vCPU CI passes -PnoahTestForks=4.
+        val defaultTestForks = (Runtime.getRuntime().availableProcessors() / 3).coerceIn(2, 4)
         val testForks = providers.gradleProperty("noahTestForks").map(String::toInt).orElse(defaultTestForks).get()
         require(testForks in 1..8) { "noahTestForks must be in 1..8" }
-        unitTests.all { it.maxHeapSize = "2g"; it.maxParallelForks = testForks }
+        unitTests.all { it.maxHeapSize = "1g"; it.maxParallelForks = testForks }
         // Robolectric runs Android 16 (API 36, which AppFunctions need) only on Java 21, with jdk.internal.access open. The
         // build stays on JDK 17; gradle.properties says where Java 21 is (the Nix shell's JAVA21_HOME, setup-java's).
         unitTests.all {
