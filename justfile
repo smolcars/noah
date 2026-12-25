@@ -59,7 +59,7 @@ android-native-build variant="Regtest" *args:
         fi
     fi
     cd apps/android
-    ./gradlew "${abi_args[@]}" ":app:assemble${variant}Debug" "$@"
+    ./gradlew ${abi_args[@]+"${abi_args[@]}"} ":app:assemble${variant}Debug" "$@"
 
 android-native-install variant="Regtest" *args:
     #!/usr/bin/env bash
@@ -81,7 +81,8 @@ android-native-install variant="Regtest" *args:
                 if [[ -n "${ANDROID_SERIAL:-}" ]]; then
                     target_abi="$(adb -s "$ANDROID_SERIAL" shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r' || true)"
                 else
-                    device_count="$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {c++} END {print c+0}')"
+                    adb_devices="$(adb devices 2>/dev/null || true)"
+                    device_count="$(printf '%s\n' "$adb_devices" | awk 'NR>1 && $2=="device" {c++} END {print c+0}')"
                     if [[ "$device_count" == "1" ]]; then
                         target_abi="$(adb shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r' || true)"
                     fi
@@ -89,16 +90,11 @@ android-native-install variant="Regtest" *args:
             fi
             case "$target_abi" in
                 arm64-v8a|x86_64) abi_args=("-PnoahAbis=$target_abi") ;;
-                *)
-                    case "$(uname -m)" in
-                        arm64|aarch64) abi_args=("-PnoahAbis=arm64-v8a") ;;
-                    esac
-                    ;;
             esac
         fi
     fi
     cd apps/android
-    ./gradlew "${abi_args[@]}" ":app:install${variant}Debug" "$@"
+    ./gradlew ${abi_args[@]+"${abi_args[@]}"} ":app:install${variant}Debug" "$@"
 
 android-native-test *args:
     #!/usr/bin/env bash
@@ -118,7 +114,7 @@ android-native-test *args:
         fork_args=("-PnoahTestForks=$forks")
     fi
     cd apps/android
-    ./gradlew "${fork_args[@]}" :app:testRegtestDebugUnitTest "$@"
+    ./gradlew ${fork_args[@]+"${fork_args[@]}"} :app:testRegtestDebugUnitTest "$@"
 
 # GitHub workflows: actionlint, then the checks for path filters, conditions and concurrency groups.
 workflow-lint:
