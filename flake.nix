@@ -143,7 +143,16 @@
             grpcurl
             just
             rust-analyzer
+            sccache
           ];
+
+          # Share compiled Rust dependency crates across git worktrees without target/ lock waits.
+          # Respect an explicit RUSTC_WRAPPER (including empty string to opt out).
+          sccacheHook = ''
+            if [ -z "''${RUSTC_WRAPPER+x}" ] && command -v sccache >/dev/null 2>&1; then
+              export RUSTC_WRAPPER="$(command -v sccache)"
+            fi
+          '';
 
           darwinPackages = with pkgs; [
             (darwinDerivations.xcode-wrapper pkgs)
@@ -166,6 +175,7 @@
 
             export LD=/usr/bin/clang
             export LD_FOR_TARGET=/usr/bin/clang
+            ${sccacheHook}
 
             echo "iOS development environment:"
             echo "DEVELOPER_DIR: $DEVELOPER_DIR"
@@ -176,6 +186,7 @@
             export LC_ALL=en_US.UTF-8
             export LANG=en_US.UTF-8
             export JAVA_HOME="${pkgs.jdk17.home}"
+            ${sccacheHook}
           '';
 
         in
@@ -200,7 +211,13 @@
             })
             pkg-config
             openssl
+            sccache
           ];
+          shellHook = ''
+            if [ -z "''${RUSTC_WRAPPER+x}" ] && command -v sccache >/dev/null 2>&1; then
+              export RUSTC_WRAPPER="$(command -v sccache)"
+            fi
+          '';
         };
     in
     {

@@ -3,6 +3,14 @@
 members = ["server"]
 resolver = "2"
 
+# Keep file:line backtraces in workspace dev/test binaries while skipping full DWARF
+# across dependency crates, cutting local target/ disk usage and linker RAM/CPU ~3-5x.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
 # Compile hot crypto/auth crates with optimizations in dev/test builds so SCRAM-SHA-256
 # Postgres handshakes and secp256k1 operations don't run at opt-level=0 in tests.
 [profile.dev.package.sha2]
