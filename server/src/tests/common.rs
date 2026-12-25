@@ -1,12 +1,16 @@
 use std::{
     net::SocketAddr,
+    str::FromStr,
     sync::{Arc, Mutex as StdMutex, Once},
 };
 
 use axum::{Extension, Router, extract::ConnectInfo};
 use bitcoin::key::Keypair;
 use once_cell::sync::Lazy;
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::{
+    Connection, PgPool,
+    postgres::{PgConnectOptions, PgConnection, PgPoolOptions},
+};
 use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore};
 use url::Url;
 
@@ -22,6 +26,9 @@ use crate::types::AuthLoginPayload;
 use crate::{AppState, AppStruct};
 
 const MAX_TEST_DB_SLOTS: usize = 8;
+const TEST_SLOT_DB_OWNER_COMMENT: &str = "noah-server-test-slot";
+// Fixed namespace key for Postgres session advisory locks across concurrent test binaries.
+const TEST_SLOT_ADVISORY_LOCK_NS: i32 = 0x4E4F_4148; // "NOAH"
 
 static TEST_ENV_INIT: Once = Once::new();
 static TEST_SLOT_POOL: OnceCell<TestSlotPool> = OnceCell::const_new();
@@ -34,7 +41,7 @@ static TEST_DIRECT_PUSH: Lazy<Arc<crate::direct_push::DirectPush>> = Lazy::new(|
 
 #[derive(Clone)]
 struct TestSlot {
-    database_url: String,
+    pg_options: PgConnectOptions,
     redis_url: String,
 }
 
@@ -61,26 +68,78 @@ impl Drop for TestDbGuard {
     }
 }
 
-fn redis_url_for_slot(base_url: &str, slot: usize) -> String {
+/// Parses the explicit logical DB index in `TEST_REDIS_URL`, if any (e.g. `.../15` -> `Some(15)`).
+fn explicit_redis_db(base_url: &str) -> Option<usize> {
+    let parsed = Url::parse(base_url).expect("Invalid TEST_REDIS_URL");
+    let raw = parsed.path().trim_matches('/');
+    if raw.is_empty() {
+        return None;
+    }
+    Some(
+        raw.parse::<usize>()
+            .expect("Invalid Redis DB index in TEST_REDIS_URL"),
+    )
+}
+
+fn redis_url_for_slot(base_url: &str, db_index: usize) -> String {
     let mut parsed = Url::parse(base_url).expect("Invalid TEST_REDIS_URL");
-    parsed.set_path(&format!("/{slot}"));
+    parsed.set_path(&format!("/{db_index}"));
     parsed.into()
 }
 
-fn database_url_for_slot(base_url: &str, db_name: &str) -> String {
-    let mut parsed = Url::parse(base_url).expect("Invalid TEST_DATABASE_URL");
-    parsed.set_path(&format!("/{db_name}"));
-    parsed.into()
+/// Claims Postgres session advisory locks on a dedicated runtime thread that stays alive for the
+/// lifetime of the test binary so locks are held across `#[tokio::test]` runtimes and released
+/// automatically by Postgres when the process exits (even on panic/SIGKILL).
+fn init_test_slot_pool_on_keeper() -> TestSlotPool {
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    std::thread::Builder::new()
+        .name("test-db-slot-keeper".to_string())
+        .spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("Failed to build test slot keeper runtime");
+            rt.block_on(async move {
+                let (pool, _lease_conn) = provision_test_slots().await;
+                let _ = tx.send(pool);
+                // Keep `_lease_conn` open so Postgres holds the session advisory locks until process exit.
+                std::future::pending::<()>().await;
+            });
+        })
+        .expect("Failed to spawn test slot keeper thread");
+    rx.recv()
+        .expect("Test slot keeper thread exited before provisioning slots")
 }
 
-async fn init_test_slot_pool() -> TestSlotPool {
+async fn try_lock_slot(conn: &mut PgConnection, lock_id: i32) -> bool {
+    sqlx::query_scalar::<_, bool>("SELECT pg_try_advisory_lock($1, $2)")
+        .bind(TEST_SLOT_ADVISORY_LOCK_NS)
+        .bind(lock_id)
+        .fetch_one(&mut *conn)
+        .await
+        .expect("Failed to acquire Postgres advisory lock for test slot")
+}
+
+async fn unlock_slot(conn: &mut PgConnection, lock_id: i32) {
+    let _ = sqlx::query_scalar::<_, bool>("SELECT pg_advisory_unlock($1, $2)")
+        .bind(TEST_SLOT_ADVISORY_LOCK_NS)
+        .bind(lock_id)
+        .fetch_one(&mut *conn)
+        .await;
+}
+
+async fn provision_test_slots() -> (TestSlotPool, PgConnection) {
     let base_db_url = std::env::var("TEST_DATABASE_URL")
         .unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5432/noah_test".to_string());
     let base_redis_url =
         std::env::var("TEST_REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string());
 
-    let parsed_db = Url::parse(&base_db_url).expect("Invalid TEST_DATABASE_URL");
-    let base_db_name = parsed_db.path().trim_start_matches('/');
+    // Parse via SQLx so `?dbname=...` and all libpq options are handled identically to runtime connects.
+    let base_pg_opts = PgConnectOptions::from_str(&base_db_url).expect("Invalid TEST_DATABASE_URL");
+    let base_db_name = base_pg_opts
+        .get_database()
+        .expect("TEST_DATABASE_URL must include a database name")
+        .to_string();
     assert!(
         !base_db_name.is_empty()
             && base_db_name
@@ -89,42 +148,110 @@ async fn init_test_slot_pool() -> TestSlotPool {
         "Unexpected TEST_DATABASE_URL database name: {base_db_name}"
     );
 
-    let admin_pool = PgPoolOptions::new()
-        .max_connections(2)
-        .connect(&base_db_url)
+    let mut lease_conn = PgConnection::connect_with(&base_pg_opts)
         .await
         .expect("Failed to connect to TEST_DATABASE_URL");
 
-    let mut slots = vec![TestSlot {
-        database_url: base_db_url.clone(),
-        redis_url: redis_url_for_slot(&base_redis_url, 0),
-    }];
+    // If the caller pinned a non-zero Redis DB (e.g. `.../15`), stay strictly on that single DB
+    // rather than touching DB 0 or any other logical DB.
+    let explicit_db = explicit_redis_db(&base_redis_url);
+    let slot0_lock_id = i32::try_from(explicit_db.unwrap_or(0)).unwrap_or(0);
+    let allow_parallel = matches!(explicit_db, None | Some(0)) && base_db_name.len() <= 55;
+    let slot0_redis = match explicit_db {
+        Some(db) => redis_url_for_slot(&base_redis_url, db),
+        None => base_redis_url.clone(),
+    };
 
-    // Create isolated per-slot databases so DB tests run in parallel; fall back to 1 slot if CREATEDB is denied.
-    for slot_idx in 1..MAX_TEST_DB_SLOTS {
-        let slot_db = format!("{base_db_name}_slot_{slot_idx}");
-        let create_sql = format!(r#"CREATE DATABASE "{slot_db}""#);
-        match sqlx::query(sqlx::AssertSqlSafe(create_sql))
-            .execute(&admin_pool)
-            .await
-        {
-            Ok(_) => {}
-            Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("42P04") => {}
-            Err(_) => break,
-        }
+    let mut slots = Vec::new();
+    if try_lock_slot(&mut lease_conn, slot0_lock_id).await {
         slots.push(TestSlot {
-            database_url: database_url_for_slot(&base_db_url, &slot_db),
-            redis_url: redis_url_for_slot(&base_redis_url, slot_idx),
+            pg_options: base_pg_opts.clone(),
+            redis_url: slot0_redis.clone(),
         });
     }
-    admin_pool.close().await;
+
+    if allow_parallel {
+        for slot_idx in 1..MAX_TEST_DB_SLOTS {
+            let lock_id = slot_idx as i32;
+            if !try_lock_slot(&mut lease_conn, lock_id).await {
+                continue;
+            }
+            let slot_redis = redis_url_for_slot(&base_redis_url, slot_idx);
+            let redis_ok = match RedisClient::with_pool_size(&slot_redis, 1) {
+                Ok(client) => client.check_connection().await.is_ok(),
+                Err(_) => false,
+            };
+            if !redis_ok {
+                unlock_slot(&mut lease_conn, lock_id).await;
+                break;
+            }
+
+            let slot_db = format!("{base_db_name}_slot_{slot_idx}");
+            let create_sql = format!(r#"CREATE DATABASE "{slot_db}""#);
+            let owned = match sqlx::query(sqlx::AssertSqlSafe(create_sql))
+                .execute(&mut lease_conn)
+                .await
+            {
+                Ok(_) => {
+                    let comment_sql = format!(
+                        r#"COMMENT ON DATABASE "{slot_db}" IS '{TEST_SLOT_DB_OWNER_COMMENT}'"#
+                    );
+                    sqlx::query(sqlx::AssertSqlSafe(comment_sql))
+                        .execute(&mut lease_conn)
+                        .await
+                        .is_ok()
+                }
+                Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("42P04") => {
+                    // Only reuse an existing database if this test harness created and tagged it.
+                    let owner = sqlx::query_scalar::<_, Option<String>>(
+                        "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = $1",
+                    )
+                    .bind(&slot_db)
+                    .fetch_optional(&mut lease_conn)
+                    .await
+                    .ok()
+                    .flatten()
+                    .flatten();
+                    owner.as_deref() == Some(TEST_SLOT_DB_OWNER_COMMENT)
+                }
+                Err(_) => {
+                    unlock_slot(&mut lease_conn, lock_id).await;
+                    break;
+                }
+            };
+
+            if !owned {
+                unlock_slot(&mut lease_conn, lock_id).await;
+                continue;
+            }
+
+            slots.push(TestSlot {
+                pg_options: base_pg_opts.clone().database(&slot_db),
+                redis_url: slot_redis,
+            });
+        }
+    }
+
+    // If another test binary currently holds every slot, block on slot 0 instead of racing it.
+    if slots.is_empty() {
+        sqlx::query("SELECT pg_advisory_lock($1, $2)")
+            .bind(TEST_SLOT_ADVISORY_LOCK_NS)
+            .bind(slot0_lock_id)
+            .execute(&mut lease_conn)
+            .await
+            .expect("Failed to wait for test DB slot 0");
+        slots.push(TestSlot {
+            pg_options: base_pg_opts.clone(),
+            redis_url: slot0_redis,
+        });
+    }
 
     let migrate_futs = slots.iter().map(|slot| {
-        let db_url = slot.database_url.clone();
+        let pg_options = slot.pg_options.clone();
         async move {
             let pool = PgPoolOptions::new()
                 .max_connections(2)
-                .connect(&db_url)
+                .connect_with(pg_options)
                 .await
                 .expect("Failed to connect to slot database for migration");
             crate::db::migrations::run_migrations(&pool)
@@ -136,14 +263,23 @@ async fn init_test_slot_pool() -> TestSlotPool {
     futures_util::future::join_all(migrate_futs).await;
 
     let count = slots.len();
-    TestSlotPool {
-        semaphore: Arc::new(Semaphore::new(count)),
-        free_slots: Arc::new(StdMutex::new(slots)),
-    }
+    (
+        TestSlotPool {
+            semaphore: Arc::new(Semaphore::new(count)),
+            free_slots: Arc::new(StdMutex::new(slots)),
+        },
+        lease_conn,
+    )
 }
 
 async fn acquire_test_slot() -> (TestSlot, TestDbGuard) {
-    let pool = TEST_SLOT_POOL.get_or_init(init_test_slot_pool).await;
+    let pool = TEST_SLOT_POOL
+        .get_or_init(|| async {
+            tokio::task::spawn_blocking(init_test_slot_pool_on_keeper)
+                .await
+                .expect("Test slot keeper init panicked")
+        })
+        .await;
     let permit = pool
         .semaphore
         .clone()
@@ -289,9 +425,8 @@ pub async fn setup_test_app_with_push(
     // Acquire an isolated (Postgres database, Redis logical DB) slot so tests run in parallel.
     let (slot, guard) = acquire_test_slot().await;
 
-    let db_pool = setup_test_database(&slot.database_url).await;
+    let db_pool = setup_test_database(&slot.pg_options).await;
     let mut config = TestUser::get_config();
-    config.postgres_url = slot.database_url.clone();
     config.redis_url = slot.redis_url.clone();
     let redis =
         RedisClient::with_pool_size(&config.redis_url, 8).expect("Failed to create Redis client");
@@ -365,10 +500,10 @@ pub async fn create_test_user(app_state: &AppState, user: &TestUser, ark_address
         .unwrap();
 }
 
-async fn setup_test_database(database_url: &str) -> PgPool {
+async fn setup_test_database(pg_options: &PgConnectOptions) -> PgPool {
     let pool = PgPoolOptions::new()
         .max_connections(5)
-        .connect(database_url)
+        .connect_with(pg_options.clone())
         .await
         .expect("Failed to connect to slot TEST_DATABASE_URL");
 
