@@ -28,13 +28,52 @@ geonames-snapshot:
 
 # Native iOS app (apps/ios). variant: Regtest | Signet | Mainnet
 ios-native-generate:
-    cd apps/ios && xcodegen generate
+    cd apps/ios && xcodegen generate --use-cache
 
-ios-native-build variant="Regtest": ios-native-generate
-    cd apps/ios && xcodebuild -project Noah.xcodeproj -scheme {{ if variant == "Mainnet" { "Noah" } else { "Noah-" + variant } }} -destination "generic/platform=iOS Simulator" -derivedDataPath build/DerivedData build
+ios-native-build variant="Regtest" *args: ios-native-generate
+    #!/usr/bin/env bash
+    set -euo pipefail
+    variant="$1"; shift
+    scheme="Noah-$variant"
+    if [[ "$variant" == "Mainnet" ]]; then scheme="Noah"; fi
+    cache_dir="${NOAH_IOS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/noah/ios}"
+    mkdir -p "$cache_dir"
+    cd apps/ios
+    spm_key="$(shasum -a 256 Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved Packages/SentryBinary/Package.swift | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
+    xcodebuild -project Noah.xcodeproj -scheme "$scheme" \
+        -destination "generic/platform=iOS Simulator" \
+        -clonedSourcePackagesDirPath "$cache_dir/SourcePackages-$spm_key" \
+        -derivedDataPath build/DerivedData \
+        -skipPackagePluginValidation \
+        ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES \
+        DEBUG_INFORMATION_FORMAT=dwarf ENABLE_DEBUG_DYLIB=NO \
+        COMPILATION_CACHE_ENABLE_CACHING=YES \
+        "COMPILATION_CACHE_CAS_PATH=$cache_dir/CompilationCache.noindex" \
+        build "$@"
 
-ios-native-test variant="Regtest" device="iPhone 17": ios-native-generate
-    cd apps/ios && xcodebuild -project Noah.xcodeproj -scheme {{ if variant == "Mainnet" { "Noah" } else { "Noah-" + variant } }} -destination "platform=iOS Simulator,name={{ device }}" -derivedDataPath build/DerivedData test
+ios-native-test variant="Regtest" device="iPhone 17" *args: ios-native-generate
+    #!/usr/bin/env bash
+    set -euo pipefail
+    variant="$1"; device="$2"; shift 2
+    scheme="Noah-$variant"
+    if [[ "$variant" == "Mainnet" ]]; then scheme="Noah"; fi
+    cache_dir="${NOAH_IOS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/noah/ios}"
+    mkdir -p "$cache_dir"
+    cd apps/ios
+    spm_key="$(shasum -a 256 Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved Packages/SentryBinary/Package.swift | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
+    TEST_RUNNER_NOAH_TEST_FSYNC="${TEST_RUNNER_NOAH_TEST_FSYNC:-${NOAH_TEST_FSYNC:-1}}" \
+    TEST_RUNNER_NOAH_REGTEST_LIVE="${TEST_RUNNER_NOAH_REGTEST_LIVE:-${NOAH_REGTEST_LIVE:-0}}" \
+    xcodebuild -project Noah.xcodeproj -scheme "$scheme" \
+        -destination "platform=iOS Simulator,name=$device" \
+        -clonedSourcePackagesDirPath "$cache_dir/SourcePackages-$spm_key" \
+        -derivedDataPath build/DerivedData \
+        -parallel-testing-enabled NO \
+        -collect-test-diagnostics never \
+        -skipPackagePluginValidation \
+        DEBUG_INFORMATION_FORMAT=dwarf ENABLE_DEBUG_DYLIB=NO \
+        COMPILATION_CACHE_ENABLE_CACHING=YES \
+        "COMPILATION_CACHE_CAS_PATH=$cache_dir/CompilationCache.noindex" \
+        test "$@"
 
 # Native Android app (apps/android). variant: Regtest | Signet | Mainnet
 android-native-build variant="Regtest":
