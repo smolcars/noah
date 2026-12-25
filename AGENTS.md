@@ -111,10 +111,18 @@ It is intentionally operational: where code lives, how the runtime behaves, and 
 
 ### Full local regtest stack
 
-- Bring up infra: `just up`.
+- Lightweight DB + Redis only (for `just server-test` / `cargo test`): `just up-server-deps`.
+- Bring up full 11-container Ark/Lightning infra (only when exercising mobile/regtest flows): `just up`.
 - Full bootstrap: `just setup-everything`.
 - Tear down: `just down`.
 - Helpful wrappers: `just bcli`, `just bark`, `just aspd`, `just lncli`, `just cln`.
+
+### Compute and multi-agent resource hygiene
+
+- Avoid stacking heavy builds (`xcodebuild`, `./gradlew`, `cargo`) across concurrent agents/worktrees on a shared host. When sharing the machine with other active tasks, pass `NOAH_XCODE_JOBS=4` for iOS builds and `-PnoahTestForks=2` for Android unit tests.
+- For lint-only runs, enter `nix develop .#native-lint` instead of the full `nix develop` shell, and avoid `--no-pure-eval` (it bypasses Nix's eval cache).
+- Run `just stop-daemons` to reclaim idle Gradle/Kotlin daemon RAM after finishing Android work, and `just clean-builds` before retiring a worktree so per-worktree `apps/ios/build`, `apps/android/*/build`, and `target/` directories do not accumulate tens of gigabytes.
+- Keep at most one iOS simulator and one Android emulator booted at a time on a 24 GB host (see `.agents/skills/simulator-driving/SKILL.md`).
 
 ### Quality checks
 
