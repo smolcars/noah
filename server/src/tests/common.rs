@@ -31,7 +31,6 @@ const MAX_TEST_DB_SLOTS: usize = 8;
 // Always acquire PG before REDIS to keep cross-process locking deadlock-free.
 const TEST_PG_ADVISORY_LOCK_NS: i32 = 0x4E4F_4148; // "NOAH"
 const TEST_REDIS_ADVISORY_LOCK_NS: i32 = 0x5245_4453; // "REDS"
-const SLOT0_ADVISORY_LOCK_ID: i32 = 0;
 
 static TEST_ENV_INIT: Once = Once::new();
 static TEST_SLOT_POOL: OnceCell<TestSlotPool> = OnceCell::const_new();
@@ -71,23 +70,57 @@ impl Drop for TestDbGuard {
     }
 }
 
-/// Parses the explicit logical DB index in `TEST_REDIS_URL`, if any (e.g. `.../15` -> `Some(15)`).
-fn explicit_redis_db(base_url: &str) -> Option<usize> {
+enum RedisSlotConfig {
+    /// TCP/TLS URL (`redis://` or `rediss://`) where logical DB is selected via URL path.
+    Tcp { explicit_db: Option<usize> },
+    /// Unix-socket URL (`unix://` or `redis+unix://`) where path is the socket file and DB is `?db=N`.
+    Unix { db: usize },
+}
+
+fn parse_redis_slot_config(base_url: &str) -> RedisSlotConfig {
     let parsed = Url::parse(base_url).expect("Invalid TEST_REDIS_URL");
-    let raw = parsed.path().trim_matches('/');
-    if raw.is_empty() {
-        return None;
+    match parsed.scheme() {
+        "unix" | "redis+unix" => {
+            let db = parsed
+                .query_pairs()
+                .find(|(k, _)| k == "db")
+                .map(|(_, v)| {
+                    v.parse::<usize>()
+                        .expect("Invalid Redis DB query param in TEST_REDIS_URL")
+                })
+                .unwrap_or(0);
+            RedisSlotConfig::Unix { db }
+        }
+        _ => {
+            let raw = parsed.path().trim_matches('/');
+            let explicit_db = if raw.is_empty() {
+                None
+            } else {
+                Some(
+                    raw.parse::<usize>()
+                        .expect("Invalid Redis DB index in TEST_REDIS_URL"),
+                )
+            };
+            RedisSlotConfig::Tcp { explicit_db }
+        }
     }
-    Some(
-        raw.parse::<usize>()
-            .expect("Invalid Redis DB index in TEST_REDIS_URL"),
-    )
 }
 
 fn redis_url_for_slot(base_url: &str, db_index: usize) -> String {
     let mut parsed = Url::parse(base_url).expect("Invalid TEST_REDIS_URL");
     parsed.set_path(&format!("/{db_index}"));
     parsed.into()
+}
+
+/// Deterministic 32-bit FNV-1a lock ID derived from the target Postgres database name so
+/// reservations for the same database collide regardless of whether it is a base DB or slot DB.
+fn db_lock_id(db_name: &str) -> i32 {
+    let mut hash: u32 = 0x811c_9dc5;
+    for byte in db_name.as_bytes() {
+        hash ^= u32::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    hash as i32
 }
 
 /// Claims Postgres session advisory locks on a dedicated runtime thread that stays alive for the
@@ -133,34 +166,41 @@ async fn unlock(conn: &mut PgConnection, ns: i32, lock_id: i32) {
 /// Holds the session connections owning Postgres and Redis advisory locks for the process lifetime.
 struct LeaseConnections {
     pg: PgConnection,
-    // Separate connection to the cluster-wide `postgres` maintenance DB so two binaries using
-    // different test databases (`noah_test` vs `noah_other_test`) still coordinate Redis DB locks.
-    redis: Option<PgConnection>,
+    // Separate connection to the cluster-wide `postgres` maintenance DB so binaries using
+    // different base databases coordinate both target DB identity and Redis DB locks globally.
+    shared: Option<PgConnection>,
 }
 
 impl LeaseConnections {
-    async fn try_lock_slot_pair(&mut self, pg_slot: i32, redis_db: i32) -> bool {
-        if !try_lock(&mut self.pg, TEST_PG_ADVISORY_LOCK_NS, pg_slot).await {
+    fn lock_conn(&mut self) -> &mut PgConnection {
+        self.shared.as_mut().unwrap_or(&mut self.pg)
+    }
+
+    async fn try_lock_slot_pair(&mut self, pg_db_name: &str, redis_db: i32) -> bool {
+        let pg_lock_id = db_lock_id(pg_db_name);
+        let conn = self.lock_conn();
+        if !try_lock(conn, TEST_PG_ADVISORY_LOCK_NS, pg_lock_id).await {
             return false;
         }
-        let redis_conn = self.redis.as_mut().unwrap_or(&mut self.pg);
-        if !try_lock(redis_conn, TEST_REDIS_ADVISORY_LOCK_NS, redis_db).await {
-            unlock(&mut self.pg, TEST_PG_ADVISORY_LOCK_NS, pg_slot).await;
+        if !try_lock(conn, TEST_REDIS_ADVISORY_LOCK_NS, redis_db).await {
+            unlock(conn, TEST_PG_ADVISORY_LOCK_NS, pg_lock_id).await;
             return false;
         }
         true
     }
 
-    async fn unlock_slot_pair(&mut self, pg_slot: i32, redis_db: i32) {
-        let redis_conn = self.redis.as_mut().unwrap_or(&mut self.pg);
-        unlock(redis_conn, TEST_REDIS_ADVISORY_LOCK_NS, redis_db).await;
-        unlock(&mut self.pg, TEST_PG_ADVISORY_LOCK_NS, pg_slot).await;
+    async fn unlock_slot_pair(&mut self, pg_db_name: &str, redis_db: i32) {
+        let pg_lock_id = db_lock_id(pg_db_name);
+        let conn = self.lock_conn();
+        unlock(conn, TEST_REDIS_ADVISORY_LOCK_NS, redis_db).await;
+        unlock(conn, TEST_PG_ADVISORY_LOCK_NS, pg_lock_id).await;
     }
 
-    async fn lock_slot_pair_blocking(&mut self, pg_slot: i32, redis_db: i32) {
-        lock_blocking(&mut self.pg, TEST_PG_ADVISORY_LOCK_NS, pg_slot).await;
-        let redis_conn = self.redis.as_mut().unwrap_or(&mut self.pg);
-        lock_blocking(redis_conn, TEST_REDIS_ADVISORY_LOCK_NS, redis_db).await;
+    async fn lock_slot_pair_blocking(&mut self, pg_db_name: &str, redis_db: i32) {
+        let pg_lock_id = db_lock_id(pg_db_name);
+        let conn = self.lock_conn();
+        lock_blocking(conn, TEST_PG_ADVISORY_LOCK_NS, pg_lock_id).await;
+        lock_blocking(conn, TEST_REDIS_ADVISORY_LOCK_NS, redis_db).await;
     }
 }
 
@@ -187,7 +227,7 @@ async fn provision_test_slots() -> (TestSlotPool, LeaseConnections) {
     let pg_lease_conn = PgConnection::connect_with(&base_pg_opts)
         .await
         .expect("Failed to connect to TEST_DATABASE_URL");
-    let redis_lease_conn = if base_db_name == "postgres" {
+    let shared_lease_conn = if base_db_name == "postgres" {
         None
     } else {
         PgConnection::connect_with(&base_pg_opts.clone().database("postgres"))
@@ -196,26 +236,31 @@ async fn provision_test_slots() -> (TestSlotPool, LeaseConnections) {
     };
     let mut leases = LeaseConnections {
         pg: pg_lease_conn,
-        redis: redis_lease_conn,
+        shared: shared_lease_conn,
     };
 
-    // Multi-DB parallel slots require explicit opt-in (`NOAH_TEST_PARALLEL_SLOTS=1`, set in CI)
-    // and an unspecified Redis DB path, so a shared local Redis stays strictly single-DB by default.
-    let explicit_db = explicit_redis_db(&base_redis_url);
-    let slot0_redis_db = i32::try_from(explicit_db.unwrap_or(0))
+    // Multi-DB parallel slots require explicit opt-in (`NOAH_TEST_PARALLEL_SLOTS=1`, set in CI),
+    // a TCP Redis URL with no explicit DB path, and shared cluster-wide lock coordination.
+    let redis_cfg = parse_redis_slot_config(&base_redis_url);
+    let (slot0_redis_db_usize, slot0_redis, tcp_unspecified_db) = match redis_cfg {
+        RedisSlotConfig::Tcp {
+            explicit_db: Some(db),
+        } => (db, redis_url_for_slot(&base_redis_url, db), false),
+        RedisSlotConfig::Tcp { explicit_db: None } => (0, base_redis_url.clone(), true),
+        RedisSlotConfig::Unix { db } => (db, base_redis_url.clone(), false),
+    };
+    let slot0_redis_db = i32::try_from(slot0_redis_db_usize)
         .expect("Redis DB index in TEST_REDIS_URL exceeds i32::MAX");
     let parallel_opt_in = std::env::var("NOAH_TEST_PARALLEL_SLOTS").as_deref() == Ok("1");
-    let allow_parallel = parallel_opt_in && explicit_db.is_none() && base_db_name.len() <= 55;
-    let slot0_redis = match explicit_db {
-        Some(db) => redis_url_for_slot(&base_redis_url, db),
-        None => base_redis_url.clone(),
-    };
+    let shared_locks_available = base_db_name == "postgres" || leases.shared.is_some();
+    let allow_parallel =
+        parallel_opt_in && tcp_unspecified_db && base_db_name.len() <= 55 && shared_locks_available;
 
     let mut slots = Vec::new();
-    // Reserve BOTH Postgres slot 0 and the target Redis logical DB independently so mixed
+    // Reserve BOTH target Postgres DB identity and target Redis logical DB independently so mixed
     // explicit (e.g. `/7`), different-DB, and automatic runs never collide on either.
     if leases
-        .try_lock_slot_pair(SLOT0_ADVISORY_LOCK_ID, slot0_redis_db)
+        .try_lock_slot_pair(&base_db_name, slot0_redis_db)
         .await
     {
         slots.push(TestSlot {
@@ -227,7 +272,8 @@ async fn provision_test_slots() -> (TestSlotPool, LeaseConnections) {
     if allow_parallel {
         for slot_idx in 1..MAX_TEST_DB_SLOTS {
             let slot_id = slot_idx as i32;
-            if !leases.try_lock_slot_pair(slot_id, slot_id).await {
+            let slot_db = format!("{base_db_name}_slot_{slot_idx}");
+            if !leases.try_lock_slot_pair(&slot_db, slot_id).await {
                 continue;
             }
             let slot_redis = redis_url_for_slot(&base_redis_url, slot_idx);
@@ -236,19 +282,18 @@ async fn provision_test_slots() -> (TestSlotPool, LeaseConnections) {
                 Err(_) => false,
             };
             if !redis_ok {
-                leases.unlock_slot_pair(slot_id, slot_id).await;
+                leases.unlock_slot_pair(&slot_db, slot_id).await;
                 break;
             }
 
-            let slot_db = format!("{base_db_name}_slot_{slot_idx}");
             match test_support::ensure_owned_slot_database(&mut leases.pg, &slot_db).await {
                 SlotDbProvision::Owned => {}
                 SlotDbProvision::Foreign => {
-                    leases.unlock_slot_pair(slot_id, slot_id).await;
+                    leases.unlock_slot_pair(&slot_db, slot_id).await;
                     continue;
                 }
                 SlotDbProvision::Failed => {
-                    leases.unlock_slot_pair(slot_id, slot_id).await;
+                    leases.unlock_slot_pair(&slot_db, slot_id).await;
                     break;
                 }
             }
@@ -263,7 +308,7 @@ async fn provision_test_slots() -> (TestSlotPool, LeaseConnections) {
     // If another test binary currently holds every candidate slot, wait on slot 0 (PG then REDIS).
     if slots.is_empty() {
         leases
-            .lock_slot_pair_blocking(SLOT0_ADVISORY_LOCK_ID, slot0_redis_db)
+            .lock_slot_pair_blocking(&base_db_name, slot0_redis_db)
             .await;
         slots.push(TestSlot {
             pg_options: base_pg_opts.clone(),

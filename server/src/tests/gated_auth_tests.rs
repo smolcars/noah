@@ -138,6 +138,11 @@ async fn test_auth_login_preserves_other_redis_keys() {
         assert_eq!(remaining.as_deref(), Some(value), "key deleted: {key}");
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "key: {key}");
     }
+    // Remove non-namespaced fixture keys that `clear_server_keys` intentionally preserves.
+    let _: () = conn
+        .del(&[challenge_shaped_key.as_str(), "invoice:victim-tx"])
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -210,6 +215,8 @@ async fn test_k1_store_namespace_ttl_and_atomic_consumption() {
     assert!(!store.contains(&k1).await.unwrap());
     let raw_value: i64 = conn.get(&k1).await.unwrap();
     assert_eq!(raw_value, 42);
+    // Remove non-namespaced fixture key that `clear_server_keys` intentionally preserves.
+    let _: () = conn.del(&k1).await.unwrap();
 }
 
 #[tracing_test::traced_test]
