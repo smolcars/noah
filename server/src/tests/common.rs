@@ -1,16 +1,14 @@
 use std::{
     net::SocketAddr,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex as StdMutex, Once},
 };
 
 use axum::{Extension, Router, extract::ConnectInfo};
 use bitcoin::key::Keypair;
 use once_cell::sync::Lazy;
 use sqlx::{PgPool, postgres::PgPoolOptions};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OnceCell, OwnedSemaphorePermit, Semaphore};
+use url::Url;
 
 use crate::auth::mint_access_token;
 use crate::barkd_client::ForwardingInvoiceProvider;
@@ -23,40 +21,164 @@ use crate::email_client::EmailClient;
 use crate::types::AuthLoginPayload;
 use crate::{AppState, AppStruct};
 
-static TEST_DB_SEMAPHORE: Lazy<Arc<Semaphore>> = Lazy::new(|| Arc::new(Semaphore::new(1)));
-static TEST_DB_MIGRATED: AtomicBool = AtomicBool::new(false);
+const MAX_TEST_DB_SLOTS: usize = 8;
+
+static TEST_ENV_INIT: Once = Once::new();
+static TEST_SLOT_POOL: OnceCell<TestSlotPool> = OnceCell::const_new();
+static TEST_DIRECT_PUSH: Lazy<Arc<crate::direct_push::DirectPush>> = Lazy::new(|| {
+    Arc::new(
+        crate::direct_push::DirectPush::from_config(&TestUser::get_config())
+            .expect("Failed to create test DirectPush"),
+    )
+});
+
+#[derive(Clone)]
+struct TestSlot {
+    database_url: String,
+    redis_url: String,
+}
+
+struct TestSlotPool {
+    semaphore: Arc<Semaphore>,
+    free_slots: Arc<StdMutex<Vec<TestSlot>>>,
+}
 
 pub struct TestDbGuard {
+    slot: Option<TestSlot>,
+    free_slots: Arc<StdMutex<Vec<TestSlot>>>,
+    // Declared after `slot` / `free_slots` so `Drop::drop` returns the slot before releasing the permit.
     _permit: OwnedSemaphorePermit,
 }
 
-async fn acquire_test_db_guard() -> TestDbGuard {
-    let permit = TEST_DB_SEMAPHORE
+impl Drop for TestDbGuard {
+    fn drop(&mut self) {
+        if let Some(slot) = self.slot.take() {
+            self.free_slots
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(slot);
+        }
+    }
+}
+
+fn redis_url_for_slot(base_url: &str, slot: usize) -> String {
+    let mut parsed = Url::parse(base_url).expect("Invalid TEST_REDIS_URL");
+    parsed.set_path(&format!("/{slot}"));
+    parsed.into()
+}
+
+fn database_url_for_slot(base_url: &str, db_name: &str) -> String {
+    let mut parsed = Url::parse(base_url).expect("Invalid TEST_DATABASE_URL");
+    parsed.set_path(&format!("/{db_name}"));
+    parsed.into()
+}
+
+async fn init_test_slot_pool() -> TestSlotPool {
+    let base_db_url = std::env::var("TEST_DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5432/noah_test".to_string());
+    let base_redis_url =
+        std::env::var("TEST_REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string());
+
+    let parsed_db = Url::parse(&base_db_url).expect("Invalid TEST_DATABASE_URL");
+    let base_db_name = parsed_db.path().trim_start_matches('/');
+    assert!(
+        !base_db_name.is_empty()
+            && base_db_name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'),
+        "Unexpected TEST_DATABASE_URL database name: {base_db_name}"
+    );
+
+    let admin_pool = PgPoolOptions::new()
+        .max_connections(2)
+        .connect(&base_db_url)
+        .await
+        .expect("Failed to connect to TEST_DATABASE_URL");
+
+    let mut slots = vec![TestSlot {
+        database_url: base_db_url.clone(),
+        redis_url: redis_url_for_slot(&base_redis_url, 0),
+    }];
+
+    // Create isolated per-slot databases so DB tests run in parallel; fall back to 1 slot if CREATEDB is denied.
+    for slot_idx in 1..MAX_TEST_DB_SLOTS {
+        let slot_db = format!("{base_db_name}_slot_{slot_idx}");
+        let create_sql = format!(r#"CREATE DATABASE "{slot_db}""#);
+        match sqlx::query(sqlx::AssertSqlSafe(create_sql))
+            .execute(&admin_pool)
+            .await
+        {
+            Ok(_) => {}
+            Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("42P04") => {}
+            Err(_) => break,
+        }
+        slots.push(TestSlot {
+            database_url: database_url_for_slot(&base_db_url, &slot_db),
+            redis_url: redis_url_for_slot(&base_redis_url, slot_idx),
+        });
+    }
+    admin_pool.close().await;
+
+    let migrate_futs = slots.iter().map(|slot| {
+        let db_url = slot.database_url.clone();
+        async move {
+            let pool = PgPoolOptions::new()
+                .max_connections(2)
+                .connect(&db_url)
+                .await
+                .expect("Failed to connect to slot database for migration");
+            crate::db::migrations::run_migrations(&pool)
+                .await
+                .expect("Failed to run migrations on slot database");
+            pool.close().await;
+        }
+    });
+    futures_util::future::join_all(migrate_futs).await;
+
+    let count = slots.len();
+    TestSlotPool {
+        semaphore: Arc::new(Semaphore::new(count)),
+        free_slots: Arc::new(StdMutex::new(slots)),
+    }
+}
+
+async fn acquire_test_slot() -> (TestSlot, TestDbGuard) {
+    let pool = TEST_SLOT_POOL.get_or_init(init_test_slot_pool).await;
+    let permit = pool
+        .semaphore
         .clone()
         .acquire_owned()
         .await
-        .expect("failed to acquire test DB semaphore");
-    TestDbGuard { _permit: permit }
+        .expect("failed to acquire test DB slot");
+    let slot = pool
+        .free_slots
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .pop()
+        .expect("semaphore permit guarantees an available slot");
+    let guard = TestDbGuard {
+        slot: Some(slot.clone()),
+        free_slots: pool.free_slots.clone(),
+        _permit: permit,
+    };
+    (slot, guard)
 }
 
 pub struct TestUser {
     keypair: Keypair,
-    secp: bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>,
 }
 
 impl TestUser {
     pub fn new() -> Self {
-        let secp = bitcoin::secp256k1::Secp256k1::new();
         let secret_key = bitcoin::secp256k1::SecretKey::from_slice(&[0xcd; 32]).unwrap();
-        let keypair = Keypair::from_secret_key(&secp, &secret_key);
-        Self { keypair, secp }
+        let keypair = Keypair::from_secret_key(&crate::utils::SECP, &secret_key);
+        Self { keypair }
     }
 
     pub fn new_with_key(key_bytes: &[u8; 32]) -> Self {
-        let secp = bitcoin::secp256k1::Secp256k1::new();
         let secret_key = bitcoin::secp256k1::SecretKey::from_slice(key_bytes).unwrap();
-        let keypair = Keypair::from_secret_key(&secp, &secret_key);
-        Self { keypair, secp }
+        let keypair = Keypair::from_secret_key(&crate::utils::SECP, &secret_key);
+        Self { keypair }
     }
 
     pub fn pubkey(&self) -> bitcoin::key::PublicKey {
@@ -124,7 +246,7 @@ impl TestUser {
     pub fn auth_payload(&self, k1: &str) -> AuthLoginPayload {
         let hash = bitcoin::sign_message::signed_msg_hash(k1);
         let msg = bitcoin::secp256k1::Message::from_digest_slice(&hash[..]).unwrap();
-        let sig = self.secp.sign_ecdsa(&msg, &self.keypair.secret_key());
+        let sig = crate::utils::SECP.sign_ecdsa(&msg, &self.keypair.secret_key());
         AuthLoginPayload {
             key: self.pubkey().to_string(),
             sig: sig.to_string(),
@@ -156,37 +278,44 @@ pub async fn setup_test_app_with_push(
         tokio::sync::mpsc::UnboundedSender<(String, crate::push::PushNotificationData)>,
     >,
 ) -> (Router, AppState, TestDbGuard) {
-    // Ensure tests run sequentially against the shared Postgres instance
-    let guard = acquire_test_db_guard().await;
-
-    unsafe {
+    TEST_ENV_INIT.call_once(|| unsafe {
         std::env::set_var("S3_BUCKET_NAME", "test-bucket");
         std::env::set_var("AWS_ACCESS_KEY_ID", "test-key");
         std::env::set_var("AWS_SECRET_ACCESS_KEY", "test-secret");
         std::env::set_var("AWS_REGION", "us-east-1");
         std::env::set_var("EMAIL_DEV_MODE", "true");
-    }
+    });
 
-    let db_pool = setup_test_database().await;
+    // Acquire an isolated (Postgres database, Redis logical DB) slot so tests run in parallel.
+    let (slot, guard) = acquire_test_slot().await;
 
-    let k1_cache = setup_test_k1_store().await;
-    let invoice_store = setup_test_invoice_store().await;
-    let email_verification_store = setup_test_email_verification_store().await;
+    let db_pool = setup_test_database(&slot.database_url).await;
+    let mut config = TestUser::get_config();
+    config.postgres_url = slot.database_url.clone();
+    config.redis_url = slot.redis_url.clone();
+    let redis =
+        RedisClient::with_pool_size(&config.redis_url, 8).expect("Failed to create Redis client");
+
+    let k1_cache = K1Store::new(redis.clone(), 600);
+    k1_cache
+        .clear_all()
+        .await
+        .expect("Failed to clear Redis cache");
+    let invoice_store = InvoiceStore::new(redis.clone());
+    let email_verification_store = EmailVerificationStore::new(redis.clone());
     let email_client = EmailClient::new("test@noahwallet.com".to_string(), true)
         .await
         .expect("Failed to create email client");
 
-    let maintenance_store = setup_test_maintenance_store().await;
+    let maintenance_store = MaintenanceStore::new(redis.clone());
 
     let app_state = Arc::new(AppStruct {
         push_deliveries,
-        direct_push: Arc::new(
-            crate::direct_push::DirectPush::from_config(&TestUser::get_config()).unwrap(),
-        ),
+        direct_push: TEST_DIRECT_PUSH.clone(),
         lnurl_domain: "localhost".to_string(),
         ark_server_pubkey: Arc::new(tokio::sync::RwLock::new(None)),
         db_pool: db_pool.clone(),
-        redis: RedisClient::new(&TestUser::get_config().redis_url).unwrap(),
+        redis: redis.clone(),
         k1_cache: k1_cache.clone(),
         invoice_store,
         email_verification_store,
@@ -194,9 +323,9 @@ pub async fn setup_test_app_with_push(
         maintenance_store,
         barkd_invoice_provider,
         lnurl_pay_receive_store: crate::cache::lnurl_pay_receive_store::LnurlPayReceiveStore::new(
-            RedisClient::new(&TestUser::get_config().redis_url).unwrap(),
+            redis,
         ),
-        config: Arc::new(TestUser::get_config()),
+        config: Arc::new(config),
     });
 
     let app = crate::app_router(app_state.clone()).layer(Extension(ConnectInfo(SocketAddr::from(
@@ -210,7 +339,7 @@ pub async fn setup_test_app_with_push(
 /// A signed BOLT11 invoice; `seed` sets the payment hash, so two seeds give two invoices.
 pub fn test_invoice(network: bitcoin::Network, amount_msat: u64, seed: u8) -> String {
     use bitcoin::hashes::{Hash, sha256};
-    use bitcoin::secp256k1::{Secp256k1, SecretKey};
+    use bitcoin::secp256k1::SecretKey;
     use lightning_invoice::{Currency, InvoiceBuilder, PaymentSecret};
 
     let private_key = SecretKey::from_slice(&[3; 32]).unwrap();
@@ -221,7 +350,7 @@ pub fn test_invoice(network: bitcoin::Network, amount_msat: u64, seed: u8) -> St
         .current_timestamp()
         .min_final_cltv_expiry_delta(18)
         .amount_milli_satoshis(amount_msat)
-        .build_signed(|hash| Secp256k1::new().sign_ecdsa_recoverable(hash, &private_key))
+        .build_signed(|hash| crate::utils::SECP.sign_ecdsa_recoverable(hash, &private_key))
         .unwrap()
         .to_string()
 }
@@ -236,22 +365,13 @@ pub async fn create_test_user(app_state: &AppState, user: &TestUser, ark_address
         .unwrap();
 }
 
-async fn setup_test_database() -> PgPool {
-    let database_url = std::env::var("TEST_DATABASE_URL")
-        .unwrap_or_else(|_| "postgres://postgres:postgres@localhost:5432/noah_test".to_string());
-
+async fn setup_test_database(database_url: &str) -> PgPool {
     let pool = PgPoolOptions::new()
-        .max_connections(10)
-        .connect(&database_url)
+        .max_connections(5)
+        .connect(database_url)
         .await
-        .expect("Failed to connect to TEST_DATABASE_URL");
+        .expect("Failed to connect to slot TEST_DATABASE_URL");
 
-    if !TEST_DB_MIGRATED.load(Ordering::Acquire) {
-        crate::db::migrations::run_migrations(&pool)
-            .await
-            .expect("Failed to run migrations");
-        TEST_DB_MIGRATED.store(true, Ordering::Release);
-    }
     reset_database(&pool)
         .await
         .expect("Failed to reset database");
@@ -259,55 +379,14 @@ async fn setup_test_database() -> PgPool {
     pool
 }
 
-async fn setup_test_k1_store() -> K1Store {
-    let redis_url =
-        std::env::var("TEST_REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string());
-    let redis_client = RedisClient::new(&redis_url).expect("Failed to create Redis client");
-    let k1_store = K1Store::new(redis_client, 600);
-    k1_store
-        .clear_all()
-        .await
-        .expect("Failed to clear Redis cache");
-    k1_store
-}
-
-async fn setup_test_invoice_store() -> InvoiceStore {
-    let redis_url =
-        std::env::var("TEST_REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string());
-    let redis_client = RedisClient::new(&redis_url).expect("Failed to create Redis client");
-    InvoiceStore::new(redis_client)
-}
-
-async fn setup_test_email_verification_store() -> EmailVerificationStore {
-    let redis_url =
-        std::env::var("TEST_REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string());
-    let redis_client = RedisClient::new(&redis_url).expect("Failed to create Redis client");
-    EmailVerificationStore::new(redis_client)
-}
-
-async fn setup_test_maintenance_store() -> MaintenanceStore {
-    let redis_url =
-        std::env::var("TEST_REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string());
-    let redis_client = RedisClient::new(&redis_url).expect("Failed to create Redis client");
-    MaintenanceStore::new(redis_client)
-}
-
 async fn reset_database(pool: &PgPool) -> sqlx::Result<()> {
-    sqlx::query(
+    // Every other table references users(pubkey) ON DELETE CASCADE (directly or transitively).
+    // DELETE avoids Postgres TRUNCATE's AccessExclusiveLock + relfilenode allocation overhead per test.
+    sqlx::raw_sql(
         r#"
-        TRUNCATE TABLE
-            daily_payment_counts,
-            fiat_rates,
-            heartbeat_notifications,
-            job_status_reports,
-            devices,
-            backup_metadata,
-            backup_settings,
-            mailbox_authorizations,
-            push_tokens,
-            recurring_payment_schedules,
-            users
-        RESTART IDENTITY CASCADE
+        DELETE FROM users;
+        DELETE FROM fiat_rates;
+        DELETE FROM daily_payment_counts;
         "#,
     )
     .execute(pool)

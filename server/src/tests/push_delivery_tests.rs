@@ -1207,6 +1207,7 @@ lwIDAQAB
         let mut direct_push =
             DirectPush::from_config(&config_with_credentials(&format!("{url}/token"))).unwrap();
         direct_push.use_urls(&url, &url);
+        direct_push.use_retry_delays([Duration::from_millis(1), Duration::from_millis(1)]);
         if let Some(deadline) = deadline {
             direct_push.use_send_deadline(deadline);
         }

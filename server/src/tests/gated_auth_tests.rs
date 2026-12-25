@@ -1,7 +1,7 @@
 use ark::{ProtocolEncoding, mailbox::MailboxAuthorization};
 use axum::body::Body;
 use axum::http::{self, Request, StatusCode};
-use bitcoin::secp256k1::{Keypair, Secp256k1, SecretKey};
+use bitcoin::secp256k1::{Keypair, SecretKey};
 use chrono::{Duration, Local, Utc};
 use deadpool_redis::redis::AsyncCommands;
 use http_body_util::BodyExt;
@@ -15,9 +15,8 @@ use crate::types::{AuthLoginResponse, RegisterResponse, UserStatus};
 use crate::utils::make_k1;
 
 fn test_mailbox_authorization(expiry: chrono::DateTime<Local>) -> (String, i64, String) {
-    let secp = Secp256k1::new();
     let secret_key = SecretKey::from_slice(&[0x42; 32]).unwrap();
-    let mailbox_key = Keypair::from_secret_key(&secp, &secret_key);
+    let mailbox_key = Keypair::from_secret_key(&crate::utils::SECP, &secret_key);
     let expiry = jiff::Timestamp::from_second(expiry.timestamp()).unwrap();
     let authorization = MailboxAuthorization::new(&mailbox_key, expiry);
 
