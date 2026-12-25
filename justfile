@@ -39,13 +39,21 @@ ios-native-build variant="Regtest" *args: ios-native-generate
     mkdir -p "$cache_dir"
     cache_dir="$(cd "$cache_dir" && pwd)"
     is_release=false
+    has_jobs=false
     prev=""
     for arg in "$@"; do
         if [[ "$prev" == "-configuration" && "$arg" == Release* ]]; then
             is_release=true
         fi
+        if [[ "$arg" == "-jobs" ]]; then
+            has_jobs=true
+        fi
         prev="$arg"
     done
+    jobs_args=()
+    if [[ "$has_jobs" == false && -n "${NOAH_XCODE_JOBS:-}" ]]; then
+        jobs_args=(-jobs "$NOAH_XCODE_JOBS")
+    fi
     debug_args=()
     if [[ "$is_release" == false ]]; then
         debug_args=(
@@ -67,6 +75,7 @@ ios-native-build variant="Regtest" *args: ios-native-generate
         -destination "generic/platform=iOS Simulator" \
         -clonedSourcePackagesDirPath "$cache_dir/SourcePackages-$spm_key" \
         -derivedDataPath build/DerivedData \
+        ${jobs_args[@]+"${jobs_args[@]}"} \
         ${debug_args[@]+"${debug_args[@]}"} \
         "$@" build
 
@@ -80,13 +89,21 @@ ios-native-test variant="Regtest" device="iPhone 17" *args: ios-native-generate
     mkdir -p "$cache_dir"
     cache_dir="$(cd "$cache_dir" && pwd)"
     is_release=false
+    has_jobs=false
     prev=""
     for arg in "$@"; do
         if [[ "$prev" == "-configuration" && "$arg" == Release* ]]; then
             is_release=true
         fi
+        if [[ "$arg" == "-jobs" ]]; then
+            has_jobs=true
+        fi
         prev="$arg"
     done
+    jobs_args=()
+    if [[ "$has_jobs" == false && -n "${NOAH_XCODE_JOBS:-}" ]]; then
+        jobs_args=(-jobs "$NOAH_XCODE_JOBS")
+    fi
     debug_args=()
     if [[ "$is_release" == false ]]; then
         debug_args=(
@@ -114,6 +131,7 @@ ios-native-test variant="Regtest" device="iPhone 17" *args: ios-native-generate
         -derivedDataPath build/DerivedData \
         -parallel-testing-enabled NO \
         -collect-test-diagnostics never \
+        ${jobs_args[@]+"${jobs_args[@]}"} \
         ${debug_args[@]+"${debug_args[@]}"} \
         "$@" test
 
@@ -294,11 +312,23 @@ setup-everything:
 up:
     ./scripts/ark-dev.sh up
 
+# Lightweight Postgres + Dragonfly only (for `just server-test` without the 11-container Ark stack)
+up-server-deps:
+    ./scripts/ark-dev.sh up-server-deps
+
 down:
     ./scripts/ark-dev.sh down
 
 stop:
     ./scripts/ark-dev.sh stop
+
+# Stop idle Gradle/Kotlin daemons to reclaim RAM between tasks
+stop-daemons:
+    cd apps/android && ./gradlew --stop
+
+# Remove this checkout's local build outputs (keeps shared ~/.cache/noah and ~/.gradle/caches intact)
+clean-builds:
+    rm -rf apps/ios/build apps/android/app/build apps/android/appfunctions/build target
 
 # Ark dev shortcuts - pass arguments directly
 bark *args:
