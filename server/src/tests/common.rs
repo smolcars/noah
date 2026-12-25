@@ -27,9 +27,10 @@ use crate::{AppState, AppStruct};
 
 const MAX_TEST_DB_SLOTS: usize = 8;
 const TEST_SLOT_DB_OWNER_COMMENT: &str = "noah-server-test-slot";
-const TEST_SLOT_REDIS_OWNER_KEY: &str = "__noah_test_slot_owner__";
-// Fixed namespace key for Postgres session advisory locks across concurrent test binaries.
-const TEST_SLOT_ADVISORY_LOCK_NS: i32 = 0x4E4F_4148; // "NOAH"
+// Fixed namespace keys for Postgres session advisory locks across concurrent test binaries.
+// Always acquire PG before REDIS to keep cross-process locking deadlock-free.
+const TEST_PG_ADVISORY_LOCK_NS: i32 = 0x4E4F_4148; // "NOAH"
+const TEST_REDIS_ADVISORY_LOCK_NS: i32 = 0x5245_4453; // "REDS"
 const SLOT0_ADVISORY_LOCK_ID: i32 = 0;
 
 static TEST_ENV_INIT: Once = Once::new();
@@ -45,7 +46,6 @@ static TEST_DIRECT_PUSH: Lazy<Arc<crate::direct_push::DirectPush>> = Lazy::new(|
 struct TestSlot {
     pg_options: PgConnectOptions,
     redis_url: String,
-    tag_redis_owner: bool,
 }
 
 struct TestSlotPool {
@@ -114,64 +114,47 @@ fn init_test_slot_pool_on_keeper() -> TestSlotPool {
         .expect("Test slot keeper thread exited before provisioning slots")
 }
 
-async fn try_lock_slot(conn: &mut PgConnection, lock_id: i32) -> bool {
+async fn try_lock(conn: &mut PgConnection, ns: i32, lock_id: i32) -> bool {
     sqlx::query_scalar::<_, bool>("SELECT pg_try_advisory_lock($1, $2)")
-        .bind(TEST_SLOT_ADVISORY_LOCK_NS)
+        .bind(ns)
         .bind(lock_id)
         .fetch_one(&mut *conn)
         .await
         .expect("Failed to acquire Postgres advisory lock for test slot")
 }
 
-async fn unlock_slot(conn: &mut PgConnection, lock_id: i32) {
+async fn lock_blocking(conn: &mut PgConnection, ns: i32, lock_id: i32) {
+    sqlx::query("SELECT pg_advisory_lock($1, $2)")
+        .bind(ns)
+        .bind(lock_id)
+        .execute(&mut *conn)
+        .await
+        .expect("Failed to wait for Postgres advisory lock for test slot");
+}
+
+async fn unlock(conn: &mut PgConnection, ns: i32, lock_id: i32) {
     let _ = sqlx::query_scalar::<_, bool>("SELECT pg_advisory_unlock($1, $2)")
-        .bind(TEST_SLOT_ADVISORY_LOCK_NS)
+        .bind(ns)
         .bind(lock_id)
         .fetch_one(&mut *conn)
         .await;
 }
 
-async fn can_use_redis_slot(redis_url: &str) -> bool {
-    let Ok(pool) = deadpool_redis::Config::from_url(redis_url)
-        .create_pool(Some(deadpool_redis::Runtime::Tokio1))
-    else {
+/// Non-blockingly reserves both the Postgres slot lock and its Redis logical DB lock.
+async fn try_lock_slot_pair(conn: &mut PgConnection, pg_slot: i32, redis_db: i32) -> bool {
+    if !try_lock(conn, TEST_PG_ADVISORY_LOCK_NS, pg_slot).await {
         return false;
-    };
-    let Ok(mut conn) = pool.get().await else {
-        return false;
-    };
-    let owner: Result<Option<String>, _> = deadpool_redis::redis::cmd("GET")
-        .arg(TEST_SLOT_REDIS_OWNER_KEY)
-        .query_async(&mut conn)
-        .await;
-    match owner {
-        Ok(Some(val)) if val == TEST_SLOT_DB_OWNER_COMMENT => return true,
-        Ok(Some(_)) | Err(_) => return false,
-        Ok(None) => {}
     }
-    matches!(
-        deadpool_redis::redis::cmd("DBSIZE")
-            .query_async::<i64>(&mut conn)
-            .await,
-        Ok(0)
-    )
+    if !try_lock(conn, TEST_REDIS_ADVISORY_LOCK_NS, redis_db).await {
+        unlock(conn, TEST_PG_ADVISORY_LOCK_NS, pg_slot).await;
+        return false;
+    }
+    true
 }
 
-async fn mark_redis_slot_owner(redis_url: &str) -> bool {
-    let Ok(pool) = deadpool_redis::Config::from_url(redis_url)
-        .create_pool(Some(deadpool_redis::Runtime::Tokio1))
-    else {
-        return false;
-    };
-    let Ok(mut conn) = pool.get().await else {
-        return false;
-    };
-    deadpool_redis::redis::cmd("SET")
-        .arg(TEST_SLOT_REDIS_OWNER_KEY)
-        .arg(TEST_SLOT_DB_OWNER_COMMENT)
-        .query_async::<()>(conn.as_mut())
-        .await
-        .is_ok()
+async fn unlock_slot_pair(conn: &mut PgConnection, pg_slot: i32, redis_db: i32) {
+    unlock(conn, TEST_REDIS_ADVISORY_LOCK_NS, redis_db).await;
+    unlock(conn, TEST_PG_ADVISORY_LOCK_NS, pg_slot).await;
 }
 
 async fn provision_test_slots() -> (TestSlotPool, PgConnection) {
@@ -201,6 +184,8 @@ async fn provision_test_slots() -> (TestSlotPool, PgConnection) {
     // Honor any explicit Redis logical DB in `TEST_REDIS_URL` (including `/0` or `/15`):
     // only allocate extra logical DBs 1..7 when the caller left the DB unspecified.
     let explicit_db = explicit_redis_db(&base_redis_url);
+    let slot0_redis_db = i32::try_from(explicit_db.unwrap_or(0))
+        .expect("Redis DB index in TEST_REDIS_URL exceeds i32::MAX");
     let allow_parallel = explicit_db.is_none() && base_db_name.len() <= 55;
     let slot0_redis = match explicit_db {
         Some(db) => redis_url_for_slot(&base_redis_url, db),
@@ -208,26 +193,29 @@ async fn provision_test_slots() -> (TestSlotPool, PgConnection) {
     };
 
     let mut slots = Vec::new();
-    // Always lock base DB slot 0 with a constant lock ID independent of Redis selection so two
-    // binaries pointing at the same Postgres DB with different Redis DBs never reset each other.
-    if try_lock_slot(&mut lease_conn, SLOT0_ADVISORY_LOCK_ID).await {
+    // Reserve BOTH Postgres slot 0 and the target Redis logical DB independently so mixed
+    // explicit (e.g. `/7`) and automatic runs against the same server never collide on either.
+    if try_lock_slot_pair(&mut lease_conn, SLOT0_ADVISORY_LOCK_ID, slot0_redis_db).await {
         slots.push(TestSlot {
             pg_options: base_pg_opts.clone(),
             redis_url: slot0_redis.clone(),
-            tag_redis_owner: false,
         });
     }
 
     if allow_parallel {
         for slot_idx in 1..MAX_TEST_DB_SLOTS {
-            let lock_id = slot_idx as i32;
-            if !try_lock_slot(&mut lease_conn, lock_id).await {
+            let slot_id = slot_idx as i32;
+            if !try_lock_slot_pair(&mut lease_conn, slot_id, slot_id).await {
                 continue;
             }
             let slot_redis = redis_url_for_slot(&base_redis_url, slot_idx);
-            if !can_use_redis_slot(&slot_redis).await {
-                unlock_slot(&mut lease_conn, lock_id).await;
-                continue;
+            let redis_ok = match RedisClient::with_pool_size(&slot_redis, 1) {
+                Ok(client) => client.check_connection().await.is_ok(),
+                Err(_) => false,
+            };
+            if !redis_ok {
+                unlock_slot_pair(&mut lease_conn, slot_id, slot_id).await;
+                break;
             }
 
             let slot_db = format!("{base_db_name}_slot_{slot_idx}");
@@ -259,36 +247,35 @@ async fn provision_test_slots() -> (TestSlotPool, PgConnection) {
                     owner.as_deref() == Some(TEST_SLOT_DB_OWNER_COMMENT)
                 }
                 Err(_) => {
-                    unlock_slot(&mut lease_conn, lock_id).await;
+                    unlock_slot_pair(&mut lease_conn, slot_id, slot_id).await;
                     break;
                 }
             };
 
-            if !owned || !mark_redis_slot_owner(&slot_redis).await {
-                unlock_slot(&mut lease_conn, lock_id).await;
+            if !owned {
+                unlock_slot_pair(&mut lease_conn, slot_id, slot_id).await;
                 continue;
             }
 
             slots.push(TestSlot {
                 pg_options: base_pg_opts.clone().database(&slot_db),
                 redis_url: slot_redis,
-                tag_redis_owner: true,
             });
         }
     }
 
-    // If another test binary currently holds every slot, block on slot 0 instead of racing it.
+    // If another test binary currently holds every candidate slot, wait on slot 0 (PG then REDIS).
     if slots.is_empty() {
-        sqlx::query("SELECT pg_advisory_lock($1, $2)")
-            .bind(TEST_SLOT_ADVISORY_LOCK_NS)
-            .bind(SLOT0_ADVISORY_LOCK_ID)
-            .execute(&mut lease_conn)
-            .await
-            .expect("Failed to wait for test DB slot 0");
+        lock_blocking(
+            &mut lease_conn,
+            TEST_PG_ADVISORY_LOCK_NS,
+            SLOT0_ADVISORY_LOCK_ID,
+        )
+        .await;
+        lock_blocking(&mut lease_conn, TEST_REDIS_ADVISORY_LOCK_NS, slot0_redis_db).await;
         slots.push(TestSlot {
             pg_options: base_pg_opts.clone(),
             redis_url: slot0_redis,
-            tag_redis_owner: false,
         });
     }
 
@@ -482,9 +469,6 @@ pub async fn setup_test_app_with_push(
         .clear_all()
         .await
         .expect("Failed to clear Redis cache");
-    if slot.tag_redis_owner {
-        mark_redis_slot_owner(&config.redis_url).await;
-    }
     let invoice_store = InvoiceStore::new(redis.clone());
     let email_verification_store = EmailVerificationStore::new(redis.clone());
     let email_client = EmailClient::new("test@noahwallet.com".to_string(), true)
