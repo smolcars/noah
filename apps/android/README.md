@@ -33,14 +33,25 @@ Set `ANDROID_HOME` (or `sdk.dir` in the ignored `local.properties`). The repo's
 `JAVA21_HOME`; elsewhere set `JAVA21_HOME` to any JDK 21.
 The committed wrapper uses Gradle 9.6.1 with its distribution checksum pinned.
 
-From `apps/android/`:
+From the repository root, prefer the device-aware `just` recipes (they match a
+connected device's ABI automatically and fall back to universal when ambiguous):
+
+```sh
+just android-native-build Regtest
+just android-native-install Regtest
+just android-native-test
+```
+
+Or directly from `apps/android/` (debug builds default to the host ABI; pass
+`-PnoahAbis=arm64-v8a` or `-PnoahAbis=arm64-v8a,x86_64` when installing from an
+`x86_64` host to an `arm64-v8a` phone):
 
 ```sh
 ./gradlew :app:assembleRegtestDebug :app:assembleMainnetDebug :app:assembleSignetDebug :app:testRegtestDebugUnitTest
 
-./gradlew :app:installRegtestDebug
-./gradlew :app:installMainnetDebug
-./gradlew :app:installSignetDebug
+./gradlew -PnoahAbis=arm64-v8a,x86_64 :app:installRegtestDebug
+./gradlew -PnoahAbis=arm64-v8a,x86_64 :app:installMainnetDebug
+./gradlew -PnoahAbis=arm64-v8a,x86_64 :app:installSignetDebug
 ```
 
 Or, from the repository root, wrap any command in Nix:

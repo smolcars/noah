@@ -111,8 +111,9 @@ android {
     // Map limit tests build caches near the 32 MiB cap; Gradle's default 512 MiB worker can run out.
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        // Three forks halve the JVM suite locally (93 s to about 45 s); 8-vCPU CI passes -PnoahTestForks=4.
-        val testForks = providers.gradleProperty("noahTestForks").map(String::toInt).orElse(3).get()
+        // Scale JVM unit test forks to half the host CPUs (clamped 3..6); 8-vCPU CI passes -PnoahTestForks=4.
+        val defaultTestForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(3, 6)
+        val testForks = providers.gradleProperty("noahTestForks").map(String::toInt).orElse(defaultTestForks).get()
         require(testForks in 1..8) { "noahTestForks must be in 1..8" }
         unitTests.all { it.maxHeapSize = "2g"; it.maxParallelForks = testForks }
         // Robolectric runs Android 16 (API 36, which AppFunctions need) only on Java 21, with jdk.internal.access open. The
@@ -151,14 +152,21 @@ android {
         buildConfigField("String", "SENTRY_DSN", "\"${sentryDsn.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         versionCode = 107
         versionName = "1.2.0"
-        // Same ABIs as the RN app; MMKV and bark-bolt-ffi ship no x86 libraries.
-        // -PnoahAbis=arm64-v8a narrows a phone-only build (the Telegram signet APK); emulators need x86_64.
-        val abis = providers.gradleProperty("noahAbis").orNull?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)
-            ?: listOf("arm64-v8a", "x86_64")
-        require(abis.isNotEmpty() && abis.all { it in setOf("arm64-v8a", "x86_64") }) { "noahAbis must be arm64-v8a and/or x86_64" }
-        // x86_64 is in the default; -PnoahAbis narrows a phone-only build on purpose.
-        //noinspection ChromeOsAbiSupport
-        ndk { abiFilters += abis }
+    }
+    // Same ABIs as the RN app; MMKV and bark-bolt-ffi ship no x86 libraries.
+    // Debug builds default to the host ABI so local ./gradlew runs skip packaging unused native libs;
+    // release builds keep both ABIs unless -PnoahAbis narrows a phone-only build (e.g. Telegram APK).
+    val explicitAbis = providers.gradleProperty("noahAbis").orNull
+        ?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)
+    if (explicitAbis != null) {
+        require(explicitAbis.isNotEmpty() && explicitAbis.all { it in setOf("arm64-v8a", "x86_64") }) {
+            "noahAbis must be arm64-v8a and/or x86_64"
+        }
+    }
+    val hostDebugAbis = when (providers.systemProperty("os.arch").orNull?.lowercase()) {
+        "aarch64", "arm64" -> listOf("arm64-v8a")
+        "x86_64", "amd64" -> listOf("x86_64")
+        else -> listOf("arm64-v8a", "x86_64")
     }
     // Settings switches the app's language at runtime, so a Play bundle must ship every language.
     bundle { language { enableSplit = false } }
@@ -210,12 +218,18 @@ android {
         }
     }
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("debug") }
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+            //noinspection ChromeOsAbiSupport
+            ndk { abiFilters += (explicitAbis ?: hostDebugAbis) }
+        }
         release {
             // L10n finds translated strings by name (getIdentifier), which resource shrinking can't see.
             //noinspection NotShrinkingResources
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            //noinspection ChromeOsAbiSupport
+            ndk { abiFilters += (explicitAbis ?: listOf("arm64-v8a", "x86_64")) }
             signingConfig = when {
                 unsignedRelease -> null
                 hasReleaseSigningConfig -> signingConfigs.getByName("release")

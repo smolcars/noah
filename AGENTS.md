@@ -94,8 +94,12 @@ It is intentionally operational: where code lives, how the runtime behaves, and 
 - Feel free to run simulator/emulator commands.
 - Drive the simulator or emulator with agent-device as described in `.agents/skills/simulator-driving/SKILL.md` (also linked from `.claude/skills/`): batch taps, verify with waits or snapshot diffs, and onboard a fresh wallet with one Maestro replay instead of tapping through it.
 - If the Nix shell is available, run commands inside it.
-- iOS: `just ios-native-generate` after changing `project.yml`, then build/test with `just ios-native-build <Variant>` / `just ios-native-test <Variant>`, or `xcodebuild` against `apps/ios/Noah.xcodeproj` with schemes `Noah`, `Noah-Signet`, `Noah-Regtest`.
-- Android: `just android-native-build <Variant>`, `just android-native-install <Variant>`, `just android-native-test`, or `./gradlew` from `apps/android`.
+- Prefer the `just` recipes over raw `xcodebuild` / `./gradlew` for local builds and tests:
+  - iOS: `just ios-native-generate` after changing `project.yml`, then `just ios-native-build <Variant> [xcodebuild args...]` and `just ios-native-test <Variant> [Simulator] [xcodebuild args...]` (e.g. `just ios-native-test Regtest "iPhone 17" -only-testing:NoahTests/BitcoinAmountTests`). The recipes reuse shared SwiftPM and Xcode compilation caches under `~/.cache/noah/ios` and run `xcodegen --use-cache`. Set `NOAH_REGTEST_LIVE=0` to skip live regtest probes.
+  - Android: `just android-native-build <Variant> [gradle args...]`, `just android-native-install <Variant> [gradle args...]` (detects a single connected device's ABI automatically and falls back to universal when ambiguous), and `just android-native-test [gradle args...]` (e.g. `just android-native-test --tests com.noahwallet.services.BackupCryptoTest`).
+- Default configs are already tuned for fast local runs even if you invoke `xcodebuild` or `./gradlew` directly:
+  - iOS (`apps/ios/project.yml`): `Debug-*` configs default to `DEBUG_INFORMATION_FORMAT=dwarf`, `ONLY_ACTIVE_ARCH=YES`, and `COMPILATION_CACHE_ENABLE_CACHING=YES`, and test schemes set `NOAH_TEST_FSYNC=1` (`Release-*` keeps `dwarf-with-dsym` for Sentry archives; CLI `just` Debug recipes also pass `ENABLE_DEBUG_DYLIB=NO` without affecting Xcode SwiftUI Previews).
+  - Android (`apps/android/app/build.gradle.kts`): `debug` builds default `ndk.abiFilters` to the host ABI (`arm64-v8a` on arm64, `x86_64` on x86_64; pass `-PnoahAbis=arm64-v8a,x86_64` for a universal debug APK; `release` keeps both ABIs), and unit tests default `noahTestForks` to half the host CPUs clamped to `3..6` (overridable via `-PnoahTestForks=N`).
 - Use the Regtest variant against the local stack. Native builds share bundle/application IDs with the old React Native app, so installing one replaces it on that simulator or device.
 - Rely on GitHub Actions for signed builds and releases.
 
