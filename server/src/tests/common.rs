@@ -21,12 +21,12 @@ use crate::cache::{
     k1_store::K1Store, maintenance_store::MaintenanceStore, redis_client::RedisClient,
 };
 use crate::config::Config;
+use crate::db::test_support::{self, SlotDbProvision};
 use crate::email_client::EmailClient;
 use crate::types::AuthLoginPayload;
 use crate::{AppState, AppStruct};
 
 const MAX_TEST_DB_SLOTS: usize = 8;
-const TEST_SLOT_DB_OWNER_COMMENT: &str = "noah-server-test-slot";
 // Fixed namespace keys for Postgres session advisory locks across concurrent test binaries.
 // Always acquire PG before REDIS to keep cross-process locking deadlock-free.
 const TEST_PG_ADVISORY_LOCK_NS: i32 = 0x4E4F_4148; // "NOAH"
@@ -115,29 +115,19 @@ fn init_test_slot_pool_on_keeper() -> TestSlotPool {
 }
 
 async fn try_lock(conn: &mut PgConnection, ns: i32, lock_id: i32) -> bool {
-    sqlx::query_scalar::<_, bool>("SELECT pg_try_advisory_lock($1, $2)")
-        .bind(ns)
-        .bind(lock_id)
-        .fetch_one(&mut *conn)
+    test_support::try_advisory_lock(conn, ns, lock_id)
         .await
         .expect("Failed to acquire Postgres advisory lock for test slot")
 }
 
 async fn lock_blocking(conn: &mut PgConnection, ns: i32, lock_id: i32) {
-    sqlx::query("SELECT pg_advisory_lock($1, $2)")
-        .bind(ns)
-        .bind(lock_id)
-        .execute(&mut *conn)
+    test_support::advisory_lock(conn, ns, lock_id)
         .await
         .expect("Failed to wait for Postgres advisory lock for test slot");
 }
 
 async fn unlock(conn: &mut PgConnection, ns: i32, lock_id: i32) {
-    let _ = sqlx::query_scalar::<_, bool>("SELECT pg_advisory_unlock($1, $2)")
-        .bind(ns)
-        .bind(lock_id)
-        .fetch_one(&mut *conn)
-        .await;
+    let _ = test_support::advisory_unlock(conn, ns, lock_id).await;
 }
 
 /// Holds the session connections owning Postgres and Redis advisory locks for the process lifetime.
@@ -251,42 +241,16 @@ async fn provision_test_slots() -> (TestSlotPool, LeaseConnections) {
             }
 
             let slot_db = format!("{base_db_name}_slot_{slot_idx}");
-            let create_sql = format!(r#"CREATE DATABASE "{slot_db}""#);
-            let owned = match sqlx::query(sqlx::AssertSqlSafe(create_sql))
-                .execute(&mut leases.pg)
-                .await
-            {
-                Ok(_) => {
-                    let comment_sql = format!(
-                        r#"COMMENT ON DATABASE "{slot_db}" IS '{TEST_SLOT_DB_OWNER_COMMENT}'"#
-                    );
-                    sqlx::query(sqlx::AssertSqlSafe(comment_sql))
-                        .execute(&mut leases.pg)
-                        .await
-                        .is_ok()
+            match test_support::ensure_owned_slot_database(&mut leases.pg, &slot_db).await {
+                SlotDbProvision::Owned => {}
+                SlotDbProvision::Foreign => {
+                    leases.unlock_slot_pair(slot_id, slot_id).await;
+                    continue;
                 }
-                Err(sqlx::Error::Database(db_err)) if db_err.code().as_deref() == Some("42P04") => {
-                    // Only reuse an existing database if this test harness created and tagged it.
-                    let owner = sqlx::query_scalar::<_, Option<String>>(
-                        "SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = $1",
-                    )
-                    .bind(&slot_db)
-                    .fetch_optional(&mut leases.pg)
-                    .await
-                    .ok()
-                    .flatten()
-                    .flatten();
-                    owner.as_deref() == Some(TEST_SLOT_DB_OWNER_COMMENT)
-                }
-                Err(_) => {
+                SlotDbProvision::Failed => {
                     leases.unlock_slot_pair(slot_id, slot_id).await;
                     break;
                 }
-            };
-
-            if !owned {
-                leases.unlock_slot_pair(slot_id, slot_id).await;
-                continue;
             }
 
             slots.push(TestSlot {
@@ -568,24 +532,9 @@ async fn setup_test_database(pg_options: &PgConnectOptions) -> PgPool {
         .await
         .expect("Failed to connect to slot TEST_DATABASE_URL");
 
-    reset_database(&pool)
+    test_support::reset_test_tables(&pool)
         .await
         .expect("Failed to reset database");
 
     pool
-}
-
-async fn reset_database(pool: &PgPool) -> sqlx::Result<()> {
-    // Every other table references users(pubkey) ON DELETE CASCADE (directly or transitively).
-    // DELETE avoids Postgres TRUNCATE's AccessExclusiveLock + relfilenode allocation overhead per test.
-    sqlx::raw_sql(
-        r#"
-        DELETE FROM users;
-        DELETE FROM fiat_rates;
-        DELETE FROM daily_payment_counts;
-        "#,
-    )
-    .execute(pool)
-    .await
-    .map(|_| ())
 }

@@ -8,4 +8,6 @@ pub mod migrations;
 pub mod notification_tracking_repo;
 pub mod push_token_repo;
 pub mod recurring_payment_repo;
+#[cfg(test)]
+pub mod test_support;
 pub mod user_repo;
