@@ -5,7 +5,13 @@ on:
     branches: [master]
     paths:
       - "apps/android/**"
-      - "apps/fixtures/**"
+      - "!apps/android/app/src/test/**"
+      - "!apps/android/app/src/androidTest/**"
+      - "!apps/android/app/src/regtest/**"
+      - "!apps/android/app/src/debug/**"
+      - "!apps/android/*Tests/**"
+      - "!apps/android/Config/detekt/**"
+      - "!apps/android/tools/**"
       - ".github/workflows/native-telegram-android.yml"
       - "!**/*.md"
   workflow_dispatch:
@@ -16,6 +22,10 @@ on:
 permissions:
   contents: read
   pull-requests: read # the post lists the PR's commits
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request' && github.event.label.name != 'send-to-telegram' && format('-ignore-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:

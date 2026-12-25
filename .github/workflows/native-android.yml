@@ -28,19 +28,98 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read # dorny/paths-filter lists the PR's changed files
 
 # A new push to the same PR cancels the old run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Three parallel lanes (no serial build-apk -> Maestro wait):
-# - unit-tests: device-test compile + JVM/Robolectric unit tests on 8 vCPU.
-# - android-lint: Android Lint on 8 vCPU, decoupled so it never contends with unit tests.
+# Path-scoped lanes so non-Android-code PRs skip unit tests/lint and test-only PRs skip Maestro:
+# - changes: free ubuntu-latest path filter gating the paid Blacksmith lanes.
+# - unit-tests: device-test compile, JVM/Robolectric unit tests, and Android Lint in one 8 vCPU Gradle run
+#   (compiles Debug Kotlin once instead of twice across two 8 vCPU VMs).
 # - maestro: 16 vCPU overlaps R8 APK build with regtest stack bootstrap and Android emulator boot.
 # Read-only SDK/sysimg/tool caches live in Blacksmith's free 25 GB/wk Actions cache; only Gradle stays on a sticky disk.
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      android_code: ${{ steps.set_changed.outputs.android_code }}
+      maestro: ${{ steps.set_changed.outputs.maestro }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Detect changed Android areas
+        id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        with:
+          filters: |
+            android_code:
+              - 'apps/android/app/**'
+              - 'apps/android/appfunctions/**'
+              - 'apps/android/Config/sentry.properties'
+              - 'apps/android/gradle/**'
+              - 'apps/android/build.gradle.kts'
+              - 'apps/android/settings.gradle.kts'
+              - 'apps/android/gradle.properties'
+              - 'apps/android/gradlew'
+              - 'apps/fixtures/**'
+              - 'api/**'
+              - 'apps/assets/btcmap/**'
+              - 'apps/assets/geonames/**'
+              - '.github/workflows/native-android.yml'
+            maestro:
+              - 'apps/android/app/src/main/**'
+              - 'apps/android/app/src/regtest/**'
+              - 'apps/android/app/build.gradle.kts'
+              - 'apps/android/app/debug.keystore'
+              - 'apps/android/app/proguard-rules.pro'
+              - 'apps/android/appfunctions/**'
+              - 'apps/android/Config/sentry.properties'
+              - 'apps/android/gradle/**'
+              - 'apps/android/build.gradle.kts'
+              - 'apps/android/settings.gradle.kts'
+              - 'apps/android/gradle.properties'
+              - 'apps/android/gradlew'
+              - 'apps/maestro/**'
+              - 'api/**'
+              - 'apps/assets/btcmap/**'
+              - 'apps/assets/geonames/**'
+              - 'justfile'
+              - 'Dockerfile'
+              - '.github/workflows/native-android.yml'
+              - 'scripts/ark-dev.sh'
+              - 'scripts/captaind.toml'
+              - 'scripts/docker-compose.yml'
+              - 'scripts/watchmand.toml'
+              - 'scripts/watchmand.Dockerfile'
+              - 'docker/barkd/**'
+              - 'scripts/postgres-initdb/**'
+              - 'scripts/test-maestro-native.sh'
+              - 'package.json'
+              - 'bun.lock'
+
+      - name: Set lane outputs
+        id: set_changed
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FILTER_ANDROID_CODE: ${{ steps.filter.outputs.android_code }}
+          FILTER_MAESTRO: ${{ steps.filter.outputs.maestro }}
+        run: |
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            echo "android_code=${FILTER_ANDROID_CODE}" >> "$GITHUB_OUTPUT"
+            echo "maestro=${FILTER_MAESTRO}" >> "$GITHUB_OUTPUT"
+          else
+            echo "android_code=true" >> "$GITHUB_OUTPUT"
+            echo "maestro=true" >> "$GITHUB_OUTPUT"
+          fi
+
   unit-tests:
+    needs: changes
+    if: needs.changes.outputs.android_code == 'true'
     runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 15
     steps:
@@ -90,9 +169,10 @@ jobs:
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
 
       # Kotlin warnings fail the compile (app/build.gradle.kts). CI runs no instrumentation, so device tests are only compiled.
-      - name: Compile device tests and run unit tests
+      # Run unit tests and Android Lint in the same Gradle daemon so Debug Kotlin/Java compiles once instead of twice.
+      - name: Compile device tests, run unit tests, and run Android Lint
         working-directory: apps/android
-        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=x86_64 -PnoahTestForks=4 :app:compileRegtestDebugAndroidTestSources :app:testRegtestDebugUnitTest
+        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=x86_64 -PnoahTestForks=4 --continue :app:compileRegtestDebugAndroidTestSources :app:testRegtestDebugUnitTest :app:lintRegtestDebug :appfunctions:lintDebug
 
       - name: Stop Gradle daemon
         if: always()
@@ -108,56 +188,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  android-lint:
-    runs-on: blacksmith-8vcpu-ubuntu-2404
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - name: Mount Gradle sticky disk (read-only)
-        uses: useblacksmith/stickydisk@61dac6a8aa5927f7d3343d9dbdc8153787d08a1c # v1.8.0
-        with:
-          key: noah-android-gradle-v1
-          path: /home/runner/.gradle
-          commit: false
-
-      - name: Locate Android SDK
-        id: sdk
-        run: echo "root=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Android build SDK 37
-        id: sdk-cache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          key: native-android-ci-sdk-${{ runner.os }}-${{ runner.arch }}-37.0-37.0.0
-          path: |
-            ${{ steps.sdk.outputs.root }}/platforms/android-37.0
-            ${{ steps.sdk.outputs.root }}/build-tools/37.0.0
-
-      - name: Install Android build SDK 37
-        if: steps.sdk-cache.outputs.cache-hit != 'true'
-        timeout-minutes: 3
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"'
-
-      - name: Run Android Lint
-        working-directory: apps/android
-        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --build-cache --dependency-verification=strict -PnoahAbis=x86_64 :app:lintRegtestDebug :appfunctions:lintDebug
-
-      - name: Stop Gradle daemon
-        if: always()
-        working-directory: apps/android
-        run: ./gradlew --stop || true
-
   # Overlaps the R8-minified regtest APK build with regtest stack bootstrap and emulator boot on 16 vCPU.
-  # Keeps full R8 + smoke + funded Maestro coverage on every PR without the serial build-apk -> Maestro wait.
+  # Keeps full R8 + smoke + funded Maestro coverage on every PR that changes app code or E2E infra.
   maestro:
     name: Maestro
+    needs: changes
+    if: needs.changes.outputs.maestro == 'true'
     runs-on: blacksmith-16vcpu-ubuntu-2404
     timeout-minutes: 20
     env:
