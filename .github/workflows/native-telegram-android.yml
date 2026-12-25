@@ -10,7 +10,7 @@ on:
       - "!apps/android/app/src/regtest/**"
       - "!apps/android/app/src/debug/**"
       - "!apps/android/*Tests/**"
-      - "!apps/android/Config/**"
+      - "!apps/android/Config/detekt/**"
       - "!apps/android/tools/**"
       - ".github/workflows/native-telegram-android.yml"
       - "!**/*.md"
@@ -24,7 +24,7 @@ permissions:
   pull-requests: read # the post lists the PR's commits
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'pull_request' && github.event.label.name != 'send-to-telegram' && format('-ignore-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

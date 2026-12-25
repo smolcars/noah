@@ -60,6 +60,7 @@ jobs:
             android_code:
               - 'apps/android/app/**'
               - 'apps/android/appfunctions/**'
+              - 'apps/android/Config/sentry.properties'
               - 'apps/android/gradle/**'
               - 'apps/android/build.gradle.kts'
               - 'apps/android/settings.gradle.kts'
@@ -77,6 +78,7 @@ jobs:
               - 'apps/android/app/debug.keystore'
               - 'apps/android/app/proguard-rules.pro'
               - 'apps/android/appfunctions/**'
+              - 'apps/android/Config/sentry.properties'
               - 'apps/android/gradle/**'
               - 'apps/android/build.gradle.kts'
               - 'apps/android/settings.gradle.kts'
