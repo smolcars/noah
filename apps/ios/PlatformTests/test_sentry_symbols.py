@@ -70,7 +70,10 @@ class SentrySymbolsTests(unittest.TestCase):
                   if objects[key].get("name") == "Upload Debug Symbols to Sentry"]
         self.assertEqual(len(phases), 1)
         self.assertEqual(str(phases[0]["showEnvVarsInLog"]), "0")
-        self.assertIn("$(DWARF_DSYM_FOLDER_PATH)/$(DWARF_DSYM_FILE_NAME)", phases[0]["inputPaths"])
+        self.assertIn(
+            "$(DWARF_DSYM_FOLDER_PATH)/$(DWARF_DSYM_FILE_NAME)/Contents/Resources/DWARF/$(EXECUTABLE_NAME)",
+            phases[0]["inputPaths"],
+        )
         self.assertEqual(phases[0]["shellScript"].strip(), SCRIPT.read_text().strip())
         configs = objects[target["buildConfigurationList"]]["buildConfigurations"]
         for key in configs:

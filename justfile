@@ -37,6 +37,25 @@ ios-native-build variant="Regtest" *args: ios-native-generate
     scheme=$([[ "$variant" == "Mainnet" ]] && echo "Noah" || echo "Noah-$variant")
     cache_dir="${NOAH_IOS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/noah/ios}"
     mkdir -p "$cache_dir"
+    cache_dir="$(cd "$cache_dir" && pwd)"
+    is_release=false
+    prev=""
+    for arg in "$@"; do
+        if [[ "$prev" == "-configuration" && "$arg" == Release* ]]; then
+            is_release=true
+        fi
+        prev="$arg"
+    done
+    debug_args=()
+    if [[ "$is_release" == false ]]; then
+        debug_args=(
+            "ARCHS=$(uname -m)"
+            ONLY_ACTIVE_ARCH=YES
+            ENABLE_DEBUG_DYLIB=NO
+            COMPILATION_CACHE_ENABLE_CACHING=YES
+            "COMPILATION_CACHE_CAS_PATH=$cache_dir/CompilationCache.noindex"
+        )
+    fi
     cd apps/ios
     lockfile="Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
     if [[ ! -f "$lockfile" ]]; then
@@ -48,11 +67,8 @@ ios-native-build variant="Regtest" *args: ios-native-generate
         -destination "generic/platform=iOS Simulator" \
         -clonedSourcePackagesDirPath "$cache_dir/SourcePackages-$spm_key" \
         -derivedDataPath build/DerivedData \
-        ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES \
-        DEBUG_INFORMATION_FORMAT=dwarf ENABLE_DEBUG_DYLIB=NO \
-        COMPILATION_CACHE_ENABLE_CACHING=YES \
-        "COMPILATION_CACHE_CAS_PATH=$cache_dir/CompilationCache.noindex" \
-        build "$@"
+        ${debug_args[@]+"${debug_args[@]}"} \
+        "$@" build
 
 # Runs NoahTests on a simulator. Set NOAH_REGTEST_LIVE=0 to skip live regtest checks (or =1 to require them).
 ios-native-test variant="Regtest" device="iPhone 17" *args: ios-native-generate
@@ -62,6 +78,23 @@ ios-native-test variant="Regtest" device="iPhone 17" *args: ios-native-generate
     scheme=$([[ "$variant" == "Mainnet" ]] && echo "Noah" || echo "Noah-$variant")
     cache_dir="${NOAH_IOS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/noah/ios}"
     mkdir -p "$cache_dir"
+    cache_dir="$(cd "$cache_dir" && pwd)"
+    is_release=false
+    prev=""
+    for arg in "$@"; do
+        if [[ "$prev" == "-configuration" && "$arg" == Release* ]]; then
+            is_release=true
+        fi
+        prev="$arg"
+    done
+    debug_args=()
+    if [[ "$is_release" == false ]]; then
+        debug_args=(
+            ENABLE_DEBUG_DYLIB=NO
+            COMPILATION_CACHE_ENABLE_CACHING=YES
+            "COMPILATION_CACHE_CAS_PATH=$cache_dir/CompilationCache.noindex"
+        )
+    fi
     cd apps/ios
     lockfile="Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
     if [[ ! -f "$lockfile" ]]; then
@@ -81,10 +114,8 @@ ios-native-test variant="Regtest" device="iPhone 17" *args: ios-native-generate
         -derivedDataPath build/DerivedData \
         -parallel-testing-enabled NO \
         -collect-test-diagnostics never \
-        DEBUG_INFORMATION_FORMAT=dwarf ENABLE_DEBUG_DYLIB=NO \
-        COMPILATION_CACHE_ENABLE_CACHING=YES \
-        "COMPILATION_CACHE_CAS_PATH=$cache_dir/CompilationCache.noindex" \
-        test "$@"
+        ${debug_args[@]+"${debug_args[@]}"} \
+        "$@" test
 
 # Native Android app (apps/android). variant: Regtest | Signet | Mainnet
 android-native-build variant="Regtest" *args:

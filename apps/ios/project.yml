@@ -38,19 +38,17 @@ settings:
     SWIFT_EMIT_LOC_STRINGS: NO # apps/tools/translations.mjs owns the catalog deterministically.
   configs:
     # Fast local defaults for raw xcodebuild Debug builds; Release configs keep full symbols and universal archs.
+    # Leave ENABLE_DEBUG_DYLIB at Xcode's default so SwiftUI Previews keep working in Xcode IDE (CLI recipes opt out).
     Debug-Mainnet:
       DEBUG_INFORMATION_FORMAT: dwarf
-      ENABLE_DEBUG_DYLIB: NO
       ONLY_ACTIVE_ARCH: YES
       COMPILATION_CACHE_ENABLE_CACHING: YES
     Debug-Signet:
       DEBUG_INFORMATION_FORMAT: dwarf
-      ENABLE_DEBUG_DYLIB: NO
       ONLY_ACTIVE_ARCH: YES
       COMPILATION_CACHE_ENABLE_CACHING: YES
     Debug-Regtest:
       DEBUG_INFORMATION_FORMAT: dwarf
-      ENABLE_DEBUG_DYLIB: NO
       ONLY_ACTIVE_ARCH: YES
       COMPILATION_CACHE_ENABLE_CACHING: YES
 
