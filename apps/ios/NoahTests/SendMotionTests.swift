@@ -380,7 +380,20 @@ struct SendMotionTests {
         #expect(submitted == 2)
     }
 
-    // MARK: Recent recipients
+    // MARK: Recipients
+
+    @Test func lnurlLabelsDistinguishPayLinksFromAddresses() throws {
+        for fixture in try Fixtures.load("send-lnurl-labels", input: String.self, expected: String.self) {
+            let destination = SendDestination.imported(fixture.input)
+            let type = SendDestination.parse(destination, network: "regtest").destinationType
+            #expect(SendView.typeName(type, destination: destination, ownDomain: "localhost.com") == fixture.expected, "\(fixture.name)")
+            if fixture.expected == "LNURL-pay" {
+                let label = SendRecipientLabel.of(destination: destination, ownDomain: "localhost.com")
+                #expect(label.avatar == .lightning, "\(fixture.name)")
+                #expect(SendConfirmation.fullDestination(destination, shown: label.name) == SendDestination.cleaned(destination), "\(fixture.name)")
+            }
+        }
+    }
 
     @Test func recentsComeFromHistoryWithoutInvoices() {
         let rows = [
