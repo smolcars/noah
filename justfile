@@ -39,18 +39,23 @@ ios-native-build variant="Regtest" *args: ios-native-generate
     cache_dir="${NOAH_IOS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/noah/ios}"
     mkdir -p "$cache_dir"
     cd apps/ios
-    spm_key="$(shasum -a 256 Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved Packages/SentryBinary/Package.swift | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
+    lockfile="Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+    if [[ ! -f "$lockfile" ]]; then
+        echo "Missing $lockfile; restore it with: git checkout -- apps/ios/$lockfile" >&2
+        exit 1
+    fi
+    spm_key="$(shasum -a 256 "$lockfile" Packages/SentryBinary/Package.swift | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
     xcodebuild -project Noah.xcodeproj -scheme "$scheme" \
         -destination "generic/platform=iOS Simulator" \
         -clonedSourcePackagesDirPath "$cache_dir/SourcePackages-$spm_key" \
         -derivedDataPath build/DerivedData \
-        -skipPackagePluginValidation \
         ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES \
         DEBUG_INFORMATION_FORMAT=dwarf ENABLE_DEBUG_DYLIB=NO \
         COMPILATION_CACHE_ENABLE_CACHING=YES \
         "COMPILATION_CACHE_CAS_PATH=$cache_dir/CompilationCache.noindex" \
         build "$@"
 
+# Runs NoahTests on a simulator. Set NOAH_REGTEST_LIVE=0 to skip live regtest checks (or =1 to require them).
 ios-native-test variant="Regtest" device="iPhone 17" *args: ios-native-generate
     #!/usr/bin/env bash
     set -euo pipefail
@@ -60,16 +65,24 @@ ios-native-test variant="Regtest" device="iPhone 17" *args: ios-native-generate
     cache_dir="${NOAH_IOS_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/noah/ios}"
     mkdir -p "$cache_dir"
     cd apps/ios
-    spm_key="$(shasum -a 256 Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved Packages/SentryBinary/Package.swift | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
-    TEST_RUNNER_NOAH_TEST_FSYNC="${TEST_RUNNER_NOAH_TEST_FSYNC:-${NOAH_TEST_FSYNC:-1}}" \
-    TEST_RUNNER_NOAH_REGTEST_LIVE="${TEST_RUNNER_NOAH_REGTEST_LIVE:-${NOAH_REGTEST_LIVE:-0}}" \
+    lockfile="Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+    if [[ ! -f "$lockfile" ]]; then
+        echo "Missing $lockfile; restore it with: git checkout -- apps/ios/$lockfile" >&2
+        exit 1
+    fi
+    spm_key="$(shasum -a 256 "$lockfile" Packages/SentryBinary/Package.swift | shasum -a 256 | awk '{print substr($1, 1, 16)}')"
+    export TEST_RUNNER_NOAH_TEST_FSYNC="${TEST_RUNNER_NOAH_TEST_FSYNC:-${NOAH_TEST_FSYNC:-1}}"
+    if [[ -n "${TEST_RUNNER_NOAH_REGTEST_LIVE:-}" ]]; then
+        export TEST_RUNNER_NOAH_REGTEST_LIVE
+    elif [[ -n "${NOAH_REGTEST_LIVE:-}" ]]; then
+        export TEST_RUNNER_NOAH_REGTEST_LIVE="$NOAH_REGTEST_LIVE"
+    fi
     xcodebuild -project Noah.xcodeproj -scheme "$scheme" \
         -destination "platform=iOS Simulator,name=$device" \
         -clonedSourcePackagesDirPath "$cache_dir/SourcePackages-$spm_key" \
         -derivedDataPath build/DerivedData \
         -parallel-testing-enabled NO \
         -collect-test-diagnostics never \
-        -skipPackagePluginValidation \
         DEBUG_INFORMATION_FORMAT=dwarf ENABLE_DEBUG_DYLIB=NO \
         COMPILATION_CACHE_ENABLE_CACHING=YES \
         "COMPILATION_CACHE_CAS_PATH=$cache_dir/CompilationCache.noindex" \
