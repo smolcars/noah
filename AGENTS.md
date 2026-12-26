@@ -8,7 +8,7 @@ It is intentionally operational: where code lives, how the runtime behaves, and 
 ## Project summary
 
 - Noah is a self-custodial Bitcoin wallet for Ark (L2).
-- It ships as two native apps with the same features, plus a Rust server:
+- It ships as two native apps with the same core features, plus a Rust server:
   - `apps/ios/`: Swift 6 + SwiftUI app and widget.
   - `apps/android/`: Kotlin + Jetpack Compose app and widgets.
   - `server/`: Rust Axum backend.
@@ -185,7 +185,8 @@ It is intentionally operational: where code lives, how the runtime behaves, and 
 
 ### Native apps
 
-- Keep the two apps in step: a behavior change lands on both platforms, with shared cases in `apps/fixtures/` when the rule is platform independent.
+- Keep shared wallet behavior identical on both platforms (parsing, LNURL, send rules, amounts), with shared cases in `apps/fixtures/` when the rule is platform independent.
+- Features that fit only one OS (for example Siri and App Intents on iOS, or receiving shared text on Android) may land on that platform alone. Say so in the PR and in the relevant docs.
 - iOS: Swift 6 strict concurrency with warnings as errors; SwiftFormat/SwiftLint clean.
 - Android: ktlint and detekt clean; keep `verification-metadata.xml` updated when dependencies change.
 - Log through the app loggers (`Services/Logging/AppLog.swift`, `services/logging/AppLog.kt`). `apps/tools/check-log-output.mjs` fails CI on new print/log sinks.
