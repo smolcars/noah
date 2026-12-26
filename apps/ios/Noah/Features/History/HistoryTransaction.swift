@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 struct HistoryTransaction: Codable, Equatable, Identifiable, Sendable {
     var id: String
@@ -204,21 +205,29 @@ struct HistoryMetadata: Codable, Equatable, Sendable {
 }
 
 enum HistoryRules {
-    static func parseDate(_ value: String) -> Date? {
-        let value = value.replacingOccurrences(of: " ", with: #"T"#)
-        let formatter = ISO8601DateFormatter()
-        for options: ISO8601DateFormatter.Options in [[.withInternetDateTime, .withFractionalSeconds], [.withInternetDateTime]] {
-            formatter.formatOptions = options
-            if let date = formatter.date(from: value) ?? formatter.date(from: value + "Z") { return date }
-        }
-        return nil
-    }
-
-    static func isoDate(_ date: Date) -> String {
+    /// One formatter for every row: building one takes about 0.2 ms. Locked, as history maps off the main actor and
+    /// Foundation doesn't say this class is thread-safe.
+    private static let isoFormatter = Mutex({
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: date)
+        return formatter
+    }())
+
+    /// The wallet's dates carry microseconds. They are cut to milliseconds, as `isoDate` keeps, never rounded up.
+    static func parseDate(_ value: String) -> Date? {
+        var value = value.replacingOccurrences(of: " ", with: #"T"#)
+        let dot = value.firstIndex(of: ".")
+        if let dot {
+            let digits = value[dot...].dropFirst().prefix(while: \.isNumber)
+            value.removeSubrange(digits.dropFirst(3).startIndex..<digits.endIndex)
+        }
+        let style = Date.ISO8601FormatStyle(includingFractionalSeconds: dot != nil)
+        guard let date = (try? style.parse(value)) ?? (try? style.parse(value + "Z")) else { return nil }
+        // The style leaves the fraction a hair off; whole milliseconds compare equal again.
+        return Date(timeIntervalSince1970: (date.timeIntervalSince1970 * 1000).rounded() / 1000)
     }
+
+    static func isoDate(_ date: Date) -> String { isoFormatter.withLock { $0.string(from: date) } }
 
     static func merge(_ movements: [HistoryTransaction], onchain: [HistoryTransaction]) -> [HistoryTransaction] {
         var byTxid: [String: HistoryTransaction] = [:]
