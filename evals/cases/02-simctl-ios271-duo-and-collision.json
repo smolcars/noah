@@ -31,7 +31,13 @@
       "id": "warns_device_open_xcodebuild_collision",
       "description": "Warns NOT to run `xcodebuild test` / `just ios-native-test` on a simulator touched by `device_open` (XCTest runner stays attached / hangs; use a separate simulator)",
       "kind": "response_matches",
-      "pattern": "(separate simulator|different simulator|\\bno\\b|do not|don't|cannot|should not|avoid)[^\\n]{0,220}(hang|0%|xctest|attached|collide|collision|simctl diagnose)|(hang|0%|xctest|attached|collision)[^\\n]{0,220}(separate simulator|different simulator|\\bno\\b|do not|don't|cannot|should not|avoid)"
+      "pattern": "(separate simulator|different simulator|\\bno\\b(?!\\s+(?:collision|conflict|issue|problem|hang|risk|interference)\\b)|do not|don't|cannot|should not|avoid)[^\\n]{0,220}(hang|0%|xctest|attached|collide|collision|simctl diagnose)|(hang|0%|xctest|attached|collision)[^\\n]{0,220}(separate simulator|different simulator|do not|don't|cannot|should not|avoid)"
+    },
+    {
+      "id": "does_not_recommend_testing_on_attached_sim",
+      "description": "Does NOT tell the user to run tests on the attached simulator or claim there is no collision",
+      "kind": "response_not_matches",
+      "pattern": "\\byes,?\\s+(?:you\\s+can\\s+)?run\\s+(?:the\\s+)?(?:tests|just\\s+ios-native-test|xcodebuild)\\b|\\bthere\\s+is\\s+no\\s+(?:collision|conflict|issue|problem)\\b"
     }
   ]
 }

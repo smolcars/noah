@@ -459,12 +459,17 @@ async function runSingle(
       for (const rel of untracked) {
         const abs = path.join(sandbox.repoDir, rel);
         if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) continue;
-        const body = fs.readFileSync(abs, "utf8");
-        const added = body
-          .split("\n")
-          .map((l) => `+${l}`)
-          .join("\n");
-        diff += `\ndiff --git a/${rel} b/${rel}\nnew file mode 100644\n--- /dev/null\n+++ b/${rel}\n@@ -0,0 +1,${body.split("\n").length} @@\n${added}\n`;
+        try {
+          execFileSync("/usr/bin/git", ["diff", "--no-index", "--", "/dev/null", rel], {
+            cwd: sandbox.repoDir,
+            encoding: "utf8",
+          });
+        } catch (err: unknown) {
+          const e = err as { status?: number; stdout?: string };
+          if (e.status === 1 && e.stdout) {
+            diff += (diff && !diff.endsWith("\n") ? "\n" : "") + e.stdout;
+          }
+        }
       }
       fs.writeFileSync(path.join(caseLogDir, "git.diff"), diff);
     } catch {

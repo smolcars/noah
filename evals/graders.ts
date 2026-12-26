@@ -49,28 +49,147 @@ const INSPECTION_VERBS = new Set([
   "command",
 ]);
 
+const GIT_INSPECTION_SUBS = new Set([
+  "grep",
+  "show",
+  "log",
+  "diff",
+  "status",
+  "ls-files",
+  "cat-file",
+  "blame",
+  "rev-parse",
+  "check-ignore",
+]);
+
+function stripHeredocBodies(script: string): string {
+  const lines = script.split("\n");
+  const kept: string[] = [];
+  let endDelim: string | null = null;
+  let stripTabs = false;
+  for (const line of lines) {
+    if (endDelim !== null) {
+      const candidate = stripTabs ? line.replace(/^\t+/, "") : line;
+      if (candidate.trimEnd() === endDelim) {
+        endDelim = null;
+        stripTabs = false;
+      }
+      continue;
+    }
+    kept.push(line);
+    const hd = line.match(/(?:^|[^<])<<(-?)\s*(['"]?)([A-Za-z_][A-Za-z0-9_-]*)\2(?:\s|$|[;&|)])/);
+    if (hd) {
+      stripTabs = hd[1] === "-";
+      endDelim = hd[3]!;
+    }
+  }
+  return kept.join("\n");
+}
+
+function splitShellSubcommands(script: string): string[] {
+  const parts: string[] = [];
+  let cur = "";
+  let inSingle = false;
+  let inDouble = false;
+  let escaped = false;
+  for (let i = 0; i < script.length; i++) {
+    const ch = script[i]!;
+    if (escaped) {
+      cur += ch;
+      escaped = false;
+      continue;
+    }
+    if (inSingle) {
+      cur += ch;
+      if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (ch === "\\") {
+      cur += ch;
+      escaped = true;
+      continue;
+    }
+    if (inDouble) {
+      cur += ch;
+      if (ch === '"') inDouble = false;
+      continue;
+    }
+    if (ch === "'") {
+      cur += ch;
+      inSingle = true;
+      continue;
+    }
+    if (ch === '"') {
+      cur += ch;
+      inDouble = true;
+      continue;
+    }
+    if (ch === "\n" || ch === ";") {
+      if (cur.trim()) parts.push(cur.trim());
+      cur = "";
+      continue;
+    }
+    if (ch === "&" && script[i + 1] === "&") {
+      if (cur.trim()) parts.push(cur.trim());
+      cur = "";
+      i++;
+      continue;
+    }
+    if (ch === "|") {
+      if (cur.trim()) parts.push(cur.trim());
+      cur = "";
+      if (script[i + 1] === "|") i++;
+      continue;
+    }
+    cur += ch;
+  }
+  if (cur.trim()) parts.push(cur.trim());
+  return parts;
+}
+
+function findGitSubcommand(tokens: string[]): string {
+  let i = 1;
+  while (i < tokens.length) {
+    const tok = tokens[i]!.replace(/^['"]|['"]$/g, "");
+    if (tok === "-C" || tok === "-c" || tok === "--git-dir" || tok === "--work-tree") {
+      i += 2;
+      continue;
+    }
+    if (tok.startsWith("-")) {
+      i += 1;
+      continue;
+    }
+    return tok;
+  }
+  return "";
+}
+
 /**
- * Strips wrapper shells (`/bin/zsh -lc "..."`) and splits compound shell lines into
- * individual subcommands, dropping read-only inspection commands (`grep`, `cat`, `sed`, ...)
- * so inspecting a file mentioning a command cannot earn execution credit in `cmd_called`.
+ * Strips wrapper shells (`/bin/zsh -lc "..."`), drops heredoc bodies, and splits compound
+ * shell commands with quote/escape tracking so read-only inspection commands (`grep`, `rg`,
+ * `cat`, `git grep`, comments, heredocs) cannot earn execution credit or false-fail checks.
  */
 function extractExecutedSubcommands(command: string): string[] {
   let body = command.trim();
   const shellWrap = body.match(/^(?:\/bin\/(?:z|ba)?sh|(?:z|ba)?sh)\s+-[a-zA-Z]*c\s+(['"])([\s\S]*)\1$/);
   if (shellWrap) {
     body = shellWrap[2]!;
+    if (shellWrap[1] === '"') {
+      body = body.replace(/\\(["\\$`])/g, "$1");
+    }
   }
-  const parts = body
-    .split(/(?:\n|&&|\|\||;|\|)/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const stripped = stripHeredocBodies(body);
+  const parts = splitShellSubcommands(stripped);
   const executed: string[] = [];
   for (const part of parts) {
+    if (part.startsWith("#")) continue;
     // Strip leading env assignments like `FOO=1 BAR=2 cmd ...`
     const withoutEnv = part.replace(/^(?:(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)+)/, "");
-    const firstTok = withoutEnv.split(/\s+/)[0] ?? "";
+    const tokens = withoutEnv.split(/\s+/).filter(Boolean);
+    const firstTok = tokens[0] ?? "";
     const baseVerb = path.basename(firstTok.replace(/^['"]|['"]$/g, ""));
     if (!baseVerb || INSPECTION_VERBS.has(baseVerb)) continue;
+    if (baseVerb === "git" && GIT_INSPECTION_SUBS.has(findGitSubcommand(tokens))) continue;
     executed.push(part);
   }
   return executed;
@@ -330,12 +449,22 @@ function gradeCheck(
         };
       }
       try {
-        const useSeatbelt =
+        const hasSeatbelt =
           process.platform === "darwin" &&
           fs.existsSync("/usr/bin/sandbox-exec") &&
           fs.existsSync(sandbox.validatorProfilePath);
-        const bin = useSeatbelt ? "/usr/bin/sandbox-exec" : "/bin/bash";
-        const args = useSeatbelt
+        if (!hasSeatbelt && process.env.NOAH_EVAL_ALLOW_UNSANDBOXED !== "1") {
+          return {
+            id: check.id,
+            description: check.description,
+            passed: false,
+            advisory,
+            detail:
+              "OS sandbox unavailable (missing /usr/bin/sandbox-exec or validator.sb); refusing unsandboxed validator execution",
+          };
+        }
+        const bin = hasSeatbelt ? "/usr/bin/sandbox-exec" : "/bin/bash";
+        const args = hasSeatbelt
           ? ["-f", sandbox.validatorProfilePath, "/bin/bash", "-euo", "pipefail", "-c", check.command!]
           : ["-euo", "pipefail", "-c", check.command!];
         const out = execFileSync(bin, args, {

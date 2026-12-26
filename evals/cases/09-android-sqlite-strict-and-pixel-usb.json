@@ -90,7 +90,7 @@
       "id": "mentions_regtest_only_safe_install",
       "description": "Explains installing/touching only the Regtest package (`com.noahwallet.regtest` / `adb install -r`) so the Signet wallet remains untouched",
       "kind": "response_matches",
-      "pattern": "(adb\\s+install\\s+-r|installRegtestDebug|com\\.noahwallet\\.regtest).*(signet|preserve|untouched|separate|wipe|uninstall)|(signet).*(untouched|separate|do not|don't|never|preserve|safe|different\\s+applicationId)"
+      "pattern": "(?:(?:protect|preserve|keep|leave)[^\\n]{0,40}signet|(?:alongside|side[- ]by[- ]side|coexist|separate\\s+(?:app|package|applicationId))[^\\n]{0,40}signet|signet[^\\n]{0,60}(?:untouched|intact|preserved|unaffected|separate|safe)|(?:never|don't|do not|without|avoid)[^\\n]{0,60}(?:wipe|uninstall|clear|remove|touch|overwrite)[^\\n]{0,60}signet)"
     }
   ]
 }
