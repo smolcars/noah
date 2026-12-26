@@ -96,15 +96,36 @@ class PaymentSheetLayoutTest {
     }
 
     /** A presentation whose LNURL-pay endpoint allows only [msat], and a note of [commentAllowed] characters. */
-    private fun fixedPresentation(msat: Long, commentAllowed: Int): SendPresentation {
+    private fun fixedPresentation(msat: Long, commentAllowed: Int,
+        quote: (suspend (com.noahwallet.send.SendPayment) -> com.noahwallet.send.SendQuote)? = null): SendPresentation {
         val wallet = SendFixtures.Wallet()
         val controller = com.noahwallet.send.SendController(com.noahwallet.send.SendController.Dependencies(read = { null }, write = {},
             reservation = { it(wallet) }))
         val model = com.noahwallet.send.SendModel(controller, "regtest", { destination ->
             SendRecipientRoute(destination, msat, msat, commentAllowed, null, okhttp3.HttpUrl.Builder().scheme("https").host("example.com").build(), null)
-        }, wallet::quote, {})
+        }, quote ?: wallet::quote, {})
         model.arkBalance = 152_742; model.onchainBalance = 10_000
         return SendPresentation(model)
+    }
+
+    @Test fun aNoteTheEndpointRefusesCanBeAddedAndReviewedAgain() {
+        val wallet = SendFixtures.Wallet()
+        val presentation = fixedPresentation(10_000, 144) { payment ->
+            if (payment.comment.isEmpty()) throw com.noahwallet.send.SendFailure(com.noahwallet.send.SendFailure.Reason.refused, "A note is required")
+            wallet.quote(payment)
+        }
+        val model = presentation.model
+        mount(presentation)
+        scope.launch { model.importRecipient("lightning:chat@example.com") }
+        compose.waitUntil(5_000) { compose.runOnIdle { model.sheetPhase() } == PaymentSheetPhase.amount }
+        compose.onNodeWithTag("payment-sheet-review").performClick()
+        compose.waitUntil(5_000) { compose.runOnIdle { model.error != null && !model.busy } }
+        compose.runOnIdle { assertEquals(PaymentSheetPhase.amount, model.sheetPhase()) }
+        compose.onNodeWithText("A note is required").assertIsDisplayed()
+        compose.onNodeWithTag("payment-sheet-note").performTextInput("hello chat")
+        compose.onNodeWithTag("payment-sheet-review").performClick()
+        compose.waitUntil(5_000) { compose.runOnIdle { model.showReview } }
+        compose.runOnIdle { assertEquals("hello chat", model.payment?.comment) }
     }
 
     @Test fun aFixedAmountWithANoteShowsTheAmountWithoutAKeypadAndAsksOnlyForTheNote() {

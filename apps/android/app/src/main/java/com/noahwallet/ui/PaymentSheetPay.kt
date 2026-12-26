@@ -90,8 +90,12 @@ internal fun SendModel.sheetPhase(): PaymentSheetPhase = when {
     else -> PaymentSheetPhase.loading
 }
 
-/** Stopped on To after resolving a Lightning address that takes a note: the sheet asks for it beside the amount. */
-private fun SendModel.noteStop() = stage == SendStage.recipient && !busy && !progress.recipientConfirmed && matchingRoute != null
+/**
+ * Stopped on To after resolving a Lightning address that takes a note, or sent back there by a review that failed (the
+ * endpoint can refuse the note itself): the sheet asks for it beside the amount, with the error.
+ */
+private fun SendModel.noteStop() = stage == SendStage.recipient && !busy && matchingRoute != null &&
+    (!progress.recipientConfirmed || error != null)
 
 /**
  * The request is read and leaves something to the payer: an amount (an amountless invoice, LNURL-pay, an address), or an
