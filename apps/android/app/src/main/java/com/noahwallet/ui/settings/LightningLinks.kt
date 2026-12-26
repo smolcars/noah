@@ -3,7 +3,6 @@ package com.noahwallet.ui.settings
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.provider.Settings
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -11,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -34,7 +34,7 @@ internal object LightningLinks {
      * The probe a browser would send. BROWSABLE matters: Always saves a filter with the probe's categories, and a
      * browser's link carries BROWSABLE, so a choice made without it wouldn't cover browser links.
      */
-    fun probe(): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(PaymentLinks.defaultCheck)).addCategory(Intent.CATEGORY_BROWSABLE)
+    fun probe(): Intent = Intent(Intent.ACTION_VIEW, PaymentLinks.defaultCheck.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
 
     fun handler(context: Context): Handler {
         val pm = context.packageManager
@@ -92,7 +92,7 @@ internal fun LightningLinksRow(divider: Boolean) {
     LightningLinksDialog(other, again, close = { dialog = false }, notNow = { dialog = false; again = false }) {
         dialog = false
         if (other != null) runCatching {
-            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${other.packageName}")))
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${other.packageName}".toUri()))
         } else {
             // Android's own chooser, with Always; Noah closes the probe at once.
             choosing = runCatching { context.startActivity(LightningLinks.probe()) }.isSuccess

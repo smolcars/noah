@@ -70,7 +70,7 @@ internal fun PaymentSheet(app: AppModel, close: () -> Unit, openApp: () -> Unit)
 private fun PaymentSheetBody(app: AppModel, links: PaymentLinks, request: PaymentSheetRequest, step: LinkStep, close: () -> Unit, openApp: () -> Unit) {
     when {
         step == LinkStep.ignore || (links.blocked && !request.accepted) -> PaymentSheetUnavailable(links.blocked, openApp)
-        !request.accepted -> PaymentSheetLoading()
+        !request.accepted -> PaymentSheetLoading(Modifier.padding(horizontal = 24.dp))
         else -> {
             WalletForeground(app)
             PaymentSheetPay(app, request, close)

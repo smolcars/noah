@@ -15,7 +15,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -37,7 +36,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.noahwallet.BuildConfig
 import com.noahwallet.formatting.BitcoinAmount
 import com.noahwallet.formatting.FiatCurrency
 import com.noahwallet.localization.tr
@@ -61,9 +59,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 @Composable
 internal fun PaymentSheetPay(app: AppModel, request: PaymentSheetRequest, close: () -> Unit) {
     val context = LocalContext.current
-    val presentation = viewModel<SendPresentation>(key = "send-presentation") { SendPresentation(SendModel(SendRuntime.shared(context).controller,
-        BuildConfig.APP_VARIANT, app.session::resolveSendRecipient, app.session::quoteSend, app.session::discardSend,
-        offerAmount = app.session::sendOfferAmount)) }
+    val presentation = viewModel<SendPresentation>(key = "send-presentation") { SendPresentation(sendModel(app, context)) }
     val model = presentation.model
     val controller = model.controller
     val scope = presentation.viewModelScope
@@ -104,10 +100,9 @@ internal fun SendModel.amountOpen() = parsed.destinationType != null && !isMax &
     (noteStop() || (parsed.isAmountEditable && progress.recipientConfirmed))
 
 /** The sheet's Review: the note (if the recipient takes one) and the amount, through Send's own stages. */
-internal suspend fun SendModel.submitSheetAmount(note: String) {
+internal suspend fun SendModel.submitSheetAmount() {
     if (busy || controller.locked) return
-    val allowed = matchingRoute?.commentAllowed ?: 0
-    if (allowed > 0) comment = note.trim().take(allowed)
+    comment = comment.trim().take(matchingRoute?.commentAllowed ?: 0)
     error = null
     when (stage) {
         // Accepts the recipient with its note; an amount not set yet is confirmed next.
@@ -124,23 +119,30 @@ internal suspend fun SendModel.submitSheetAmount(note: String) {
  * A review dropped while paused (Send's rule) is prepared again once the sheet is back in front.
  */
 @Composable
-private fun PaymentSheetAdvance(model: SendModel) {
+private fun PaymentSheetAdvance(presentation: SendPresentation) {
+    val model = presentation.model
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(model.stage, model.busy, model.error, model.showReview, model.controller.locked) {
         if (model.busy || model.error != null || model.controller.locked) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            when (model.stage) {
-                SendStage.method -> model.continueStage()
-                SendStage.source -> {
-                    if (model.source == null) model.source = model.sources.firstOrNull { it == SendSource.offchain } ?: model.sources.firstOrNull()
-                    model.continueStage()
-                }
-                SendStage.review -> if (!model.showReview) model.review()
-                // An LNURL-pay endpoint that allows one amount (minSendable == maxSendable) leaves nothing to enter.
-                SendStage.amount -> PaymentSheetRules.fixedSats(model.matchingRoute)?.let { model.amount = it.toString(); model.continueStage() }
-                SendStage.recipient -> Unit
-            }
+            // A step changes this effect's keys (stage, busy) before it suspends for a quote, so it runs in the view model's
+            // scope: here, the change would cancel it. It sets busy before suspending, so the effect can't start it twice.
+            presentation.viewModelScope.launch { model.advanceSheet() }
         }
+    }
+}
+
+private suspend fun SendModel.advanceSheet() {
+    when (stage) {
+        SendStage.method -> continueStage()
+        SendStage.source -> {
+            if (source == null) source = sources.firstOrNull { it == SendSource.offchain } ?: sources.firstOrNull()
+            continueStage()
+        }
+        SendStage.review -> if (!showReview) review()
+        // An LNURL-pay endpoint that allows one amount (minSendable == maxSendable) leaves nothing to enter.
+        SendStage.amount -> PaymentSheetRules.fixedSats(matchingRoute)?.let { amount = it.toString(); continueStage() }
+        SendStage.recipient -> Unit
     }
 }
 
@@ -178,10 +180,10 @@ internal const val PAYMENT_SHEET_SUCCESS_MILLIS = 1_500L
 @Composable
 internal fun PaymentSheetContent(presentation: SendPresentation, env: SendEnv, actions: SendActions, close: () -> Unit) {
     val model = presentation.model
-    PaymentSheetAdvance(model)
+    PaymentSheetAdvance(presentation)
     Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp).animateContentSize()) {
         when (model.sheetPhase()) {
-            PaymentSheetPhase.loading -> PaymentSheetLoading(Modifier)
+            PaymentSheetPhase.loading -> PaymentSheetLoading()
             PaymentSheetPhase.amount -> SheetAmount(presentation, env)
             PaymentSheetPhase.review -> SheetReview(presentation, env)
             PaymentSheetPhase.unavailable -> SheetUnavailable(presentation, close)
@@ -191,7 +193,7 @@ internal fun PaymentSheetContent(presentation: SendPresentation, env: SendEnv, a
 }
 
 @Composable
-internal fun PaymentSheetLoading(modifier: Modifier = Modifier.padding(horizontal = 24.dp)) {
+internal fun PaymentSheetLoading(modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
     Row(modifier.fillMaxWidth().padding(top = 20.dp, bottom = 36.dp).testTag("payment-sheet-loading"),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -204,7 +206,7 @@ private fun formatted(sats: Long, env: SendEnv) = BitcoinAmount.format(sats, env
 
 /** Who the payment goes to: a Lightning address, the site behind an LNURL, or the kind of request; with its description. */
 @Composable
-private fun SheetRecipient(model: SendModel, env: SendEnv, payment: SendPayment? = null, modifier: Modifier = Modifier) {
+private fun SheetRecipient(model: SendModel, env: SendEnv, modifier: Modifier = Modifier, payment: SendPayment? = null) {
     val palette = LocalPalette.current
     val type = model.parsed.destinationType
     val recipient = PaymentSheetRules.recipient(model.destination, type, model.matchingRoute, env.ownDomain, payment)
@@ -226,14 +228,13 @@ private fun SheetAmount(presentation: SendPresentation, env: SendEnv) {
     val scope = presentation.viewModelScope
     val route = model.matchingRoute
     val allowed = route?.commentAllowed ?: 0
-    var note by rememberSaveable { mutableStateOf(model.comment) }
     val focus = remember { FocusRequester() }
     val fixed = PaymentSheetRules.fixedSats(route)
     LaunchedEffect(fixed) { fixed?.let { model.amount = it.toString() } }
     // The keyboard opens on what's left to enter: the amount, or with a fixed one, the note.
     LaunchedEffect(fixed != null) { runCatching { focus.requestFocus() } }
-    fun review() { if (!model.busy) scope.launch { model.submitSheetAmount(note) } }
-    SheetRecipient(model, env, modifier = Modifier.padding(top = 4.dp))
+    fun review() { if (!model.busy) scope.launch { model.submitSheetAmount() } }
+    SheetRecipient(model, env, Modifier.padding(top = 4.dp))
     val sats = model.sats
     if (fixed != null) Text(formatted(fixed, env), Modifier.fillMaxWidth().padding(top = 24.dp).testTag("payment-sheet-fixed-amount"),
         style = SendType.summary, color = palette.foreground, textAlign = TextAlign.Center)
@@ -255,16 +256,17 @@ private fun SheetAmount(presentation: SendPresentation, env: SendEnv) {
     val range = limitsLine(model, env)
     Text(listOfNotNull(range, tr("{amount} available", formatted(available, env))).joinToString(" · "),
         Modifier.fillMaxWidth().padding(top = 4.dp), style = SendType.small, color = palette.muted, textAlign = TextAlign.Center)
-    if (allowed > 0) BasicTextField(note, { note = it.take(allowed) },
+    if (allowed > 0) BasicTextField(model.comment, { model.comment = it.take(allowed) },
         Modifier.fillMaxWidth().padding(top = 20.dp).background(palette.soft, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp)
             .then(if (fixed != null) Modifier.focusRequester(focus) else Modifier).testTag("payment-sheet-note"),
         enabled = !model.busy, singleLine = true, textStyle = SendType.body.copy(color = palette.foreground), cursorBrush = SolidColor(palette.foreground),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { review() })) { field ->
         Box {
-            if (note.isEmpty()) Text(tr("Add a note (optional)"), style = SendType.body, color = palette.muted)
+            if (model.comment.isEmpty()) Text(tr("Add a note (optional)"), style = SendType.body, color = palette.muted)
             field()
         }
     }
+    RecipientNotices(model)
     model.error?.let { ErrorLine(it, model, limitError(model, env)) }
     SendPill(tr("Review"), Modifier.fillMaxWidth().padding(top = 20.dp).testTag("payment-sheet-review"), enabled = !model.busy, loading = model.busy) {
         review()
@@ -279,7 +281,7 @@ private fun SheetReview(presentation: SendPresentation, env: SendEnv) {
     val palette = LocalPalette.current
     val quote = model.quote ?: return
     val payment = model.payment ?: return
-    SheetRecipient(model, env, payment, Modifier.padding(top = 4.dp))
+    SheetRecipient(model, env, Modifier.padding(top = 4.dp), payment)
     Text(formatted(quote.amount, env), Modifier.fillMaxWidth().padding(top = 20.dp).semantics { heading() }.testTag("payment-sheet-amount-summary"),
         style = SendType.summary, color = palette.foreground, textAlign = TextAlign.Center)
     model.btcPrice?.let { FiatCurrency.display(quote.amount, it, model.fiatCurrency, env.locale) }?.let {

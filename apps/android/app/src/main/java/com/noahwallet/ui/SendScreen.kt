@@ -37,10 +37,7 @@ import kotlinx.serialization.json.JsonObject
 @Composable
 fun SendScreen(app: AppModel, tabBar: (Boolean) -> Unit = {}, onDone: () -> Unit) {
     val context = LocalContext.current
-    val presentation = viewModel<SendPresentation>(key = "send-presentation") { SendPresentation(SendModel(SendRuntime.shared(context).controller,
-        BuildConfig.APP_VARIANT, app.session::resolveSendRecipient, app.session::quoteSend, app.session::discardSend,
-        offerAmount = app.session::sendOfferAmount, payerIdentity = { LnurlPayerIdentity.stored(app.settings) },
-        arkDestination = app.session::sendArkDestination)) }
+    val presentation = viewModel<SendPresentation>(key = "send-presentation") { SendPresentation(sendModel(app, context)) }
     val model = presentation.model
     val controller = model.controller
     val scope = presentation.viewModelScope
@@ -91,6 +88,12 @@ private suspend fun refreshSend(app: AppModel, presentation: SendPresentation) {
         runCatching { app.session.chainTip() }.getOrNull()?.let { presentation.tip = it }
     controller.checkStatus()
 }
+
+/** Send's model wired to the wallet, for Send and the payment sheet alike. */
+internal fun sendModel(app: AppModel, context: android.content.Context) = SendModel(SendRuntime.shared(context).controller,
+    BuildConfig.APP_VARIANT, app.session::resolveSendRecipient, app.session::quoteSend, app.session::discardSend,
+    offerAmount = app.session::sendOfferAmount, payerIdentity = { LnurlPayerIdentity.stored(app.settings) },
+    arkDestination = app.session::sendArkDestination)
 
 /** What Send reads from the app as it changes: balances, currency and price, a repeat or scanned payment, and suggestions. */
 @Composable
