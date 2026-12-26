@@ -79,6 +79,7 @@ final class BtcMapModel {
     }
 
     private func setPlaces(_ values: [BtcMapPlace]) {
+        guard values != places else { return } // A new revision makes the map build every marker again.
         places = values
         names = Dictionary(values.map { ($0.id, CitySearch.normalize($0.name)) }, uniquingKeysWith: { _, last in last })
         if let selected { self.selected = places.first { $0.id == selected.id } }
@@ -111,7 +112,9 @@ final class BtcMapModel {
         query = value
     }
 
-    func searchCities() async {
+    /// Opening the map asks too. The city list is slow to load, so it waits until the search field is tapped.
+    func searchCities(focused: Bool) async {
+        guard focused || !query.isEmpty else { cities = []; cityError = false; return }
         let query = query
         let center = viewport.center
         do {
@@ -124,6 +127,14 @@ final class BtcMapModel {
             cities = []
             cityError = true
         }
+    }
+
+    /// The best city for a submitted search, which can come before `cities` has caught up with what was typed. Nil if
+    /// meanwhile the search changed, the map moved to something chosen on it, or the map closed.
+    func submittedCity() async -> CitySearchEntry? {
+        let submitted = query, camera = cameraRevision
+        let city = try? await repository.searchCities(submitted, bias: viewport.center).first
+        return !Task.isCancelled && query == submitted && cameraRevision == camera ? city : nil
     }
 
     func select(_ place: BtcMapPlace) {

@@ -10,6 +10,7 @@ struct BtcMapView: View {
     @State private var showPlaces = false
     @State private var placeFromList: BtcMapPlace?
     @State private var locatingTask: Task<Void, Never>?
+    @State private var searchTask: Task<Void, Never>?
     @ScaledMetric(relativeTo: .body) private var minimumPaneWidth: CGFloat = 260
 
     private struct CitySearchRequest: Equatable { let query: String; let center: [Double]; let focused: Bool }
@@ -63,6 +64,7 @@ struct BtcMapView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Places in view", systemImage: "list.bullet") {
                     searchFocused = false
+                    searchTask?.cancel()
                     showPlaces = true
                 }
                 .accessibilityIdentifier("btc-map-places-in-view")
@@ -70,6 +72,7 @@ struct BtcMapView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("My location", systemImage: "location") {
                     searchFocused = false
+                    searchTask?.cancel()
                     locatingTask = Task { await model.locate() }
                 }
                 .disabled(model.isLocating)
@@ -82,11 +85,13 @@ struct BtcMapView: View {
         .tint(NoahColor.brand)
         .task { await model.load() }
         .task(id: model.isLoading) { await model.initialLocation() }
-        .task(id: CitySearchRequest(query: model.query, center: model.viewport.center, focused: searchFocused)) { await model.searchCities() }
+        .task(id: CitySearchRequest(query: model.query, center: model.viewport.center, focused: searchFocused)) {
+            await model.searchCities(focused: searchFocused)
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refresh() } }
         }
-        .onDisappear { locatingTask?.cancel() }
+        .onDisappear { locatingTask?.cancel(); searchTask?.cancel() }
         .alert("Location unavailable", isPresented: Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })) {
             Button("OK", role: .cancel) { model.alert = nil }
         } message: { Text(LocalizedStringKey(model.alert ?? "")) }
@@ -139,7 +144,8 @@ struct BtcMapView: View {
                 prompt: Text("Search places or cities").foregroundStyle(NoahColor.mutedForeground))
                 .focused($searchFocused).autocorrectionDisabled().submitLabel(.search)
                 .onSubmit {
-                    if let city = model.cities.first { model.select(city); searchFocused = false }
+                    searchTask?.cancel() // Leaving the map can only cancel the latest one.
+                    searchTask = Task { if let city = await model.submittedCity() { model.select(city); searchFocused = false } }
                 }
                 .accessibilityIdentifier("btc-map-search")
             if !model.query.isEmpty {
