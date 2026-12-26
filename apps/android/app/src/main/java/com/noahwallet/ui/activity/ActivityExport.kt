@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.*
@@ -25,6 +26,7 @@ import com.noahwallet.ui.home.tonal
 import com.noahwallet.ui.onboarding.LocalPalette
 import com.noahwallet.ui.onboarding.OnboardingSheet
 import com.noahwallet.ui.onboarding.rememberHaptics
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -39,8 +41,13 @@ internal fun ExportSheet(ui: ActivityUi, state: ActivityState, actions: Activity
     val scope = rememberCoroutineScope()
     val rows = remember(ui.records, state.filter) { ActivityRules.exported(ui.records, state.filter) }
     var working by remember { mutableStateOf(false) }
+    var export by remember { mutableStateOf<Job?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // A swipe, a tap outside or Back calls onDismiss only after the closing animation: a file ready meanwhile would still be shared.
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = {
+        if (it == SheetValue.Hidden && working) export?.cancel()
+        true
+    })
     LaunchedEffect(Unit) { haptics.light() }
     OnboardingSheet(onDismiss, sheet) {
         Column(Modifier.testTag("activity-export-sheet")) {
@@ -66,12 +73,13 @@ internal fun ExportSheet(ui: ActivityUi, state: ActivityState, actions: Activity
             error?.let { Text(tr(it), Modifier.padding(top = 12.dp).testTag("activity-export-error"), style = HomeType.line, color = palette.failure) }
             Row(Modifier.padding(top = 22.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Pill(tr("Cancel"), Modifier.weight(1f), height = 52.dp, outlined = true, style = ActivityType.pill) { haptics.light()
+                    export?.cancel()
                     onDismiss() }
                 Pill(tr(if (working) "Exporting…" else "Export"), Modifier.weight(1f).testTag("activity-export-confirm"), height = 52.dp,
                     style = ActivityType.pill,
                     enabled = rows.isNotEmpty() && !working) {
                     working = true; error = null
-                    scope.launch {
+                    export = scope.launch {
                         val failure = try { actions.export(rows) } finally { working = false }
                         if (failure == null) { haptics.success(); sheet.hide(); onDismiss() } else { haptics.error(); error = failure }
                     }
