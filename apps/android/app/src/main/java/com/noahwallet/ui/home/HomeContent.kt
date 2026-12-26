@@ -77,6 +77,7 @@ data class HomeUi(
     val historyError: String?,
     val newRows: Set<String> = emptySet(),
     val retrying: Boolean = false,
+    /** Only its day is read. Home passes the day's start, so a redraw keeps its rows until midnight or a time zone change. */
     val now: Date = Date(),
     /** A round is active: funds in a round open it. */
     val roundsActive: Boolean = false,

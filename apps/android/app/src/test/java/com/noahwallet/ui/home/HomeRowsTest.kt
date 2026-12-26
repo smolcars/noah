@@ -6,6 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.util.Calendar
 import java.util.Date
+import java.util.TimeZone
 
 /** Home rows read only what the record says: no invented names, monochrome signs, Noah users by domain. */
 class HomeRowsTest {
@@ -98,5 +99,25 @@ class HomeRowsTest {
         assertEquals("the undated row joins the group above it", 2, groups[1].second.size)
         assertTrue(groups[2].first is HomeDays.Day.On)
         assertEquals(3, groups.size)
+    }
+
+    @Test fun homesDayChangesOnlyAtMidnightOrWithTheTimeZone() {
+        val before = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Europe/Stockholm"))
+            fun at(day: Int, hour: Int, minute: Int) = Calendar.getInstance().apply { clear(); set(2026, Calendar.OCTOBER, day, hour, minute) }.time
+            val payment = at(22, 0, 30)
+            fun heading(now: Date) = HomeDays.day(payment, HomeDays.start(now).time)
+            assertEquals("a redraw later the same day keeps Home's rows", HomeDays.start(at(22, 0, 0)).time, HomeDays.start(at(22, 23, 59)).time)
+            assertEquals(HomeDays.Day.Today, heading(at(22, 23, 59)))
+            assertEquals(HomeDays.Day.Yesterday, heading(at(23, 0, 0)))
+            assertEquals(HomeDays.Day.On(at(22, 0, 0)), heading(at(24, 0, 0)))
+            // The same moment in New York is still the 21st, when the payment is made.
+            val now = at(22, 1, 0)
+            val stockholm = HomeDays.start(now).time
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
+            assertNotEquals(stockholm, HomeDays.start(now).time)
+            assertEquals(HomeDays.Day.Today, heading(now))
+        } finally { TimeZone.setDefault(before) }
     }
 }

@@ -19,23 +19,93 @@ enum ActivityList {
         return (pending.isEmpty ? [] : [Group(id: "pending", title: .pending, transactions: pending)]) + days
     }
 
-    /// Case-insensitive: names, notes, kinds, amounts (with or without separators), txids,
-    /// payment hashes and payment IDs. `words` are the row's shown title and kind.
-    static func matches(_ transaction: HistoryTransaction, query: String, words: [String]) -> Bool {
-        var needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if needle.hasPrefix("₿") { needle = String(needle.dropFirst()).trimmingCharacters(in: .whitespaces) }
-        guard !needle.isEmpty else { return true }
-        // "2,100", "2 100" and "2100" all find a ₿2,100 payment.
-        let digits = needle.filter { ![",", ".", "'", " ", "\u{00A0}", "\u{202F}", "_"].contains($0) }
-        // The amount shown, so an amountless retry never matches its first attempt's number.
-        if !digits.isEmpty, digits.allSatisfy(\.isASCIIDigit), let amount = transaction.shownAmount,
-           String(amount).contains(digits) { return true }
-        let fields: [String?] = [
-            transaction.destination, transaction.repeatPayment?.destination, transaction.repeatPayment?.comment,
-            transaction.paymentDescription, transaction.recurring?.name, transaction.txid, transaction.paymentHash,
-            transaction.id, transaction.movementId.map(String.init),
-        ]
-        return (fields.compactMap(\.self) + words).contains { $0.lowercased().contains(needle) }
+    /// What search reads of one row, lowercased once: names, notes, kinds, txids, payment hashes and payment IDs.
+    /// `words` are the row's shown title and kind.
+    struct SearchText {
+        let fields: [String]
+        /// The amount shown, so an amountless retry never matches its first attempt's number.
+        let amount: String?
+
+        init(_ transaction: HistoryTransaction, words: [String]) {
+            let fields: [String?] = [
+                transaction.destination, transaction.repeatPayment?.destination, transaction.repeatPayment?.comment,
+                transaction.paymentDescription, transaction.recurring?.name, transaction.txid, transaction.paymentHash,
+                transaction.id, transaction.movementId.map(String.init),
+            ]
+            self.fields = (fields.compactMap(\.self) + words).map { $0.lowercased() }
+            amount = transaction.shownAmount.map(String.init)
+        }
+    }
+
+    /// What was typed: case-insensitive, and an amount with or without separators.
+    struct SearchQuery {
+        private let needle: String
+        /// Set when it reads as an amount: "2,100", "2 100" and "2100" all find a ₿2,100 payment.
+        private let digits: String?
+        /// Blank: every row matches.
+        var isEmpty: Bool { needle.isEmpty }
+
+        init(_ query: String) {
+            var needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if needle.hasPrefix("₿") { needle = String(needle.dropFirst()).trimmingCharacters(in: .whitespaces) }
+            let digits = needle.filter { ![",", ".", "'", " ", "\u{00A0}", "\u{202F}", "_"].contains($0) }
+            self.needle = needle
+            self.digits = !digits.isEmpty && digits.allSatisfy(\.isASCIIDigit) ? digits : nil
+        }
+
+        func matches(_ text: SearchText) -> Bool {
+            if isEmpty { return true }
+            if let digits, text.amount?.contains(digits) == true { return true }
+            return text.fields.contains { $0.contains(needle) }
+        }
+    }
+}
+
+/// Activity's search. The first keystroke builds each row's text; later ones only compare, until the history, language
+/// or own domain it came from changes. A blank query drops it.
+@MainActor
+final class ActivitySearch {
+    private struct Source: Equatable {
+        var rows: [HistoryTransaction]
+        var language: String
+        var ownDomain: String
+    }
+
+    private let translate: (_ source: String, _ language: String) -> String
+    private var source: Source?
+    private var texts: [ActivityList.SearchText] = []
+
+    init(translate: @escaping (_ source: String, _ language: String) -> String = { L10n.text($0, locale: $1) }) {
+        self.translate = translate
+    }
+
+    func rows(_ rows: [HistoryTransaction], filter: HistoryFilter, query: String, language: String, ownDomain: String) -> [HistoryTransaction] {
+        let query = ActivityList.SearchQuery(query)
+        guard !query.isEmpty else {
+            source = nil
+            texts = []
+            return rows.filter(filter.includes)
+        }
+        let current = Source(rows: rows, language: language, ownDomain: ownDomain)
+        if current != source { texts = build(current) }
+        // Kept even when equal: comparing the same array again is free.
+        source = current
+        return rows.indices.filter { filter.includes(rows[$0]) && query.matches(texts[$0]) }.map { rows[$0] }
+    }
+
+    private func build(_ source: Source) -> [ActivityList.SearchText] {
+        var known: [String: String] = [:]
+        func word(_ text: String) -> String {
+            if let word = known[text] { return word }
+            let word = translate(text, source.language)
+            known[text] = word
+            return word
+        }
+        return source.rows.map { transaction in
+            let row = HomeActivityRow(transaction, ownDomain: source.ownDomain)
+            let kinds = ActivityList.kindWords(row)
+            return .init(transaction, words: [row.title] + (row.titleIsVerbatim ? [] : [word(row.title)]) + kinds + kinds.map(word))
+        }
     }
 }
 

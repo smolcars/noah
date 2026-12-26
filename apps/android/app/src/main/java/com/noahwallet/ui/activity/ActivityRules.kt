@@ -33,6 +33,14 @@ object ActivityRules {
             HomeDays.grouped(settled, { it.home.date }, now).map { (day, list) -> Group.Day(day) to list }
     }
 
+    /** Each row's [haystack] with the title, kind and state it shows, so search finds what the reader sees; [translate] runs once a word. */
+    fun haystacks(rows: List<Row>, translate: (String) -> String): Map<String, String> {
+        val words = HashMap<String, String>()
+        return rows.associate { row ->
+            row.id to haystack(row, listOfNotNull(row.home.title, row.home.kind, row.home.state).map { words.getOrPut(it) { translate(it) } })
+        }
+    }
+
     /** Everything search looks in: names, notes, kinds, IDs and hashes; [words] adds the translated words shown. */
     fun haystack(row: Row, words: List<String> = emptyList()): String = (listOf(row.home.title, row.home.counterparty, row.home.kind,
         row.home.state, row.record.destination, row.record.repeatPayment?.destination, row.record.repeatPayment?.comment,
@@ -51,8 +59,9 @@ object ActivityRules {
         return haystack.contains(q)
     }
 
-    fun visible(rows: List<Row>, filter: HistoryFilter, query: String, haystacks: Map<String, String>): List<Row> =
-        rows.filter { filter.includes(it.record) && matches(haystacks[it.id] ?: haystack(it), it.home.amount, query) }
+    /** [haystacks] is read only for a query. */
+    fun visible(rows: List<Row>, filter: HistoryFilter, query: String, haystacks: Lazy<Map<String, String>>): List<Row> =
+        rows.filter { filter.includes(it.record) && (query.isBlank() || matches(haystacks.value[it.id] ?: haystack(it), it.home.amount, query)) }
 
     /** The rows Export CSV writes: today's export rows narrowed by the filter, never the newly shown failures. */
     fun exported(records: List<HistoryTransaction>, filter: HistoryFilter) = records.filter { filter.includes(it) && it.exported }

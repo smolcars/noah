@@ -1,7 +1,9 @@
 package com.noahwallet.history
 
+import com.noahwallet.send.PaymentEncoding
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -27,31 +29,33 @@ data class HistoryTransaction(
     /** An incoming LNURL-pay payment's payer and comment, payer-provided (see [LnurlPayReceive]). */
     val lnurlPay: LnurlPayReceive? = null,
 ) {
-    @Serializable data class Destination(val destination: String, @SerialName("amount_sat") val amountSat: Long, val paymentMethod: String? = null)
+    @Serializable data class Destination(val destination: String, @SerialName("amount_sat") val amountSat: Long, val paymentMethod: String? = null) {
+        /** The BOLT11 invoice decoded, once: as the row is mapped, off the main thread. A row's copies share it. */
+        @Transient val invoice = if (paymentMethod == "invoice") PaymentEncoding.invoice(destination) else null
+    }
     @Serializable data class Accounting(val direction: String, val amount: Long)
     /** The recurring schedule this payment ran for, from the recurring journal (see [HistoryMapping.joinRecurring]). */
     @Serializable data class Recurring(val scheduleID: String, val label: String, val interval: com.noahwallet.recurring.RecurringInterval)
-    private fun method(type: String) = (receivedOn.orEmpty() + sentTo.orEmpty()).firstOrNull { it.paymentMethod == type }?.destination
+    private fun method(type: String) = (receivedOn.orEmpty() + sentTo.orEmpty()).firstOrNull { it.paymentMethod == type }
     /** The BOLT11 invoice or BOLT12 offer bark stored as this payment's destination. */
-    val invoice get() = method("invoice")
-    val offer get() = method("offer")
+    val invoice get() = method("invoice")?.destination
+    val offer get() = method("offer")?.destination
     /** Decoded from the stored BOLT11 invoice, else the hash bark recorded in the metadata. */
-    val paymentHash: String? get() = invoice?.let { com.noahwallet.send.PaymentEncoding.invoice(it)?.hash }
+    val paymentHash: String? get() = method("invoice")?.invoice?.hash
         ?: metadataJson?.let {
             runCatching {
                 (kotlinx.serialization.json.Json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject)?.string("payment_hash")
             }.getOrNull()
         }
     /** What the payee wrote in the offer or invoice; null when there's none. */
-    val description: String? get() = offer?.let(com.noahwallet.send.PaymentEncoding::offerDescription)
-        ?: invoice?.let { com.noahwallet.send.PaymentEncoding.invoice(it)?.description }
+    val description: String? get() = offer?.let(PaymentEncoding::offerDescription) ?: method("invoice")?.invoice?.description
     /**
      * The amount the record proves. An invoice without its own amount may have been retried for another amount, and
      * bark's reused movement keeps the first attempt's destination amount, so a settled send to one proves only what
      * left the wallet: its effective debit, fee included. Null when it proves none.
      */
     val provenAmount: Long? get() = if (subsystemName == "bark.lightning_send" && movementStatus == "successful" &&
-        invoice?.let { !com.noahwallet.send.SendReconciliation.fixesAmount(it) } == true)
+        method("invoice")?.let { it.invoice?.fixesAmount != true } == true)
         effectiveBalanceSat?.takeIf { it < 0 && it != Long.MIN_VALUE }?.let { -it } else amount
     /** A Lightning send that failed after leaving the wallet and whose coins bark revoked back (SendProgressRules.refund). */
     val isRefunded get() = movementStatus == "failed" && subsystemName == "bark.lightning_send" &&

@@ -91,7 +91,10 @@ object PaymentEncoding {
         else byteArrayOf(0xa9.toByte(), 0x14) + decoded.drop(1).toByteArray() + byteArrayOf(0x87.toByte())
     }
     data class Invoice(val network: String, val sats: BigDecimal?, val hash: String, val expires: Long, val descriptionHash: String?,
-        val description: String? = null)
+        val description: String? = null) {
+        /** Whether it sets its own amount, so every attempt on its hash sent that amount. */
+        val fixesAmount get() = (sats?.signum() ?: 0) > 0
+    }
     fun invoice(value: String): Invoice? {
         val decoded = bech32(value) ?: return null
         if (decoded.isM || decoded.words.size < 111) return null

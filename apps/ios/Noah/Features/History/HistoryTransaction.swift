@@ -37,6 +37,8 @@ struct HistoryTransaction: Codable, Equatable, Identifiable, Sendable {
     // swiftlint:disable discouraged_optional_boolean - persisted history rows omit what the source didn't report
     var hasOnchainFee: Bool?
     var hasConfirmation: Bool?
+    /// True when the stored BOLT11 invoice sets no amount of its own; decoded once, as the row is mapped.
+    var amountlessInvoice: Bool?
     // swiftlint:enable discouraged_optional_boolean
     var confirmationHeight: UInt32?
     var confirmationHash: String?
@@ -81,9 +83,7 @@ struct HistoryTransaction: Codable, Equatable, Identifiable, Sendable {
     /// A settled Lightning send to an invoice without its own amount. Retrying one, bark 0.8 reuses its movement
     /// and keeps the first attempt's destination amount and fee field, so those numbers prove nothing.
     var paidAmountlessInvoice: Bool {
-        guard direction == "outgoing", movementStatus == "successful", subsystemName == "bark.lightning_send",
-              let invoice = sentTo?.first(where: { PaymentEncoding.invoice($0.destination) != nil })?.destination else { return false }
-        return !SendReconciliation.fixesAmount(invoice)
+        direction == "outgoing" && movementStatus == "successful" && subsystemName == "bark.lightning_send" && amountlessInvoice == true
     }
     /// The amount shown and shared: for a paid amountless invoice, the debit its balance change proves (amount
     /// and fee together), or nothing; never its first attempt's number.

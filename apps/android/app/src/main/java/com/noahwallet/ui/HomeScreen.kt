@@ -267,7 +267,7 @@ private fun homeUi(model: AppModel, signals: HomeSignals, price: Double?, curren
         nudge = HomeRules.nudge(memory.notices, memory.renew, backupBanner, model.recoveryPhraseBackedUp,
             emailPrompt = emailPrompt && model.server.state.isEmailVerified != true, updateRequired = signals.version?.updateRequired == true,
             awaitingMaintenance = signals.awaitingMaintenance),
-        rows = rows, historyError = model.history.error, newRows = newRows, retrying = signals.retrying, now = Date(),
+        rows = rows, historyError = model.history.error, newRows = newRows, retrying = signals.retrying, now = HomeDays.start(Date()).time,
         roundsActive = signals.active.isNotEmpty(),
         activity = HomeRules.activity(backupBanner, signals.background).takeIf { !suspended },
         backedUpAt = HomeRules.backedUpAt(backupBanner, signals.backup).takeIf { !suspended },
