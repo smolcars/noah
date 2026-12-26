@@ -28,7 +28,22 @@ geonames-snapshot:
 
 # Native iOS app (apps/ios). variant: Regtest | Signet | Mainnet
 ios-native-generate:
-    cd apps/ios && xcodegen generate --use-cache
+    #!/usr/bin/env bash
+    set -euo pipefail
+    xcodegen_bin="$(command -v xcodegen || true)"
+    if [[ -z "$xcodegen_bin" ]]; then
+        for candidate in /opt/homebrew/bin/xcodegen /usr/local/bin/xcodegen; do
+            if [[ -x "$candidate" ]]; then
+                xcodegen_bin="$candidate"
+                break
+            fi
+        done
+    fi
+    if [[ -z "$xcodegen_bin" ]]; then
+        echo "Error: xcodegen not found on PATH or under /opt/homebrew/bin (install with: brew install xcodegen)" >&2
+        exit 127
+    fi
+    cd apps/ios && "$xcodegen_bin" generate --use-cache
 
 ios-native-build variant="Regtest" *args: ios-native-generate
     #!/usr/bin/env bash

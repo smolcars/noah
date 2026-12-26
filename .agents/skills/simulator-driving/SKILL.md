@@ -9,7 +9,7 @@ The device tooling is sub-second. What makes UI checks slow is the loop around i
 
 ## Getting the CLI
 
-In T3 Code, call `device_open` and run the `agent-device` path it returns. It is bound to one device and session, so pass no `--platform`, `--udid` or `--session`. Elsewhere, `npx agent-device` with `--platform ios --udid <udid>` or `--platform android --serial <serial>`.
+In T3 Code, always call `device_list` first (never guess or reuse stale UDIDs), then call `device_open` and run the `agent-device` path it returns. It is bound to one device and session, so pass no `--platform`, `--udid` or `--session`. Elsewhere, `npx agent-device` with `--platform ios --udid <udid>` or `--platform android --serial <serial>`.
 
 ## The loop
 
@@ -31,6 +31,18 @@ Rules that save turns:
 - Refs go stale after any mutation. Prefer `id=`/`label=` selectors for chains; re-snapshot only when the diff lacks the next target.
 - Both apps carry the same accessibility IDs for the same control. The Android Maestro README lists them. The tab bar has none: use `label="Home"`, `"Receive"`, `"Send"`, `"Activity"`.
 - For a visual pass over several screens, `record start --scope device <path>` then `record stop` and `record contact-sheet <video>` gives one image for the flow.
+
+## Simulator runtimes, iOS interaction & iPhone Duo quirks
+
+- **iOS 27.1 runtime is iPhone Duo-only** on Xcode 27.1 hosts: `xcrun simctl create` for a plain iPhone (e.g. `iPhone-17`) on `com.apple.CoreSimulator.SimRuntime.iOS-27-1` fails with `SimError code=403: Incompatible device`. Always create plain iPhones and iPads on `com.apple.CoreSimulator.SimRuntime.iOS-27-0`; reserve `iOS-27-1` for the iPhone Duo.
+- **Never run `xcodebuild test` / `just ios-native-test` on a simulator touched by `device_open`:** `agent-device`'s XCTest runner stays attached even after `device_close`, causing unit tests on that same simulator to hang at 0% CPU and trigger `simctl diagnose`. Use a separate simulator for `NoahTests`.
+- **Locale pollution:** switching the app's language in a simulator mutates shared `UserDefaults` and breaks English-sensitive unit tests until switched back to English.
+- **SwiftUI `PasteButton` & clipboard:** on iOS 27 simulators, `xcrun simctl pbcopy` leaves the pasteboard invisible to `PasteButton` (button stays disabled). Use `agent-device clipboard write "<text>"` instead, then tap Paste. On Android, `agent-device clipboard read` returns `UNSUPPORTED_OPERATION`.
+- **Hold to Send:** trigger with a sustained press: `agent-device press <target> --hold-ms 3000` (or `click @ref --hold-ms 3000`), then verify the confirmation/result screen.
+- **iPhone Duo folding & screenshots:** run `agent-device open com.noahwallet.regtest` *before* `agent-device fold open|closed`. On an open iPhone Duo, `agent-device screenshot` and `record --scope device` capture the unlit dark outer panel — use T3's `device_screenshot` tool (or `xcrun simctl io <udid> screenshot --display=3`) to capture the lit inner display.
+- **XCTest shot hosts:** `agent-device` taps do not reach the app while it runs as an XCTest shot host (`*ShotTests`); drive a normal build for interactive checks or encode state in the shot fixture.
+- **Physical USB phones:** real phones hold live Mainnet/Signet wallets — touch only `com.noahwallet.regtest` (`adb install -r`), never uninstall or wipe other variants. On a USB Android phone, build with `-PnoahRegtestHost=127.0.0.1` and run `adb reverse tcp:<port> tcp:<port>` for `3000`, `3535`, and `18443` (default `10.0.2.2` works only on emulators).
+- **PR proof media:** attach screenshots and short motion recordings directly to the PR with `gh pr create|edit|comment --attach <file>` — **never commit proof images, videos, or ad-hoc Maestro flows to git**.
 
 ## Onboarding in one call
 

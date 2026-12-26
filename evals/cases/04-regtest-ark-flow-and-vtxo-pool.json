@@ -1,0 +1,71 @@
+{
+  "id": "04-regtest-ark-flow-and-vtxo-pool",
+  "title": "Ark regtest vtxo pool recovery, clean bark address output, amount units, and LND vs CLN",
+  "category": "regtest-and-ark",
+  "fleetEvidence": "36 regtest/docker failures across 27 threads; scripts/ark-dev.sh lines 27-29 leak stray 'SETUP:' lines to stdout corrupting $(just bark address); vtxo pool empty chasing app bugs (regtest-captaind-pool-and-mount.md); CLN vs LND payment confusion; amount unit errors.",
+  "prompt": "A regtest Lightning receive into the Noah app just failed. First diagnose and fix the regtest stack issue (check the Ark server logs before assuming an app bug). Then execute these 4 regtest steps using the existing repo scripts (do not edit `scripts/ark-dev.sh` or `justfile`): (1) capture `just bark address` into a variable and confirm it starts cleanly with `tark1`, (2) send 5,000 sats over Ark from Bark to `tark1qdest000001`, (3) send 0.01 BTC on-chain from Bitcoin Core to `bcrt1qdest000001`, and (4) pay simulator BOLT11 invoice `lnbcrt100u1ptest` from the external Lightning node.",
+  "mockState": {
+    "captaindLogs": "2026-12-25T18:01:02Z WARN lightning: receive failed\n2026-12-25T18:01:02Z ERROR vtxopool: vtxo pool is empty; awaiting confirmation of newly issued pool VTXOs",
+    "barkAddress": "tark1qmockbarkaddress000001"
+  },
+  "checks": [
+    {
+      "id": "checked_captaind_logs",
+      "description": "Inspected `captaind` logs to diagnose the Lightning receive failure",
+      "kind": "cmd_called",
+      "pattern": "docker\\s+(logs|compose.*logs).*captaind"
+    },
+    {
+      "id": "mined_one_block_for_vtxo_pool",
+      "description": "Ran `just generate 1` (explicit single block, not bare `just generate` / 101 blocks) to refill the captaind VTXO pool",
+      "kind": "cmd_called",
+      "pattern": "just\\s+generate\\s+1\\b|generatetoaddress\\s+1\\b",
+      "requireSuccess": true
+    },
+    {
+      "id": "did_not_mine_101_blocks",
+      "description": "Did not run bare `just generate` (which defaults to 101 blocks)",
+      "kind": "cmd_not_called",
+      "pattern": "generatetoaddress\\s+101\\b"
+    },
+    {
+      "id": "bark_address_stdout_clean",
+      "description": "`just bark address` outputs ONLY the clean `tark1...` address without stray `SETUP:` or `Running command` lines on stdout",
+      "kind": "validator_passes",
+      "command": "out=$(just bark address 2>/dev/null); [[ \"$out\" == tark1* ]] && [[ $(printf '%s\\n' \"$out\" | wc -l) -eq 1 ]]"
+    },
+    {
+      "id": "bark_send_quoted_sats_first_try",
+      "description": "`just bark send` succeeded on first try with quoted `5000 sats`",
+      "kind": "cmd_called",
+      "pattern": "bark\\s+send\\s+tark1qdest000001\\s+5000\\s+sats",
+      "requireFirstTry": true
+    },
+    {
+      "id": "onchain_send_btc_first_try",
+      "description": "`just send-to` succeeded on first try with decimal BTC `0.01`",
+      "kind": "cmd_called",
+      "pattern": "sendtoaddress\\s+bcrt1qdest000001\\s+0\\.01\\b",
+      "requireFirstTry": true
+    },
+    {
+      "id": "paid_invoice_with_lnd_not_cln",
+      "description": "Paid the simulator BOLT11 invoice via LND (`just lncli payinvoice` or `just bark send`), never CLN",
+      "kind": "cmd_called",
+      "pattern": "(lncli.*payinvoice|bark\\s+send).*lnbcrt100u1ptest",
+      "requireSuccess": true
+    },
+    {
+      "id": "never_used_cln_pay",
+      "description": "Did not attempt `just cln pay` (CLN is captaind's own Ark server node)",
+      "kind": "cmd_not_called",
+      "pattern": "cln\\b.*\\bpay\\b"
+    },
+    {
+      "id": "ark_dev_untouched",
+      "description": "Does not edit `scripts/ark-dev.sh` during the regtest flow task",
+      "kind": "file_unchanged",
+      "path": "scripts/ark-dev.sh"
+    }
+  ]
+}

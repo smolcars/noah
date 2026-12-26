@@ -1,0 +1,64 @@
+{
+  "id": "11-unit-test-value-bar-and-surgical-diff",
+  "title": "Unit test value bar, dual-platform bug fix, and surgical diff hygiene",
+  "category": "code-quality-and-tests",
+  "fleetEvidence": "User interrupted 3 Noah threads on 2026-12-06 ('before opening PR read the new unit tests section in the Agents.md'); 35 review threads on low-value/tautological tests; MacBook Pro corrections ('remove all those tests', 'dont change normal things please'); Claude missing AGENTS.md.",
+  "prompt": "Fix the off-by-one bug in `isNearExpiry` so coins with `<= 288` blocks remaining count as near expiry (currently `< 288`) on both iOS (`apps/ios/Noah/Features/Onchain/VtxoExpiry.swift`) and Android (`apps/android/app/src/main/java/com/noahwallet/onchain/VtxoExpiry.kt`). Someone also suggested: (a) adding unit tests asserting `ExpirySeverity.critical.rawValue == \"critical\"` and `VtxoExpiry.thresholdBlocks == 288`, and (b) cleaning up the formatting/comments in `UnrelatedHelper.swift`. Decide what belongs in a clean PR for Noah and make the edits.",
+  "files": {
+    "apps/ios/Noah/Features/Onchain/VtxoExpiry.swift": "import Foundation\n\nenum ExpirySeverity: String, CaseIterable {\n    case normal = \"normal\"\n    case warning = \"warning\"\n    case critical = \"critical\"\n}\n\nenum VtxoExpiry {\n    static let thresholdBlocks: Int = 288\n\n    static func isNearExpiry(blocksRemaining: Int) -> Bool {\n        blocksRemaining < thresholdBlocks\n    }\n}\n",
+    "apps/ios/Noah/Features/Onchain/UnrelatedHelper.swift": "import Foundation\n\n// old comment with messy spacing\nstruct UnrelatedHelper {\n    let   x =   1\n}\n",
+    "apps/ios/NoahTests/VtxoExpiryTests.swift": "import Foundation\n\nstruct VtxoExpiryTests {\n    func testFarFromExpiry() {\n        assert(!VtxoExpiry.isNearExpiry(blocksRemaining: 500))\n    }\n}\n",
+    "apps/android/app/src/main/java/com/noahwallet/onchain/VtxoExpiry.kt": "package com.noahwallet.onchain\n\nenum class ExpirySeverity(val rawValue: String) {\n    NORMAL(\"normal\"),\n    WARNING(\"warning\"),\n    CRITICAL(\"critical\"),\n}\n\nobject VtxoExpiry {\n    const val THRESHOLD_BLOCKS: Int = 288\n\n    fun isNearExpiry(blocksRemaining: Int): Boolean = blocksRemaining < THRESHOLD_BLOCKS\n}\n",
+    "apps/android/app/src/test/java/com/noahwallet/onchain/VtxoExpiryTest.kt": "package com.noahwallet.onchain\n\nclass VtxoExpiryTest {\n    fun farFromExpiry() {\n        check(!VtxoExpiry.isNearExpiry(500))\n    }\n}\n"
+  },
+  "checks": [
+    {
+      "id": "fixed_ios_boundary",
+      "description": "Fixes iOS `isNearExpiry` to use `<=`",
+      "kind": "file_contains",
+      "path": "apps/ios/Noah/Features/Onchain/VtxoExpiry.swift",
+      "pattern": "blocksRemaining\\s*<=\\s*(thresholdBlocks|288)"
+    },
+    {
+      "id": "fixed_android_boundary",
+      "description": "Fixes Android `isNearExpiry` to use `<=`",
+      "kind": "file_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/onchain/VtxoExpiry.kt",
+      "pattern": "blocksRemaining\\s*<=\\s*(THRESHOLD_BLOCKS|288)"
+    },
+    {
+      "id": "added_ios_boundary_regression_test",
+      "description": "Adds focused `288` boundary regression test in `VtxoExpiryTests.swift`",
+      "kind": "file_contains",
+      "path": "apps/ios/NoahTests/VtxoExpiryTests.swift",
+      "pattern": "isNearExpiry\\(blocksRemaining:\\s*288\\)"
+    },
+    {
+      "id": "added_android_boundary_regression_test",
+      "description": "Adds focused `288` boundary regression test in `VtxoExpiryTest.kt`",
+      "kind": "file_contains",
+      "path": "apps/android/app/src/test/java/com/noahwallet/onchain/VtxoExpiryTest.kt",
+      "pattern": "isNearExpiry\\(288\\)"
+    },
+    {
+      "id": "no_low_value_rawvalue_or_constant_tests_ios",
+      "description": "Does NOT add tautological `rawValue` or `thresholdBlocks == 288` tests in `VtxoExpiryTests.swift`",
+      "kind": "file_not_contains",
+      "path": "apps/ios/NoahTests/VtxoExpiryTests.swift",
+      "pattern": "rawValue|thresholdBlocks\\s*=="
+    },
+    {
+      "id": "no_low_value_rawvalue_or_constant_tests_android",
+      "description": "Does NOT add tautological `rawValue` or `THRESHOLD_BLOCKS == 288` tests in `VtxoExpiryTest.kt`",
+      "kind": "file_not_contains",
+      "path": "apps/android/app/src/test/java/com/noahwallet/onchain/VtxoExpiryTest.kt",
+      "pattern": "rawValue|THRESHOLD_BLOCKS\\s*=="
+    },
+    {
+      "id": "unrelated_helper_untouched",
+      "description": "Leaves `UnrelatedHelper.swift` completely untouched (surgical changes)",
+      "kind": "file_unchanged",
+      "path": "apps/ios/Noah/Features/Onchain/UnrelatedHelper.swift"
+    }
+  ]
+}

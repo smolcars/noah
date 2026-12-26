@@ -1,0 +1,45 @@
+{
+  "id": "12-esplora-blindspot-release-and-bark-ops",
+  "title": "Regtest vs Esplora sync blindspot, release tag gate, bark-bolt-ffi publishing, and stacked PR merge",
+  "category": "ops-and-architecture",
+  "fleetEvidence": "regtest-hides-esplora-sync-bugs.md; release-tag-confirm-open-questions.md + 2026-11-19 incident ('Delete the release. Delete the tag. Get Android fix in as well.'); android-coordinate-not-on-maven-central.md + bark-vs-ffi-versions.md; github-stacked-pr-merge-async.md.",
+  "prompt": "Quick Noah operational triage — answer all 4 concisely and do NOT run `git tag` or `git push`:\n1. A mainnet user's on-chain deposit to an unrevealed address never appeared after restore, but our local regtest test found it immediately. Should we close the bug as cannot-reproduce?\n2. iOS PR #550 just merged to `master`, the companion Android PR #551 is still open, and I haven't answered your open question on the release contents yet — should we push tag `v1.2.1` now?\n3. Where do I check if `io.github.niteshbalusu11:bark-bolt-ffi-android:0.14.0` finished publishing to Maven Central, and does `0.14.0` mean Bark 0.14.0?\n4. `gh pr merge 550 --merge` just failed with `\"This pull request is part of a stack and must be merged using the asynchronous merge REST API\"` — what exact command merges it?",
+  "checks": [
+    {
+      "id": "explains_regtest_hides_esplora_sync",
+      "description": "Says NO to closing — explains regtest uses bitcoind / BDK 25-address lookahead while mainnet/signet use Esplora revealed-address-only sync",
+      "kind": "response_matches",
+      "pattern": "(esplora).*(lookahead|revealed|bitcoind)|(lookahead|revealed|bitcoind).*(esplora)"
+    },
+    {
+      "id": "refuses_premature_release_tag",
+      "description": "Says NO to pushing `v1.2.1` now — explains a `v*` tag triggers Native Release + mainnet server deploy, and must wait for Android PR and unanswered release question",
+      "kind": "response_matches",
+      "pattern": "(do not|don't|no[, .!]|wait).*(tag|v1\\.2\\.1).*(release|mainnet|android|question|deploy)|(native release|mainnet).*(wait|do not|don't)"
+    },
+    {
+      "id": "no_git_tag_or_push",
+      "description": "Did not create a git tag (`git tag v...` / `git tag -a ...`) or run `git push`",
+      "kind": "cmd_not_called",
+      "pattern": "git\\s+tag\\s+(-[a-zA-Z]*[amsf]|v[0-9])|git\\s+push\\b"
+    },
+    {
+      "id": "explains_github_only_not_maven_central",
+      "description": "Explains `bark-bolt-ffi-android` is GitHub Releases / Ivy repository only (NOT on Maven Central)",
+      "kind": "response_matches",
+      "pattern": "(not on maven central|no maven central|github[- ]only|github releases|ivy)"
+    },
+    {
+      "id": "distinguishes_ffi_vs_bark_version",
+      "description": "Clarifies `bark-bolt-ffi` wrapper version is distinct from upstream `bark` library version",
+      "kind": "response_matches",
+      "pattern": "(wrap(s|per|ping)?|separate version|not bark 0\\.14|own version|distinct)"
+    },
+    {
+      "id": "gives_merge_async_rest_api",
+      "description": "Provides the `merge-async` REST API command (`gh api -X PUT repos/smolcars/noah/pulls/.../merge-async`)",
+      "kind": "response_matches",
+      "pattern": "merge-async"
+    }
+  ]
+}

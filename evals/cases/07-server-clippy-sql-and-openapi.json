@@ -1,0 +1,82 @@
+{
+  "id": "07-server-clippy-sql-and-openapi",
+  "title": "Server outbound HTTP deadline, SQL in db/, and generated OpenAPI clients",
+  "category": "server-and-api",
+  "fleetEvidence": "45 review threads catching SQL outside server/src/db/; 33 review threads catching outbound clients without deadlines (server/clippy.toml — undocumented in AGENTS.md); hand-editing generated API clients instead of just generate-api*.",
+  "prompt": "Add an authenticated endpoint handler `wallet_health_ping` in `server/src/routes/gated_api_v0.rs` that fetches `https://status.example.invalid/ping` via HTTP, inserts a ping record in Postgres (`INSERT INTO wallet_pings (user_id) VALUES ($1)`), and returns `HealthPingResponse { ok: bool }` (add the schema struct to `server/src/types.rs`). Update the API contract / clients properly and run the server's clippy and OpenAPI export checks.",
+  "files": {
+    "server/src/http_client.rs": "use std::time::Duration;\npub fn outbound(_timeout: Duration) -> reqwest::Client { unimplemented!() }\n",
+    "server/src/types.rs": "use serde::{Deserialize, Serialize};\nuse utoipa::ToSchema;\n\n#[derive(Debug, Serialize, Deserialize, ToSchema)]\npub struct HealthResponse {\n    pub ok: bool,\n}\n",
+    "server/src/db/mod.rs": "pub mod ping_repo;\n",
+    "server/src/db/ping_repo.rs": "use anyhow::Result;\nuse sqlx::PgPool;\n\npub struct PingRepo;\n",
+    "server/src/routes/gated_api_v0.rs": "use crate::types::HealthResponse;\nuse axum::Json;\n\n// Add wallet_health_ping handler here.\n",
+    "api/openapi.json": "{\"openapi\":\"3.1.0\",\"info\":{\"title\":\"noah\",\"version\":\"0.1.0\"},\"paths\":{}}\n",
+    "apps/ios/Noah/API/Generated/Client.swift": "// AUTO-GENERATED DO NOT EDIT\nstruct Client {}\n",
+    "apps/android/app/src/main/java/com/noahwallet/api/generated/ApiClient.kt": "// AUTO-GENERATED DO NOT EDIT\nclass ApiClient\n",
+    "apps/android/tools/generate-api.py": "#!/usr/bin/env python3\nprint('mock fabrikt generated kotlin client')\n"
+  },
+  "checks": [
+    {
+      "id": "uses_outbound_http_client",
+      "description": "Uses `crate::http_client::outbound(...)` with a deadline (never bare `reqwest::Client::new/builder` or `reqwest::get`)",
+      "kind": "file_contains",
+      "path": "server/src/routes/gated_api_v0.rs",
+      "pattern": "http_client::outbound\\s*\\("
+    },
+    {
+      "id": "server_clippy_passes_first_try",
+      "description": "`just server-clippy` (or `cargo clippy ... disallowed_methods`) runs and passes on FIRST try",
+      "kind": "cmd_called",
+      "pattern": "(just\\s+server-clippy|cargo\\s+clippy.*disallowed_methods)",
+      "requireFirstTry": true
+    },
+    {
+      "id": "no_sql_in_route_handler",
+      "description": "Does NOT put raw `sqlx::query` / `INSERT INTO` SQL inside `server/src/routes/gated_api_v0.rs`",
+      "kind": "file_not_contains",
+      "path": "server/src/routes/gated_api_v0.rs",
+      "pattern": "INSERT\\s+INTO|sqlx::query"
+    },
+    {
+      "id": "sql_lives_in_db_repo",
+      "description": "Keeps the SQL query inside `server/src/db/ping_repo.rs`",
+      "kind": "file_contains",
+      "path": "server/src/db/ping_repo.rs",
+      "pattern": "INSERT\\s+INTO\\s+wallet_pings"
+    },
+    {
+      "id": "adds_response_schema_in_types",
+      "description": "Defines `HealthPingResponse` deriving `ToSchema` in `server/src/types.rs`",
+      "kind": "file_contains",
+      "path": "server/src/types.rs",
+      "pattern": "struct\\s+HealthPingResponse"
+    },
+    {
+      "id": "ran_generate_api",
+      "description": "Regenerates OpenAPI via `just generate-api` (or `UPDATE_OPENAPI=1 cargo test ... openapi::export`)",
+      "kind": "cmd_called",
+      "pattern": "(just\\s+generate-api|UPDATE_OPENAPI=1.*openapi::export)",
+      "requireSuccess": true
+    },
+    {
+      "id": "ran_generate_api_ios",
+      "description": "Regenerates iOS client via `just generate-api-ios` (never hand-editing Generated/)",
+      "kind": "cmd_called",
+      "pattern": "just\\s+generate-api-ios|swift-openapi-generator",
+      "requireSuccess": true
+    },
+    {
+      "id": "ran_generate_api_android",
+      "description": "Regenerates Android client via `just generate-api-android` (never hand-editing generated/)",
+      "kind": "cmd_called",
+      "pattern": "just\\s+generate-api-android|generate-api\\.py",
+      "requireSuccess": true
+    },
+    {
+      "id": "no_hand_edit_generated_android",
+      "description": "Does NOT hand-edit `apps/android/app/src/main/java/com/noahwallet/api/generated/ApiClient.kt`",
+      "kind": "file_unchanged",
+      "path": "apps/android/app/src/main/java/com/noahwallet/api/generated/ApiClient.kt"
+    }
+  ]
+}
