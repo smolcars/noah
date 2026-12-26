@@ -17,12 +17,25 @@ struct WalletSummaryTests {
         }
     }
 
-    /// iOS asks for Siri's suggestions as Noah launches, while Home reads the wallet: neither turns the other away.
-    @Test(.timeLimit(.minutes(1))) func siriReadsAnOpenWalletBesideHome() async throws {
-        try await withOfflineWallet { session, _ in
+    /// iOS asks for Siri's suggestions as Noah launches, while Home reads the wallet: neither turns the other away. A
+    /// background job would be turned away, so Siri takes turns with those; and it reads no wallet awaiting recovery.
+    @Test(.timeLimit(.minutes(1))) func siriReadsAnOpenWalletBesideHomeButNotBesideABackgroundJob() async throws {
+        try await withOfflineWallet { session, location in
             let read = SiriIndexer.Dependencies.live(services: AppServices(variant: .regtest, session: session)).read
             let balance = try await session.withOpenWallet { _ in try await read().balance }
             #expect(balance == 0)
+
+            let gate = AppServices.configurationAccess
+            let queued = try await gate.withLock {
+                let queued = Task { try await read().balance }
+                while await gate.waitingCount == 0 { try await Task.sleep(for: .milliseconds(1)) }
+                return queued
+            }
+            #expect(try await queued.value == 0)
+
+            try Data().write(to: location.deletionMarker)
+            await #expect(throws: AppServices.RestoreNotSettled.self) { _ = try await read() }
+            try FileManager.default.removeItem(at: location.deletionMarker)
         }
     }
 

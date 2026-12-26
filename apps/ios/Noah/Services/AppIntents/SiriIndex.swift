@@ -215,13 +215,14 @@ actor SiriIndexer {
     private nonisolated let stamps = Mutex(0)
     private var balance: (sats: UInt64, stamp: Int)?
     private var history: (rows: [HistoryTransaction], stamp: Int)?
-    /// What the payments and recipients are built from, but for the day: `history`'s stamp and what `context` adds.
+    /// What the payments and recipients are built from: `history`'s stamp, the day and what else `context` adds.
     private struct Source: Equatable {
         var history: Int
+        var day: Date
+        var calendar: Calendar
         var locale: String
         var ownDomain: String
         var recurring: [String]
-        var zone: TimeZone
     }
 
     /// The payments and recipients last built. That takes every row, so a new balance alone reuses them.
@@ -350,14 +351,14 @@ actor SiriIndexer {
         var target = indexed
         if let balance { target.balance = SiriIndex.balance(balance.sats, context: context) }
         if let history {
-            let source = Source(history: history.stamp, locale: context.locale, ownDomain: context.ownDomain,
-                                recurring: context.recurring.flatMap { [$0.label, $0.destination] }, zone: .current)
+            let calendar = Calendar.current
+            let source = Source(history: history.stamp, day: calendar.startOfDay(for: context.now), calendar: calendar, locale: context.locale,
+                                ownDomain: context.ownDomain, recurring: context.recurring.flatMap { [$0.label, $0.destination] })
             let rows = built.flatMap { $0.source == source ? $0.rows : nil }
                 ?? .init(payments: SiriIndex.payments(history.rows, context: context),
                          recipients: SiriIndex.recipients(history.rows, context: context))
             built = (source, rows)
-            let since = context.now.addingTimeInterval(-SiriIndex.paymentWindow)
-            target.payments = rows.payments.filter { $0.date >= since }
+            target.payments = rows.payments
             target.recipients = rows.recipients
         }
         do {
@@ -420,7 +421,9 @@ extension SiriIndexer.Dependencies {
             context: {
                 let locale = LegacyLocale.resolved()
                 // A read of the recurring store alone: no policy ledger, so nothing is settled or written.
-                let schedules = (try? RecurringStore(settings: settings).load().schedules.values.filter { !$0.unsupportedStorage }) ?? []
+                // Sorted: a dictionary's order can change between reads, which would look like changed schedules.
+                let schedules = ((try? RecurringStore(settings: settings).load().schedules.values.filter { !$0.unsupportedStorage }) ?? [])
+                    .sorted { $0.id < $1.id }
                 return .init(locale: locale, ownDomain: SiriIndexer.ownDomain(settings: settings, variant: services.variant),
                              now: Date(), fiat: { NoahIntentWallet.current.fiat($0, locale) },
                              recurring: schedules.map { (label: $0.label, destination: $0.destination) })
@@ -430,15 +433,9 @@ extension SiriIndexer.Dependencies {
                     && !FileManager.default.fileExists(atPath: location.deletionMarker.path)
             },
             read: {
-                let read: @Sendable () async throws -> (balance: UInt64, history: [HistoryTransaction]) = {
+                try await services.withWalletBesideHome {
                     guard let summary = try await services.session.summary() else { throw AppServices.SeedUnavailable() }
                     return (summary.balance.totalSats, try await services.session.datedTransactionHistory())
-                }
-                // iOS asks as Noah launches: background access would turn away Home's own reads of the wallet it just opened.
-                if await services.session.isOpen { return try await read() }
-                return try await services.withBackgroundWallet {
-                    try await services.ensureWalletOpen()
-                    return try await read()
                 }
             },
             recipientsChanged: {

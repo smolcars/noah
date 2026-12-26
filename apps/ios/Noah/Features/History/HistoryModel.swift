@@ -224,6 +224,7 @@ final class HistoryModel {
             latest = HistoryMapping.joinRecurring(latest.map { var row = $0; row.recurring = nil; return row }, links: links)
             transactions = Self.unified(latest)
         }
+        var dated = false
         for index in latest.indices {
             guard latest[index].source == "onchain-wallet", latest[index].hasConfirmation == true,
                   latest[index].sortTimestamp == nil, let txid = latest[index].txid else { continue }
@@ -235,7 +236,10 @@ final class HistoryModel {
                                          timestamp: time.timeIntervalSince1970 * 1000)
             latest[index] = withCachedBlockTime(latest[index])
             transactions = Self.unified(latest)
+            dated = true
         }
+        // Siri's index got estimated dates for these.
+        if dated { await index(latest, generation: generation) }
     }
 
     /// A payment's price on its day, else today's; read as its detail opens. Nil without a date or any price.

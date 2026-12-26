@@ -91,6 +91,21 @@ final class AppServices: Sendable {
         }
     }
 
+    /// For Siri, which iOS asks as Noah launches: background access would turn away Home's own reads of the wallet the app
+    /// just opened, so an open wallet is read beside them. Background jobs wait for it as for each other.
+    func withWalletBesideHome<T: Sendable>(_ operation: @escaping @Sendable () async throws -> T) async throws -> T {
+        try await Self.configurationAccess.withLock { [self] in
+            if await session.isOpen {
+                try HeadlessWalletGate.requireReady(location: session.location, settings: .shared)
+                return try await operation()
+            }
+            return try await withBackgroundWalletLocked { [self] in
+                try await ensureWalletOpen()
+                return try await operation()
+            }
+        }
+    }
+
     private func withBackgroundWalletLocked<T: Sendable>(_ operation: @escaping @Sendable () async throws -> T) async throws -> T {
         await WalletBackgroundActivity.shared.begin()
         do {

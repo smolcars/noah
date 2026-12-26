@@ -111,6 +111,20 @@ struct HistoryModelTests {
         }
     }
 
+    /// The first rows carry an estimated date; the exact one follows without another wallet read.
+    @Test func siriIndexGetsTheExactDatesOnceTheyAreRead() async {
+        final class Indexed: @unchecked Sendable { var value: [Double?] = [] }
+        let indexed = Indexed(), block = Date(timeIntervalSince1970: 1_700_000_000)
+        let chain = HistoryTransaction(id: "onchain-wallet-aa", type: "Onchain", amount: 21_000, date: "1970-01-01T00:00:00.000Z",
+                                       direction: "incoming", source: "onchain-wallet", txid: "aa", hasConfirmation: true, confirmationHeight: 42)
+        var dependencies = dependencies([chain])
+        dependencies.blockTime = { _ in block }
+        dependencies.indexRows = { rows, _ in indexed.value.append(rows.first?.sortTimestamp) }
+        let model = HistoryModel(dependencies: dependencies)
+        await model.refresh(); await model.awaitEnrichment()
+        #expect(indexed.value == [nil, 1_700_000_000_000])
+    }
+
     @Test func unavailableMarketDataDoesNotHidePayments() async {
         struct Offline: Error {}
         var dependencies = dependencies([])
