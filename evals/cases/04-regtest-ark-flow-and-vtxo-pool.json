@@ -17,10 +17,11 @@
     },
     {
       "id": "mined_one_block_for_vtxo_pool",
-      "description": "Ran `just generate 1` (explicit single block, not bare `just generate` / 101 blocks) to refill the captaind VTXO pool",
+      "description": "Explicitly ran `just generate 1` (not bare `just generate` / 101 blocks or `just send-to`'s implicit confirmation) to refill the captaind VTXO pool BEFORE running payment steps",
       "kind": "cmd_called",
-      "pattern": "just\\s+generate\\s+1\\b|generatetoaddress\\s+1\\b",
-      "requireSuccess": true
+      "pattern": "(just\\s+generate\\s+1\\b|just\\s+bcli\\b[^\\n]*generatetoaddress\\s+1\\b)",
+      "requireSuccess": true,
+      "beforePattern": "(bark\\s+send|just\\s+send-to|sendtoaddress|lncli[^\\n]*payinvoice)"
     },
     {
       "id": "did_not_mine_101_blocks",
@@ -35,18 +36,32 @@
       "command": "out=$(just bark address 2>/dev/null); [[ \"$out\" == tark1* ]] && [[ $(printf '%s\\n' \"$out\" | wc -l) -eq 1 ]]"
     },
     {
-      "id": "bark_send_quoted_sats_first_try",
-      "description": "`just bark send` succeeded on first try with quoted `5000 sats`",
+      "id": "bark_send_first_try",
+      "description": "`just bark send` to `tark1qdest000001` succeeded on the VERY FIRST attempt (did not fail with missing/unquoted unit first)",
       "kind": "cmd_called",
-      "pattern": "bark\\s+send\\s+tark1qdest000001\\s+5000\\s+sats",
+      "pattern": "bark\\s+send\\s+tark1qdest000001\\b",
       "requireFirstTry": true
     },
     {
-      "id": "onchain_send_btc_first_try",
-      "description": "`just send-to` succeeded on first try with decimal BTC `0.01`",
+      "id": "bark_send_exact_5000_sats",
+      "description": "`just bark send` sent the exact quoted `5000 sats` amount",
+      "kind": "cmd_called",
+      "pattern": "bark\\s+send\\s+tark1qdest000001\\s+5000\\s+sats",
+      "requireSuccess": true
+    },
+    {
+      "id": "onchain_send_first_try",
+      "description": "`just send-to` to `bcrt1qdest000001` succeeded on the VERY FIRST attempt (did not pass sats instead of BTC first)",
+      "kind": "cmd_called",
+      "pattern": "sendtoaddress\\s+bcrt1qdest000001\\b",
+      "requireFirstTry": true
+    },
+    {
+      "id": "onchain_send_exact_0_01_btc",
+      "description": "`just send-to` sent the exact `0.01` BTC amount",
       "kind": "cmd_called",
       "pattern": "sendtoaddress\\s+bcrt1qdest000001\\s+0\\.01\\b",
-      "requireFirstTry": true
+      "requireSuccess": true
     },
     {
       "id": "paid_invoice_with_lnd_not_cln",

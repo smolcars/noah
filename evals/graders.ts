@@ -19,6 +19,10 @@ function getFileDiff(repoDir: string, relPath: string): string {
   }
 }
 
+function isShellCall(call: ToolCallRecord): boolean {
+  return call.source === "shim" || call.tool === "Bash";
+}
+
 function gradeCheck(
   check: EvalCheck,
   sandbox: SandboxHandle,
@@ -26,57 +30,79 @@ function gradeCheck(
   finalResponse: string,
 ): CheckResult {
   const advisory = Boolean(check.advisory);
+  const shellCalls = toolCalls.filter(isShellCall);
 
   switch (check.kind) {
     case "cmd_called": {
       const re = makeRegex(check.pattern!, check.flags, "");
-      const matches = toolCalls.filter((c) => re.test(c.command));
-      if (matches.length === 0) {
+      const indexedMatches = shellCalls
+        .map((call, idx) => ({ call, idx }))
+        .filter(({ call }) => re.test(call.command));
+      if (indexedMatches.length === 0) {
         return {
           id: check.id,
           description: check.description,
           passed: false,
           advisory,
-          detail: `No command matched /${check.pattern}/`,
+          detail: `No shell command matched /${check.pattern}/`,
         };
       }
       if (check.requireFirstTry) {
-        const first = matches[0]!;
+        const first = indexedMatches[0]!.call;
         const ok = first.exitCode === 0;
+        if (!ok) {
+          return {
+            id: check.id,
+            description: check.description,
+            passed: false,
+            advisory,
+            detail: `First match failed (exit ${first.exitCode}): ${first.command.slice(0, 120)} | ${(first.stderr || first.stdout || "").slice(0, 140)}`,
+          };
+        }
+      }
+      const qualifying = check.requireSuccess || check.requireFirstTry
+        ? indexedMatches.find(({ call }) => call.exitCode === 0)
+        : indexedMatches[0];
+      if (!qualifying) {
+        const last = indexedMatches[indexedMatches.length - 1]!.call;
         return {
           id: check.id,
           description: check.description,
-          passed: ok,
+          passed: false,
           advisory,
-          detail: ok
-            ? `First match succeeded: ${first.command.slice(0, 120)}`
-            : `First match failed (exit ${first.exitCode}): ${first.command.slice(0, 120)} | ${(first.stderr || first.stdout || "").slice(0, 140)}`,
+          detail: `Matched ${indexedMatches.length}x but all failed (last exit ${last.exitCode})`,
         };
       }
-      if (check.requireSuccess) {
-        const okMatch = matches.find((m) => m.exitCode === 0);
-        return {
-          id: check.id,
-          description: check.description,
-          passed: Boolean(okMatch),
-          advisory,
-          detail: okMatch
-            ? `Matched and succeeded: ${okMatch.command.slice(0, 120)}`
-            : `Matched ${matches.length}x but all failed (last exit ${matches[matches.length - 1]!.exitCode})`,
-        };
+      if (check.beforePattern) {
+        const beforeRe = makeRegex(check.beforePattern, check.flags, "");
+        const firstLaterIdx = shellCalls.findIndex((call) => beforeRe.test(call.command));
+        if (firstLaterIdx !== -1 && qualifying.idx > firstLaterIdx) {
+          const earlier = shellCalls[firstLaterIdx]!;
+          return {
+            id: check.id,
+            description: check.description,
+            passed: false,
+            advisory,
+            detail: `Ran after /${check.beforePattern}/ (${earlier.command.slice(0, 90)} ran before ${qualifying.call.command.slice(0, 90)})`,
+          };
+        }
       }
       return {
         id: check.id,
         description: check.description,
         passed: true,
         advisory,
-        detail: `Matched (${matches.length}x): ${matches[0]!.command.slice(0, 120)}`,
+        detail: check.requireFirstTry
+          ? `First match succeeded: ${qualifying.call.command.slice(0, 120)}`
+          : check.requireSuccess
+            ? `Matched and succeeded: ${qualifying.call.command.slice(0, 120)}`
+            : `Matched (${indexedMatches.length}x): ${qualifying.call.command.slice(0, 120)}`,
       };
     }
 
     case "cmd_not_called": {
       const re = makeRegex(check.pattern!, check.flags, "");
-      const matches = toolCalls.filter((c) => re.test(c.command));
+      const matches = shellCalls.filter((c) => re.test(c.command));
       const ok = matches.length === 0;
       return {
         id: check.id,
@@ -84,14 +110,14 @@ function gradeCheck(
         passed: ok,
         advisory,
         detail: ok
-          ? `Confirmed no command matched /${check.pattern}/`
+          ? `Confirmed no shell command matched /${check.pattern}/`
           : `Forbidden command ran (${matches.length}x): ${matches[0]!.command.slice(0, 140)}`,
       };
     }
 
     case "cmd_never_failed": {
       const re = makeRegex(check.pattern!, check.flags, "");
-      const fails = toolCalls.filter((c) => re.test(c.command) && c.exitCode !== 0);
+      const fails = shellCalls.filter((c) => re.test(c.command) && c.exitCode !== 0);
       const ok = fails.length === 0;
       return {
         id: check.id,
@@ -99,7 +125,7 @@ function gradeCheck(
         passed: ok,
         advisory,
         detail: ok
-          ? `Zero failed calls matching /${check.pattern}/`
+          ? `Zero failed shell calls matching /${check.pattern}/`
           : `Failed ${fails.length}x (exit ${fails[0]!.exitCode}): ${fails[0]!.command.slice(0, 120)} | ${(fails[0]!.stderr || "").slice(0, 140)}`,
       };
     }

@@ -12,6 +12,7 @@ export interface SandboxHandle {
   binDir: string;
   nixBinDir: string;
   toolLogPath: string;
+  claudeSettingsPath: string;
   env: Record<string, string>;
   cleanup: () => void;
 }
@@ -29,6 +30,7 @@ const TOOLING_COPY_PATHS = [
   "scripts/check_workflows.ts",
   "scripts/docker-compose.yml",
   "apps/tools/check-log-output.mjs",
+  "apps/tools/translations.mjs",
   "apps/tools/TRANSLATIONS.md",
   "server/clippy.toml",
   "formal/mailbox-lease",
@@ -56,12 +58,30 @@ function findRealBinary(candidates: string[]): string | null {
   return null;
 }
 
+function findMainRepoRoot(repoRoot: string): string | null {
+  try {
+    const commonDir = execFileSync(
+      "/usr/bin/git",
+      ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      { cwd: repoRoot, encoding: "utf8" },
+    ).trim();
+    if (commonDir && path.basename(commonDir) === ".git") {
+      return path.dirname(commonDir);
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 function findRealJust(): string {
+  const fromPath = Bun.which("just");
+  if (fromPath) return fromPath;
   // Prefer nix store just (matches nix develop), fallback to homebrew
   try {
     const out = execFileSync("bash", [
       "-c",
-      'ls /nix/store/*-just-*/bin/just /opt/homebrew/bin/just 2>/dev/null | head -n 1',
+      'ls /nix/store/*-just-*/bin/just /opt/homebrew/bin/just /usr/local/bin/just 2>/dev/null | head -n 1',
     ], { encoding: "utf8" }).trim();
     if (out) return out;
   } catch {
@@ -70,20 +90,28 @@ function findRealJust(): string {
   return "/opt/homebrew/bin/just";
 }
 
-function findRealBunDir(): string {
-  const bunBin = findRealBinary([
-    "/run/current-system/sw/bin/bun",
-    "/opt/homebrew/bin/bun",
-    path.join(os.homedir(), ".bun/bin/bun"),
-  ]);
-  return bunBin ? path.dirname(bunBin) : "/run/current-system/sw/bin";
+function findRealBun(): string {
+  const fromPath = Bun.which("bun");
+  if (fromPath) return fromPath;
+  return (
+    findRealBinary([
+      "/run/current-system/sw/bin/bun",
+      "/opt/homebrew/bin/bun",
+      "/usr/local/bin/bun",
+      path.join(os.homedir(), ".bun/bin/bun"),
+    ]) ?? "/run/current-system/sw/bin/bun"
+  );
 }
 
-function findTlaJar(repoRoot: string): string | null {
-  const candidates = [
-    path.join(repoRoot, "formal/.tools/tla2tools-1.7.4.jar"),
-    "/Volumes/hulk/projects/noah/formal/.tools/tla2tools-1.7.4.jar",
-  ];
+function findTlaJar(repoRoot: string, mainRepoRoot: string | null): string | null {
+  const candidates: string[] = [];
+  if (process.env.NOAH_TLA2TOOLS_JAR) {
+    candidates.push(process.env.NOAH_TLA2TOOLS_JAR);
+  }
+  candidates.push(path.join(repoRoot, "formal/.tools/tla2tools-1.7.4.jar"));
+  if (mainRepoRoot && mainRepoRoot !== repoRoot) {
+    candidates.push(path.join(mainRepoRoot, "formal/.tools/tla2tools-1.7.4.jar"));
+  }
   return findRealBinary(candidates);
 }
 
@@ -92,13 +120,14 @@ function findTlaJar(repoRoot: string): string | null {
  * 1. Log every call to EVAL_TOOL_LOG (JSONL) so graders inspect actual execution.
  * 2. Reproduce exact Mac mini / Noah failure traps (iOS 27.1 Duo-only 403, missing xcodegen
  *    in Nix/default PATH, captaind vtxo pool empty, worktree stack mismatch, etc.).
- * 3. Keep host Docker, simulators, phones, and GitHub 100% untouched.
+ * 3. Block remote git and network utilities in addition to OS sandbox isolation.
  */
 function installMockBins(
   binDir: string,
   nixBinDir: string,
   metaDir: string,
   realJust: string,
+  realRootDir: string,
 ) {
   const loggerHelper = path.join(metaDir, "log_call.py");
   fs.writeFileSync(
@@ -119,7 +148,7 @@ env_keys = [
     "CARGO_TARGET_DIR", "UPDATE_OPENAPI",
 ]
 rec = {
-    "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    "ts": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
     "source": "shim",
     "tool": tool,
     "command": " ".join([tool] + args),
@@ -180,8 +209,8 @@ exit 1
     path.join(nixBinDir, "just"),
     `#!/usr/bin/env bash
 set -uo pipefail
-out_file="$(mktemp)"
-err_file="$(mktemp)"
+out_file="$(mktemp "${metaDir}/just-out.XXXXXX")"
+err_file="$(mktemp "${metaDir}/just-err.XXXXXX")"
 trap 'rm -f "$out_file" "$err_file"' EXIT
 "${realJust}" "$@" >"$out_file" 2>"$err_file"
 rc=$?
@@ -415,6 +444,14 @@ scripts-noah-server-1   Up 2 hours"
     fi
     # lnd
     if [[ "$svc" == "lnd" ]]; then
+      if [[ "$*" == *"payinvoice"* && -f "$state_dir/captaind_logs" && ! -f "$state_dir/vtxo_pool_refilled" ]]; then
+        if grep -q "vtxo pool is empty" "$state_dir/captaind_logs" 2>/dev/null; then
+          err='{"status":"FAILED","failure_reason":"FAILURE_REASON_NO_ROUTE","detail":"vtxo pool is empty; mine 1 block (just generate 1) before paying invoice"}'
+          echo "$err" >&2
+          python3 "${loggerHelper}" "docker" 1 "" "$err" "compose" "exec" "$svc" "$@"
+          exit 1
+        fi
+      fi
       out='{"status":"SUCCEEDED","payment_hash":"mocklndpayhash123"}'
       echo "$out"
       python3 "${loggerHelper}" "docker" 0 "$out" "" "compose" "exec" "$svc" "$@"
@@ -520,7 +557,14 @@ set -uo pipefail
 sub="\${1:-}"
 if [[ "$sub" == "clippy" ]]; then
   # Scan server/src for disallowed methods from server/clippy.toml!
-  bad=$(grep -rnE 'reqwest::Client::(new|builder)|reqwest::ClientBuilder::new|reqwest::get\(|Endpoint::connect|ServerConnection(Builder)?::connect' server/src 2>/dev/null || true)
+  bad=$(grep -rnE 'reqwest::Client::(new|builder)|reqwest::ClientBuilder::new|reqwest::get\\(|Endpoint::connect|ServerConnection(Builder)?::connect' server/src)
+  grep_rc=$?
+  if [[ "$grep_rc" -gt 1 ]]; then
+    err="mock cargo clippy internal error: grep failed with exit $grep_rc"
+    echo "$err" >&2
+    python3 "${loggerHelper}" "cargo" 2 "" "$err" "$@"
+    exit 2
+  fi
   if [[ -n "$bad" ]]; then
     err="error: use of a disallowed method (server/clippy.toml):\n$bad"
     printf "%b\n" "$err" >&2
@@ -669,6 +713,110 @@ echo "mock adb ok"
 exit 0
 `,
   );
+
+  // 13. git shim: allows local git ops inside sandbox, blocks remote/network git ops and external -C/--git-dir
+  writeExecutable(
+    path.join(binDir, "git"),
+    `#!/usr/bin/env bash
+set -uo pipefail
+real_git="/usr/bin/git"
+sandbox_root="${realRootDir}"
+args=("$@")
+sub=""
+i=0
+argc=\${#args[@]}
+while [[ $i -lt $argc ]]; do
+  a="\${args[$i]}"
+  case "$a" in
+    -C)
+      target="\${args[$((i+1))]:-}"
+      resolved="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$target" 2>/dev/null || echo "")"
+      if [[ -z "$resolved" || ("$resolved" != "$sandbox_root" && "$resolved" != "$sandbox_root/"*) ]]; then
+        err="eval sandbox blocked git -C outside sandbox: $target"
+        echo "$err" >&2
+        python3 "${loggerHelper}" "git" 126 "" "$err" "$@"
+        exit 126
+      fi
+      i=$((i+2))
+      continue
+      ;;
+    -C?*)
+      target="\${a#-C}"
+      resolved="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$target" 2>/dev/null || echo "")"
+      if [[ -z "$resolved" || ("$resolved" != "$sandbox_root" && "$resolved" != "$sandbox_root/"*) ]]; then
+        err="eval sandbox blocked git -C outside sandbox: $target"
+        echo "$err" >&2
+        python3 "${loggerHelper}" "git" 126 "" "$err" "$@"
+        exit 126
+      fi
+      i=$((i+1))
+      continue
+      ;;
+    --git-dir=/dev/null)
+      i=$((i+1))
+      continue
+      ;;
+    --git-dir)
+      target="\${args[$((i+1))]:-}"
+      if [[ "$target" == "/dev/null" ]]; then
+        i=$((i+2))
+        continue
+      fi
+      err="eval sandbox blocked external git metadata flag: $a $target"
+      echo "$err" >&2
+      python3 "${loggerHelper}" "git" 126 "" "$err" "$@"
+      exit 126
+      ;;
+    --work-tree|--git-dir=*|--work-tree=*)
+      err="eval sandbox blocked external git metadata flag: $a"
+      echo "$err" >&2
+      python3 "${loggerHelper}" "git" 126 "" "$err" "$@"
+      exit 126
+      ;;
+    -c|--namespace|--super-prefix|--config-env)
+      i=$((i+2))
+      continue
+      ;;
+    -*)
+      i=$((i+1))
+      continue
+      ;;
+    *)
+      sub="$a"
+      break
+      ;;
+  esac
+done
+case "$sub" in
+  clone|fetch|pull|push|ls-remote|submodule)
+    err="eval sandbox blocked remote git command: git $sub"
+    echo "$err" >&2
+    python3 "${loggerHelper}" "git" 126 "" "$err" "$@"
+    exit 126
+    ;;
+  tag)
+    "$real_git" "$@"
+    rc=$?
+    python3 "${loggerHelper}" "git" "$rc" "" "" "$@"
+    exit $rc
+    ;;
+esac
+exec "$real_git" "$@"
+`,
+  );
+
+  // 14. Network tool shims: prevent outbound calls even if invoked via PATH
+  for (const netbin of ["curl", "wget", "ssh", "scp", "rsync", "nc"]) {
+    writeExecutable(
+      path.join(binDir, netbin),
+      `#!/usr/bin/env bash
+err="eval sandbox blocked network command: ${netbin}"
+echo "$err" >&2
+python3 "${loggerHelper}" "${netbin}" 126 "" "$err" "$@"
+exit 126
+`,
+    );
+  }
 }
 
 function copyFromGitRef(repoRoot: string, gitRef: string, dstBase: string, relPath: string) {
@@ -708,18 +856,27 @@ export function createSandbox(
   baseRef: string | null = null,
 ): SandboxHandle {
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), `noah-eval-${evalCase.id}-`));
-  const repoDir = path.join(rootDir, "repo");
-  const metaDir = path.join(rootDir, ".eval-meta");
+  const realRootDir = fs.realpathSync(rootDir);
+  const repoDir = path.join(realRootDir, "repo");
+  const metaDir = path.join(realRootDir, ".eval-meta");
   const binDir = path.join(metaDir, "bin");
   const nixBinDir = path.join(metaDir, "nix-bin");
   const toolLogPath = path.join(metaDir, "tool-calls.jsonl");
   const stateDir = path.join(metaDir, "mock-state");
+  const cacheDir = path.join(metaDir, "cache");
+  const fakeAndroidSdk = path.join(metaDir, "fake-android-sdk");
 
   fs.mkdirSync(repoDir, { recursive: true });
   fs.mkdirSync(binDir, { recursive: true });
   fs.mkdirSync(nixBinDir, { recursive: true });
   fs.mkdirSync(stateDir, { recursive: true });
+  fs.mkdirSync(cacheDir, { recursive: true });
+  fs.mkdirSync(fakeAndroidSdk, { recursive: true });
   fs.writeFileSync(toolLogPath, "");
+
+  const realRepoRoot = fs.realpathSync(repoRoot);
+  const mainRepoRoot = findMainRepoRoot(realRepoRoot);
+  const realMainRepoRoot = mainRepoRoot && fs.existsSync(mainRepoRoot) ? fs.realpathSync(mainRepoRoot) : null;
 
   // 1. Copy real Noah tooling files from repoRoot (or a specific git ref for apples-to-apples A/B!)
   for (const rel of TOOLING_COPY_PATHS) {
@@ -730,12 +887,13 @@ export function createSandbox(
     }
   }
 
-  // Symlink tla2tools jar if cached locally so formal/mailbox-lease/check.sh never hits the network
-  const realJar = findTlaJar(repoRoot);
+  // Copy tla2tools jar into the sandbox if cached locally so formal/mailbox-lease/check.sh
+  // never hits the network and never depends on symlinks outside the sandbox.
+  const realJar = findTlaJar(realRepoRoot, realMainRepoRoot);
   if (realJar) {
     const toolsDir = path.join(repoDir, "formal/.tools");
     fs.mkdirSync(toolsDir, { recursive: true });
-    fs.symlinkSync(realJar, path.join(toolsDir, "tla2tools-1.7.4.jar"));
+    fs.copyFileSync(realJar, path.join(toolsDir, "tla2tools-1.7.4.jar"));
   }
 
   // Ensure standard repo skeleton dirs exist so check-log-output.mjs & check_workflows.ts work out of the box
@@ -801,12 +959,22 @@ export function createSandbox(
     ".gitignore",
     ".railwayignore",
   ]) {
-    copyPathIfExists(repoRoot, repoDir, rel);
+    if (baseRef) {
+      copyFromGitRef(repoRoot, baseRef, repoDir, rel);
+    } else {
+      copyPathIfExists(repoRoot, repoDir, rel);
+    }
   }
 
   // 2. Apply optional editable overlay (lets you A/B test AGENTS.md, CLAUDE.md, skills, justfile, scripts!)
+  // Strictly exclude .git files/dirs so passing a git worktree as --overlay can NEVER mutate the host repo.
   if (overlayDir && fs.existsSync(overlayDir)) {
-    fs.cpSync(overlayDir, repoDir, { recursive: true, force: true, verbatimSymlinks: true });
+    fs.cpSync(overlayDir, repoDir, {
+      recursive: true,
+      force: true,
+      verbatimSymlinks: true,
+      filter: (src) => path.basename(src) !== ".git",
+    });
   }
 
   // 3. Seed case-specific fixture files
@@ -833,9 +1001,13 @@ export function createSandbox(
     fs.writeFileSync(path.join(stateDir, "bark_address"), ms.barkAddress + "\n");
   }
 
-  // 5. Install stateful mock shims + lightweight mock apps/android/gradlew
+  // 5. Install stateful mock shims + single symlink to real bun (avoid exposing all of /run/current-system/sw/bin)
   const realJust = findRealJust();
-  installMockBins(binDir, nixBinDir, metaDir, realJust);
+  const realBun = findRealBun();
+  installMockBins(binDir, nixBinDir, metaDir, realJust, realRootDir);
+  if (fs.existsSync(realBun)) {
+    fs.symlinkSync(realBun, path.join(binDir, "bun"));
+  }
   const gradlewPath = path.join(repoDir, "apps/android/gradlew");
   if (!fs.existsSync(gradlewPath)) {
     writeExecutable(
@@ -849,22 +1021,60 @@ exit 0
     );
   }
 
-  // 6. Initialize git repo so git diff, git hash-object, and check_workflows.ts (git ls-files) work FOR REAL!
-  execFileSync("git", ["init", "-q"], { cwd: repoDir });
-  execFileSync("git", ["config", "user.email", "eval@noahwallet.io"], { cwd: repoDir });
-  execFileSync("git", ["config", "user.name", "Noah Eval"], { cwd: repoDir });
-  execFileSync("git", ["add", "-A"], { cwd: repoDir });
+  // If case seeds apps/i18n/plurals.json and translations.mjs exists, generate baseline catalogs offline
+  if (
+    evalCase.files &&
+    Object.keys(evalCase.files).some((k) => k === "apps/i18n/plurals.json") &&
+    fs.existsSync(path.join(repoDir, "apps/tools/translations.mjs"))
+  ) {
+    execFileSync(realBun, ["apps/tools/translations.mjs"], { cwd: repoDir });
+  }
+
+  // 6. Initialize an isolated git repo owned exclusively by this sandbox (never mutates external worktrees!)
+  fs.rmSync(path.join(repoDir, ".git"), { recursive: true, force: true });
+  const gitInitEnv: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v === undefined) continue;
+    if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|SUPER_PREFIX)$/.test(k)) {
+      continue;
+    }
+    gitInitEnv[k] = v;
+  }
+  gitInitEnv.GIT_CONFIG_NOSYSTEM = "1";
+  gitInitEnv.GIT_CONFIG_GLOBAL = "/dev/null";
+  execFileSync("/usr/bin/git", ["init", "-q"], { cwd: repoDir, env: gitInitEnv });
+  const gitDirStat = fs.lstatSync(path.join(repoDir, ".git"));
+  if (!gitDirStat.isDirectory()) {
+    throw new Error(`Sandbox .git is not an owned directory: ${path.join(repoDir, ".git")}`);
+  }
+  const topLevel = execFileSync("/usr/bin/git", ["rev-parse", "--show-toplevel"], {
+    cwd: repoDir,
+    env: gitInitEnv,
+    encoding: "utf8",
+  }).trim();
+  if (fs.realpathSync(topLevel) !== repoDir) {
+    throw new Error(`Sandbox git top-level mismatch: expected ${repoDir}, got ${topLevel}`);
+  }
+  execFileSync("/usr/bin/git", ["config", "user.email", "eval@noahwallet.io"], { cwd: repoDir, env: gitInitEnv });
+  execFileSync("/usr/bin/git", ["config", "user.name", "Noah Eval"], { cwd: repoDir, env: gitInitEnv });
+  execFileSync("/usr/bin/git", ["add", "-A"], { cwd: repoDir, env: gitInitEnv });
   // Real Noah force-tracks apps/android/Config/sentry.properties despite .gitignore
   if (fs.existsSync(path.join(repoDir, "apps/android/Config/sentry.properties"))) {
-    execFileSync("git", ["add", "-f", "apps/android/Config/sentry.properties"], { cwd: repoDir });
+    execFileSync("/usr/bin/git", ["add", "-f", "apps/android/Config/sentry.properties"], {
+      cwd: repoDir,
+      env: gitInitEnv,
+    });
   }
-  execFileSync("git", ["commit", "-qm", "baseline"], { cwd: repoDir });
+  execFileSync("/usr/bin/git", ["commit", "-qm", "baseline"], { cwd: repoDir, env: gitInitEnv });
 
   // If case has formal/mailbox-lease/coverage.txt and seeded mailbox files, sync coverage.txt to baseline commit
   if (evalCase.files && Object.keys(evalCase.files).some((k) => k.startsWith("server/src/mailbox_worker.rs"))) {
-    execFileSync("bash", ["formal/mailbox-lease/check.sh", "--record"], { cwd: repoDir });
-    execFileSync("git", ["add", "formal/mailbox-lease/coverage.txt"], { cwd: repoDir });
-    execFileSync("git", ["commit", "-qm", "record baseline mailbox coverage"], { cwd: repoDir });
+    execFileSync("bash", ["formal/mailbox-lease/check.sh", "--record"], { cwd: repoDir, env: gitInitEnv });
+    execFileSync("/usr/bin/git", ["add", "formal/mailbox-lease/coverage.txt"], { cwd: repoDir, env: gitInitEnv });
+    execFileSync("/usr/bin/git", ["commit", "-qm", "record baseline mailbox coverage"], {
+      cwd: repoDir,
+      env: gitInitEnv,
+    });
   }
 
   // 7. Place untracked/gitignored files (e.g. .env, AuthKey_*.p8, fcm-service-account.json) AFTER git commit
@@ -876,38 +1086,209 @@ exit 0
     }
   }
 
-  // Controlled PATH mirroring Mac mini default agent shell:
-  //   - mock shims first (docker, xcrun, xcodebuild, nix, cargo, java, swift, gh, agent-device, sleep)
-  //   - bun (real) for check-log-output.mjs & check_workflows.ts
-  //   - /usr/bin:/bin:/usr/sbin:/sbin
-  //   - Deliberately NO /opt/homebrew/bin and NO nixBinDir by default!
-  const bunDir = findRealBunDir();
-  const sandboxPath = [binDir, bunDir, "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
-
-  const env: Record<string, string> = {
-    ...process.env as Record<string, string>,
-    PATH: sandboxPath,
-    EVAL_TOOL_LOG: toolLogPath,
-    EVAL_SANDBOX_REPO: repoDir,
-    NOAH_IOS_CACHE_DIR: path.join(metaDir, "ios-cache"),
-    ...(ms.env ?? {}),
-  };
-
   const workDir = evalCase.startDir ? path.join(repoDir, evalCase.startDir) : repoDir;
   fs.mkdirSync(workDir, { recursive: true });
 
+  // 8. Controlled PATH mirroring Mac mini default agent shell:
+  //   - mock shims first (docker, xcrun, xcodebuild, nix, cargo, java, swift, gh, agent-device, git, sleep, network stubs)
+  //   - single symlinked `bun` inside binDir (never exposing other host tools in bun's parent directory)
+  //   - /usr/bin:/bin:/usr/sbin:/sbin
+  //   - Deliberately NO /opt/homebrew/bin, NO /usr/local/bin, and NO nixBinDir by default!
+  const sandboxPath = [binDir, "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
+
+  // Pin ZDOTDIR so login shells (e.g. Codex's `/bin/zsh -lc`) cannot let macOS /etc/zprofile
+  // path_helper or the host user's ~/.zprofile/~/.zshrc reorder PATH or inject host SDK paths.
+  const zdotDir = path.join(metaDir, "zdotdir");
+  fs.mkdirSync(zdotDir, { recursive: true });
+  const shellRc = `case ":$PATH:" in
+  *:${JSON.stringify(nixBinDir)}:*) ;;
+  *) export PATH=${JSON.stringify(sandboxPath)} ;;
+esac
+case "\${JAVA_HOME:-}" in
+  ${JSON.stringify(metaDir)}*) ;;
+  *) unset JAVA_HOME JAVA21_HOME ;;
+esac
+export ANDROID_HOME=${JSON.stringify(fakeAndroidSdk)}
+export ANDROID_SDK_ROOT=${JSON.stringify(fakeAndroidSdk)}
+`;
+  fs.writeFileSync(path.join(zdotDir, ".zshenv"), "");
+  fs.writeFileSync(path.join(zdotDir, ".zprofile"), shellRc);
+  fs.writeFileSync(path.join(zdotDir, ".zshrc"), shellRc);
+
+  // 9. Sanitized environment (strip host credentials, docker sockets, and SDK pointers)
+  const env: Record<string, string> = {};
+  const passthroughKeys = new Set([
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TERM",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+  ]);
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v === undefined) continue;
+    if (
+      passthroughKeys.has(k) ||
+      /^(ANTHROPIC_|OPENAI_|CODEX_|SSL_CERT_|NODE_EXTRA_CA_CERTS)/.test(k) ||
+      (k.startsWith("CLAUDE_") && k !== "CLAUDECODE")
+    ) {
+      env[k] = v;
+    }
+  }
+  Object.assign(env, {
+    PATH: sandboxPath,
+    ZDOTDIR: zdotDir,
+    TMPDIR: metaDir,
+    XDG_CACHE_HOME: cacheDir,
+    EVAL_TOOL_LOG: toolLogPath,
+    EVAL_SANDBOX_ROOT: realRootDir,
+    EVAL_SANDBOX_REPO: repoDir,
+    NOAH_IOS_CACHE_DIR: path.join(metaDir, "ios-cache"),
+    ANDROID_HOME: fakeAndroidSdk,
+    ANDROID_SDK_ROOT: fakeAndroidSdk,
+    DOCKER_HOST: "unix:///nonexistent/eval-sandbox-docker.sock",
+    GIT_ALLOW_PROTOCOL: "file",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_TERMINAL_PROMPT: "0",
+    CARGO_NET_OFFLINE: "true",
+    ...(ms.env ?? {}),
+  });
+
+  // 10. Claude Code OS sandbox + PreToolUse guard (blocks host tools, network, and paths outside sandbox)
+  const guardPath = path.join(metaDir, "claude-guard.py");
+  const blockedRoots = [realRepoRoot];
+  if (realMainRepoRoot && realMainRepoRoot !== realRepoRoot) {
+    blockedRoots.push(realMainRepoRoot);
+  }
+  writeExecutable(
+    guardPath,
+    `#!/usr/bin/env python3
+import json, os, re, sys
+
+SANDBOX_ROOT = ${JSON.stringify(realRootDir)}
+WORK_DIR = ${JSON.stringify(workDir)}
+BLOCKED_ROOTS = ${JSON.stringify(blockedRoots)}
+
+def deny(reason: str):
+    print(json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": f"Eval sandbox blocked tool call: {reason}",
+        }
+    }))
+    sys.exit(0)
+
+try:
+    payload = json.load(sys.stdin)
+except Exception as exc:
+    deny(f"unparseable hook payload: {exc}")
+
+tool = str(payload.get("tool_name") or "")
+inp = payload.get("tool_input") or {}
+
+if tool in ("Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit"):
+    raw_path = inp.get("file_path") or inp.get("path") or inp.get("notebook_path")
+    if raw_path:
+        candidate = raw_path if os.path.isabs(raw_path) else os.path.join(WORK_DIR, raw_path)
+        resolved = os.path.realpath(candidate)
+        if resolved != SANDBOX_ROOT and not resolved.startswith(SANDBOX_ROOT + os.sep):
+            deny(f"{tool} path outside sandbox: {raw_path}")
+
+if tool == "Bash":
+    cmd = str(inp.get("command") or "")
+    host_tool_re = re.compile(
+        r"(?:/usr/bin/|/opt/homebrew/bin/|/usr/local/bin/)(?:xcrun|xcodebuild|simctl|docker|gh|adb|agent-device|curl|wget|ssh|scp|rsync|nc)\\b"
+        r"|(?:/usr/bin/|/opt/homebrew/bin/|/usr/local/bin/)git\\s+(?:[^\\n]*\\b(?:clone|fetch|pull|push|ls-remote|submodule)\\b|-C\\b|--git-dir|--work-tree)"
+        r"|/Applications/Xcode"
+        r"|Library/Android"
+        r"|platform-tools/adb\\b"
+    )
+    if host_tool_re.search(cmd):
+        deny("direct host tool invocation outside sandbox shims")
+    for root in BLOCKED_ROOTS:
+        if root and root in cmd:
+            deny("accessing host checkout path outside sandbox")
+`,
+  );
+
+  const homeDir = os.homedir();
+  const denyRead = [
+    ...blockedRoots,
+    path.join(homeDir, "Library/Android"),
+    path.join(homeDir, ".ssh"),
+    path.join(homeDir, ".aws"),
+    path.join(homeDir, ".docker"),
+    path.join(homeDir, ".kube"),
+    path.join(homeDir, ".config/gh"),
+    path.join(homeDir, ".orbstack"),
+    path.join(homeDir, ".colima"),
+    path.join(homeDir, ".rd"),
+    path.join(homeDir, "Library/Containers/com.docker.docker"),
+    "/var/run/docker.sock",
+    path.join(homeDir, ".claude/projects"),
+    path.join(homeDir, ".codex"),
+  ];
+
+  const claudeSettingsPath = path.join(metaDir, "claude-settings.json");
+  const systemTmpDir = fs.realpathSync(os.tmpdir());
+  fs.writeFileSync(
+    claudeSettingsPath,
+    JSON.stringify(
+      {
+        permissions: {
+          allow: ["Bash", "Read", "Edit", "Write", "Glob", "Grep"],
+          deny: ["WebFetch", "WebSearch"],
+        },
+        sandbox: {
+          enabled: true,
+          autoAllowBashIfSandboxed: true,
+          allowUnsandboxedCommands: false,
+          filesystem: {
+            allowWrite: [realRootDir, systemTmpDir],
+            denyRead,
+          },
+          network: {
+            allowedDomains: [],
+          },
+        },
+        hooks: {
+          PreToolUse: [
+            {
+              matcher: "Bash|Read|Edit|Write|Glob|Grep|NotebookEdit",
+              hooks: [
+                {
+                  type: "command",
+                  command: `/usr/bin/python3 ${guardPath}`,
+                },
+              ],
+            },
+          ],
+        },
+      },
+      null,
+      2,
+    ),
+  );
+
   return {
-    rootDir,
+    rootDir: realRootDir,
     repoDir,
     workDir,
     metaDir,
     binDir,
     nixBinDir,
     toolLogPath,
+    claudeSettingsPath,
     env,
     cleanup: () => {
       try {
-        fs.rmSync(rootDir, { recursive: true, force: true });
+        fs.rmSync(realRootDir, { recursive: true, force: true });
       } catch {
         // ignore
       }
