@@ -40,7 +40,7 @@ struct CrossPlatformBackupTests {
             try await wallet.ensureOpen(mnemonic: fixture.input.mnemonic, appVersion: "cross-backup")
             let restored = try #require(try await wallet.summary())
             #expect(restored.fingerprint == fixture.expected.fingerprint)
-            #expect(restored.movementCount == fixture.expected.movements)
+            #expect(try await wallet.movements().count == fixture.expected.movements)
             #expect(try await wallet.transactionHistory().isEmpty)
             #expect(restored.balance.details == fixture.expected.balance)
             try await wallet.close()

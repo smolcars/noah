@@ -48,7 +48,7 @@ class FundedCrossPlatformBackupTest {
 
     private suspend fun state(session: WalletSession) = buildJsonObject {
         val summary = session.summary()!!
-        put("fingerprint", summary.fingerprint); put("movements", summary.movementCount)
+        put("fingerprint", summary.fingerprint); put("movements", session.movements().size)
         put("balance", Json.encodeToJsonElement(ListSerializer(WalletBalance.Detail.serializer()), summary.balance.details))
         put("history", buildJsonArray {
             session.transactionHistory().sortedBy { it.id }.forEach { row -> add(buildJsonObject {
@@ -140,7 +140,7 @@ class FundedCrossPlatformBackupTest {
             request("onchain", buildJsonObject { put("address", source.receiveRequest().onchainAddress) })
             fund(source)
             val funded = source.summary()!!
-            check(funded.movementCount >= 2 && funded.balance.onchain.confirmed == 10_000uL)
+            check(source.movements().size >= 2 && funded.balance.onchain.confirmed == 10_000uL)
             val before = state(source)
             ServerClient.make(base).use { client ->
                 val export = BackupService(source, client, { phrase }, ScratchSpace(File(root, "scratch")))

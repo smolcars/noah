@@ -29,7 +29,6 @@ class LaunchPreviewTest {
     private fun summary(sats: ULong) = WalletSession.Summary(
         Network.REGTEST, "fixture",
         WalletBalance(WalletBalance.Ark(sats, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u), WalletBalance.Onchain(0u, 0u, 0u)),
-        1,
     )
 
     @Test fun launchPreviewHandsOffToSummaryWithoutBlankingBalance() = runBlocking {

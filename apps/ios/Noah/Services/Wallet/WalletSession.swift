@@ -157,7 +157,6 @@ actor WalletSession {
         let network: Network
         let fingerprint: String
         let balance: WalletBalance
-        let movementCount: Int
 
         var spendableSats: UInt64 { balance.ark.spendable }
     }
@@ -557,8 +556,7 @@ extension WalletSession {
             return Summary(
                 network: try await wallet.network(),
                 fingerprint: wallet.fingerprint(),
-                balance: try await Self.balance(handles),
-                movementCount: try await wallet.history().count)
+                balance: try await Self.balance(handles))
         }
     }
 

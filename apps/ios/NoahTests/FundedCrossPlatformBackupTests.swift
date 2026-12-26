@@ -39,7 +39,7 @@ struct FundedCrossPlatformBackupTests {
             if let fee = row.offchainFeeSat { result["fee"] = fee }
             return result
         }
-        return ["fingerprint": summary.fingerprint, "movements": summary.movementCount,
+        return ["fingerprint": summary.fingerprint, "movements": try await session.movements().count,
                 "balance": try JSONSerialization.jsonObject(with: JSONEncoder().encode(summary.balance.details)), "history": history]
     }
 
@@ -76,7 +76,8 @@ struct FundedCrossPlatformBackupTests {
                     _ = try await request("paid")
                 }
                 let funded = try #require(try await session.summary())
-                try #require(funded.movementCount >= 2 && funded.balance.onchain.confirmed == 10_000)
+                let movements = try await session.movements().count
+                try #require(movements >= 2 && funded.balance.onchain.confirmed == 10_000)
                 let before = try await state(session)
                 let service = BackupService(session: session, client: Client(serverURL: base, transport: URLSessionTransport()),
                                             readMnemonic: { phrase }, scratch: ScratchSpace(root: root.appending(path: "scratch")))
