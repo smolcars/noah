@@ -19,6 +19,13 @@
     <uses-permission android:name="android.permission.NFC" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
+    <!-- Settings' Lightning links row names the app that opens them (package visibility, Android 11+). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="lightning" />
+        </intent>
+    </queries>
     <application
         android:name=".NoahApplication"
         android:label="@string/app_name"
@@ -78,17 +85,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- OS deep links (deep-links.md). Scheme matching is case-sensitive, so BIP-21's uppercase QR forms are listed too. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="bitcoin" />
-                <data android:scheme="BITCOIN" tools:ignore="AppLinkUrlError" />
-                <data android:scheme="lightning" />
-                <data android:scheme="LIGHTNING" tools:ignore="AppLinkUrlError" />
-                <data android:scheme="lnurlp" />
-                <data android:scheme="LNURLP" tools:ignore="AppLinkUrlError" />
                 <data android:scheme="noahwallet" />
                 <data android:scheme="NOAHWALLET" tools:ignore="AppLinkUrlError" />
             </intent-filter>
@@ -109,6 +109,38 @@
             </intent-filter>
             <!-- Receive, Scan and Send on a long press of the icon; each flavor's res/xml/shortcuts.xml names its own package. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+        <!-- Generic payment links open a sheet over their caller, independently of Noah's main task. -->
+        <activity
+            android:name="com.noahwallet.PaymentActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:configChanges="uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/PaymentSheetTheme">
+            <!-- Scheme matching is case-sensitive, including BIP-21's uppercase QR forms. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="bitcoin" />
+                <data android:scheme="BITCOIN" tools:ignore="AppLinkUrlError" />
+                <data android:scheme="lnurlp" />
+                <data android:scheme="LNURLP" tools:ignore="AppLinkUrlError" />
+            </intent-filter>
+            <!-- Android's chooser keeps the first app ever picked for a scheme as its "last chosen" and never replaces it, so
+                 Always stays out of Noah's reach. Matching the whole scheme-specific part makes this a closer match than a
+                 scheme-only filter, and Android then sets aside choices recorded at scheme level and asks afresh. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lightning" />
+                <data android:scheme="LIGHTNING" tools:ignore="AppLinkUrlError" />
+                <data android:sspPattern=".*" />
+            </intent-filter>
         </activity>
         <!-- Static shortcuts always clear the task; this passes their route on as a widget tap does, from a task of its own. -->
         <activity

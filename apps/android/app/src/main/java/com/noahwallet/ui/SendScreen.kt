@@ -37,10 +37,7 @@ import kotlinx.serialization.json.JsonObject
 @Composable
 fun SendScreen(app: AppModel, tabBar: (Boolean) -> Unit = {}, onDone: () -> Unit) {
     val context = LocalContext.current
-    val presentation = viewModel<SendPresentation>(key = "send-presentation") { SendPresentation(SendModel(SendRuntime.shared(context).controller,
-        BuildConfig.APP_VARIANT, app.session::resolveSendRecipient, app.session::quoteSend, app.session::discardSend,
-        offerAmount = app.session::sendOfferAmount, payerIdentity = { LnurlPayerIdentity.stored(app.settings) },
-        arkDestination = app.session::sendArkDestination)) }
+    val presentation = viewModel<SendPresentation>(key = "send-presentation") { SendPresentation(sendModel(app, context)) }
     val model = presentation.model
     val controller = model.controller
     val scope = presentation.viewModelScope
@@ -92,9 +89,15 @@ private suspend fun refreshSend(app: AppModel, presentation: SendPresentation) {
     controller.checkStatus()
 }
 
+/** Send's model wired to the wallet, for Send and the payment sheet alike. */
+internal fun sendModel(app: AppModel, context: android.content.Context) = SendModel(SendRuntime.shared(context).controller,
+    BuildConfig.APP_VARIANT, app.session::resolveSendRecipient, app.session::quoteSend, app.session::discardSend,
+    offerAmount = app.session::sendOfferAmount, payerIdentity = { LnurlPayerIdentity.stored(app.settings) },
+    arkDestination = app.session::sendArkDestination)
+
 /** What Send reads from the app as it changes: balances, currency and price, a repeat or scanned payment, and suggestions. */
 @Composable
-private fun SendInputs(app: AppModel, presentation: SendPresentation, closeScanner: () -> Unit) {
+internal fun SendInputs(app: AppModel, presentation: SendPresentation, closeScanner: () -> Unit) {
     val model = presentation.model
     val controller = model.controller
     val focus = LocalFocusManager.current
@@ -162,7 +165,7 @@ private suspend fun suggestRecipients(app: AppModel, model: SendModel) {
 
 /** Pausing drops an unsent review, stopping closes the scanner, and leaving Send resets it (never mid-payment). */
 @Composable
-private fun SendLifecycle(presentation: SendPresentation, closeScanner: () -> Unit) {
+internal fun SendLifecycle(presentation: SendPresentation, closeScanner: () -> Unit) {
     val model = presentation.model
     val activity = requireNotNull(LocalActivity.current)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -181,7 +184,7 @@ private fun SendLifecycle(presentation: SendPresentation, closeScanner: () -> Un
 
 /** A prepared review expires with its quote: back to the recipient, with the reason. */
 @Composable
-private fun ReviewExpiry(model: SendModel) {
+internal fun ReviewExpiry(model: SendModel) {
     val quote = model.quote
     if (model.showReview && quote != null && !model.controller.locked) LaunchedEffect(quote) {
         quote.prepared?.let { prepared ->
@@ -199,7 +202,7 @@ private fun ReviewExpiry(model: SendModel) {
  * leaving the tab and recreating the activity (the pacing lives in the presentation). Check status stays immediate.
  */
 @Composable
-private fun SendAutoRefresh(app: AppModel, presentation: SendPresentation) {
+internal fun SendAutoRefresh(app: AppModel, presentation: SendPresentation) {
     val controller = presentation.model.controller
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val txid = controller.attempt?.receipt?.txid
@@ -251,7 +254,7 @@ private fun sendHidesBar(model: SendModel): Boolean {
         !(controller.state == SendController.State.uncertain && controller.attempt?.existingLightning == null && controller.attempt?.pending == null)
 }
 
-private fun sendEnv(app: AppModel, tip: Long?, refund: SendRefund?, estimates: Map<SendRail, Long>): SendEnv {
+internal fun sendEnv(app: AppModel, tip: Long?, refund: SendRefund?, estimates: Map<SendRail, Long>): SendEnv {
     val locale = java.util.Locale.forLanguageTag(app.localeIdentifier)
     val address = app.server.state.lightningAddress
     val pendingRound = app.summary?.balance?.let { balance ->
@@ -306,6 +309,8 @@ internal class SendPresentation(val model: SendModel) : ViewModel() {
     var motion by mutableStateOf<SendMotion?>(null)
     /** True until the submission's job returns: until then an uncertain state is still being reconciled. */
     var submitting by mutableStateOf(false)
+    /** The journaled attempt this presentation submitted; a different window's result cannot close this sheet. */
+    var submittedAttemptAt by mutableStateOf<Long?>(null)
     /** The motion time whose haptics have already played, so a recreation never repeats them. */
     var hapticsAt = 0L
     /** The amount typed before a recipient (an invoice) set its own, for the review's note. */
@@ -324,7 +329,11 @@ internal class SendPresentation(val model: SendModel) : ViewModel() {
         motion = SendMotion(SendRoute.of(payment), SystemClock.elapsedRealtime())
         hapticsAt = 0L
         submitting = true
-        viewModelScope.launch { try { job.await() } catch (_: Exception) { } finally { submitting = false } }
+        submittedAttemptAt = null
+        viewModelScope.launch { try { job.await() } catch (_: Exception) { } finally {
+            submittedAttemptAt = controller.attempt?.takeIf { it.payment == payment && it.quote == quote }?.startedAt
+            submitting = false
+        } }
         return true
     }
     /** Tap to pay on screen: opened to wait for their phone, or by a request read while Amount or To was showing. */

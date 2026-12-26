@@ -301,7 +301,7 @@ internal fun SendApproval(presentation: SendPresentation, payment: SendPayment, 
     }
 }
 
-private fun SendPayment.rail() = when (SendRoute.of(this)) { SendRoute.ark -> SendRail.ark; SendRoute.lightning -> SendRail.lightning
+internal fun SendPayment.rail() = when (SendRoute.of(this)) { SendRoute.ark -> SendRail.ark; SendRoute.lightning -> SendRail.lightning
     else -> SendRail.onchain }
 
 internal fun formatted(sats: Long, env: SendEnv) = BitcoinAmount.format(sats, env.unit, env.locale)
@@ -575,17 +575,19 @@ private fun AmountNotes(model: SendModel, env: SendEnv) {
     listOfNotNull(env.pendingRound, request).forEach {
         Text(it, Modifier.fillMaxWidth().padding(top = 10.dp), style = SendType.small, color = palette.muted, textAlign = TextAlign.Center)
     }
-    // An amount outside an LNURL-pay recipient's limits names the limit it broke.
-    val limitError = model.brokenLimit?.let { (below, sats) ->
-        val limit = formatted(sats, env)
-        if (below) tr("This recipient accepts at least {amount}.", limit) else tr("This recipient accepts at most {amount}.", limit)
-    }
-    model.error?.let { ErrorLine(it, model, limitError) }
+    model.error?.let { ErrorLine(it, model, limitError(model, env)) }
+}
+
+/** An amount outside an LNURL-pay recipient's limits names the limit it broke. */
+@Composable
+internal fun limitError(model: SendModel, env: SendEnv): String? = model.brokenLimit?.let { (below, sats) ->
+    val limit = formatted(sats, env)
+    if (below) tr("This recipient accepts at least {amount}.", limit) else tr("This recipient accepts at most {amount}.", limit)
 }
 
 /** An LNURL-pay recipient's limits worth knowing before Next ([com.noahwallet.send.SendRecipientRoute.shownLimits]). */
 @Composable
-private fun limitsLine(model: SendModel, env: SendEnv): String? {
+internal fun limitsLine(model: SendModel, env: SendEnv): String? {
     val (min, max) = model.matchingRoute?.shownLimits(maxOf(model.arkBalance, model.onchainBalance)) ?: return null
     return when {
         min != null && max != null -> tr("Between {min} and {max}", formatted(min, env), formatted(max, env))
@@ -617,7 +619,7 @@ private fun AutoFit(content: @Composable () -> Unit) {
 private fun Modifier.clickableNoRipple(onClick: () -> Unit) = clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
 
 @Composable
-private fun ErrorLine(text: String, model: SendModel? = null, shown: String? = null) {
+internal fun ErrorLine(text: String, model: SendModel? = null, shown: String? = null) {
     val context = LocalContext.current
     // A wrong network says so plainly; the parser's own wording ("expected regtest, got mainnet") stays in its error.
     val wrongNetwork = wrongNetwork(model?.destinationError)
@@ -698,12 +700,16 @@ private fun WrongNetworkNote(shown: Boolean) {
 @Composable
 private fun RecipientNote(model: SendModel) {
     val route = model.matchingRoute ?: return
-    if (route.commentAllowed > 0) {
-        NoteField(model.comment, { model.comment = it }, route.commentAllowed, !model.busy)
-        if (model.noteSendsOverLightning) {
-            Text(tr("Adding a note will send this payment over Lightning."), Modifier.padding(top = 8.dp), style = SendType.small,
-                color = LocalPalette.current.muted)
-        }
+    if (route.commentAllowed > 0) NoteField(model.comment, { model.comment = it }, route.commentAllowed, !model.busy)
+    RecipientNotices(model)
+}
+
+/** Under the note: when the note takes Ark away, and what Noah will share with the address as LUD-18 payer data. */
+@Composable
+internal fun RecipientNotices(model: SendModel) {
+    if (model.noteSendsOverLightning) {
+        Text(tr("Adding a note will send this payment over Lightning."), Modifier.padding(top = 8.dp), style = SendType.small,
+            color = LocalPalette.current.muted)
     }
     val notice = when (model.payerShare) {
         LnurlPayerData.Share.nameAndAddress -> tr("Your name and Lightning address will be shared with this recipient.")
@@ -786,7 +792,7 @@ private fun NoteField(value: String, onValue: (String) -> Unit, limit: Int, enab
 
 // Method and balance
 
-private fun railIcon(rail: SendRail) = when (rail) { SendRail.ark -> SendIcons.ark; SendRail.lightning -> HomeIcons.lightning
+internal fun railIcon(rail: SendRail) = when (rail) { SendRail.ark -> SendIcons.ark; SendRail.lightning -> HomeIcons.lightning
     SendRail.onchain -> HomeIcons.chain }
 
 /** A card's line: the SDK's fee estimate, labelled as one; without an estimate, just the timing (never a zero fee). */
@@ -1028,7 +1034,7 @@ internal fun arrives(rail: SendRail, source: SendSource?, needed: Long): Pair<St
 
 /** At most one line of fine print, today's notes first: checkpoint, invoice amount, sweep, estimate. [model] is null for a recurring approval (no typed amount). */
 @Composable
-private fun reviewNote(model: SendModel?, quote: SendQuote?, env: SendEnv, typedBefore: Long?): String? = when {
+internal fun reviewNote(model: SendModel?, quote: SendQuote?, env: SendEnv, typedBefore: Long?): String? = when {
     quote?.checkpoint != null -> tr("An existing Lightning payment will be checked. No new payment will be created.")
     model?.parsed?.amount != null && typedBefore != null && typedBefore > 0 && typedBefore != quote?.amount ->
         tr("The invoice sets the amount to {amount}", formatted(model.parsed.amount!!.toLong(), env))
@@ -1150,7 +1156,7 @@ private fun LongWait(live: SendMotion?, shown: SendEnding?, route: SendRoute) {
 
 /** The result fades and rises in once it's shown (at once when it already was). */
 @Composable
-private fun rememberResultReveal(resultShown: Boolean, reduceMotion: Boolean): Animatable<Float, AnimationVector1D> {
+internal fun rememberResultReveal(resultShown: Boolean, reduceMotion: Boolean): Animatable<Float, AnimationVector1D> {
     val show = remember { Animatable(if (resultShown) 1f else 0f) }
     LaunchedEffect(resultShown) { if (resultShown) show.animateTo(1f, if (reduceMotion) tween(180) else NoahTokens.Motion.snappy()) }
     return show
@@ -1158,7 +1164,7 @@ private fun rememberResultReveal(resultShown: Boolean, reduceMotion: Boolean): A
 
 /** "Sending ₿X" until a result is [shown], then the result's title. */
 @Composable
-private fun sendingTitle(shown: SendEnding?, amount: Long, receipt: SendReceipt?, env: SendEnv): String =
+internal fun sendingTitle(shown: SendEnding?, amount: Long, receipt: SendReceipt?, env: SendEnv): String =
     if (shown == null || shown == SendEnding.sending) tr("Sending {amount}", formatted(amount, env)) else resultTitle(shown, amount, receipt, env)
 
 private fun stageHeight(pose: OnboardingPose): Dp = when (pose) {
@@ -1183,7 +1189,7 @@ private fun SendingPicture(who: SendWho, payment: SendPayment?, env: SendEnv, mo
 
 /** Haptics fire once per moment, only while the motion is [live]; checked every 100 ms, so moments inside a phase land on time. */
 @Composable
-private fun MotionHaptics(presentation: SendPresentation, live: SendMotion?, started: List<SendTimeline.Started>, elapsed: Long) {
+internal fun MotionHaptics(presentation: SendPresentation, live: SendMotion?, started: List<SendTimeline.Started>, elapsed: Long) {
     val haptics = rememberHaptics()
     LaunchedEffect(elapsed / 100, live) {
         if (live == null) return@LaunchedEffect
@@ -1194,15 +1200,15 @@ private fun MotionHaptics(presentation: SendPresentation, live: SendMotion?, sta
     }
 }
 
-private fun sentTo(payment: SendPayment?, env: SendEnv): SendWho =
+internal fun sentTo(payment: SendPayment?, env: SendEnv): SendWho =
     payment?.let { SendWhoRules.of(it.destination, it.method, env.ownDomain) } ?: SendWho("")
 
 /** The wallet's tip, never below the block the payment confirmed in. */
-private fun shownTip(tip: Long?, confirmedAt: Long?): Long? = tip?.let { current -> confirmedAt?.let { maxOf(current, it) } ?: current } ?: confirmedAt
+internal fun shownTip(tip: Long?, confirmedAt: Long?): Long? = tip?.let { current -> confirmedAt?.let { maxOf(current, it) } ?: current } ?: confirmedAt
 
 /** Ticks each frame until the picture is still; a new milestone (a new motion) starts it again. */
 @Composable
-private fun rememberSendClock(live: SendMotion?, waitingForBlock: Boolean, reduceMotion: Boolean): State<Long> =
+internal fun rememberSendClock(live: SendMotion?, waitingForBlock: Boolean, reduceMotion: Boolean): State<Long> =
     produceState(live?.let { SystemClock.elapsedRealtime() - it.startedAt } ?: Long.MAX_VALUE / 4, live, waitingForBlock, reduceMotion) {
         if (live == null) return@produceState
         val quiet = SendTimeline.quietAt(live, reduceMotion, waitingForBlock)
@@ -1214,13 +1220,13 @@ private fun rememberSendClock(live: SendMotion?, waitingForBlock: Boolean, reduc
     }
 
 /** The amount the screen names: the receipt's settled amount, else the existing payment's, the quote's or the payment's. */
-private fun sentAmount(receipt: SendReceipt?, attempt: SendAttempt?, payment: SendPayment?): Long =
+internal fun sentAmount(receipt: SendReceipt?, attempt: SendAttempt?, payment: SendPayment?): Long =
     receipt?.takeIf { it.amount > 0 && !it.amountIsPending }?.amount ?: attempt?.existingLightning?.amount ?: attempt?.quote?.amount
         ?: payment?.amount ?: 0
 
 /** A block confirming while you watch: light, and success once it has all its confirmations. */
 @Composable
-private fun ConfirmationHaptics(attempt: SendAttempt?, confirmations: Long, needed: Long, live: Boolean) {
+internal fun ConfirmationHaptics(attempt: SendAttempt?, confirmations: Long, needed: Long, live: Boolean) {
     val haptics = rememberHaptics()
     var seenConfirmations by remember(attempt?.startedAt) { mutableStateOf<Long?>(null) }
     LaunchedEffect(confirmations) {
@@ -1231,14 +1237,14 @@ private fun ConfirmationHaptics(attempt: SendAttempt?, confirmations: Long, need
 }
 
 @Composable
-private fun phaseText(phase: PhaseLine): String {
+internal fun phaseText(phase: PhaseLine): String {
     val text = if (phase.argument != null) tr(phase.source, phase.argument) else tr(phase.source)
     return phase.suffix?.let { (n, total) -> text + " · " + tr("{n} of {total}", n.toString(), total.toString()) } ?: text
 }
 
 /** Done or Close under a shown result ([ending] is null until then). */
 @Composable
-private fun SendingFoot(ending: SendEnding?, receipt: SendReceipt?, controller: SendController, actions: SendActions,
+internal fun SendingFoot(ending: SendEnding?, receipt: SendReceipt?, controller: SendController, actions: SendActions,
     show: Animatable<Float, AnimationVector1D>) {
     val haptics = rememberHaptics()
     val doneShown = ending in setOf(SendEnding.arkSent, SendEnding.lightningSent, SendEnding.chainSent, SendEnding.refunded,
@@ -1281,7 +1287,7 @@ internal fun staticMilestones(ending: SendEnding?, broadcastPending: Boolean = f
 }
 
 @Composable
-private fun resultTitle(ending: SendEnding, amount: Long, receipt: SendReceipt?, env: SendEnv): String = when (ending) {
+internal fun resultTitle(ending: SendEnding, amount: Long, receipt: SendReceipt?, env: SendEnv): String = when (ending) {
     SendEnding.sending -> tr("Sending {amount}", formatted(amount, env))
     SendEnding.arkSent, SendEnding.lightningSent, SendEnding.chainSent ->
         if (receipt?.amountIsPending == true || receipt?.broadcastRetryPending == true) tr("Payment submitted") else tr("Sent {amount}", formatted(amount, env))
@@ -1318,7 +1324,7 @@ internal fun ResultArea(ending: SendEnding, controller: SendController, attempt:
 }
 
 @Composable
-private fun resultLine(ending: SendEnding, attempt: SendAttempt?, receipt: SendReceipt?, amount: String, who: SendWho, env: SendEnv): String? = when (ending) {
+internal fun resultLine(ending: SendEnding, attempt: SendAttempt?, receipt: SendReceipt?, amount: String, who: SendWho, env: SendEnv): String? = when (ending) {
     SendEnding.arkSent -> if ((attempt?.quote?.fee ?: 0L) == 0L) tr("It arrived instantly. Ark sends are free.") else null
     SendEnding.lightningSent -> if (receipt != null && attempt != null &&
         SendSuccessDetails(receipt, attempt.payment, env.history, java.util.Date(attempt.startedAt)).proof != null)

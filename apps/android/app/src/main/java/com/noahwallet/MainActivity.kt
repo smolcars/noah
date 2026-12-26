@@ -28,7 +28,17 @@ import kotlinx.coroutines.*
 @Suppress("DEPRECATION")
 private val closeSystemDialogs = Intent.ACTION_CLOSE_SYSTEM_DIALOGS
 
-class MainActivity : FragmentActivity() {
+open class MainActivity : FragmentActivity() {
+    companion object {
+        // The payment sheet can overlap the main activity. Only the last stopped window backgrounds the wallet.
+        private val startedActivities = mutableSetOf<MainActivity>()
+    }
+
+    @androidx.compose.runtime.Composable
+    protected open fun AppContent(current: AppModel) {
+        WindowFollowsTheme()
+        LaunchGateView(current)
+    }
     private var credentialRequestCode: Int? = null
     private var model: AppModel? = null
     private val links: com.noahwallet.ui.PaymentLinks by viewModels()
@@ -73,14 +83,18 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStart() {
+        startedActivities.add(this)
         com.noahwallet.services.background.PeriodicExecution.foreground(true)
         com.noahwallet.services.background.SendPendingNotifications.clear(this)
         super.onStart()
     }
 
     override fun onStop() {
-        com.noahwallet.services.background.PeriodicExecution.foreground(false)
-        model?.services?.stopMailboxProcessor()
+        startedActivities.remove(this)
+        if (startedActivities.isEmpty()) {
+            com.noahwallet.services.background.PeriodicExecution.foreground(false)
+            model?.services?.stopMailboxProcessor()
+        }
         if (model == null && !isChangingConfigurations) invalidatedBeforeReady = true
         super.onStop()
     }
@@ -126,8 +140,7 @@ class MainActivity : FragmentActivity() {
             setContent {
                 com.noahwallet.localization.LocalizedContent(current.localeIdentifier) {
                     NoahTheme(current.appearance) {
-                        WindowFollowsTheme()
-                        Box(Modifier.semantics { testTagsAsResourceId = true }) { LaunchGateView(current) }
+                        Box(Modifier.semantics { testTagsAsResourceId = true }) { AppContent(current) }
                     }
                 }
             }

@@ -38,7 +38,31 @@ A tag holding one of these links, or a phone showing Noah's Receive, opens Noah 
 ## Copy
 The only new string is "Finish the current payment before opening another payment request." It uses the same English on both platforms. Hand-translate it into es, ja, ko and sv in `apps/i18n/<locale>/native.json`. Then run `bun apps/tools/translations.mjs extract`, then `bun apps/tools/translations.mjs`, then `--check`. Never run `translate`.
 
+## Payment sheet (Android only)
+
+Generic `bitcoin:`, `lightning:` and `lnurlp:` links (including their uppercase forms) open `PaymentActivity`, a small sheet over the app that opened them. It has a translucent window and a task of its own with no affinity, so Noah's main task stays behind the caller. `noahwallet:` links, NFC tags, shared text, the launcher, widgets and Noah's own intents still open the main app. iOS has no equivalent: a link opens the app.
+
+The sheet is short and sized to its content. It never shows Send's screens or an editable recipient. It reads the request at once (an LNURL is fetched) and drives Send's own `SendModel`, controller and journal:
+
+- A request with its own amount goes straight to a summary: who (Lightning address, the LNURL's site, or the request kind, with its `text/plain` description), amount, Via, fee, total and Hold to send.
+- An LNURL-pay endpoint that allows one whole-sats amount gets no amount entry, as in Send: the amount is shown as set by the request, and the sheet asks only for the note (if one is allowed) or goes straight to the summary.
+- Any other request without an amount asks for one in sats. A Lightning address that takes a comment also gets an optional note. Send's limits line, the available balance and Send's limit errors are shown, and Review prepares the same summary.
+- The recommended method is chosen automatically, and so is the Ark balance when both balances can pay on-chain.
+- Paying shows Send's stage, phase lines and haptics, scaled to the sheet.
+- A request Noah can't read offers only Close. A failed lookup or quote shows its reason (a service's own refusal included) and offers Try again.
+
+The sheet keeps the launch and app-lock gates. A settled gate offers to open Noah without forwarding the payment; the user can return and tap the request again once the wallet is ready. A second link cannot replace an accepted request, and reviews in either Noah window block a new request. Rotation retains the in-memory request; process restoration drops it. No payment URI is stored in saved state. The wallet goes to the background only when both windows have stopped.
+
+Only a successful payment submitted by this sheet closes it automatically, 1.5 s after Send's stage shows its result and once its journal is acknowledged. An uncertain, failed, already-paid or not-yet-broadcast result stays visible. Closing an unresolved result leaves the process-owned payment and journal intact. On-chain success here means broadcast, not confirmation.
+
+Device checks JVM tests can't make: returning to the browser with Noah cold and already in Recents, rotation and process death, locked wallets (including the device-credential fallback), amountless requests, rejected second requests, live regtest success, pending and error outcomes, light and dark themes, small screens and keyboard entry.
+
+### Lightning links
+
+Settings → Lightning links shows which app opens `lightning:` links and leads to Android's chooser, whose Always is the only way to make Noah the default for a custom scheme. Android 16 (seen on a Pixel and the emulator) never replaces a "last chosen" entry: the first app ever picked from the chooser stays at its top for good, and Always is offered only for that app. So `lightning:` has its own filter with `sspPattern=".*"`. It is a closer match than a scheme-only filter (0x580000 vs 0x200000), and Android only honours recorded choices made at the closest match level. The chooser then lists every app with none on top, the user picks Noah and taps Always, and the default covers every `lightning:` link a browser sends. Two limits: the default covers the lowercase scheme only, so `LIGHTNING:` links still show the chooser; and Android drops an Always default when another app that handles the scheme is installed. Noah's choice is then kept as "last chosen", so the chooser offers Always next to Noah.
+
 ## Testing
+
 - **Unit:**
   - each scheme reaches the same route as a scanned string;
   - the uppercase forms;

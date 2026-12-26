@@ -321,6 +321,24 @@
     "Opening Send.": "pending (voice-assistants.md, Replies): Gemini's AppFunction replies landed on Android first; iOS's Siri replies use the same English, so remove this entry when they land",
     "Unlock your device and try again.": "pending (voice-assistants.md, Replies): Gemini's AppFunction replies landed on Android first; iOS's Siri replies use the same English, so remove this entry when they land",
     "Noah's wallet isn't ready. Open Noah and try again.": "pending (voice-assistants.md, Replies): Gemini's AppFunction replies landed on Android first; iOS's Siri replies use the same English, so remove this entry when they land",
-    "The amount must be at least one sat.": "pending (voice-assistants.md, Replies): Gemini's AppFunction replies landed on Android first; iOS's Siri replies use the same English, so remove this entry when they land"
+    "The amount must be at least one sat.": "pending (voice-assistants.md, Replies): Gemini's AppFunction replies landed on Android first; iOS's Siri replies use the same English, so remove this entry when they land",
+    "Pay with Noah": "platform: Android's payment sheet over the app that opened a payment link (deep-links.md); iOS opens links in the app",
+    "Reading payment request…": "platform: Android's payment sheet over the app that opened a payment link (deep-links.md); iOS opens links in the app",
+    "Add a note (optional)": "platform: Android's payment sheet over the app that opened a payment link (deep-links.md); iOS opens links in the app",
+    "Noah can't pay this request": "platform: Android's payment sheet over the app that opened a payment link (deep-links.md); iOS opens links in the app",
+    "Lightning payment": "platform: Android's payment sheet over the app that opened a payment link (deep-links.md); iOS opens links in the app",
+    "Noah now opens Lightning links.": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default",
+    "Noah opens Lightning links.": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default",
+    "Lightning links": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default",
+    "Ask each time": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default",
+    "{app} opens Lightning links": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default",
+    "One more step": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default",
+    "Open Lightning links in Noah": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default",
+    "To use Noah, open {app}'s settings, tap Open by default, then Clear default preferences. Then come back here.": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default",
+    "Tap Choose Noah again. At the top, next to Open with Noah, tap Always.": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default",
+    "Tap Choose Noah, pick Noah from the list, then tap Always.": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default",
+    "Open {app} settings": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default",
+    "Choose Noah": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default",
+    "Not now": "platform: Settings → Lightning links, making Noah Android's default app for lightning: links (deep-links.md); iOS lets the user pick no default"
   }
 }

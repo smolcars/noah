@@ -865,6 +865,42 @@
         }
       }
     },
+    "Add a note (optional)": {
+      "comment": "GT gt_6bb0c6b359378058; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a note (optional)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a note (optional)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a note (optional)"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a note (optional)"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a note (optional)"
+          }
+        }
+      }
+    },
     "Add about {amount} on-chain first. Each exit transaction’s fee comes from there.": {
       "comment": "GT gt_cbad6124846a30ad; arguments: amount",
       "extractionState": "manual",
@@ -3477,6 +3513,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fråga Siri om din plånbok när enheten är upplåst. Siri skickar aldrig pengar."
+          }
+        }
+      }
+    },
+    "Ask each time": {
+      "comment": "GT gt_3be0feca7417d031; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask each time"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask each time"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask each time"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask each time"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask each time"
           }
         }
       }
@@ -7653,6 +7725,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Välj"
+          }
+        }
+      }
+    },
+    "Choose Noah": {
+      "comment": "GT gt_c93de01239fc9322; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Noah"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Noah"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Noah"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Noah"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Noah"
           }
         }
       }
@@ -24037,6 +24145,42 @@
         }
       }
     },
+    "Lightning links": {
+      "comment": "GT gt_edf7bca7650048cf; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning links"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning links"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning links"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning links"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning links"
+          }
+        }
+      }
+    },
     "Lightning offer": {
       "comment": "GT gt_ca7eb2b925786eb2; arguments: none",
       "extractionState": "manual",
@@ -24069,6 +24213,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lightning-erbjudande"
+          }
+        }
+      }
+    },
+    "Lightning payment": {
+      "comment": "GT gt_3e0d707508995333; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning payment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning payment"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning payment"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning payment"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lightning payment"
           }
         }
       }
@@ -29305,6 +29485,42 @@
         }
       }
     },
+    "Noah can't pay this request": {
+      "comment": "GT gt_164bf72cb37c093a; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah can't pay this request"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah can't pay this request"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah can't pay this request"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah can't pay this request"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah can't pay this request"
+          }
+        }
+      }
+    },
     "Noah can't read its secure storage yet. Unlock your device to continue.": {
       "comment": "GT gt_966bc2f318542271; arguments: none",
       "extractionState": "manual",
@@ -30313,6 +30529,78 @@
         }
       }
     },
+    "Noah now opens Lightning links.": {
+      "comment": "GT gt_5cf827c7ba630ca7; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah now opens Lightning links."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah now opens Lightning links."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah now opens Lightning links."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah now opens Lightning links."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah now opens Lightning links."
+          }
+        }
+      }
+    },
+    "Noah opens Lightning links.": {
+      "comment": "GT gt_4d41cf85fede884e; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah opens Lightning links."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah opens Lightning links."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah opens Lightning links."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah opens Lightning links."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah opens Lightning links."
+          }
+        }
+      }
+    },
     "Noah registers this wallet with the server again. Your wallet stays.": {
       "comment": "GT gt_08b28eee5b5a6d39; arguments: none",
       "extractionState": "manual",
@@ -30909,6 +31197,42 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Not now": {
+      "comment": "GT gt_a0e63d7c7125d29a; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
           }
         }
       }
@@ -32701,6 +33025,42 @@
         }
       }
     },
+    "One more step": {
+      "comment": "GT gt_7d9346b6ddeff765; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One more step"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One more step"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One more step"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One more step"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One more step"
+          }
+        }
+      }
+    },
     "One transaction per block: about ten minutes each.": {
       "comment": "GT gt_51795cf8f3fe4c84; arguments: none",
       "extractionState": "manual",
@@ -32841,6 +33201,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bara %1$@ tillgängligt"
+          }
+        }
+      }
+    },
+    "Open Lightning links in Noah": {
+      "comment": "GT gt_fb1380365fbac65c; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Lightning links in Noah"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Lightning links in Noah"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Lightning links in Noah"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Lightning links in Noah"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Lightning links in Noah"
           }
         }
       }
@@ -33129,6 +33525,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Öppna din plånbok innan du ändrar slutpunkten."
+          }
+        }
+      }
+    },
+    "Open {app} settings": {
+      "comment": "GT gt_3b4f3048f9224655; arguments: app",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %1$@ settings"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %1$@ settings"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %1$@ settings"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %1$@ settings"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %1$@ settings"
           }
         }
       }
@@ -34317,6 +34749,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Betala med"
+          }
+        }
+      }
+    },
+    "Pay with Noah": {
+      "comment": "GT gt_80784fde9347b16b; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pay with Noah"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pay with Noah"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pay with Noah"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pay with Noah"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pay with Noah"
           }
         }
       }
@@ -36369,6 +36837,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Råtransaktion"
+          }
+        }
+      }
+    },
+    "Reading payment request…": {
+      "comment": "GT gt_08384d8c9112a503; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading payment request…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading payment request…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading payment request…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading payment request…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading payment request…"
           }
         }
       }
@@ -46033,6 +46537,78 @@
         }
       }
     },
+    "Tap Choose Noah again. At the top, next to Open with Noah, tap Always.": {
+      "comment": "GT gt_13c1edbfc840aee0; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Choose Noah again. At the top, next to Open with Noah, tap Always."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Choose Noah again. At the top, next to Open with Noah, tap Always."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Choose Noah again. At the top, next to Open with Noah, tap Always."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Choose Noah again. At the top, next to Open with Noah, tap Always."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Choose Noah again. At the top, next to Open with Noah, tap Always."
+          }
+        }
+      }
+    },
+    "Tap Choose Noah, pick Noah from the list, then tap Always.": {
+      "comment": "GT gt_ffaa68b5b61ce242; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Choose Noah, pick Noah from the list, then tap Always."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Choose Noah, pick Noah from the list, then tap Always."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Choose Noah, pick Noah from the list, then tap Always."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Choose Noah, pick Noah from the list, then tap Always."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap Choose Noah, pick Noah from the list, then tap Always."
+          }
+        }
+      }
+    },
     "Tap to pay": {
       "comment": "GT gt_c1b6ab607ede57be; arguments: none",
       "extractionState": "manual",
@@ -50301,6 +50877,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Till"
+          }
+        }
+      }
+    },
+    "To use Noah, open {app}'s settings, tap Open by default, then Clear default preferences. Then come back here.": {
+      "comment": "GT gt_4269815cdfa2695d; arguments: app",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To use Noah, open %1$@'s settings, tap Open by default, then Clear default preferences. Then come back here."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To use Noah, open %1$@'s settings, tap Open by default, then Clear default preferences. Then come back here."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To use Noah, open %1$@'s settings, tap Open by default, then Clear default preferences. Then come back here."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To use Noah, open %1$@'s settings, tap Open by default, then Clear default preferences. Then come back here."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To use Noah, open %1$@'s settings, tap Open by default, then Clear default preferences. Then come back here."
           }
         }
       }
@@ -59373,6 +59985,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ · andel av %2$@ för %3$@ nöduttag"
+          }
+        }
+      }
+    },
+    "{app} opens Lightning links": {
+      "comment": "GT gt_d3435381a67cfade; arguments: app",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ opens Lightning links"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ opens Lightning links"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ opens Lightning links"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ opens Lightning links"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ opens Lightning links"
           }
         }
       }

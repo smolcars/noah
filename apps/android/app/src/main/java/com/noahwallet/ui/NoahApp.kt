@@ -182,7 +182,7 @@ private fun LinkDelivery(model: AppModel, links: PaymentLinks, nav: AppNavigator
 
 /** While the wallet is open and the app started: refresh it, keep backups due, and follow its history. */
 @Composable
-private fun WalletForeground(model: AppModel) {
+internal fun WalletForeground(model: AppModel) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val sessionRevision by model.session.walletChanges.collectAsState()
     val walletAvailable = model.open && !model.isWalletSuspended && model.session.isOpen
