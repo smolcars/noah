@@ -9,8 +9,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -70,7 +74,7 @@ internal fun PaymentSheet(app: AppModel, close: () -> Unit, openApp: () -> Unit)
 private fun PaymentSheetBody(app: AppModel, links: PaymentLinks, request: PaymentSheetRequest, step: LinkStep, close: () -> Unit, openApp: () -> Unit) {
     when {
         step == LinkStep.ignore || (links.blocked && !request.accepted) -> PaymentSheetUnavailable(links.blocked, openApp)
-        !request.accepted -> PaymentSheetLoading(Modifier.padding(horizontal = 24.dp))
+        !request.accepted -> PaymentSheetLoading(Modifier.then(LocalSheetFloor.current).padding(horizontal = 24.dp))
         else -> {
             WalletForeground(app)
             PaymentSheetPay(app, request, close)
@@ -93,10 +97,18 @@ private fun sheetStep(app: AppModel, route: LaunchRoute, ready: Boolean): LinkSt
         checking, app.launchState, app.error != null, app.isWalletSuspended)
 }
 
-/** A short sheet sized to its content; it scrolls only when the window can't fit it (small screens, large text). */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * A short sheet sized to its content; it scrolls only when the window can't fit it (small screens, large text). Each step
+ * keeps at least the tallest height the sheet has had ([LocalSheetFloor]), so it grows when a step needs more and never
+ * shrinks back while open.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun PaymentSheetFrame(canDismiss: Boolean, close: () -> Unit, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val floor = remember { SheetFloor(with(density) { PAYMENT_SHEET_FLOOR.roundToPx() }) }
+    val keyboard = WindowInsets.isImeVisible
+    SideEffect { floor.keyboard = keyboard }
     val currentCanDismiss by rememberUpdatedState(canDismiss)
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || currentCanDismiss })
@@ -112,18 +124,57 @@ internal fun PaymentSheetFrame(canDismiss: Boolean, close: () -> Unit, content: 
                             tint = if (canDismiss) palette.foreground else palette.muted)
                     }
                 }
-                Box(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) { content() }
+                Box(Modifier.fillMaxWidth().weight(1f, fill = false).layout { measurable, constraints ->
+                    floor.room = constraints.maxHeight
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                }.verticalScroll(rememberScrollState())) {
+                    CompositionLocalProvider(LocalSheetFloor provides floor.modifier, content = content)
+                }
             }
         }
     }
 }
 
+/**
+ * The sheet's starting height under its title: an amount step's or a short summary's (Via, Fee, Total), so most first steps
+ * fit without it changing.
+ */
+private val PAYMENT_SHEET_FLOOR = 392.dp
+
+/** The tallest the sheet's content has been, in pixels; it only rises. */
+@Stable
+private class SheetFloor(initial: Int) {
+    var height by mutableIntStateOf(initial)
+
+    /** The room the window gives the sheet's content (a short landscape window has little). */
+    var room by mutableIntStateOf(Constraints.Infinity)
+
+    /** With the keyboard up the sheet is only its content, so the keyboard and the sheet together cover as little as they can. */
+    var keyboard by mutableStateOf(false)
+
+    /**
+     * At least [height] tall, but never past [room] (the floor alone never makes the sheet scroll) nor with the [keyboard] up,
+     * raising [height] to what it measures.
+     */
+    val modifier: Modifier = Modifier.onSizeChanged { if (it.height > height) height = it.height }
+        .layout { measurable, constraints ->
+            val min = if (keyboard) constraints.minHeight else minOf(height, room).coerceIn(constraints.minHeight, constraints.maxHeight)
+            val placeable = measurable.measure(constraints.copy(minHeight = min))
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
+}
+
+/** The sheet's height floor for the root of each step: room past a step's own content goes above its buttons. */
+internal val LocalSheetFloor = staticCompositionLocalOf<Modifier> { Modifier }
+
 @Composable
 private fun PaymentSheetUnavailable(blocked: Boolean, openApp: () -> Unit) {
     val palette = LocalPalette.current
-    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
+    Column(Modifier.then(LocalSheetFloor.current).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
         Text(tr(if (blocked) PaymentLinks.blockedMessage else "Noah's wallet isn't ready. Open Noah and try again."),
             Modifier.padding(top = 4.dp, bottom = 20.dp), style = SendType.body, color = palette.foreground)
+        Spacer(Modifier.weight(1f))
         SendPill(tr("Open Noah to check"), Modifier.fillMaxWidth(), outlined = true, onClick = openApp)
     }
 }

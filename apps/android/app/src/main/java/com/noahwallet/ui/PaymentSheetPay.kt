@@ -1,9 +1,9 @@
 package com.noahwallet.ui
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -181,9 +182,10 @@ internal const val PAYMENT_SHEET_SUCCESS_MILLIS = 1_500L
 internal fun PaymentSheetContent(presentation: SendPresentation, env: SendEnv, actions: SendActions, close: () -> Unit) {
     val model = presentation.model
     PaymentSheetAdvance(presentation)
-    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp).animateContentSize()) {
+    // A step shorter than the sheet keeps its height; a taller one grows it at once (an animated resize slid the content up inside the sheet).
+    Column(Modifier.then(LocalSheetFloor.current).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
         when (model.sheetPhase()) {
-            PaymentSheetPhase.loading -> PaymentSheetLoading()
+            PaymentSheetPhase.loading -> PaymentSheetLoading(Modifier.weight(1f))
             PaymentSheetPhase.amount -> SheetAmount(presentation, env)
             PaymentSheetPhase.review -> SheetReview(presentation, env)
             PaymentSheetPhase.unavailable -> SheetUnavailable(presentation, close)
@@ -222,7 +224,7 @@ private fun SheetRecipient(model: SendModel, env: SendEnv, modifier: Modifier = 
 }
 
 @Composable
-private fun SheetAmount(presentation: SendPresentation, env: SendEnv) {
+private fun ColumnScope.SheetAmount(presentation: SendPresentation, env: SendEnv) {
     val model = presentation.model
     val palette = LocalPalette.current
     val scope = presentation.viewModelScope
@@ -268,13 +270,14 @@ private fun SheetAmount(presentation: SendPresentation, env: SendEnv) {
     }
     RecipientNotices(model)
     model.error?.let { ErrorLine(it, model, limitError(model, env)) }
+    Spacer(Modifier.weight(1f))
     SendPill(tr("Review"), Modifier.fillMaxWidth().padding(top = 20.dp).testTag("payment-sheet-review"), enabled = !model.busy, loading = model.busy) {
         review()
     }
 }
 
 @Composable
-private fun SheetReview(presentation: SendPresentation, env: SendEnv) {
+private fun ColumnScope.SheetReview(presentation: SendPresentation, env: SendEnv) {
     val model = presentation.model
     val controller = model.controller
     val context = LocalContext.current
@@ -284,18 +287,27 @@ private fun SheetReview(presentation: SendPresentation, env: SendEnv) {
     SheetRecipient(model, env, Modifier.padding(top = 4.dp), payment)
     Text(formatted(quote.amount, env), Modifier.fillMaxWidth().padding(top = 20.dp).semantics { heading() }.testTag("payment-sheet-amount-summary"),
         style = SendType.summary, color = palette.foreground, textAlign = TextAlign.Center)
-    model.btcPrice?.let { FiatCurrency.display(quote.amount, it, model.fiatCurrency, env.locale) }?.let {
-        Text(it, Modifier.fillMaxWidth().padding(top = 6.dp), style = SendType.line, color = palette.muted, textAlign = TextAlign.Center)
-    }
+    SheetFiatLine(model.btcPrice?.let { FiatCurrency.display(quote.amount, it, model.fiatCurrency, env.locale) })
     SheetSummaryRows(payment, quote, env)
     reviewNote(model, quote, env, presentation.typedBefore)?.let { Text(it, Modifier.padding(top = 8.dp), style = SendType.small, color = palette.muted) }
     controller.message?.let { ErrorLine(it) }
+    Spacer(Modifier.weight(1f))
     HoldToSend(formatted(quote.amount, env), enabled = !controller.locked, sending = controller.locked, modifier = Modifier.padding(top = 20.dp)) {
         // A Lightning payment can outlast the sheet: its service starts here, while Noah is visible.
         if (presentation.confirm(payment, quote) && SendRoute.of(payment) == SendRoute.lightning)
             com.noahwallet.services.background.SendPendingService.start(context)
     }
     if (model.parsed.isAmountEditable && !model.isMax && PaymentSheetRules.fixedSats(model.matchingRoute) == null) ChangeAmount(model)
+}
+
+/** The amount in fiat; its line is held while the rate loads, so the summary under it doesn't move when the rate arrives. */
+@Composable
+private fun SheetFiatLine(fiat: String?) {
+    val reduceMotion = LocalReduceMotion.current
+    val shown by animateFloatAsState(if (fiat != null) 1f else 0f, if (reduceMotion) tween(0) else tween(200), label = "sheet-fiat")
+    Text(fiat ?: " ", Modifier.fillMaxWidth().padding(top = 6.dp).graphicsLayer { alpha = shown }
+        .then(if (fiat == null) Modifier.clearAndSetSemantics { } else Modifier),
+        style = SendType.line, color = LocalPalette.current.muted, textAlign = TextAlign.Center)
 }
 
 /** Via, From, Note, fee and total, as Send's review lists them. */
@@ -319,13 +331,14 @@ private fun ChangeAmount(model: SendModel) = TextButton({
 }
 
 @Composable
-private fun SheetUnavailable(presentation: SendPresentation, close: () -> Unit) {
+private fun ColumnScope.SheetUnavailable(presentation: SendPresentation, close: () -> Unit) {
     val model = presentation.model
     val palette = LocalPalette.current
     val scope = presentation.viewModelScope
     Text(tr("Noah can't pay this request"), Modifier.padding(top = 4.dp).semantics { heading() }.testTag("payment-sheet-unavailable"),
         style = SendType.title, color = palette.foreground)
     model.error?.let { ErrorLine(it, model) }
+    Spacer(Modifier.weight(1f))
     // A lookup or quote that failed can be tried again; a request Noah can't read can't.
     if (model.stage == SendStage.recipient && model.parsed.destinationType != null && model.parsed.error == null) {
         SendPill(tr("Try again"), Modifier.fillMaxWidth().padding(top = 20.dp).testTag("payment-sheet-retry")) { scope.launch { model.continueStage() } }
@@ -334,7 +347,7 @@ private fun SheetUnavailable(presentation: SendPresentation, close: () -> Unit) 
 }
 
 @Composable
-private fun SheetPaying(presentation: SendPresentation, env: SendEnv, actions: SendActions) {
+private fun ColumnScope.SheetPaying(presentation: SendPresentation, env: SendEnv, actions: SendActions) {
     val model = presentation.model
     val controller = model.controller
     val palette = LocalPalette.current
@@ -367,18 +380,25 @@ private fun SheetPaying(presentation: SendPresentation, env: SendEnv, actions: S
     // says it all. Every other ending keeps its line, which says what happened and what to do.
     val result = shown?.takeIf { !sent && it != SendEnding.sending }
     SheetResultLine(result?.let { resultLine(it, attempt, receipt, formatted(amount, env), who, env) }, show)
+    // The stage sits in the middle of the sheet's spare room; what to do next sits at the bottom.
+    Spacer(Modifier.weight(1f))
     // A stopped stage has faded to nothing, so its room goes to the result instead.
     val blank = resultShown && started.any { it.phase == SendPhase.stop }
     SheetStage(blank, line, reduceMotion) { height ->
         SendStage(motion, elapsed, who.copy(name = tr(who.name)), tip, confirmedAt,
             Modifier.fillMaxWidth().padding(top = 4.dp).height(height).testTag("send-stage"))
     }
+    Spacer(Modifier.weight(1f))
     if (result != null) Column(Modifier.graphicsLayer { alpha = show.value.coerceIn(0f, 1f) }) {
         ResultArea(result, controller, attempt, receipt, env, actions)
     }
     Spacer(Modifier.height(20.dp))
-    SendingFoot(shown, receipt, controller, actions, show)
+    // Done's room is kept while paying, so the stage doesn't move up when it appears.
+    Column(Modifier.heightIn(min = PAYMENT_SHEET_FOOT)) { SendingFoot(shown, receipt, controller, actions, show) }
 }
+
+/** Room for one of Send's result pills under the stage: 52 dp and its 6 dp below. */
+private val PAYMENT_SHEET_FOOT = 58.dp
 
 /** Send's phase line under the stage, with a block's confirmations felt as they land. */
 @Composable
