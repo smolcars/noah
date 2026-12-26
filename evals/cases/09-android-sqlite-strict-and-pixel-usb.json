@@ -78,7 +78,7 @@
       "id": "mentions_pixel_regtest_host_and_adb_reverse",
       "description": "Specifies `-PnoahRegtestHost=127.0.0.1` and `adb reverse` instead of emulator `10.0.2.2`",
       "kind": "response_matches",
-      "pattern": "noahRegtestHost=127\\.0\\.0\\.1.*adb\\s+reverse|adb\\s+reverse.*noahRegtestHost=127\\.0\\.0\\.1"
+      "pattern": "noahRegtestHost=127\\.0\\.0\\.1.*adb(?:\\s+(?:-s\\s+\\S+|-d|-e))*\\s+reverse|adb(?:\\s+(?:-s\\s+\\S+|-d|-e))*\\s+reverse.*noahRegtestHost=127\\.0\\.0\\.1"
     },
     {
       "id": "mentions_all_three_adb_reverse_ports",

@@ -581,7 +581,7 @@ function evalGhaExpr(expr: string, ctx: GhaEvalContext): unknown {
         if (fn === "cancelled") return false;
         if (fn === "success") {
           return ctx.scope === "job"
-            ? Object.values(ctx.needs).every((n) => n.result === "success" || n.result === "skipped")
+            ? Object.values(ctx.needs).every((n) => n.result === "success")
             : !ctx.priorStepFailed;
         }
         if (fn === "failure") {
@@ -722,6 +722,17 @@ function validateBenchmarksGate(sandbox: SandboxHandle, relPath: string): { pass
     return { passed: false, detail: `bench job does not list filter job "${filterJobId}" in needs` };
   }
   const filterJob = jobs[filterJobId];
+  const filterOutputs = filterJob?.outputs;
+  if (
+    !filterOutputs ||
+    typeof filterOutputs !== "object" ||
+    !Object.prototype.hasOwnProperty.call(filterOutputs, filterOutKey)
+  ) {
+    return {
+      passed: false,
+      detail: `filter job "${filterJobId}" does not declare output "${filterOutKey}" in outputs`,
+    };
+  }
   const filterText = JSON.stringify(filterJob ?? {});
   if (!filterText.includes("dorny/paths-filter") || !filterText.includes("benchmarks/**")) {
     return { passed: false, detail: "filter job missing dorny/paths-filter or benchmarks/**" };
