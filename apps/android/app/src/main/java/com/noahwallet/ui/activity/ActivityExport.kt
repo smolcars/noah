@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 
 /**
  * ⋯ → Export CSV: "Export activity", how many payments the file holds (narrowed by the filter, as today's export)
- * and the file, then the system share sheet. "Exporting…" while it works; today's export error shows inline.
+ * and the file, then the system share sheet. "Exporting…" while it reads prices and writes; closing the sheet stops it. Today's export error shows inline.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,7 +42,7 @@ internal fun ExportSheet(ui: ActivityUi, state: ActivityState, actions: Activity
     var error by remember { mutableStateOf<String?>(null) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     LaunchedEffect(Unit) { haptics.light() }
-    OnboardingSheet({ if (!working) onDismiss() }, sheet) {
+    OnboardingSheet(onDismiss, sheet) {
         Column(Modifier.testTag("activity-export-sheet")) {
             Text(tr("Export activity"), Modifier.semantics { heading() }, style = NoahTokens.Typography.sheetTitle, color = palette.foreground)
             val count = rows.size
@@ -65,7 +65,7 @@ internal fun ExportSheet(ui: ActivityUi, state: ActivityState, actions: Activity
             }
             error?.let { Text(tr(it), Modifier.padding(top = 12.dp).testTag("activity-export-error"), style = HomeType.line, color = palette.failure) }
             Row(Modifier.padding(top = 22.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Pill(tr("Cancel"), Modifier.weight(1f), height = 52.dp, outlined = true, style = ActivityType.pill, enabled = !working) { haptics.light()
+                Pill(tr("Cancel"), Modifier.weight(1f), height = 52.dp, outlined = true, style = ActivityType.pill) { haptics.light()
                     onDismiss() }
                 Pill(tr(if (working) "Exporting…" else "Export"), Modifier.weight(1f).testTag("activity-export-confirm"), height = 52.dp,
                     style = ActivityType.pill,

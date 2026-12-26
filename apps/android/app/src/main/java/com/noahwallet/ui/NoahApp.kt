@@ -191,11 +191,11 @@ private fun WalletForeground(model: AppModel) {
             model.services.observeLnurlPayReceives()
         }
     }
-    LaunchedEffect(model, model.preferredCurrency, lifecycle, walletAvailable, sessionRevision) {
+    LaunchedEffect(model, lifecycle, walletAvailable, sessionRevision) {
         if (walletAvailable) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             model.refresh()
             model.services.reconcileBackupTriggers()
-            model.history.observe(model.preferredCurrency)
+            model.history.observe()
         }
     }
 }

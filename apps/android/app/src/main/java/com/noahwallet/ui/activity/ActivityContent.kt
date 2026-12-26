@@ -109,6 +109,8 @@ data class ActivityUi(
     val currency: String = "USD",
     /** Today's quote: the value of today's and pending payments. */
     val price: Double? = null,
+    /** By payment, the price on its day; read as the payment opens. */
+    val pastPrices: Map<String, Double> = emptyMap(),
     /** Home's "new" rows, still unseen. */
     val newRows: Set<String> = emptySet(),
     /** The wallet's chain tip and, by txid, confirmation heights it knows; for the block row. */
@@ -136,7 +138,7 @@ data class ActivityActions(
     val barHidden: (Boolean) -> Unit = {},
     /** A row has been seen (its dot faded or it was opened): Home's "new" set drops it too. */
     val seen: (String) -> Unit = {},
-    /** The payment shown in the detail: read its chain status, for the block row, as it opens and on each history read. */
+    /** The payment shown in the detail: read its price and, for the block row, its chain status, as it opens and on each history read. */
     val shown: (HistoryTransaction) -> Unit = {},
 )
 
@@ -206,7 +208,7 @@ fun ActivityContent(ui: ActivityUi, actions: ActivityActions, state: ActivitySta
     }
     // A pending offboard's record doesn't change at its first confirmation; history reads still come (wallet events,
     // pull to refresh, resume), so the block row re-reads the chain then. No polling.
-    LaunchedEffect(selected?.record, ui.revision) { selected?.record?.let(actions.shown) }
+    LaunchedEffect(selected?.record, ui.revision, ui.currency) { selected?.record?.let(actions.shown) }
     val compact = pose == OnboardingPose.Compact
     DisposableEffect(compact && state.selected != null) {
         actions.barHidden(compact && state.selected != null)

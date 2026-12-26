@@ -9,7 +9,9 @@ struct ActivityExportSheet: View {
     let currency: String
     let onClose: () -> Void
     @Environment(\.locale) private var locale
+    @Environment(HistoryModel.self) private var history
     @State private var working = false
+    @State private var exporting: Task<Void, Never>?
     @State private var error: String?
     @State private var anchor: CGRect?
     @State private var haptics = OnboardingHaptics()
@@ -36,6 +38,8 @@ struct ActivityExportSheet: View {
         .padding(.horizontal, NoahTokens.Space.screen)
         .padding(.top, 26).padding(.bottom, 26)
         .onboardingHaptics(haptics)
+        // Closing the sheet stops an export still reading prices.
+        .onDisappear { if working { exporting?.cancel() } }
     }
 
     private var fileCard: some View {
@@ -75,10 +79,12 @@ struct ActivityExportSheet: View {
         haptics.play(.success)
         working = true
         error = nil
-        let rows = transactions, currency = currency
-        Task {
+        let rows = transactions.filter(HistoryCSV.exports), currency = currency
+        exporting = Task {
+            let priced = await history.priced(rows, currency: currency)
+            guard !Task.isCancelled else { return }
             do {
-                let file = try await Task.detached { try ActivityShare.writeCSV(HistoryCSV(transactions: rows, currency: currency)) }.value
+                let file = try await Task.detached { try ActivityShare.writeCSV(HistoryCSV(transactions: priced, currency: currency)) }.value
                 working = false
                 let anchor = anchor
                 onClose()
