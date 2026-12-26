@@ -308,7 +308,7 @@ pub async fn send_unique_k1_notifications(
     if push_targets.is_empty() {
         tracing::debug!(
             notification_type,
-            "send_push_notification_with_unique_k1: no push tokens found"
+            "send_unique_k1_notifications: no push tokens found"
         );
         return Ok(vec![]);
     }
@@ -414,7 +414,7 @@ pub async fn send_unique_k1_notifications(
         .await;
 
     tracing::debug!(
-        "send_push_notification_with_unique_k1: Sent {} notifications with unique k1s {:?}",
+        "send_unique_k1_notifications: Sent {} notifications with unique k1s {:?}",
         receipts.len(),
         base_notification_data
     );

@@ -645,6 +645,12 @@ mod expo_tickets {
         (Expo::new_with_base_url(None, &expo_url), requests)
     }
 
+    async fn request_stalls(stalled: &mut UnboundedReceiver<()>) {
+        tokio::time::timeout(Duration::from_secs(5), stalled.recv())
+            .await
+            .expect("no request reached Expo");
+    }
+
     /// Lets Expo's time limit pass without waiting for it, then expects `send` to end.
     async fn ends_at_the_expo_time_limit(send: tokio::task::JoinHandle<()>) {
         assert!(!send.is_finished());
@@ -813,7 +819,7 @@ mod expo_tickets {
                 .unwrap()
         });
         let receipts = |pubkey| JobStatusRepository::count_by_pubkey(&state.db_pool, pubkey);
-        stalled.recv().await.unwrap();
+        request_stalls(&mut stalled).await;
         tokio::time::timeout(Duration::from_secs(5), async {
             while receipts(&live).await.unwrap() == 0 {
                 tokio::time::sleep(Duration::from_millis(5)).await;
@@ -829,7 +835,7 @@ mod expo_tickets {
         let batched = tokio::spawn(async move {
             send(SendPath::Batched, expo, &batched_state, Some(&dead)).await;
         });
-        stalled.recv().await.unwrap();
+        request_stalls(&mut stalled).await;
         ends_at_the_expo_time_limit(batched).await;
     }
 
@@ -1130,7 +1136,10 @@ mod direct_push {
     use crate::{
         AppState,
         config::Config,
-        db::{job_status_repo::JobStatusRepository, user_repo::UserRepository},
+        db::{
+            job_status_repo::JobStatusRepository,
+            recurring_payment_repo::RecurringPaymentRepository, user_repo::UserRepository,
+        },
         direct_push::DirectPush,
         push::{
             NOTIFICATION_CONCURRENCY_LIMIT, PushNotificationData, send_batched_notifications,
@@ -1635,14 +1644,16 @@ lwIDAQAB
         for key in 1..=DEVICES as u8 {
             let token = format!("{key:064x}");
             let pubkey = user_with_target(&state, key, &token, PushProvider::Apns, false).await;
-            sqlx::query(
-                "INSERT INTO recurring_payment_schedules (pubkey, schedule_id, next_run_at)
-                 VALUES ($1, 'rent', now() - interval '1 minute')",
+            let due = chrono::Utc::now() - chrono::Duration::minutes(1);
+            let mut tx = state.db_pool.begin().await.unwrap();
+            RecurringPaymentRepository::replace_for_pubkey(
+                &mut tx,
+                &pubkey,
+                &[("rent".to_string(), due)],
             )
-            .bind(&pubkey)
-            .execute(&state.db_pool)
             .await
             .unwrap();
+            tx.commit().await.unwrap();
             pubkeys.insert(format!("/production/3/device/{token}"), pubkey);
         }
 
@@ -1677,8 +1688,7 @@ lwIDAQAB
                 continue;
             }
             // The first send was refused; every other device has a receipt for its own k1.
-            let mut receipts = 0;
-            for request in &received {
+            for (index, request) in received.iter().enumerate() {
                 let data: Value =
                     serde_json::from_str(request.body["body"].as_str().unwrap()).unwrap();
                 let receipt = JobStatusRepository::find_status_and_error_by_k1(
@@ -1688,9 +1698,9 @@ lwIDAQAB
                 )
                 .await
                 .unwrap();
-                receipts += usize::from(receipt == Some(("Pending".to_string(), None)));
+                let expected = (index > 0).then(|| ("Pending".to_string(), None));
+                assert_eq!(receipt, expected, "{job}, send {index}");
             }
-            assert_eq!(receipts, DEVICES - 1, "{job}");
         }
     }
 

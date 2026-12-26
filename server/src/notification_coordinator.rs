@@ -10,7 +10,7 @@ use crate::{
 use anyhow::Result;
 use chrono::Utc;
 use expo_push_notification_client::{Expo, ExpoClientOptions, Priority};
-use futures_util::{StreamExt, stream};
+use futures_util::{StreamExt, TryStreamExt, stream};
 use tracing::{debug, info, warn};
 
 #[derive(Debug, Clone)]
@@ -145,20 +145,16 @@ impl NotificationCoordinator {
         );
 
         // High priority skips the spacing rules, and get_eligible_users() already applied them to
-        // everyone else, so each user is sent to without another check.
+        // everyone else, so each user is sent to without another check. A refused send isn't an
+        // error here; only a failing database is, and that would fail for the rest too.
         let sent_count = stream::iter(eligible_users)
-            .map(|pubkey| async move {
-                self.dispatch_to_user(&pubkey, request)
-                    .await
-                    .unwrap_or_else(|e| {
-                        warn!("Failed to send notification to {}: {}", pubkey, e);
-                        false
-                    })
-            })
+            .map(|pubkey| async move { self.dispatch_to_user(&pubkey, request).await })
             .buffer_unordered(NOTIFICATION_CONCURRENCY_LIMIT)
-            .filter(|sent| std::future::ready(*sent))
-            .count()
-            .await;
+            .try_fold(
+                0,
+                |count, sent| async move { Ok(count + usize::from(sent)) },
+            )
+            .await?;
 
         info!(
             "Broadcast complete for {}: sent={}",

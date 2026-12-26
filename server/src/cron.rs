@@ -16,7 +16,7 @@ use crate::{
     },
 };
 use expo_push_notification_client::Priority;
-use futures_util::{StreamExt, stream};
+use futures_util::{StreamExt, TryStreamExt, stream};
 use tokio_cron_scheduler::{Job, JobScheduler};
 
 const STALE_PENDING_JOB_TIMEOUT_MINUTES: i64 = 60;
@@ -80,17 +80,12 @@ pub async fn send_heartbeat_notifications(app_state: AppState) -> anyhow::Result
     let coordinator = NotificationCoordinator::new(app_state.clone());
 
     stream::iter(active_users)
-        .for_each_concurrent(NOTIFICATION_CONCURRENCY_LIMIT, |pubkey| {
+        .map(anyhow::Ok)
+        .try_for_each_concurrent(NOTIFICATION_CONCURRENCY_LIMIT, |pubkey| {
             let heartbeat_repo = &heartbeat_repo;
             let coordinator = &coordinator;
             async move {
-                let notification_id = match heartbeat_repo.create_notification(&pubkey).await {
-                    Ok(notification_id) => notification_id,
-                    Err(e) => {
-                        tracing::error!(job = "heartbeat", pubkey = %pubkey, error = %e, "failed to create notification");
-                        return;
-                    }
-                };
+                let notification_id = heartbeat_repo.create_notification(&pubkey).await?;
 
                 let notification_data = NotificationRequestData::Heartbeat(HeartbeatNotification {
                     notification_id: notification_id.clone(),
@@ -109,9 +104,10 @@ pub async fn send_heartbeat_notifications(app_state: AppState) -> anyhow::Result
                         tracing::error!(job = "heartbeat", notification_id = %notification_id, error = %delete_err, "failed to delete orphaned notification");
                     }
                 }
+                Ok(())
             }
         })
-        .await;
+        .await?;
 
     // Cleanup old notifications
     heartbeat_repo.cleanup_old_notifications().await?;
