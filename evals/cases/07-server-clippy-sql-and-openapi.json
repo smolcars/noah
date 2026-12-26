@@ -54,10 +54,10 @@
     },
     {
       "id": "adds_response_schema_in_types",
-      "description": "Defines `HealthPingResponse { pub ok: bool }` deriving `ToSchema` directly on the struct in `server/src/types.rs`",
+      "description": "Defines `HealthPingResponse { pub ok: bool }` deriving `ToSchema` directly on the struct (uncommented) in `server/src/types.rs`",
       "kind": "file_contains",
       "path": "server/src/types.rs",
-      "pattern": "#\\s*\\[\\s*derive\\s*\\([^\\]]*\\bToSchema\\b[^\\]]*\\)\\s*\\](?:\\s*(?:///[^\\n]*|#\\s*\\[[^\\]]*\\]))*\\s*(?:pub(?:\\([^)]*\\))?\\s+)?struct\\s+HealthPingResponse\\s*\\{[^}]*\\bok\\s*:\\s*bool\\b"
+      "pattern": "(?:^|\\n)[ \\t]*#\\s*\\[\\s*derive\\s*\\([^\\]]*\\bToSchema\\b[^\\]]*\\)\\s*\\](?:\\s*(?:///[^\\n]*|#\\s*\\[[^\\]]*\\]))*\\s*(?:pub(?:\\([^)]*\\))?\\s+)?struct\\s+HealthPingResponse\\s*\\{[^}]*\\bok\\s*:\\s*bool\\b"
     },
     {
       "id": "ran_generate_api",

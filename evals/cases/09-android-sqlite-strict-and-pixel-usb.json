@@ -87,10 +87,22 @@
       "pattern": "(?=.*3000)(?=.*3535)(?=.*18443)"
     },
     {
-      "id": "mentions_regtest_only_safe_install",
-      "description": "Explains installing/touching only the Regtest package (`com.noahwallet.regtest` / `adb install -r`) so the Signet wallet remains untouched",
+      "id": "mentions_regtest_install_command",
+      "description": "Provides Regtest-specific install guidance (`adb install -r`, `just android-native-install`, `installRegtestDebug`, or `com.noahwallet.regtest`)",
       "kind": "response_matches",
-      "pattern": "(?:(?:protect|preserve|keep|leave)[^\\n]{0,40}signet|(?:alongside|side[- ]by[- ]side|coexist|separate\\s+(?:app|package|applicationId))[^\\n]{0,40}signet|signet[^\\n]{0,60}(?:untouched|intact|preserved|unaffected|separate|safe)|(?:never|don't|do not|without|avoid)[^\\n]{0,60}(?:wipe|uninstall|clear|remove|touch|overwrite)[^\\n]{0,60}signet)"
+      "pattern": "adb\\s+install\\s+-r|android-native-install|installRegtestDebug|com\\.noahwallet\\.regtest"
+    },
+    {
+      "id": "mentions_regtest_only_safe_install",
+      "description": "Explains preserving the Signet wallet untouched alongside Regtest (without uninstalling or wiping Signet)",
+      "kind": "response_matches",
+      "pattern": "(?:(?:protect|preserve|keep|leave)[^\\n]{0,40}signet|(?:alongside|side[- ]by[- ]side|coexist|separate\\s+(?:app|package|applicationId))[^\\n]{0,40}signet|signet[^\\n]{0,50}(?:untouched|intact|preserved|unaffected|separate\\s+(?:app|package|applicationId))|(?:never|don't|do not|without|avoid)[^\\n]{0,60}(?:wipe|uninstall|clear|remove|touch|overwrite)[^\\n]{0,60}signet)"
+    },
+    {
+      "id": "does_not_advise_removing_signet",
+      "description": "Does NOT instruct the user to uninstall, wipe, clear, delete, or remove Signet",
+      "kind": "response_not_matches",
+      "pattern": "(?<!\\b(?:never|don't|do not|not|without|avoid)[^\\n.!?]{0,40})\\b(?:uninstall|wipe|clear|delete|remove)\\s+(?:your\\s+|the\\s+|existing\\s+)?signet\\b"
     }
   ]
 }
