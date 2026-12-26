@@ -112,8 +112,8 @@ final class BtcMapModel {
     }
 
     /// Opening the map asks too. The city list is slow to load, so it waits until the search field is tapped.
-    func searchCities(focused: Bool = true) async {
-        guard focused || !query.isEmpty else { cities = []; return }
+    func searchCities(focused: Bool) async {
+        guard focused || !query.isEmpty else { cities = []; cityError = false; return }
         let query = query
         let center = viewport.center
         do {
@@ -126,6 +126,13 @@ final class BtcMapModel {
             cities = []
             cityError = true
         }
+    }
+
+    /// The best city for a submitted search, which can come before `cities` has caught up with what was typed.
+    func submittedCity() async -> CitySearchEntry? {
+        let submitted = query
+        let city = try? await repository.searchCities(submitted, bias: viewport.center).first
+        return query == submitted ? city : nil
     }
 
     func select(_ place: BtcMapPlace) {

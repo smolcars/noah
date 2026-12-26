@@ -141,7 +141,7 @@ struct BtcMapView: View {
                 prompt: Text("Search places or cities").foregroundStyle(NoahColor.mutedForeground))
                 .focused($searchFocused).autocorrectionDisabled().submitLabel(.search)
                 .onSubmit {
-                    if let city = model.cities.first { model.select(city); searchFocused = false }
+                    Task { if let city = await model.submittedCity() { model.select(city); searchFocused = false } }
                 }
                 .accessibilityIdentifier("btc-map-search")
             if !model.query.isEmpty {

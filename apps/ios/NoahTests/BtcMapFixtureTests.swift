@@ -168,7 +168,7 @@ struct BtcMapModelTests {
         let model = BtcMapModel(settings: settings, repository: try BtcMapRepositoryTests.smallRepository(in: folder))
         await model.load()
         model.updateQuery("Atlanta")
-        await model.searchCities()
+        await model.searchCities(focused: true)
         let city = try #require(model.cities.first)
         model.select(city)
         model.updateQuery(city.displayLabel)
@@ -194,6 +194,8 @@ struct BtcMapModelTests {
         #expect(!model.cityError)
         await model.searchCities(focused: true)
         #expect(model.cityError)
+        await model.searchCities(focused: false)
+        #expect(!model.cityError)
 
         try FileManager.default.moveItem(at: away, to: cities)
         model.updateQuery("lo")
@@ -203,6 +205,22 @@ struct BtcMapModelTests {
         model.updateQuery("")
         await model.searchCities(focused: false)
         #expect(model.cities.isEmpty)
+    }
+
+    @Test func searchPressedBeforeTheCitiesLoadStillFindsOne() async throws {
+        SettingsStorage.bootstrap()
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let settings = try SettingsStorage(rootPath: folder.path, instanceID: UUID().uuidString)
+        defer { settings.removeAll(); try? FileManager.default.removeItem(at: folder) }
+        let model = BtcMapModel(settings: settings, repository: try BtcMapRepositoryTests.smallRepository(in: folder))
+        model.updateQuery("lo")
+        #expect(model.cities.isEmpty)
+        #expect(await model.submittedCity()?.name == "London")
+
+        // Typing on after pressing Search must not jump to the older search's city.
+        let submitted = Task { await model.submittedCity() }
+        await Task { model.updateQuery("lon") }.value // Next in line, so it runs while the search waits for the repository.
+        #expect(await submitted.value == nil)
     }
 
     @Test func viewportSurvivesReopenAndDefaultIsNotPersisted() throws {
