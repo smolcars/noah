@@ -1,5 +1,5 @@
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 
 /// A payment counted in `daily_payment_counts`.
@@ -363,21 +363,25 @@ impl<'a> MailboxAuthorizationRepository<'a> {
         Ok(())
     }
 
+    /// The delay counts from this statement. Counted from before the wait for a
+    /// connection, a retry could be due while its old session is still ending;
+    /// the worker would claim it, skip it, and hold the lease with no session.
     pub async fn mark_retry(
         &self,
         pubkey: &str,
-        next_retry_at: DateTime<Utc>,
+        retry_in: TimeDelta,
+        failure_count: i32,
         last_error: &str,
         auth_version: i64,
         worker_id: &str,
     ) -> Result<()> {
         sqlx::query(
             "UPDATE mailbox_authorizations
-             SET failure_count = failure_count + 1,
+             SET failure_count = $6,
                  last_error = $2,
                  lease_owner = NULL,
                  lease_expires_at = NULL,
-                 next_retry_at = $3,
+                 next_retry_at = now() + $3,
                  status = 'active',
                  updated_at = now()
              WHERE pubkey = $1
@@ -386,9 +390,10 @@ impl<'a> MailboxAuthorizationRepository<'a> {
         )
         .bind(pubkey)
         .bind(last_error)
-        .bind(next_retry_at)
+        .bind(retry_in)
         .bind(auth_version)
         .bind(worker_id)
+        .bind(failure_count)
         .execute(self.pool)
         .await?;
 
@@ -722,30 +727,6 @@ impl<'a> MailboxAuthorizationRepository<'a> {
              WHERE pubkey = $1",
         )
         .bind(pubkey)
-        .execute(self.pool)
-        .await?;
-
-        Ok(())
-    }
-
-    pub async fn release_claim(
-        &self,
-        pubkey: &str,
-        auth_version: i64,
-        worker_id: &str,
-    ) -> Result<()> {
-        sqlx::query(
-            "UPDATE mailbox_authorizations
-             SET lease_owner = NULL,
-                 lease_expires_at = NULL,
-                 updated_at = now()
-             WHERE pubkey = $1
-               AND auth_version = $2
-               AND lease_owner = $3",
-        )
-        .bind(pubkey)
-        .bind(auth_version)
-        .bind(worker_id)
         .execute(self.pool)
         .await?;
 

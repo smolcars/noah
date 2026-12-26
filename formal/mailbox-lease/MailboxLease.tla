@@ -41,7 +41,7 @@ vars == <<owner, live, lastCp, posted, sess, pushes, stopping, stopped,
 Slots == 1..2
 
 Phases == {"starting", "startQuery", "idle", "checking", "checked", "pushed",
-           "clearing", "releasing", "done"}
+           "clearing", "done"}
 \* seenLive: the lease has been live at some moment since the session took
 \* the Utc::now() its pending claim_is_active binds as $5. FALSE outside
 \* startQuery and checking.
@@ -190,8 +190,8 @@ StartSample(w, i) ==
     /\ UNCHANGED <<owner, live, lastCp, posted, pushes, stopping, stopped,
                    claimedLive, staleCheck, unguarded, cpBack>>
 
-\* That claim_is_active SELECT. False returns before clear_error and
-\* release_claim; true goes on to run_session.
+\* That claim_is_active SELECT. False returns before clear_error; true goes
+\* on to run_session.
 StartQuery(w, i) ==
     LET s == sess[w][i] IN
     /\ i \in DOMAIN sess[w]
@@ -294,19 +294,11 @@ StreamEnds(w, i) ==
                    claimedLive, staleCheck, unguarded, cpBack>>
 
 \* clear_error (Completed) or mark_retry (Retryable): both clear the lease
-\* where lease_owner is this worker.
+\* where lease_owner is this worker. The last statement of
+\* process_mailbox_session.
 ClearError(w, i) ==
     /\ i \in DOMAIN sess[w]
     /\ sess[w][i].phase = "clearing"
-    /\ IF owner = w THEN Free ELSE UNCHANGED <<owner, live>>
-    /\ SetPhase(w, i, "releasing")
-    /\ UNCHANGED <<lastCp, posted, pushes, stopping, stopped,
-                   claimedLive, staleCheck, unguarded, cpBack>>
-
-\* release_claim, the last statement of process_mailbox_session.
-ReleaseClaim(w, i) ==
-    /\ i \in DOMAIN sess[w]
-    /\ sess[w][i].phase = "releasing"
     /\ IF owner = w THEN Free ELSE UNCHANGED <<owner, live>>
     /\ SetPhase(w, i, "done")
     /\ UNCHANGED <<lastCp, posted, pushes, stopping, stopped,
@@ -379,7 +371,6 @@ Next ==
     \/ \E w \in Workers, i \in Slots : CaughtUp(w, i)
     \/ \E w \in Workers, i \in Slots : StreamEnds(w, i)
     \/ \E w \in Workers, i \in Slots : ClearError(w, i)
-    \/ \E w \in Workers, i \in Slots : ReleaseClaim(w, i)
     \/ \E w \in Workers, i \in Slots : Join(w, i)
     \/ Finished
 

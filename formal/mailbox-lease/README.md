@@ -2,7 +2,7 @@
 
 `MailboxLease.tla` is a TLA+ model of the database lease that gives one mailbox worker one mailbox (`mailbox_authorizations.lease_owner` and `lease_expires_at`). TLC checks every order of its steps for two workers, one mailbox row and three messages. No CONSTRAINT cuts the search: the per-checkpoint push counter stops at 2 inside `Push`, so states after a third push of one checkpoint are still explored.
 
-Run it with `just formal-mailbox-lease` (or `formal/mailbox-lease/check.sh`). It needs Java 17 or later and downloads `tla2tools.jar` v1.7.4 into `formal/.tools/` (ignored by git), checked against a pinned sha256. The run takes about a minute and a half on a laptop (83 s measured; 61 to 76 s of that is `MailboxLease.cfg`, 13,020,369 distinct states). `check.sh` requires TLC's exit status to agree with its log (0 for a pass, 12 for a safety violation), so a crashed or killed run fails. CI runs it in `.github/workflows/formal-mailbox-lease.yml`. Agents changing the covered code follow `.agents/skills/verify-mailbox-lease/SKILL.md`.
+Run it with `just formal-mailbox-lease` (or `formal/mailbox-lease/check.sh`). It needs Java 17 or later and downloads `tla2tools.jar` v1.7.4 into `formal/.tools/` (ignored by git), checked against a pinned sha256. The run takes about a minute and a half on a laptop (105 s measured on three cores; 93 s of that is `MailboxLease.cfg`, 9,633,882 distinct states). `check.sh` requires TLC's exit status to agree with its log (0 for a pass, 12 for a safety violation), so a crashed or killed run fails. CI runs it in `.github/workflows/formal-mailbox-lease.yml`. Agents changing the covered code follow `.agents/skills/verify-mailbox-lease/SKILL.md`.
 
 ## What each step stands for
 
@@ -12,11 +12,11 @@ Most steps are one SQL statement, or local Rust work with no await on another ac
 | --- | --- | --- |
 | `Post` | captaind stores a message in the mailbox | Outside this repo. |
 | `Expire` | wall clock passes `lease_expires_at` | Allowed at any step. Renewal can fail (`run` only logs the error), stall behind `claim_runnable` in the same `select!` loop, or come late. The model has no clock: TTL, renewal interval and jitter are not modeled. |
-| `Claim` | `MailboxAuthorizationRepository::claim_runnable` (one `WITH ... UPDATE`), then the loop in `MailboxWorker::schedule_runnable_sessions` | Joined, though the UPDATE commits before the worker reads the response and spawns. The join loses nothing: only this worker's run loop reads or changes its `active_sessions` (renewal, join, `shut_down`), and it is busy in `schedule_runnable_sessions` until the spawn, so the `contains_key` skip is fixed at the UPDATE. A session spawned at the UPDATE waits in `starting` while other workers and expiry step, which covers another worker taking the lease before the real spawn. |
+| `Claim` | `MailboxAuthorizationRepository::claim_runnable` (one `WITH ... UPDATE`), then the loop in `MailboxWorker::schedule_runnable_sessions` | Joined, though the UPDATE commits before the worker reads the response and spawns. The join loses nothing: only this worker's run loop reads or changes its `active_sessions` (renewal, join, `shut_down`), and it is busy in `schedule_runnable_sessions` until the spawn, so the `contains_key` skip is fixed at the UPDATE. A session spawned at the UPDATE waits in `starting` while other workers and expiry step, which covers another worker taking the lease before the real spawn. While batches come back full, `run` claims again after `CLAIM_BATCH_PAUSE`; each batch is its own `Claim`. |
 | `Renew` | `MailboxWorker::renew_active_sessions`: `bulk_renew_claims` (one statement), then cancel the sessions it did not return | Joined. After the statement reports a lease lost, only this worker's run loop could make it this worker's again, and the loop is busy until the cancels; a session's check that reads the token before the cancel took its `Utc::now()` before it too, which `CheckSample`/`CheckQuery` cover. Approximations: a live lease outside the renewal window is valid but not extended; with no clock both are "live". A renewal whose `Utc::now()` predates expiry can revive a lapsed lease no one else took; `Renew` has no such step, but `Claim` by the same worker reaches the same state. |
 | `Join` | `MailboxWorker::handle_session_result` | Removes the entry from `active_sessions`. |
 | `StartSample` | `Utc::now()` for the `claim_is_active` at the top of `process_mailbox_session` | No token read comes first, so a cancelled session still runs this check. |
-| `StartQuery` | that `claim_is_active` SELECT | In the code its lease test is `lease_owner` is this worker and `lease_expires_at > $5`, the time sampled (it also tests `auth_version` and the authorization, which the model leaves out). The model stands in for that comparison with "the lease was live at some moment since the sample", which is stronger than the code: a late renewal can satisfy the SQL with no live lease in that span (see below the properties table). False returns before `clear_error` and `release_claim`. |
+| `StartQuery` | that `claim_is_active` SELECT | In the code its lease test is `lease_owner` is this worker and `lease_expires_at > $5`, the time sampled (it also tests `auth_version` and the authorization, which the model leaves out). The model stands in for that comparison with "the lease was live at some moment since the sample", which is stronger than the code: a late renewal can satisfy the SQL with no live lease in that span (see below the properties table). False returns before `clear_error`. |
 | `CheckSample` | `cancellation_token.is_cancelled()` and `Utc::now()` in `process_mailbox_message` | Needs a message past the session's checkpoint. |
 | `CheckQuery` | that `claim_is_active` SELECT | As `StartQuery`. False ends the session as `Completed`. The token is not read again. |
 | `Push` | `send_push_notification` in `process_mailbox_message` | No push while `should_suppress_catchup_notifications` holds. Counts calls, not deliveries: delivery to APNs and FCM runs inside the call (`push.rs`), so a call that `join_set.shutdown()` aborts may have delivered to none, some or all tokens. |
@@ -24,8 +24,7 @@ Most steps are one SQL statement, or local Rust work with no await on another ac
 | `CaughtUp` | `read_mailbox` returns no messages in `Beta8MailboxTransport::run_session` | Turns catch-up suppression off. Requires the session to be at the newest stored message. captaind can store a message after it answers the read and before suppression turns off; that `Post` commutes past this step, since nothing else reads suppression, so the requirement loses no behavior. |
 | `StopOnCancel` | the `cancellation_token` checks in `run_session` | Only after the first `claim_is_active` passed; returns `Completed`, so `clear_error` frees the row. |
 | `StreamEnds` | the stream ends or errors; `run_session` returns `Retryable` | |
-| `ClearError` | `clear_error` or `mark_retry` (one UPDATE each, guarded on `lease_owner`) | Both clear the lease. |
-| `ReleaseClaim` | `release_claim` at the end of `process_mailbox_session` | |
+| `ClearError` | `clear_error` or `mark_retry` (one UPDATE each, guarded on `lease_owner`) | The last statement of `process_mailbox_session`. Both clear the lease. `mark_retry` also writes `failure_count` and `next_retry_at`, which no lease step reads. |
 | `BeginShutdown` | `MailboxWorker::shut_down` cancels every session token | |
 | `AbortSessions` | `join_set.shutdown()` after `SHUTDOWN_GRACE` | |
 | `ReleaseAll` | `release_all_claims` (one UPDATE) | Runs after every session has stopped. |
@@ -61,7 +60,7 @@ Each `bug-*.cfg` turns one fault back on. `check.sh` requires each to fail on th
 
 What the replays show:
 
-- 86b883f05: the `active_sessions.contains_key` skip existed before this fix (`git show 86b883f05^:server/src/mailbox_worker.rs`). With the old predicate on, `OneSessionPerWorker` still holds over 26,040,738 distinct states (measured). The old predicate re-took live leases; it did not start a second session.
+- 86b883f05: the `active_sessions.contains_key` skip existed before this fix (`git show 86b883f05^:server/src/mailbox_worker.rs`). With the old predicate on, `OneSessionPerWorker` still holds over 19,267,764 distinct states (measured). The old predicate re-took live leases; it did not start a second session.
 - `bug-no-expiry-guard.cfg` is today's protocol with the expiry test that b018632a5 added removed. It is not the code before b018632a5: that code awaited `renew_mailbox_claim` (which extended the lease) before each message (`git show b018632a5^:server/src/mailbox_worker.rs`), a different operation from today's check. The replay shows only that the model carries the expiry test.
 - The replays are narrow: each switch turns one predicate back into an older one.
 
@@ -109,7 +108,7 @@ The trace shows only that `last_checkpoint` moves from 2 back to 1, so the next 
 - `Push` counts `send_push_notification` calls, not deliveries. A call aborted at shutdown may have delivered to none, some or all of the user's tokens.
 - SQL errors and timeouts, so the designed at-least-once replay is not modeled.
 - Revocation and reauthorization (`revoke`, `upsert`, `auth_version`), `mark_invalid`, `mark_expired`, `mark_expired_authorizations` and `next_retry_at` backoff. 4cd39132f and cc6b1e389 are not replayed.
-- Timing: renewal interval, TTL and jitter (0f0ce905b, d15c46fad). Expiry at any step covers every timing.
+- Timing: scan interval, the pause between full claim batches, renewal interval, TTL and jitter (0f0ce905b, d15c46fad). Expiry at any step covers every timing.
 - More than one mailbox, the scan `LIMIT`, and liveness (every message is eventually pushed).
 - Message kinds: every message is treated as one that pushes.
 - A crash at master (SIGKILL, OOM): only the pre-3ed2b04c8 SIGTERM path kills a worker.

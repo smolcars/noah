@@ -6,7 +6,7 @@ use std::{
     future::Future,
     str::FromStr,
     sync::{
-        Arc, Mutex, MutexGuard,
+        Arc, Mutex, MutexGuard, OnceLock,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
@@ -21,6 +21,7 @@ use bitcoin::Amount;
 use chrono::Utc;
 use expo_push_notification_client::Priority;
 use futures_util::{StreamExt, stream};
+use rand::RngExt;
 use server_rpc::{
     ServerConnection,
     client::ArkServiceInterceptor,
@@ -33,7 +34,7 @@ use server_rpc::{
 use tokio::{
     sync::Semaphore,
     task::JoinSet,
-    time::{Instant, interval_at, sleep},
+    time::{Instant, interval_at, sleep, sleep_until},
 };
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -86,13 +87,20 @@ const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 /// ArkInfo included. bark-server-rpc sets no connect timeout, and sessions
 /// queue behind a dial.
 const ARK_DIAL_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a stream must have been open for its failure to count as the
+/// first one. A server that drops streams sooner keeps backing off. Shorter
+/// than the 60 s after which proxies commonly cut an idle stream.
+const HEALTHY_STREAM_AGE: Duration = Duration::from_secs(30);
+/// Pause between full claim batches, so a mass reconnect reaches the Ark
+/// server over a few seconds instead of all at once.
+const CLAIM_BATCH_PAUSE: Duration = Duration::from_millis(250);
 
 impl Default for MailboxWorkerConfig {
     fn default() -> Self {
         let concurrency_limit = 250;
         Self {
             concurrency_limit,
-            scan_interval: Duration::from_secs(15),
+            scan_interval: Duration::from_secs(5),
             batch_size: 100,
             base_retry_delay: Duration::from_secs(5),
             max_retry_delay: Duration::from_secs(300),
@@ -221,6 +229,8 @@ pub struct MailboxSessionContext {
     pub cancellation_token: CancellationToken,
     /// `MailboxWorkerConfig::lnurl_report_wait`.
     pub lnurl_report_wait: Duration,
+    /// Set by the transport when the Ark server first accepts the session's stream.
+    pub stream_opened_at: Arc<OnceLock<Instant>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -284,6 +294,8 @@ where
             Instant::now() + self.config.claim_renew_interval,
             self.config.claim_renew_interval,
         );
+        // Set while a full batch says more mailboxes are waiting.
+        let mut next_batch_at: Option<Instant> = None;
 
         while !shutdown.is_cancelled() {
             while let Some(result) = join_set.try_join_next() {
@@ -297,22 +309,32 @@ where
                 }
             }
 
-            if let Err(error) = self
-                .schedule_runnable_sessions(&mut join_set, &mut active_sessions)
-                .await
-            {
-                tracing::error!(
-                    service = "mailbox_worker",
-                    error = %error,
-                    retry_delay_secs = self.config.base_retry_delay.as_secs(),
-                    "mailbox scheduler failed; retrying"
-                );
-                tokio::select! {
-                    _ = shutdown.cancelled() => {}
-                    _ = sleep(self.config.base_retry_delay) => {}
+            if next_batch_at.is_none_or(|at| at <= Instant::now()) {
+                match self
+                    .schedule_runnable_sessions(&mut join_set, &mut active_sessions)
+                    .await
+                {
+                    Ok(scheduled) => {
+                        next_batch_at = (scheduled as i64 >= self.config.batch_size)
+                            .then(|| Instant::now() + CLAIM_BATCH_PAUSE);
+                    }
+                    Err(error) => {
+                        tracing::error!(
+                            service = "mailbox_worker",
+                            error = %error,
+                            retry_delay_secs = self.config.base_retry_delay.as_secs(),
+                            "mailbox scheduler failed; retrying"
+                        );
+                        tokio::select! {
+                            _ = shutdown.cancelled() => {}
+                            _ = sleep(self.config.base_retry_delay) => {}
+                        }
+                        continue;
+                    }
                 }
-                continue;
             }
+            let next_scan_at =
+                next_batch_at.unwrap_or_else(|| Instant::now() + self.config.scan_interval);
 
             tokio::select! {
                 _ = shutdown.cancelled() => {}
@@ -338,7 +360,7 @@ where
                     }
                     self.log_gauges(active_sessions.len()).await;
                 }
-                _ = sleep(self.config.scan_interval) => {}
+                _ = sleep_until(next_scan_at) => {}
             }
         }
 
@@ -589,11 +611,13 @@ where
         return Ok(());
     }
 
+    let stream_opened_at = Arc::new(OnceLock::new());
     let session = MailboxSessionContext {
         worker_id: worker_id.clone(),
         stream_idle_reconnect: config.stream_idle_reconnect,
         cancellation_token,
         lnurl_report_wait: config.lnurl_report_wait,
+        stream_opened_at: stream_opened_at.clone(),
     };
 
     let outcome = match transport
@@ -612,11 +636,20 @@ where
                 .await?;
         }
         MailboxSessionOutcome::Retryable { reason } => {
-            let retry_at =
-                Utc::now() + compute_retry_delay(&repo, &mailbox.pubkey, &config).await?;
+            let was_healthy = stream_opened_at
+                .get()
+                .is_some_and(|opened_at| opened_at.elapsed() >= HEALTHY_STREAM_AGE);
+            let failure_count = if was_healthy {
+                1
+            } else {
+                repo.current_failure_count(&mailbox.pubkey)
+                    .await?
+                    .saturating_add(1)
+            };
             repo.mark_retry(
                 &mailbox.pubkey,
-                retry_at,
+                retry_delay(failure_count, &config),
+                failure_count,
                 &reason,
                 mailbox.auth_version,
                 &worker_id,
@@ -633,25 +666,19 @@ where
         }
     }
 
-    repo.release_claim(&mailbox.pubkey, mailbox.auth_version, &worker_id)
-        .await?;
-
     Ok(())
 }
 
-async fn compute_retry_delay(
-    repo: &MailboxAuthorizationRepository<'_>,
-    pubkey: &str,
-    config: &MailboxWorkerConfig,
-) -> Result<chrono::TimeDelta> {
-    let retries = repo.current_failure_count(pubkey).await?.saturating_add(1);
-
-    let shift = retries.saturating_sub(1).min(16) as u32;
+fn retry_delay(failure_count: i32, config: &MailboxWorkerConfig) -> chrono::TimeDelta {
+    let shift = failure_count.saturating_sub(1).min(16) as u32;
     let base_secs = config.base_retry_delay.as_secs();
     let max_secs = config.max_retry_delay.as_secs();
     let delay_secs = cmp::min(base_secs.saturating_mul(1u64 << shift), max_secs);
 
-    Ok(chrono::TimeDelta::seconds(delay_secs as i64))
+    // Mailboxes fail together, so spread their retries. Only ever sooner: a
+    // retry due just after a scan would wait for the next one.
+    let delay_ms = delay_secs as i64 * 1000;
+    chrono::TimeDelta::milliseconds(rand::rng().random_range(delay_ms * 4 / 5..=delay_ms))
 }
 
 pub struct MailboxTransportUnavailable;
@@ -949,6 +976,7 @@ impl MailboxTransport for Beta8MailboxTransport {
                 Ok(response) => response.into_inner(),
                 Err(status) => return Ok(map_tonic_status(status)),
             };
+            session.stream_opened_at.get_or_init(Instant::now);
 
             tracing::trace!(
                 service = "mailbox_worker",

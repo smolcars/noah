@@ -1321,6 +1321,165 @@ async fn test_mailbox_worker_shutdown_releases_its_leases() {
     assert_eq!(lease().await, (None, None));
 }
 
+/// Fails every session, after its stream was open for `stream_age` or before it opened, and
+/// keeps every database connection busy for `db_busy` after that.
+struct FailingMailboxTransport {
+    stream_age: Option<std::time::Duration>,
+    db_busy: std::time::Duration,
+}
+
+#[async_trait::async_trait]
+impl crate::mailbox_worker::MailboxTransport for FailingMailboxTransport {
+    async fn run_session(
+        &self,
+        app_state: crate::AppState,
+        _mailbox: crate::db::mailbox_authorization_repo::ActiveMailboxAuthorization,
+        session: crate::mailbox_worker::MailboxSessionContext,
+    ) -> anyhow::Result<crate::mailbox_worker::MailboxSessionOutcome> {
+        let mut connections = Vec::new();
+        for _ in 0..app_state.db_pool.options().get_max_connections() {
+            connections.push(app_state.db_pool.acquire().await?);
+        }
+        let db_busy = self.db_busy;
+        tokio::spawn(async move {
+            tokio::time::sleep(db_busy).await;
+            drop(connections);
+        });
+        if let Some(age) = self.stream_age {
+            session
+                .stream_opened_at
+                .set(tokio::time::Instant::now() - age)
+                .unwrap();
+        }
+        anyhow::bail!("mailbox stream ended")
+    }
+}
+
+#[tracing_test::traced_test]
+#[tokio::test]
+async fn test_mailbox_retry_backs_off_until_a_stream_stays_open() {
+    let (_app, app_state, _guard) = setup_test_app().await;
+    let user = TestUser::new_with_key(&[0xb6; 32]);
+    create_test_user(&app_state, &user, None).await;
+    let pubkey = user.pubkey().to_string();
+
+    use crate::db::mailbox_authorization_repo::MailboxAuthorizationRepository;
+    use crate::mailbox_worker::{MailboxWorker, MailboxWorkerConfig};
+    MailboxAuthorizationRepository::new(&app_state.db_pool)
+        .upsert(
+            &pubkey,
+            "deadbeef",
+            "cafebabe",
+            Utc::now().timestamp() + 3600,
+        )
+        .await
+        .unwrap();
+
+    let secs = std::time::Duration::from_secs;
+    // Runs one failing session and returns the failure count and the retry delay it wrote.
+    let fail_after = async |stream_age, db_busy| {
+        sqlx::query("UPDATE mailbox_authorizations SET next_retry_at = NULL")
+            .execute(&app_state.db_pool)
+            .await
+            .unwrap();
+        let worker = MailboxWorker::new(
+            app_state.clone(),
+            std::sync::Arc::new(FailingMailboxTransport {
+                stream_age,
+                db_busy,
+            }),
+            MailboxWorkerConfig::default(),
+        );
+        assert_eq!(worker.run_once().await.unwrap(), 1);
+        sqlx::query_as::<_, (i32, f64)>(
+            "SELECT failure_count, EXTRACT(EPOCH FROM next_retry_at - updated_at)::float8
+             FROM mailbox_authorizations",
+        )
+        .fetch_one(&app_state.db_pool)
+        .await
+        .unwrap()
+    };
+
+    // A server that drops streams right away, or never accepts one, backs off to the cap.
+    for (failure, delay) in [5.0, 10.0, 20.0, 40.0, 80.0, 160.0, 300.0, 300.0]
+        .into_iter()
+        .enumerate()
+    {
+        let stream_age = (failure % 2 == 0).then_some(secs(1));
+        let (failures, retry_in) = fail_after(stream_age, secs(0)).await;
+        assert_eq!(failures, failure as i32 + 1);
+        assert!(
+            (delay * 0.8..=delay).contains(&retry_in),
+            "failure {failures} retries in {retry_in} s, expected about {delay} s"
+        );
+    }
+
+    // A drop after a healthy stream is a first failure again. The delay counts from the write,
+    // not from before the wait for a database connection.
+    let (failures, retry_in) = fail_after(Some(secs(30)), secs(2)).await;
+    assert_eq!(failures, 1);
+    assert!((4.0..=5.0).contains(&retry_in), "retries in {retry_in} s");
+    assert_eq!(fail_after(Some(secs(1)), secs(0)).await.0, 2);
+}
+
+#[tracing_test::traced_test]
+#[tokio::test]
+async fn test_mailbox_worker_claims_more_than_one_batch_per_scan() {
+    let (_app, app_state, _guard) = setup_test_app().await;
+
+    use crate::db::mailbox_authorization_repo::MailboxAuthorizationRepository;
+    use crate::mailbox_worker::{MailboxWorker, MailboxWorkerConfig};
+    for key in 1..=5 {
+        let pubkey = TestUser::new_with_key(&[key; 32]).pubkey().to_string();
+        sqlx::query(
+            "INSERT INTO users (pubkey, lightning_address, ark_address) VALUES ($1, $2, NULL)",
+        )
+        .bind(&pubkey)
+        .bind(format!("batch-{key}@localhost"))
+        .execute(&app_state.db_pool)
+        .await
+        .unwrap();
+        MailboxAuthorizationRepository::new(&app_state.db_pool)
+            .upsert(
+                &pubkey,
+                "deadbeef",
+                "cafebabe",
+                Utc::now().timestamp() + 3600,
+            )
+            .await
+            .unwrap();
+    }
+
+    let worker = MailboxWorker::new(
+        app_state.clone(),
+        std::sync::Arc::new(StuckMailboxTransport {
+            started: Default::default(),
+        }),
+        MailboxWorkerConfig {
+            batch_size: 2,
+            scan_interval: std::time::Duration::from_secs(600),
+            ..Default::default()
+        },
+    );
+    let run = tokio::spawn(async move { worker.run(Default::default()).await });
+
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM mailbox_authorizations WHERE lease_owner IS NOT NULL",
+        )
+        .fetch_one(&app_state.db_pool)
+        .await
+        .unwrap()
+            < 5
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("every mailbox should be claimed before the next scan");
+    run.abort();
+}
+
 #[tracing_test::traced_test]
 #[tokio::test]
 async fn test_reauthorize_with_new_mailbox_resets_checkpoint() {

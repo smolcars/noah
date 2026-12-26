@@ -19,7 +19,7 @@ The model covers these files, recorded with their git blob hashes in `formal/mai
 
 The change touches the lease when it changes any of these:
 
-- the SQL or the bound values (including the `Utc::now()` taken before each query) of `claim_runnable`, `bulk_renew_claims`, `claim_is_active`, `update_checkpoint`, `clear_error`, `mark_retry`, `release_claim` or `release_all_claims`, or the lease columns in the migrations;
+- the SQL or the bound values (including the `Utc::now()` taken before each query) of `claim_runnable`, `bulk_renew_claims`, `claim_is_active`, `update_checkpoint`, `clear_error`, `mark_retry` or `release_all_claims`, or the lease columns in the migrations;
 - which of those calls run, in what order, or with an `.await` between them, in `schedule_runnable_sessions`, `renew_active_sessions`, `handle_session_result`, `shut_down`, `process_mailbox_session`, `run_session` or `process_mailbox_message`;
 - when `send_push_notification` runs relative to `claim_is_active` and `update_checkpoint`, or `should_suppress_catchup_notifications`;
 - how a session is cancelled or ends.

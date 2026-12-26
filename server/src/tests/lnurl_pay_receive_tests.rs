@@ -290,6 +290,7 @@ impl Recipient {
             stream_idle_reconnect: Duration::from_secs(10),
             cancellation_token: CancellationToken::new(),
             lnurl_report_wait: self.report_wait,
+            stream_opened_at: Default::default(),
         };
         // Each delivery claims the mailbox afresh, as a new session would.
         repo.release_all_claims(&session.worker_id).await.unwrap();
