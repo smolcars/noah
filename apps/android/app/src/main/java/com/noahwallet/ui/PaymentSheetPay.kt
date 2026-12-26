@@ -233,8 +233,8 @@ private fun ColumnScope.SheetAmount(presentation: SendPresentation, env: SendEnv
     val focus = remember { FocusRequester() }
     val fixed = PaymentSheetRules.fixedSats(route)
     LaunchedEffect(fixed) { fixed?.let { model.amount = it.toString() } }
-    // The keyboard opens on what's left to enter: the amount, or with a fixed one, the note.
-    LaunchedEffect(fixed != null) { runCatching { focus.requestFocus() } }
+    // The keyboard opens on an amount to enter; an optional note waits for a tap, so a fixed amount shows its Review at once.
+    if (fixed == null) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     fun review() { if (!model.busy) scope.launch { model.submitSheetAmount() } }
     SheetRecipient(model, env, Modifier.padding(top = 4.dp))
     val sats = model.sats
@@ -260,7 +260,7 @@ private fun ColumnScope.SheetAmount(presentation: SendPresentation, env: SendEnv
         Modifier.fillMaxWidth().padding(top = 4.dp), style = SendType.small, color = palette.muted, textAlign = TextAlign.Center)
     if (allowed > 0) BasicTextField(model.comment, { model.comment = it.take(allowed) },
         Modifier.fillMaxWidth().padding(top = 20.dp).background(palette.soft, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp)
-            .then(if (fixed != null) Modifier.focusRequester(focus) else Modifier).testTag("payment-sheet-note"),
+            .testTag("payment-sheet-note"),
         enabled = !model.busy, singleLine = true, textStyle = SendType.body.copy(color = palette.foreground), cursorBrush = SolidColor(palette.foreground),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { review() })) { field ->
         Box {
