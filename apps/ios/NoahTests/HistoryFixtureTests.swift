@@ -121,7 +121,12 @@ struct HistoryFixtureTests {
     private static func historyResult(_ input: Input) throws -> JSON? {
         switch input.operation {
         case "csv": return try .value(HistoryCSV(transactions: #require(input.transactions), currency: #require(input.currency)).content)
-        case "date": return try .value(HistoryRules.parseDate(#require(input.date)).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) })
+        case "date":
+            let date = try HistoryRules.parseDate(#require(input.date))
+            let milliseconds = date.map { ($0.timeIntervalSince1970 * 1000).rounded() }
+            // Whole milliseconds to the bit: a hair off would reorder payments of the same moment.
+            #expect(date == milliseconds.map { Date(timeIntervalSince1970: $0 / 1000) })
+            return try .value(milliseconds.map { Int64($0) })
         case "metadata": return try .value(HistoryMetadata.parse(#require(input.metadataJson)))
         case "transactionID":
             try #require(input.outgoing != nil)

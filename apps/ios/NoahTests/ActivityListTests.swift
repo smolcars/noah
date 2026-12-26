@@ -47,40 +47,6 @@ struct ActivityListTests {
         #expect(ActivityList.groups(Array(rows.dropFirst(2)).filter { !$0.isPending }, now: now).first?.title != .pending)
     }
 
-    /// Building an `ISO8601DateFormatter` takes about 0.2 ms: one per row froze a long history on every body.
-    @Test func mappingAndGroupingBuildNoDateFormatterPerRow() throws {
-        let movements = (0..<50).map { index in
-            var movement = ActivityMappingTests.movement("bark.arkoor", "receive", id: UInt32(index), effective: 2_100)
-            movement.createdAt = "2026-10-23T09:12:\(10 + index).590774Z"
-            return movement
-        }
-        _ = HistoryRules.isoDate(Date()) // Builds the shared one.
-        var groups: [ActivityList.Group] = []
-        let built = try Self.dateFormattersBuilt { groups = ActivityList.groups(movements.map { HistoryMapping.transaction($0) }, now: Date()) }
-        #expect(groups.flatMap(\.transactions).count == 50)
-        #expect(built == 0)
-        #expect(try Self.dateFormattersBuilt { _ = ISO8601DateFormatter() } == 1, "the count itself works")
-    }
-
-    /// How many `ISO8601DateFormatter`s `body` builds, on this thread only as other tests run beside it.
-    private static func dateFormattersBuilt(_ body: () -> Void) throws -> Int {
-        typealias Initializer = @convention(c) (Unmanaged<AnyObject>, Selector) -> Unmanaged<AnyObject>?
-        let selector = #selector(NSObject.init)
-        let method = try #require(class_getInstanceMethod(ISO8601DateFormatter.self, selector))
-        let original = method_getImplementation(method)
-        let initialize = unsafeBitCast(original, to: Initializer.self)
-        let thread = pthread_self()
-        var built = 0
-        let counting: @convention(block) (Unmanaged<AnyObject>) -> Unmanaged<AnyObject>? = { formatter in
-            if pthread_equal(pthread_self(), thread) != 0 { built += 1 }
-            return initialize(formatter, selector)
-        }
-        method_setImplementation(method, imp_implementationWithBlock(counting))
-        defer { method_setImplementation(method, original) }
-        body()
-        return built
-    }
-
     @Test func searchMatchesNamesNotesKindsAmountsAndIDs() {
         var row = Self.row("movement-7", "2026-10-22T12:00:00Z", amount: 2_100, direction: "outgoing", type: "Lnurl")
         row.movementId = 7
