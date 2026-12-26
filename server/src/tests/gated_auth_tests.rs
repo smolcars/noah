@@ -9,6 +9,7 @@ use serde_json::json;
 use tower::ServiceExt;
 
 use crate::cache::redis_client::RedisClient;
+use crate::db::test_support::{clear_mailbox_retry, mailbox_retry_state};
 use crate::db::user_repo::UserRepository;
 use crate::tests::common::{TestUser, create_test_user, setup_test_app};
 use crate::types::{AuthLoginResponse, RegisterResponse, UserStatus};
@@ -1378,8 +1379,7 @@ async fn test_mailbox_retry_backs_off_until_a_stream_stays_open() {
     let secs = std::time::Duration::from_secs;
     // Runs one failing session and returns the failure count and the retry delay it wrote.
     let fail_after = async |stream_age, db_busy| {
-        sqlx::query("UPDATE mailbox_authorizations SET next_retry_at = NULL")
-            .execute(&app_state.db_pool)
+        clear_mailbox_retry(&app_state.db_pool, &pubkey)
             .await
             .unwrap();
         let worker = MailboxWorker::new(
@@ -1391,13 +1391,9 @@ async fn test_mailbox_retry_backs_off_until_a_stream_stays_open() {
             MailboxWorkerConfig::default(),
         );
         assert_eq!(worker.run_once().await.unwrap(), 1);
-        sqlx::query_as::<_, (i32, f64)>(
-            "SELECT failure_count, EXTRACT(EPOCH FROM next_retry_at - updated_at)::float8
-             FROM mailbox_authorizations",
-        )
-        .fetch_one(&app_state.db_pool)
-        .await
-        .unwrap()
+        mailbox_retry_state(&app_state.db_pool, &pubkey)
+            .await
+            .unwrap()
     };
 
     // A server that drops streams right away, or never accepts one, backs off to the cap.
@@ -1475,14 +1471,11 @@ async fn test_mailbox_worker_claims_every_batch_in_one_scan_but_starts_one_at_a_
     use crate::mailbox_worker::{MailboxWorker, MailboxWorkerConfig};
     for key in 1..=5 {
         let pubkey = TestUser::new_with_key(&[key; 32]).pubkey().to_string();
-        sqlx::query(
-            "INSERT INTO users (pubkey, lightning_address, ark_address) VALUES ($1, $2, NULL)",
-        )
-        .bind(&pubkey)
-        .bind(format!("batch-{key}@localhost"))
-        .execute(&app_state.db_pool)
-        .await
-        .unwrap();
+        let mut tx = app_state.db_pool.begin().await.unwrap();
+        UserRepository::create(&mut tx, &pubkey, &format!("batch-{key}@localhost"), None)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
         MailboxAuthorizationRepository::new(&app_state.db_pool)
             .upsert(
                 &pubkey,
