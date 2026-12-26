@@ -85,6 +85,7 @@ struct ActivityExportSheet: View {
             guard !Task.isCancelled else { return }
             do {
                 let file = try await Task.detached { try ActivityShare.writeCSV(HistoryCSV(transactions: priced, currency: currency)) }.value
+                guard !Task.isCancelled else { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()); return }
                 working = false
                 let anchor = anchor
                 onClose()

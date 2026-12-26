@@ -79,8 +79,9 @@ struct TransactionDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .modifier(DetailChrome(wide: wide, bar: AnyView(paneBar)) { toolbar })
         .tint(NoahTokens.Colors.foreground)
-        // Each completed history read re-reads the block row's chain status, as wallet events arrive.
-        .task(id: "\(transaction.id):\(history.revision):\(app.preferredCurrency)") { await load() }
+        // Each completed history read re-reads the block row's chain status, as wallet events arrive. A block time that
+        // arrives while the payment is open dates it, so its price is read then.
+        .task(id: "\(transaction.id):\(transaction.date):\(history.revision):\(app.preferredCurrency)") { await load() }
         // Wide panes reuse this view for the next selection: nothing of the last payment carries over.
         .onChange(of: transaction.id) { _, id in
             copied = nil
@@ -515,8 +516,7 @@ final class ActivityDetailReads {
             let then = await history.price(for: transaction, currency: currency)
             guard current() else { return }
             past = then ?? past
-        }
-        if past == nil {
+        } else {
             let quote = await history.currentPrice(currency: currency)
             guard current() else { return }
             price = quote

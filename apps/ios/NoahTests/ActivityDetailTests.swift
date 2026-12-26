@@ -199,6 +199,7 @@ struct ActivityDetailTests {
         paid.effectiveBalanceSat = -2_080
         // 2,080 sats at the payment's own price, never attempt 1's 1,000.
         #expect(ActivityDetail.fiat(paid, past: 100_000, current: nil, currency: "USD", locale: english, now: now) == "$2.08 at the time")
+        #expect(ActivityDetail.fiat(paid, past: nil, current: 90_000, currency: "USD", locale: english, now: now) == nil)
         paid.effectiveBalanceSat = nil
         #expect(ActivityDetail.fiat(paid, past: 100_000, current: 90_000, currency: "USD", locale: english, now: now) == nil)
         // Today's rows use the current price; failed ones show none.

@@ -118,17 +118,6 @@ class HistoryModelTest {
         repeat(2) { assertEquals(100000.0, model.price(model.transactions[200], "USD")) }
         assertEquals(1, calls)
     }
-    @Test fun aReaderThatLeavesSharesItsReadWithTheNext() = runBlocking {
-        var calls = 0
-        val started = CompletableDeferred<Unit>(); val answer = CompletableDeferred<Double>()
-        val model = HistoryModel(dependencies().copy(price = { _, _ -> calls++; started.complete(Unit); answer.await() }))
-        val left = launch { model.price(row(), "USD") }
-        started.await(); left.cancelAndJoin()
-        val next = async { model.price(row(), "USD") }
-        yield(); answer.complete(90000.0)
-        assertEquals(90000.0, next.await())
-        assertEquals(1, calls)
-    }
     @Test fun exportReadsEachDayOnceAFewAtATime() = runBlocking {
         var calls = 0; var active = 0; var peak = 0
         val rows = days(20)
@@ -151,15 +140,17 @@ class HistoryModelTest {
         // Days not read stay blank, never today's price.
         assertEquals(0, current)
     }
-    @Test fun exportPricesADayTheServerLacksAsTheDetailDoes() = runBlocking {
-        var current = 0
-        val rows = days(3)
+    /** Neither a day the server has no price for nor a refusal costs a day its known price, or gets today's. */
+    @Test fun exportKeepsKnownPricesAndLeavesTheRestBlank() = runBlocking {
+        var calls = 0; var current = 0
+        val rows = days(10)
         val missing = rows[1].timestamp!!.time / 1000
-        val model = HistoryModel(dependencies().copy(price = { timestamp, _ -> if (timestamp == missing) null else 100000.0 },
+        val model = HistoryModel(dependencies().copy(price = { timestamp, _ -> if (++calls > 4) error("429") else if (timestamp == missing) null else 65000.0 },
             currentPrice = { current++; 50000.0 }))
-        assertEquals(listOf(100000.0, 50000.0, 100000.0), model.priced(rows, "USD").map { it.btcPrice })
-        assertEquals(1, current)
-        assertEquals(50000.0, model.price(rows[1], "USD"))
+        assertEquals(listOf(65000.0, null, 65000.0), model.priced(rows.take(3), "USD").map { it.btcPrice })
+        assertEquals(65000.0, model.price(rows[9], "USD"))
+        assertEquals(listOf(65000.0, null, 65000.0) + List(6) { null } + 65000.0, model.priced(rows, "USD").map { it.btcPrice })
+        assertEquals(0, current)
     }
     /** Only a day without a price reads as one: being limited or offline must stop an export. */
     @Test fun onlyAServerErrorMeansTheDayHasNoPrice() = runBlocking {

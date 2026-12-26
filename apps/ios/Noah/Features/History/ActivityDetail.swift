@@ -176,9 +176,11 @@ struct ActivityDetail: Equatable {
     static func fiat(_ transaction: HistoryTransaction, past: Double?, current: Double?, currency: String, locale: Locale,
                      now: Date = Date(), calendar: Calendar = .current) -> String? {
         guard !HomeActivityRow(transaction, ownDomain: "").status.isUnsuccessful, let sats = transaction.shownAmount else { return nil }
-        if let past, pricedThen(transaction, now: now, calendar: calendar) {
-            let amount = FiatCurrency.display(sats: sats, btcPrice: past, currency: currency, locale: locale)
-            return L10n.text("{amount} at the time", amount, locale: locale.identifier)
+        if pricedThen(transaction, now: now, calendar: calendar) {
+            return past.map {
+                L10n.text("{amount} at the time", FiatCurrency.display(sats: sats, btcPrice: $0, currency: currency, locale: locale),
+                          locale: locale.identifier)
+            }
         }
         return current.map { FiatCurrency.display(sats: sats, btcPrice: $0, currency: currency, locale: locale) }
     }

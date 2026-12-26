@@ -91,8 +91,8 @@ final class HistoryModel {
     private let dependencies: Dependencies
     private struct BlockTime { let hash: String?; let date: String; let timestamp: Double }
     private var blockTimes: [String: BlockTime] = [:]
-    /// Each day's price, by currency and UTC day; one still being read is shared by everyone who asks.
-    private var prices: [String: Task<Double?, Error>] = [:]
+    /// Finished days' prices, by currency and UTC day.
+    private var prices: [String: Double] = [:]
     private var generation = UUID()
     private var enrichment: Task<Void, Never>?
     /// The last recurring join, applied at once so rows don't flicker on each refresh.
@@ -245,57 +245,54 @@ final class HistoryModel {
         return try? await dependencies.currentPrice(currency)
     }
 
-    /// `rows` with their prices, for the CSV export. A day the server has no price for gets today's, as in the detail.
-    /// Once the server can't be reached or limits us the days still unread stay blank, so an export always finishes.
-    func priced(_ rows: [HistoryTransaction], currency: String) async -> [HistoryTransaction] {
-        var seen: Set<Substring> = []
-        var days = rows.filter { seen.insert($0.day).inserted && $0.hasDay }.makeIterator()
-        var found: [Substring: Double?] = [:]
-        let deadline = ContinuousClock.now + .seconds(60)
-        await withTaskGroup(of: (day: Substring, read: Bool, price: Double?).self) { group in
+    /// `rows` with their prices, for the CSV export; blank where the server has none. Once it can't be reached or
+    /// limits us, or after `limit`, the days still unread stay blank too, so an export always finishes.
+    func priced(_ rows: [HistoryTransaction], currency: String, limit: Duration = .seconds(60)) async -> [HistoryTransaction] {
+        enum Read { case day(Substring, Double?), stop }
+        var seen: Set<Substring> = [], read: [Substring: Double] = [:]
+        // Days already read need no request, so a refusal never blanks them.
+        var days = rows.filter { seen.insert($0.day).inserted && prices[$0.priceKey(currency)] == nil && $0.hasDay }.makeIterator()
+        await withTaskGroup(of: Read.self) { group in
+            var reading = 0
             func readNext() {
-                guard !Task.isCancelled, ContinuousClock.now < deadline, let row = days.next() else { return }
+                guard let row = days.next() else { return }
+                reading += 1
                 group.addTask {
-                    do { return (row.day, true, try await self.dayPrice(row, currency: currency)) } catch { return (row.day, false, nil) }
+                    do { return .day(row.day, try await self.dayPrice(row, currency: currency)) } catch { return .stop }
                 }
             }
+            group.addTask { try? await Task.sleep(for: limit); return .stop }
             // Four at once, as on Android.
             for _ in 0..<4 { readNext() }
-            var reachable = true
-            for await result in group {
-                if result.read { found[result.day] = .some(result.price) } else { reachable = false }
-                if reachable { readNext() }
+            while reading > 0, case .day(let day, let price)? = await group.next() {
+                reading -= 1
+                read[day] = price
+                readNext()
             }
+            group.cancelAll()
         }
-        let today = found.values.contains(nil) ? try? await dependencies.currentPrice(currency) : nil
         return rows.map { row in
-            guard let price = found[row.day] else { return row }
             var row = row
-            row.btcPrice = price ?? today
+            row.btcPrice = read[row.day] ?? prices[row.priceKey(currency)] ?? row.btcPrice
             return row
         }
     }
 
-    /// The price on a payment's day. Kept once that UTC day is over, when it no longer changes; outlives a reader that leaves.
+    /// The price on a payment's day. Kept once that UTC day is over, when it no longer changes.
     private func dayPrice(_ row: HistoryTransaction, currency: String) async throws -> Double? {
         guard let date = row.timestamp else { return nil }
-        let key = "\(currency):\(row.day)"
-        if let read = prices[key] { return try await read.value }
-        let read = Task {
-            var keep = false
-            defer { if !keep { prices[key] = nil } }
-            guard let price = try await dependencies.price(Int64(date.timeIntervalSince1970), currency), price.isFinite, price > 0 else { return Double?.none }
-            keep = row.day < HistoryRules.isoDate(Date()).prefix(10)
-            return price
-        }
-        prices[key] = read
-        return try await read.value
+        let key = row.priceKey(currency)
+        if let price = prices[key] { return price }
+        guard let price = try await dependencies.price(Int64(date.timeIntervalSince1970), currency), price.isFinite, price > 0 else { return nil }
+        if row.day < HistoryRules.isoDate(Date()).prefix(10) { prices[key] = price }
+        return price
     }
 }
 
 private extension HistoryTransaction {
     /// The UTC day a payment's price is for.
     var day: Substring { date.prefix(10) }
+    func priceKey(_ currency: String) -> String { "\(currency):\(day)" }
     /// Unconfirmed and undated on-chain rows hold 1970.
     var hasDay: Bool { (timestamp?.timeIntervalSince1970 ?? 0) > 0 }
 }

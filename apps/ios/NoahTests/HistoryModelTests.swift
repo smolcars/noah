@@ -199,15 +199,35 @@ struct HistoryModelTests {
         #expect(await quotes.current == 0, "days not read stay blank, never today's price")
     }
 
-    @Test func exportPricesADayTheServerLacksAsTheDetailDoes() async {
-        let quotes = Quotes(), rows = days(3)
+    /// Neither a day the server has no price for nor a refusal costs a day its known price, or gets today's.
+    @Test func exportKeepsKnownPricesAndLeavesTheRestBlank() async {
+        struct Limited: Error {}
+        let quotes = Quotes(), rows = days(10)
         let missing = rows[1].timestamp.map { Int64($0.timeIntervalSince1970) }
         var dependencies = dependencies([])
-        dependencies.price = { timestamp, _ in timestamp == missing ? nil : 65_000 }
+        dependencies.price = { timestamp, _ in
+            guard await quotes.begin() <= 4 else { throw Limited() }
+            return timestamp == missing ? nil : 65_000
+        }
         dependencies.currentPrice = { _ in await quotes.next() }
-        let priced = await HistoryModel(dependencies: dependencies).priced(rows, currency: "USD")
-        #expect(priced.map(\.btcPrice) == [65_000, 100_000, 65_000])
-        #expect(await quotes.current == 1)
+        let model = HistoryModel(dependencies: dependencies)
+        #expect(await model.priced(Array(rows.prefix(3)), currency: "USD").map(\.btcPrice) == [65_000, nil, 65_000])
+        #expect(await model.price(for: rows[9], currency: "USD") == 65_000)
+        #expect(await model.priced(rows, currency: "USD").map(\.btcPrice) == [65_000, nil, 65_000] + Array(repeating: nil, count: 6) + [65_000])
+        #expect(await quotes.current == 0)
+    }
+
+    /// Closing the sheet or reaching the limit interrupts reads in flight.
+    @Test func exportDoesNotWaitForAStalledServer() async {
+        var dependencies = dependencies([])
+        dependencies.price = { _, _ in try await Task.sleep(for: .seconds(600)); return 1 }
+        let model = HistoryModel(dependencies: dependencies), rows = days(10)
+        let limited = await model.priced(rows, currency: "USD", limit: .milliseconds(20))
+        #expect(limited == rows)
+        let export = Task { await model.priced(rows, currency: "USD") }
+        await Task.yield()
+        export.cancel()
+        #expect(await export.value == rows)
     }
 
     /// Only a day without a price reads as one: being limited or offline must stop an export.

@@ -13,9 +13,7 @@ import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -103,8 +101,8 @@ class HistoryModel(private val dependencies: Dependencies) {
     var revision by mutableLongStateOf(0L); private set
     private data class BlockTime(val hash: String?, val date: String, val timestamp: Double)
     private val blockTimes = mutableMapOf<String, BlockTime>()
-    /** Each day's price, by currency and UTC day; one still being read is shared by everyone who asks. */
-    private val prices = mutableMapOf<String, Deferred<Double?>>()
+    /** Finished days' prices, by currency and UTC day. */
+    private val prices = mutableMapOf<String, Double>()
     private var generation = 0L
     private var enrichment: Job? = null
     private val enrichmentLock = Mutex()
@@ -211,42 +209,36 @@ class HistoryModel(private val dependencies: Dependencies) {
     }
 
     /**
-     * [rows] with their prices, for the CSV export. A day the server has no price for gets today's, as in the detail.
-     * Once the server can't be reached or limits us the days still unread stay blank, so an export always finishes.
+     * [rows] with their prices, for the CSV export; blank where the server has none. Once it can't be reached or
+     * limits us, or after a minute, the days still unread stay blank too, so an export always finishes.
      */
     suspend fun priced(rows: List<HistoryTransaction>, currency: String): List<HistoryTransaction> {
-        val days = rows.distinctBy(HistoryTransaction::day).filter { it.hasDay }.iterator()
-        val found = mutableMapOf<String, Double?>()
+        // Days already read need no request, so a refusal never blanks them.
+        val days = rows.distinctBy(HistoryTransaction::day).filter { it.priceKey(currency) !in prices && it.hasDay }.iterator()
+        val read = mutableMapOf<String, Double>()
         var reachable = true
         withTimeoutOrNull(EXPORT_MILLIS) {
             repeat(EXPORT_READS) {
                 launch {
                     while (reachable && days.hasNext()) {
                         val row = days.next()
-                        try { found[row.day] = dayPrice(row, currency) }
+                        try { dayPrice(row, currency)?.let { read[row.day] = it } }
                         catch (cancelled: CancellationException) { throw cancelled }
                         catch (_: Exception) { reachable = false }
                     }
                 }
             }
         }
-        val today = if (found.containsValue(null)) optional { dependencies.currentPrice(currency) }.validRate() else null
-        return rows.map { if (it.day in found) it.copy(btcPrice = found[it.day] ?: today) else it }
+        return rows.map { it.copy(btcPrice = read[it.day] ?: prices[it.priceKey(currency)] ?: it.btcPrice) }
     }
 
-    /** The price on [row]'s day. Kept once that UTC day is over, when it no longer changes; outlives a reader that leaves. */
+    /** The price on [row]'s day. Kept once that UTC day is over, when it no longer changes. */
     private suspend fun dayPrice(row: HistoryTransaction, currency: String): Double? {
         val seconds = (row.timestamp ?: return null).time / 1000
-        val key = "$currency:${row.day}"
-        return prices.getOrPut(key) {
-            // Lazy: it starts at await, once it's in the map it may remove itself from.
-            CoroutineScope(currentCoroutineContext() + Job()).async(start = CoroutineStart.LAZY) {
-                var keep = false
-                try {
-                    dependencies.price(seconds, currency).validRate().also { keep = it != null && row.day < HistoryRules.isoDate(Date()).take(10) }
-                } finally { if (!keep) prices.remove(key) }
-            }
-        }.await()
+        val key = row.priceKey(currency)
+        return prices[key] ?: dependencies.price(seconds, currency).validRate()?.also {
+            if (row.day < HistoryRules.isoDate(Date()).take(10)) prices[key] = it
+        }
     }
 
     private companion object {
@@ -258,5 +250,6 @@ class HistoryModel(private val dependencies: Dependencies) {
 
 /** The UTC day a payment's price is for. */
 private val HistoryTransaction.day get() = date.take(10)
+private fun HistoryTransaction.priceKey(currency: String) = "$currency:$day"
 /** Unconfirmed and undated on-chain rows hold 1970. */
 private val HistoryTransaction.hasDay get() = (timestamp?.time ?: 0) > 0
