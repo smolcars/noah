@@ -24,6 +24,10 @@ const UNIFIED_PUSH_DNS_TIMEOUT: Duration = Duration::from_secs(3);
 const UNIFIED_PUSH_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const UNIFIED_PUSH_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const UNIFIED_PUSH_CONCURRENCY_LIMIT: usize = 16;
+/// How many users a broadcast or scheduled job notifies at once. Their providers aren't known
+/// up front, so the lowest provider limit applies to all of them.
+pub const NOTIFICATION_CONCURRENCY_LIMIT: usize = UNIFIED_PUSH_CONCURRENCY_LIMIT;
+pub(crate) const EXPO_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const DIRECT_PUSH_CONCURRENCY_LIMIT: usize = 64;
 const FCM_TOKEN_MAX_BYTES: usize = 4_096;
 const APNS_TOKEN_MIN_HEX_DIGITS: usize = 64;
@@ -268,20 +272,21 @@ pub async fn has_push_token(app_state: &AppState, pubkey: &str) -> Result<bool, 
         .is_some())
 }
 
-pub async fn send_push_notification_with_unique_k1(
-    app_state: AppState,
-    base_notification_data: NotificationRequestData,
-    pubkey: Option<String>,
-) -> anyhow::Result<Vec<PushDispatchReceipt>, ApiError> {
-    // For notifications that need unique k1 per device, we don't use the batching approach
-    // Instead, we send individual notifications with unique k1 values
-    let expo = Expo::new(ExpoClientOptions {
-        access_token: Some(app_state.config.expo_access_token.clone()),
-    });
-    send_unique_k1_notifications(expo, app_state, base_notification_data, pubkey).await
+/// The Expo client has no timeout of its own. A send that times out counts as failed, as it
+/// does for the other providers, although Expo may still deliver it.
+async fn send_to_expo(
+    expo: &Expo,
+    message: ExpoPushMessage,
+) -> Result<Vec<ExpoPushTicket>, String> {
+    timeout(EXPO_REQUEST_TIMEOUT, expo.send_push_notifications(message))
+        .await
+        .map_err(|_| "Expo did not answer in time".to_string())?
+        .map_err(|e| e.to_string())
 }
 
-pub(crate) async fn send_unique_k1_notifications(
+/// For notifications that need a unique k1 per device, we don't use the batching approach.
+/// Instead, we send individual notifications with unique k1 values.
+pub async fn send_unique_k1_notifications(
     expo: Expo,
     app_state: AppState,
     base_notification_data: NotificationRequestData,
@@ -378,18 +383,9 @@ pub(crate) async fn send_unique_k1_notifications(
                         }
                     };
 
-                    match expo_clone.send_push_notifications(message).await {
-                        Ok(tickets) => {
-                            log_expo_ticket_errors(
-                                notification_type,
-                                Some(&target.pubkey),
-                                1,
-                                &tickets,
-                            );
-                            Ok(())
-                        }
-                        Err(e) => Err(e.to_string()),
-                    }
+                    send_to_expo(&expo_clone, message).await.map(|tickets| {
+                        log_expo_ticket_errors(notification_type, Some(&target.pubkey), 1, &tickets)
+                    })
                 } else {
                     send_unified_notification(&target.push_token, &push_data.data)
                         .await
@@ -564,7 +560,7 @@ pub(crate) async fn send_batched_notifications(
                         }
                     };
 
-                    match expo_clone.send_push_notifications(message).await {
+                    match send_to_expo(&expo_clone, message).await {
                         Ok(tickets) => {
                             log_expo_ticket_errors(notification_type, pubkey, token_count, &tickets)
                         }
