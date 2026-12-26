@@ -121,22 +121,25 @@ Expire ==
 -----------------------------------------------------------------------------
 (* The worker loop, MailboxWorker::run *)
 
-\* schedule_runnable_sessions: the claim_runnable UPDATE and, joined to it,
-\* the active_sessions skip and the spawn of process_mailbox_session. In Rust
+\* schedule_runnable_sessions: the claim_runnable UPDATE, which leaves out the
+\* mailboxes in active_sessions, and, joined to it, the spawn of
+\* process_mailbox_session. In Rust the list is taken before the UPDATE, and
 \* the UPDATE commits before the worker reads the response and spawns. Joining
 \* them loses nothing: only this worker's run loop reads or changes sess[w]
 \* (Renew, Join, shut_down), and it is busy in schedule_runnable_sessions
-\* until the spawn, so the skip decision is fixed at the UPDATE. A session
-\* spawned early just waits in "starting" while others step.
+\* until the spawn. A session spawned early just waits in "starting" while
+\* others step.
 Claim(w) ==
     /\ Running(w)
+    \* Before 86b883f05 the statement took listed mailboxes too, and the
+    \* worker then skipped the spawn.
+    /\ sess[w] = <<>> \/ BugSelfReclaim
     /\ \/ owner = NoWorker
        \/ ~live
        \/ BugSelfReclaim /\ owner = w
     /\ owner' = w
     /\ live' = TRUE
     /\ claimedLive' = (claimedLive \/ live)
-    \* The skip predates 86b883f05, so a re-claim never spawns a second session.
     /\ sess' = MarkSeenLive(
                IF sess[w] # <<>>
                  THEN sess
@@ -154,18 +157,18 @@ Claim(w) ==
 \* live' = TRUE is no change at master (the lease was live). A live lease
 \* outside the renewal window is valid but not extended; with no clock in
 \* the model both are "live", and Expire can lapse either at any step. A
-\* renewal whose Utc::now() predates expiry can revive a lapsed lease that no
-\* one else took; the model has no such Renew step, but Claim(w) reaches the
-\* same state from there.
+\* renewal whose Utc::now() predates expiry revives a lapsed lease that no
+\* one else took, so a lapsed lease of this worker's can go either way.
 Renew(w) ==
     /\ Running(w)
     /\ sess[w] # <<>>
-    /\ IF LeaseIsMine(w)
-         THEN /\ live' = TRUE
-              /\ sess' = MarkSeenLive(sess)
-         ELSE /\ sess' = [sess EXCEPT ![w] = [i \in DOMAIN sess[w] |->
-                                               [sess[w][i] EXCEPT !.cancelled = TRUE]]]
-              /\ UNCHANGED live
+    /\ \/ /\ owner = w
+          /\ live' = TRUE
+          /\ sess' = MarkSeenLive(sess)
+       \/ /\ ~LeaseIsMine(w)
+          /\ sess' = [sess EXCEPT ![w] = [i \in DOMAIN sess[w] |->
+                                           [sess[w][i] EXCEPT !.cancelled = TRUE]]]
+          /\ UNCHANGED live
     /\ UNCHANGED <<owner, lastCp, posted, pushes, stopping, stopped,
                    claimedLive, staleCheck, unguarded, cpBack>>
 

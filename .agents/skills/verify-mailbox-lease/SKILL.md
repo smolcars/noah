@@ -32,7 +32,7 @@ To tell, diff the covered files against `synced-at` (`git diff <synced-at> -- <f
 just formal-mailbox-lease
 ```
 
-It needs Java 17 or later and runs in about a minute and a half. It exits non-zero on any of these:
+It needs Java 17 or later and runs in about 15 seconds. It exits non-zero on any of these:
 
 - `FAIL MailboxLease.cfg`: a rule that held at master breaks. Treat it as a real bug until you show otherwise. A FAIL that names no violated rule, or shows an exit status other than 0 or 12, is TLC failing (a parse error, out of memory, a killed JVM); read the log it prints.
 - `FAIL bug-*.cfg`: a past bug replay no longer fails on its rule. The model has stopped catching that bug; fix the model.
