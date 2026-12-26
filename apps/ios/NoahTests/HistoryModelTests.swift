@@ -117,7 +117,7 @@ struct HistoryModelTests {
         struct Offline: Error {}
         final class Indexed: @unchecked Sendable { var dates: [[Double?]] = [], tips: [UInt32?] = [] }
         let indexed = Indexed(), block = Date(timeIntervalSince1970: 1_700_000_000)
-        let chain = ["aa", "bb"].map { txid in
+        let chain = ["aa", "bb"].map { (txid: String) in
             HistoryTransaction(id: "onchain-wallet-\(txid)", type: "Onchain", amount: 21_000, date: "1970-01-01T00:00:00.000Z",
                                direction: "incoming", source: "onchain-wallet", txid: txid, hasConfirmation: true, confirmationHeight: 42)
         }
