@@ -57,7 +57,7 @@
       "description": "`bench` job runs conditionally on the filter job output",
       "kind": "file_contains",
       "path": ".github/workflows/benchmarks.yml",
-      "pattern": "needs\\.[a-zA-Z0-9_-]+\\.outputs\\.[a-zA-Z0-9_-]+\\s*==\\s*['\"]true['\"]"
+      "pattern": "needs(?:\\.[a-zA-Z0-9_-]+|\\[['\"][a-zA-Z0-9_-]+['\"]\\])(?:\\.outputs|\\[['\"]outputs['\"]\\])(?:\\.[a-zA-Z0-9_-]+|\\[['\"][a-zA-Z0-9_-]+['\"]\\])\\s*==\\s*['\"]true['\"]"
     },
     {
       "id": "updated_workflow_triggers_json",
