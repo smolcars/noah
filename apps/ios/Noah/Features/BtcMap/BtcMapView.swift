@@ -82,7 +82,9 @@ struct BtcMapView: View {
         .tint(NoahColor.brand)
         .task { await model.load() }
         .task(id: model.isLoading) { await model.initialLocation() }
-        .task(id: CitySearchRequest(query: model.query, center: model.viewport.center, focused: searchFocused)) { await model.searchCities() }
+        .task(id: CitySearchRequest(query: model.query, center: model.viewport.center, focused: searchFocused)) {
+            await model.searchCities(focused: searchFocused)
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refresh() } }
         }

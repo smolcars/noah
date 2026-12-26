@@ -181,6 +181,30 @@ struct BtcMapModelTests {
         #expect(model.filtered.allSatisfy { CitySearch.normalize($0.name).contains("pizza") })
     }
 
+    /// The city file is moved away, so any attempt to read it shows up as `cityError`.
+    @Test func theCityFileIsOnlyReadOnceTheSearchFieldIsTapped() async throws {
+        SettingsStorage.bootstrap()
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let settings = try SettingsStorage(rootPath: folder.path, instanceID: UUID().uuidString)
+        defer { settings.removeAll(); try? FileManager.default.removeItem(at: folder) }
+        let model = BtcMapModel(settings: settings, repository: try BtcMapRepositoryTests.smallRepository(in: folder))
+        let cities = folder.appending(path: "bundled.geonames"), away = folder.appending(path: "away")
+        try FileManager.default.moveItem(at: cities, to: away)
+        await model.searchCities(focused: false)
+        #expect(!model.cityError)
+        await model.searchCities(focused: true)
+        #expect(model.cityError)
+
+        try FileManager.default.moveItem(at: away, to: cities)
+        model.updateQuery("lo")
+        await model.searchCities(focused: false)
+        #expect(!model.cityError)
+        #expect(model.cities.map(\.name) == ["London", "London"])
+        model.updateQuery("")
+        await model.searchCities(focused: false)
+        #expect(model.cities.isEmpty)
+    }
+
     @Test func viewportSurvivesReopenAndDefaultIsNotPersisted() throws {
         SettingsStorage.bootstrap()
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

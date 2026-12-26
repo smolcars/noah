@@ -111,7 +111,9 @@ final class BtcMapModel {
         query = value
     }
 
-    func searchCities() async {
+    /// Opening the map asks too. The city list is slow to load, so it waits until the search field is tapped.
+    func searchCities(focused: Bool = true) async {
+        guard focused || !query.isEmpty else { cities = []; return }
         let query = query
         let center = viewport.center
         do {
