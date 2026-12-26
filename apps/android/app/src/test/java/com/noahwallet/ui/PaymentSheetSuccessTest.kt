@@ -35,7 +35,9 @@ class PaymentSheetSuccessTest {
     }
 
     private fun mount(presentation: SendPresentation, close: () -> Unit) {
-        compose.activityRule.scenario.onActivity { it.setContent { NoahTheme { PaymentSheetSuccess(presentation, close) } } }
+        // The sheet's dismiss without its animation: settle, then close if that agrees.
+        val dismiss: SheetDismiss = { settle -> scope.launch { if (settle()) close() } }
+        compose.activityRule.scenario.onActivity { it.setContent { NoahTheme { PaymentSheetSuccess(presentation, dismiss) } } }
         compose.waitForIdle()
     }
 

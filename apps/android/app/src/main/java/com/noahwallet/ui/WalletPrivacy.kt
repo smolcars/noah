@@ -63,6 +63,7 @@ internal fun WalletModalBottomSheet(onDismissRequest: () -> Unit, modifier: Modi
     dragHandle: (@Composable () -> Unit)? = { BottomSheetDefaults.DragHandle() },
     sheetMaxWidth: androidx.compose.ui.unit.Dp = AdaptiveLayout.readableWidth.dp,
     capAboveHorizontalFold: Boolean = true,
+    scrimColor: androidx.compose.ui.graphics.Color = BottomSheetDefaults.ScrimColor,
     content: @Composable ColumnScope.() -> Unit) {
     val privacy = LocalWalletPrivacy.current
     val hinges = LocalFoldingFeatures.current
@@ -76,7 +77,7 @@ internal fun WalletModalBottomSheet(onDismissRequest: () -> Unit, modifier: Modi
     val dark = com.noahwallet.ui.onboarding.noahPalette() === com.noahwallet.ui.design.NoahTokens.Dark
     ModalBottomSheet(onDismissRequest = { if (!privacy.covered) onDismissRequest() },
         modifier = modifier.semantics { testTagsAsResourceId = true }.heightIn(max = sheetHeight),
-        sheetMaxWidth = sheetMaxWidth,
+        sheetMaxWidth = sheetMaxWidth, scrimColor = scrimColor,
         sheetState = sheetState, sheetGesturesEnabled = !privacy.covered, dragHandle = dragHandle?.let { handle -> {
             Box(Modifier.fillMaxWidth().heightIn(max = sheetHeight).avoidHinge(verticalFolds),
                 contentAlignment = Alignment.Center) { handle() }

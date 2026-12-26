@@ -58,7 +58,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * a one-screen summary with Hold to send.
  */
 @Composable
-internal fun PaymentSheetPay(app: AppModel, request: PaymentSheetRequest, close: () -> Unit) {
+internal fun PaymentSheetPay(app: AppModel, request: PaymentSheetRequest, dismiss: SheetDismiss, close: () -> Unit) {
     val context = LocalContext.current
     val presentation = viewModel<SendPresentation>(key = "send-presentation") { SendPresentation(sendModel(app, context)) }
     val model = presentation.model
@@ -68,11 +68,12 @@ internal fun PaymentSheetPay(app: AppModel, request: PaymentSheetRequest, close:
     SendLifecycle(presentation) { }
     ReviewExpiry(model)
     val refund = rememberSendProgress(presentation, app.session::movements)
-    if (!app.walletLock.locked) PaymentSheetSuccess(presentation, close)
+    if (!app.walletLock.locked) PaymentSheetSuccess(presentation, dismiss)
     SendAutoRefresh(app, presentation)
     ReviewOpen(app.openReviews, model.stage == SendStage.review)
     ReviewOpen(app.sendBusy, model.busy || model.stage == SendStage.review)
-    fun done() { scope.launch { controller.acknowledge(); if (!controller.locked) { presentation.motion = null; model.reset(); close() } } }
+    // The result stays until the sheet is down: clearing it first would show the next step on the way.
+    fun done() = dismiss { controller.acknowledge(); (!controller.locked).also { if (it) { presentation.motion = null; model.reset() } } }
     // "Pay again anyway" reads the same request again, never a different one.
     val actions = SendActions(done = ::done, leave = close, checkStatus = { scope.launch { controller.checkStatus() } },
         startOver = { presentation.motion = null; model.reset(); app.scannedDestination = request.link }, leaveUnresolved = true)
@@ -156,7 +157,7 @@ private suspend fun SendModel.advanceSheet() {
  * success shows: after the stage's finale, so the payer sees the payment land.
  */
 @Composable
-internal fun PaymentSheetSuccess(presentation: SendPresentation, close: () -> Unit) {
+internal fun PaymentSheetSuccess(presentation: SendPresentation, dismiss: SheetDismiss) {
     val controller = presentation.model.controller
     val reduceMotion = LocalReduceMotion.current
     val motion = presentation.motion
@@ -165,16 +166,15 @@ internal fun PaymentSheetSuccess(presentation: SendPresentation, close: () -> Un
         motion?.ending == SendMilestone.sent && attempt != null && attempt.startedAt == presentation.submittedAttemptAt &&
         attempt.receipt?.broadcastRetryPending != true
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val currentClose by rememberUpdatedState(close)
+    val currentDismiss by rememberUpdatedState(dismiss)
     LaunchedEffect(eligible, attempt, lifecycle) {
         if (!eligible) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // Eligible only with a sent motion: its stage plays its finale first.
             val elapsed = android.os.SystemClock.elapsedRealtime() - motion.startedAt
             delay(PaymentSheetRules.untilResult(motion, elapsed, reduceMotion) + PAYMENT_SHEET_SUCCESS_MILLIS)
-            controller.acknowledge(expected = attempt)
             // Failed journal clearing keeps the result on screen, just like the normal Done button.
-            if (!controller.locked) currentClose()
+            currentDismiss { controller.acknowledge(expected = attempt); !controller.locked }
         }
     }
 }

@@ -232,7 +232,8 @@ internal val LocalSheetPane = staticCompositionLocalOf<SheetPane?> { null }
 /** A Material 3 sheet kept inside the trailing pane when the window is split. [padded] false leaves padding to [content]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun OnboardingSheet(onDismissRequest: () -> Unit, sheetState: SheetState, padded: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+internal fun OnboardingSheet(onDismissRequest: () -> Unit, sheetState: SheetState, padded: Boolean = true,
+    scrimColor: androidx.compose.ui.graphics.Color = BottomSheetDefaults.ScrimColor, content: @Composable ColumnScope.() -> Unit) {
     val pane = LocalSheetPane.current
     val density = LocalDensity.current
     // Tabletop: the sheet's whole space starts below the fold, so it rises from the bottom pane and can't grow into the top.
@@ -243,7 +244,7 @@ internal fun OnboardingSheet(onDismissRequest: () -> Unit, sheetState: SheetStat
         fold != null -> Modifier.padding(top = with(density) { fold.toDp() })
         else -> Modifier
     }, sheetState = sheetState, sheetMaxWidth = pane?.width ?: com.noahwallet.ui.AdaptiveLayout.readableWidth.dp,
-        capAboveHorizontalFold = fold == null) {
+        capAboveHorizontalFold = fold == null, scrimColor = scrimColor) {
         Column(Modifier.fillMaxWidth().then(if (padded) Modifier.padding(start = NoahTokens.Space.screen, end = NoahTokens.Space.screen,
             bottom = NoahTokens.Space.xl) else Modifier), content = content)
     }

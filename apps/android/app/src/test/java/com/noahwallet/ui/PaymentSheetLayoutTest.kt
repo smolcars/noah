@@ -45,13 +45,31 @@ class PaymentSheetLayoutTest {
         close: () -> Unit) {
         compose.activityRule.scenario.onActivity { it.setContent { NoahTheme {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                PaymentSheetFrame(canDismiss, close) {
+                PaymentSheetFrame(canDismiss, close) { dismiss ->
                     CompositionLocalProvider(LocalWalletPrivacy provides WalletPrivacy(covered.value)) {
-                        WalletModalContent(cover = { Text("Locked") }) { PaymentSheetContent(presentation, SendFixtures.env(), SendActions(), close) }
+                        WalletModalContent(cover = { Text("Locked") }) {
+                            PaymentSheetContent(presentation, SendFixtures.env(), SendActions(), close = { dismiss { true } })
+                        }
                     }
                 }
             }
         } } }
+    }
+
+    @Test fun aDismissWhoseWorkFailsRaisesTheSheetAgainAndKeepsTheWindow() {
+        var closed = false; var settled = false
+        lateinit var dismiss: SheetDismiss
+        compose.activityRule.scenario.onActivity { it.setContent { NoahTheme {
+            PaymentSheetFrame(canDismiss = true, close = { closed = true }) { dismiss = it; Text("Result") }
+        } } }
+        compose.onNodeWithText("Result").assertIsDisplayed()
+        compose.runOnIdle { dismiss { settled = true; false } }
+        compose.waitUntil(5_000) { settled }
+        compose.waitForIdle()
+        compose.onNodeWithText("Result").assertIsDisplayed()
+        assertFalse(closed)
+        compose.runOnIdle { dismiss { true } }
+        compose.waitUntil(5_000) { closed }
     }
 
     @Test fun aRequestWithItsOwnAmountGoesStraightToItsSummaryWithoutAnEditableRecipient() {
@@ -70,7 +88,7 @@ class PaymentSheetLayoutTest {
         compose.assertReachable("send-hold")
         compose.assertReachable("payment-sheet-close")
         compose.onNodeWithTag("payment-sheet-close").performClick()
-        assertTrue(closed)
+        compose.waitUntil(5_000) { closed }
     }
 
     @Test fun aLightningAddressAsksForTheAmountAndItsOptionalNoteThenSummarises() {
@@ -186,7 +204,7 @@ class PaymentSheetLayoutTest {
         compose.waitUntil(5_000) { compose.runOnIdle { model.sheetPhase() } == PaymentSheetPhase.unavailable }
         compose.onNodeWithTag("payment-sheet-retry").assertDoesNotExist()
         compose.onNodeWithText("Close").performClick()
-        assertTrue(closed)
+        compose.waitUntil(5_000) { closed }
     }
 
     @Test fun lockHidesTheSummaryWithoutDiscardingItAndBusyCloseIsDisabled() {
