@@ -52,7 +52,8 @@ class RecurringRuntime private constructor(context: Context) {
         isOnboarded = services::isOnboarded) { budget ->
         syncForegroundAdmission.run { admission ->
             services.syncInForeground(admission)
-            if (budget.available && admission.available) executor.execute(budget = admission)
+            // The runner's refreshSummary follows.
+            if (budget.available && admission.available) executor.execute(budget = admission, refreshesWhenIdle = false)
         }
     }
     /** Protected load overlays policy rollback and durable automation stops; no wallet opening. */

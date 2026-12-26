@@ -8,7 +8,7 @@ struct ForegroundWidgetRefreshTests {
         .init(network: .regtest, fingerprint: "fixture", balance: .init(
             ark: .init(spendable: 1234, needsRefresh: 0, pendingLightningSend: 0, claimableLightningReceive: 0,
                        pendingInRound: 0, pendingExit: 0, pendingBoard: 0, pendingArkoorSend: 0, pendingOffboard: 0),
-            onchain: .init(confirmed: 0, pending: 0, total: 0)), movementCount: 0)
+            onchain: .init(confirmed: 0, pending: 0, total: 0)))
     }
 
     @Test func foregroundRefreshPublishesRenewAndRecurringBalanceKeepsIt() async throws {

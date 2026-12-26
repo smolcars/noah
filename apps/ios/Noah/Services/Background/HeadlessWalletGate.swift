@@ -5,6 +5,15 @@ import Foundation
 enum HeadlessWalletGate {
     static func mnemonic(location: WalletDataLocation, settings: SettingsStorage,
                          readSeed: () -> KeychainPassword.ReadResult) throws -> String {
+        try requireReady(location: location, settings: settings)
+        let seed = readSeed()
+        try StoredSeed.requireUsable(seed)
+        guard case .found(let mnemonic) = seed else { throw AppServices.SeedUnavailable() }
+        return mnemonic
+    }
+
+    /// Everything but the seed, for a wallet that is already open.
+    static func requireReady(location: WalletDataLocation, settings: SettingsStorage) throws {
         try settings.requireCompatibleRNStores()
         guard !location.restorePending, !RestoreTransaction(location: location).settingsPending,
               !FileManager.default.fileExists(atPath: location.deletionMarker.path) else {
@@ -14,9 +23,5 @@ enum HeadlessWalletGate {
         guard !location.hasMultipleDatabases else { throw StoredSeed.Failure.conflict }
         let wallet = settings.persistedState(PersistedWalletState.self, key: PersistedWalletState.key)
         guard wallet?.isInitialized != false, wallet?.isWalletSuspended != true else { throw AppServices.WalletSuspended() }
-        let seed = readSeed()
-        try StoredSeed.requireUsable(seed)
-        guard case .found(let mnemonic) = seed else { throw AppServices.SeedUnavailable() }
-        return mnemonic
     }
 }

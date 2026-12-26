@@ -50,7 +50,7 @@ class WalletSession internal constructor(
     class OpenError(val reason: OpenFailure, val found: String? = null, cause: Throwable? = null) : Exception(reason.name, cause)
     class SessionError : Exception("Wallet not open")
 
-    data class Summary(val network: Network, val fingerprint: String, val balance: WalletBalance, val movementCount: Int) {
+    data class Summary(val network: Network, val fingerprint: String, val balance: WalletBalance) {
         val spendableSats: ULong get() = balance.ark.spendable
     }
 
@@ -925,7 +925,7 @@ class WalletSession internal constructor(
         override suspend fun initializeAddress() { wallet.deriveStoreNextKeypair() }
         override suspend fun peekPublicKey(index: UInt) = wallet.peekPublicKey(index)
         override suspend fun peekAddress(index: UInt): String = wallet.peekAddress(index)
-        override suspend fun summary() = Summary(wallet.network(), wallet.fingerprint(), balance(), wallet.history().size)
+        override suspend fun summary() = Summary(wallet.network(), wallet.fingerprint(), balance())
         override suspend fun balance(): WalletBalance {
             val ark = wallet.balance()
             val chain = onchain.balance()

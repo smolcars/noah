@@ -111,6 +111,26 @@ struct HistoryModelTests {
         }
     }
 
+    /// The first rows carry estimated dates; exact ones follow without another wallet read. Going offline in between
+    /// leaves the rest with the first tip, which still estimates them.
+    @Test func siriIndexGetsTheExactDatesOnceTheyAreRead() async {
+        struct Offline: Error {}
+        final class Indexed: @unchecked Sendable { var dates: [[Double?]] = [], tips: [UInt32?] = [] }
+        let indexed = Indexed(), block = Date(timeIntervalSince1970: 1_700_000_000)
+        let chain = ["aa", "bb"].map { (txid: String) in
+            HistoryTransaction(id: "onchain-wallet-\(txid)", type: "Onchain", amount: 21_000, date: "1970-01-01T00:00:00.000Z",
+                               direction: "incoming", source: "onchain-wallet", txid: txid, hasConfirmation: true, confirmationHeight: 42)
+        }
+        var dependencies = dependencies(chain)
+        dependencies.chainTip = { if indexed.tips.isEmpty { 1000 } else { throw Offline() } }
+        dependencies.blockTime = { if $0 == "aa" { block } else { throw Offline() } }
+        dependencies.indexRows = { rows, tip in indexed.dates.append(rows.map(\.sortTimestamp)); indexed.tips.append(tip) }
+        let model = HistoryModel(dependencies: dependencies)
+        await model.refresh(); await model.awaitEnrichment()
+        #expect(indexed.dates == [[nil, nil], [1_700_000_000_000, nil]])
+        #expect(indexed.tips == [1000, 1000])
+    }
+
     @Test func unavailableMarketDataDoesNotHidePayments() async {
         struct Offline: Error {}
         var dependencies = dependencies([])

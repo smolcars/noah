@@ -115,6 +115,33 @@ struct SiriIndexTests {
         #expect(await indexer.published.payments.map(\.id) == ["sent-sam", "sent-ark", "sent-sam-old"])
     }
 
+    /// A new balance alone reuses the payments and recipients built before, until something else they show changes.
+    @Test func aNewBalanceKeepsPaymentsInStepWithSchedulesLanguageAndTheDay() async {
+        let index = Recording(), context = RecurringExecutorTests.Locked(Self.context)
+        var dependencies = index.dependencies()
+        dependencies.context = { context.withLock { $0 } }
+        let indexer = SiriIndexer(dependencies: dependencies)
+        await indexer.update(balance: 1, history: Self.history).value
+        await indexer.update(balance: 2).value
+        #expect(index.upserts.last == .init(balance: SiriIndex.balance(2, context: Self.context)))
+        #expect(await indexer.published.recipients.count == 3)
+
+        context.withLock { $0.recurring = [] }
+        await indexer.update(balance: 3).value
+        #expect(await indexer.published.recipients.map(\.destination) == ["sam@noahwallet.com", Self.ark])
+
+        context.withLock { $0.locale = "es" }
+        await indexer.update(balance: 4).value
+        let spanish = context.withLock { $0 }
+        #expect(await indexer.published.payments == SiriIndex.payments(Self.history, context: spanish))
+
+        // A year on, at 10:00 UTC: that day's start leaves only "received" in the year, in every time zone.
+        context.withLock { $0.now = Self.now.addingTimeInterval(SiriIndex.paymentWindow - 2 * 60 * 60) }
+        await indexer.update(balance: 5).value
+        #expect(await indexer.published.payments.map(\.id) == ["received"])
+        #expect(index.removed.last?.payments == ["sent-sam", "sent-ark", "sent-sam-old"])
+    }
+
     @Test func olderReadsNeverReplaceNewerOnes() async {
         let index = Recording()
         let indexer = SiriIndexer(dependencies: index.dependencies())
@@ -239,6 +266,20 @@ struct SiriIndexTests {
         let snapshot = await indexer.current()
         #expect(index.readCount == 1 && snapshot.balance?.sats == 694_375 && snapshot.payments.count == 4)
         _ = await indexer.current()
+        #expect(index.readCount == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func queriesAtOnceShareOneWalletRead() async {
+        let index = Recording(), gate = Gate(), asked = RecurringExecutorTests.Locked(0)
+        var dependencies = index.dependencies()
+        let read = dependencies.read
+        dependencies.read = { await gate.wait(); return try await read() }
+        dependencies.setting.isOn = { asked.withLock { $0 += 1 }; return true } // Each query checks the switch first.
+        let indexer = SiriIndexer(dependencies: dependencies)
+        let queries = (0..<2).map { _ in Task { await indexer.current() } }
+        while asked.withLock({ $0 }) < 2 { await Task.yield() }
+        await gate.release()
+        for query in queries { #expect(await query.value.payments.count == 4) }
         #expect(index.readCount == 1)
     }
 

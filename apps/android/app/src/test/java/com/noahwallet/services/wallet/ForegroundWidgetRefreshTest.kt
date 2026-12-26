@@ -8,7 +8,7 @@ import org.junit.Test
 
 class ForegroundWidgetRefreshTest {
     private val summary = WalletSession.Summary(Network.REGTEST, "fixture",
-        WalletBalance(WalletBalance.Ark(1234u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u), WalletBalance.Onchain(0u, 0u, 0u)), 0)
+        WalletBalance(WalletBalance.Ark(1234u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u), WalletBalance.Onchain(0u, 0u, 0u)))
 
     @Test fun foregroundRefreshPublishesBalanceAndExtras() = runBlocking {
         var written: Pair<WalletBalance, Long?>? = null

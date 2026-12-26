@@ -102,7 +102,7 @@ internal abstract class WalletSessionFixture {
             summaryEntered?.complete(Unit); summaryGate?.await()
             assertFalse(closed)
             return WalletSession.Summary(Network.REGTEST, "abcd",
-                WalletBalance(WalletBalance.Ark(1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u), WalletBalance.Onchain(0u, 0u, 0u)), 2)
+                WalletBalance(WalletBalance.Ark(1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u), WalletBalance.Onchain(0u, 0u, 0u)))
         }
         override suspend fun sync() { assertFalse(closed); calls += "sync" }
         var syncEntered: CompletableDeferred<Unit>? = null

@@ -70,9 +70,10 @@ enum SiriIndex {
                 summary: AssistantReply.balance(sats: sats, fiat: context.fiat(sats), locale: context.locale))
     }
 
-    /// Activity's settled payments (Last payment's rule), newest first, from the last year.
+    /// Activity's settled payments (Last payment's rule), newest first, from the last year. The year counts from the start
+    /// of today, so the result holds all day (see `SiriIndexer.Source`).
     static func payments(_ history: [HistoryTransaction], context: Context) -> [Payment] {
-        let since = context.now.addingTimeInterval(-paymentWindow)
+        let since = Calendar.current.startOfDay(for: context.now).addingTimeInterval(-paymentWindow)
         let payments = settled(history).compactMap { row -> Payment? in
             guard let sats = row.shownAmount, let date = row.timestamp, date >= since else { return nil }
             let incoming = row.direction == "incoming"
@@ -215,6 +216,20 @@ actor SiriIndexer {
     private nonisolated let stamps = Mutex(0)
     private var balance: (sats: UInt64, stamp: Int)?
     private var history: (rows: [HistoryTransaction], stamp: Int)?
+    /// What the payments and recipients are built from: `history`'s stamp, the day and what else `context` adds.
+    private struct Source: Equatable {
+        var history: Int
+        var day: Date
+        var calendar: Calendar
+        var locale: String
+        var ownDomain: String
+        var recurring: [String]
+    }
+
+    /// The payments and recipients last built. That takes every row, so a new balance alone reuses them.
+    private var built: (source: Source, rows: SiriIndex.Snapshot)?
+    /// The wallet read queries are waiting for. iOS can ask several at once as Noah launches; they share it.
+    private var reading: Task<WalletRead?, Never>?
     /// Updates read before the wallet was deleted are dropped.
     private var cleared = 0
     /// What this process put in the index.
@@ -276,6 +291,8 @@ actor SiriIndexer {
             indexer.cleared = stamp
             indexer.balance = nil
             indexer.history = nil
+            indexer.built = nil
+            indexer.reading = nil
             await indexer.removeAll()
         }
     }
@@ -284,8 +301,11 @@ actor SiriIndexer {
     func current() async -> SiriIndex.Snapshot {
         guard history == nil, enabled else { return published }
         // Read before queueing: a background pass holding the wallet may be waiting on the queue to index.
-        let read = await readWallet()
+        let task = reading ?? Task { await readWallet() }
+        reading = task
+        let read = await task.value
         await serial { indexer in
+            if indexer.reading == task { indexer.reading = nil }
             // Even if rows were handed over meanwhile: `apply` keeps them and takes only a newer balance.
             guard indexer.dependencies.setting.isOn() else { return }
             indexer.apply(read)
@@ -338,8 +358,15 @@ actor SiriIndexer {
         var target = indexed
         if let balance { target.balance = SiriIndex.balance(balance.sats, context: context) }
         if let history {
-            target.payments = SiriIndex.payments(history.rows, context: context)
-            target.recipients = SiriIndex.recipients(history.rows, context: context)
+            let calendar = Calendar.current
+            let source = Source(history: history.stamp, day: calendar.startOfDay(for: context.now), calendar: calendar, locale: context.locale,
+                                ownDomain: context.ownDomain, recurring: context.recurring.flatMap { [$0.label, $0.destination] })
+            let rows = built.flatMap { $0.source == source ? $0.rows : nil }
+                ?? .init(payments: SiriIndex.payments(history.rows, context: context),
+                         recipients: SiriIndex.recipients(history.rows, context: context))
+            built = (source, rows)
+            target.payments = rows.payments
+            target.recipients = rows.recipients
         }
         do {
             // A new process doesn't know what the last one indexed: replace each kind wholesale the first time.
@@ -401,7 +428,9 @@ extension SiriIndexer.Dependencies {
             context: {
                 let locale = LegacyLocale.resolved()
                 // A read of the recurring store alone: no policy ledger, so nothing is settled or written.
-                let schedules = (try? RecurringStore(settings: settings).load().schedules.values.filter { !$0.unsupportedStorage }) ?? []
+                // Sorted: a dictionary's order can change between reads, which would look like changed schedules.
+                let schedules = ((try? RecurringStore(settings: settings).load().schedules.values.filter { !$0.unsupportedStorage }) ?? [])
+                    .sorted { $0.id < $1.id }
                 return .init(locale: locale, ownDomain: SiriIndexer.ownDomain(settings: settings, variant: services.variant),
                              now: Date(), fiat: { NoahIntentWallet.current.fiat($0, locale) },
                              recurring: schedules.map { (label: $0.label, destination: $0.destination) })
@@ -411,8 +440,7 @@ extension SiriIndexer.Dependencies {
                     && !FileManager.default.fileExists(atPath: location.deletionMarker.path)
             },
             read: {
-                try await services.withBackgroundWallet {
-                    try await services.ensureWalletOpen()
+                try await services.withWalletBesideHome {
                     guard let summary = try await services.session.summary() else { throw AppServices.SeedUnavailable() }
                     return (summary.balance.totalSats, try await services.session.datedTransactionHistory())
                 }

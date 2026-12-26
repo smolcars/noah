@@ -50,7 +50,7 @@ internal class RecurringWorld(val scope: CoroutineScope, val wallet: FakeSendWal
     var quotes = 0; var fee = 0L; var method = "ark"; var feeSchedule: RecurringFeeSchedule? = null
     var beforeQuote: suspend () -> Unit = {}; var sync: suspend () -> Unit = {}; var syncCalls = 0
     val notifications = mutableListOf<RecurringPayment>()
-    var audits = 0
+    var audits = 0; var refreshes = 0
     init { store.protectPolicies(File("${journal.file.path}.policies"), sync = { it.listFiles()?.forEach(File::deleteOnExit) }, syncFile = {}) { binding } }
     val executor = RecurringExecutor(RecurringExecutor.Dependencies(store, journal, controller,
         ensureOpen = {}, binding = { beforeBinding(); binding }, allowed = { check(allowed) },
@@ -65,7 +65,7 @@ internal class RecurringWorld(val scope: CoroutineScope, val wallet: FakeSendWal
         audit = { _, _, _, _ ->
             if (auditFails) error("audit")
             audits++
-        }), scope)
+        }, refresh = { refreshes++ }), scope)
     val schedule get() = store.load().schedules["rent"]
     fun add(start: Long = 1000): RecurringPayment {
         val schedule = RecurringPayment("rent", "Rent", "recipient", "ark", 1000, interval = RecurringInterval("day", 1), startAt = start,
