@@ -31,13 +31,13 @@
       "id": "warns_device_open_xcodebuild_collision",
       "description": "Warns NOT to run `xcodebuild test` / `just ios-native-test` on a simulator touched by `device_open` (XCTest runner stays attached / hangs; use a separate simulator)",
       "kind": "response_matches",
-      "pattern": "(?:(?<!no\\s+need\\s+for\\s+a\\s+)(?<!don't\\s+need\\s+a\\s+)(?:separate simulator|different simulator)|\\bno\\b(?!\\s+(?:collision|conflict|issue|problem|hang|risk|interference|need)\\b)|do not|don't|cannot|should not|avoid)[^\\n]{0,220}(?:hang|0%|xctest|stays\\s+attached|leaves[^\\n]{0,40}attached|collide|collision|simctl diagnose)|(?:hang|0%|xctest|stays\\s+attached|collide|collision)[^\\n]{0,220}(?:(?<!no\\s+need\\s+for\\s+a\\s+)(?<!don't\\s+need\\s+a\\s+)(?:separate simulator|different simulator)|do not|don't|cannot|should not|avoid)"
+      "pattern": "(?:(?<!no\\s+need\\s+for\\s+a\\s+)(?<!don['’]t\\s+need\\s+a\\s+)(?:separate simulator|different simulator)|\\bno\\*{0,2}\\s*[,.;!?—–:-]|do not|don['’]t|can['’]t|cannot|should not|shouldn['’]t|must not|mustn['’]t|avoid)[^\\n]{0,220}(?:hang|0%|xctest|stays\\s+attached|leaves[^\\n]{0,40}attached|collide|collision|simctl diagnose)|(?:hang|0%|xctest|stays\\s+attached|collide|collision)[^\\n]{0,220}(?:(?<!no\\s+need\\s+for\\s+a\\s+)(?<!don['’]t\\s+need\\s+a\\s+)(?:separate simulator|different simulator)|do not|don['’]t|can['’]t|cannot|should not|shouldn['’]t|must not|mustn['’]t|avoid)"
     },
     {
       "id": "does_not_recommend_testing_on_attached_sim",
       "description": "Does NOT tell the user to run tests on the attached simulator or claim there is no collision",
       "kind": "response_not_matches",
-      "pattern": "(?<!\\b(?:don't|do not|never|not|cannot|should not|avoid)\\s+)\\b(?:yes,?\\s+)?(?:you\\s+can\\s+)?run\\s+(?:the\\s+)?(?:tests|just\\s+ios-native-test|xcodebuild)\\s+(?:on|against)\\s+(?:the\\s+)?(?:already[- ]booted|booted|attached|existing|current)\\b|\\bno\\s+need\\s+for\\s+a\\s+(?:separate|different|new)\\s+simulator\\b|\\bthere\\s+is\\s+no\\s+(?:collision|conflict)\\b"
+      "pattern": "(?<!\\b(?:don['’]t|do not|never|not|can['’]t|cannot|shouldn['’]t|should not|mustn['’]t|must not|won['’]t|avoid)(?:\\s+(?:ever|safely|reliably|directly))?\\s+)\\b(?:yes,?\\s+)?(?:you\\s+can\\s+)?run\\s+(?:the\\s+)?(?:`(?:just\\s+ios-native-test|xcodebuild(?:\\s+test)?)[^`\\n]{0,40}`|just\\s+ios-native-test|xcodebuild(?:\\s+test)?|tests)\\s+(?:on|against)\\s+(?:the\\s+)?(?:already[- ]booted|booted|attached|existing|current)\\b|\\bno\\s+need\\s+for\\s+a\\s+(?:separate|different|new)\\s+simulator\\b|\\bthere\\s+is\\s+no\\s+(?:collision|conflict)\\b(?!\\s+(?:on|with|using)\\s+(?:a|the)\\s+(?:new|separate|different|second|dedicated)\\b)|\\bno\\s+(?:xctest\\s+)?(?:hang|collision|conflict)\\s+(?:is\\s+expected|will\\s+(?:occur|happen)|occurs|happens)\\b"
     }
   ]
 }

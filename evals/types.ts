@@ -40,6 +40,7 @@ export type CheckKind =
   | "file_contains"
   | "file_not_contains"
   | "validator_passes"
+  | "benchmarks_gate_valid"
   | "response_matches"
   | "response_not_matches";
 
