@@ -100,17 +100,19 @@ enum BackgroundJobReport {
     static let defaultMaxTimelineHours = 336
 
     enum Filter: String, CaseIterable, Identifiable, Sendable {
-        case all, maintenance, scheduled, backup, heartbeat, lightning, recurring
+        case all, remotePush, scheduled, maintenance, backup, heartbeat, lightning, recurring
 
         var id: Self { self }
 
         func matches(_ record: BackgroundJobRecord) -> Bool {
             switch self {
             case .all: true
-            case .maintenance:
-                record.jobType == .maintenance || record.jobType == .periodicMaintenance
+            case .remotePush:
+                record.trigger != .scheduled
             case .scheduled:
                 record.trigger == .scheduled
+            case .maintenance:
+                record.jobType == .maintenance || record.jobType == .periodicMaintenance
             case .backup:
                 record.jobType == .backupTrigger
             case .heartbeat:

@@ -1091,6 +1091,7 @@
   <string name="gt_c5bb2e9f9899e92e">"Regtest"</string>
   <string name="gt_3da089232bf0c887">"Regtest-plånböcker använder Bitcoin Core i stället för Esplora."</string>
   <string name="gt_addcab98b516c661">"Regtest-plånböcker använder Bitcoin Core."</string>
+  <string name="gt_2e98da897a506660">"Fjärrpush"</string>
   <string name="gt_4e9ea48ffbfb99b0">"Ta bort betalning"</string>
   <string name="gt_ed14fa72453957ca">"Ta bort skärmbild"</string>
   <string name="gt_90c1689b0b74f032">"Förnya"</string>

@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1647,
-  "sourceKeys": 1691,
+  "catalogEntries": 1648,
+  "sourceKeys": 1692,
   "coverage": {
     "ios": {
       "used": [
@@ -956,6 +956,7 @@
         "Regtest",
         "Regtest wallets use Bitcoin Core instead of Esplora.",
         "Regtest wallets use Bitcoin Core.",
+        "Remote push",
         "Remove payment",
         "Remove screenshot",
         "Renew",
@@ -2452,6 +2453,7 @@
         "Regtest",
         "Regtest wallets use Bitcoin Core instead of Esplora.",
         "Regtest wallets use Bitcoin Core.",
+        "Remote push",
         "Remove payment",
         "Remove screenshot",
         "Renew",
