@@ -40,7 +40,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -59,6 +61,7 @@ import com.noahwallet.formatting.BitcoinAmountUnit
 import com.noahwallet.history.HistoryFilter
 import com.noahwallet.history.HistoryTransaction
 import com.noahwallet.history.RepeatPayment
+import com.noahwallet.localization.L10n
 import com.noahwallet.localization.tr
 import com.noahwallet.ui.design.NoahTokens
 import com.noahwallet.ui.home.*
@@ -402,8 +405,11 @@ private fun ActivityListPane(ui: ActivityUi, actions: ActivityActions, state: Ac
     toasts: HomeToasts, wide: Boolean, shared: Shared?) {
     val palette = LocalPalette.current
     val haptics = rememberHaptics()
-    val words = activityWords(rows)
-    val haystacks = remember(rows, words) { rows.associate { it.id to ActivityRules.haystack(it, words[it.id].orEmpty()) } }
+    val resources = LocalResources.current
+    // Built by the first keystroke and kept for the next ones. The configuration too: a language change can keep the same Resources.
+    val haystacks = remember(rows, resources, LocalConfiguration.current) {
+        lazy(LazyThreadSafetyMode.NONE) { ActivityRules.haystacks(rows) { L10n.text(resources, it) } }
+    }
     val visible = remember(rows, state.filter, state.query, state.searching, haystacks) {
         ActivityRules.visible(rows, state.filter, if (state.searching) state.query else "", haystacks)
     }
@@ -420,14 +426,6 @@ private fun ActivityListPane(ui: ActivityUi, actions: ActivityActions, state: Ac
         ActivityBar(state, wide, tucked && !wide, onRefresh = { haptics.light(); actions.refresh() }, onExport = { state.exporting = true })
         HomeToast(toasts.current, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
     }
-}
-
-/** Translated words each row shows (its title, kind and state), so search finds what the reader sees. */
-@Composable
-private fun activityWords(rows: List<ActivityRules.Row>): Map<String, List<String>> {
-    val words = mutableMapOf<String, List<String>>()
-    for (row in rows) words[row.id] = listOfNotNull(tr(row.home.title), row.home.kind?.let { tr(it) }, row.home.state?.let { tr(it) })
-    return remember(rows, words.values.toList()) { words }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

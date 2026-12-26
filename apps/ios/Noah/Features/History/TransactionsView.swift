@@ -238,21 +238,14 @@ private struct ActivityListPane: View {
     @State private var listAnchor: String?
     @State private var haptics = OnboardingHaptics()
     @State private var refreshing = false
+    @State private var search = ActivitySearch()
 
     private var ownDomain: String {
         app.server.state.lightningAddress?.split(separator: "@").last.map(String.init) ?? LightningIdentity.domain(for: app.variant)
     }
 
-    private var filtered: [HistoryTransaction] { history.transactions.filter(filter.includes) }
-
     private var visible: [HistoryTransaction] {
-        let language = locale.identifier
-        return filtered.filter { transaction in
-            guard !query.isEmpty else { return true }
-            let row = HomeActivityRow(transaction, ownDomain: ownDomain)
-            let title = row.titleIsVerbatim ? row.title : L10n.text(row.title, locale: language)
-            return ActivityList.matches(transaction, query: query, words: [title, row.title] + ActivityList.kindWords(row, locale: language))
-        }
+        search.rows(history.transactions, filter: filter, query: query, language: locale.identifier, ownDomain: ownDomain)
     }
 
     /// The large title's scroll ID: a list at the top goes back to the top.
@@ -401,18 +394,19 @@ private struct ActivityListPane: View {
             ActivityErrorView(message: error) { Task { await refresh() } }
         } else if history.transactions.isEmpty {
             ActivityEmptyView(onReceive: onReceive)
-        } else if visible.isEmpty {
-            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+        } else {
+            let visible = visible
+            if !visible.isEmpty {
+                rows(visible)
+            } else if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                 ActivityNoneView(text: "No matches", action: nil)
             } else {
                 ActivityNoneView(text: filter.emptyTitle) { setFilter(.all) }
             }
-        } else {
-            rows
         }
     }
 
-    private var rows: some View {
+    private func rows(_ visible: [HistoryTransaction]) -> some View {
         let unseen = tracker?.unseen(history.transactions) ?? []
         let groups = ActivityList.groups(visible, now: Date())
         return ForEach(groups) { group in
@@ -474,8 +468,8 @@ private struct ActivityListPane: View {
 }
 
 extension ActivityList {
-    /// The kind and status words a row shows, for search.
-    static func kindWords(_ row: HomeActivityRow, locale: String) -> [String] {
+    /// The kind and status words a row shows, for search, in English.
+    static func kindWords(_ row: HomeActivityRow) -> [String] {
         let kind: String? = switch row.kind {
         case .noahUser: "Noah user"
         case .lightning: "Lightning"
@@ -494,7 +488,7 @@ extension ActivityList {
         case .exiting: "Exiting to on-chain"
         case .done: nil
         }
-        return [kind, status].compactMap(\.self).flatMap { [$0, L10n.text($0, locale: locale)] }
+        return [kind, status].compactMap(\.self)
     }
 }
 

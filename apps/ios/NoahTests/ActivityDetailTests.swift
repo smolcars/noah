@@ -156,6 +156,7 @@ struct ActivityDetailTests {
         // An amountless invoice's numbers prove nothing: no Fee and no Total, never "Free".
         var amountless = fixed
         amountless.sentTo = [.init(destination: ActivityMappingTests.amountlessInvoice, amount_sat: 4_200, paymentMethod: "invoice")]
+        amountless.amountlessInvoice = true
         #expect(!SendReconciliation.fixesAmount(ActivityMappingTests.amountlessInvoice))
         detail = ActivityDetail(amountless, ownDomain: Self.own)
         #expect(detail.fee == nil && detail.total == nil)
@@ -170,6 +171,7 @@ struct ActivityDetailTests {
         var paid = Self.lightningSend(to: ActivityMappingTests.amountlessInvoice, fee: 80)
         paid.type = "Bolt11"
         paid.sentTo = [.init(destination: ActivityMappingTests.amountlessInvoice, amount_sat: 1_000, paymentMethod: "invoice")]
+        paid.amountlessInvoice = true
         paid.amount = 1_000
         paid.effectiveBalanceSat = -2_080
         #expect(paid.paidAmountlessInvoice && paid.shownAmount == 2_080)
@@ -195,6 +197,7 @@ struct ActivityDetailTests {
         var paid = Self.lightningSend(to: ActivityMappingTests.amountlessInvoice, fee: 80)
         paid.date = "2026-10-20T12:00:00.000Z"
         paid.sentTo = [.init(destination: ActivityMappingTests.amountlessInvoice, amount_sat: 1_000, paymentMethod: "invoice")]
+        paid.amountlessInvoice = true
         paid.amount = 1_000
         paid.effectiveBalanceSat = -2_080
         // 2,080 sats at the payment's own price, never attempt 1's 1,000.

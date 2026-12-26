@@ -6,6 +6,7 @@ import com.noahwallet.history.RepeatPayment
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * How a history record reads on Home and in Activity. Only what the record already says: a counterparty only for
@@ -146,16 +147,18 @@ object HomeDays {
         data object Yesterday : Day
         data class On(val date: Date) : Day
     }
+    /** What [grouped] reads of [now], so a redraw keeps its groups. The zone too: two can share a midnight now but not in July. */
+    fun key(now: Date) = start(now).timeInMillis to TimeZone.getDefault().id
+    private fun start(date: Date): Calendar = Calendar.getInstance().apply { time = date; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
     fun day(date: Date?, now: Date): Day? {
         if (date == null) return null
-        val today = Calendar.getInstance().apply { time = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0) }
+        val today = start(now)
         val yesterday = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
         return when {
             !date.before(today.time) -> Day.Today
             !date.before(yesterday.time) -> Day.Yesterday
-            else -> Day.On(Calendar.getInstance().apply { time = date; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0) }.time)
+            else -> Day.On(start(date).time)
         }
     }
     fun <T> grouped(rows: List<T>, date: (T) -> Date?, now: Date): List<Pair<Day, List<T>>> {

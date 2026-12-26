@@ -149,6 +149,17 @@ struct ActivityMappingTests {
         #expect(HistoryMapping.transaction(recorded).paymentHash == "00ff")
     }
 
+    @Test func anInvoiceIsDecodedAsItsRowIsMappedNotAsItIsShown() {
+        // Bark kept attempt 1's 1,000 for an amountless invoice; the row shows the debit it proves.
+        var paid = HistoryMapping.transaction(Self.movement("bark.lightning_send", "send", intended: -1_000, effective: -2_080, fee: 80,
+                                                            sent: [.fixture("invoice", Self.amountlessInvoice, 1_000)]))
+        #expect(paid.shownAmount == 2_080)
+        // Without the invoice it shows the same: drawing and searching a row read what mapping kept.
+        paid.sentTo = nil
+        #expect(paid.shownAmount == 2_080)
+        #expect(HistoryMapping.transaction(Self.lightningSend(status: "successful", effective: -4_212, fee: 12)).shownAmount == 4_200)
+    }
+
     @Test func recordsWithoutMetadataMapAsBefore() throws {
         // React Native and older records: empty metadata, no SDK-computed fields, no invoice.
         let old = Self.movement("bark.arkoor", "send", intended: -7_000, effective: -7_000, metadata: "",

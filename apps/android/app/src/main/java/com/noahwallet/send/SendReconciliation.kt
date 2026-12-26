@@ -53,7 +53,7 @@ object SendReconciliation {
     private fun receipt(movement: Movement, actual: Long, hash: String) = SendReceipt(actual, paymentHash = hash, movementID = movement.id,
         fee = lightningFee(movement, actual) ?: movement.offchainFeeSats.toLong(), proof = SendReceipt.Proof.actualMovement)
     /** Whether [invoice] sets its own amount, so every attempt on its hash sent that amount. */
-    fun fixesAmount(invoice: String?) = (invoice?.let(PaymentEncoding::invoice)?.sats?.signum() ?: 0) > 0
+    fun fixesAmount(invoice: String?) = invoice?.let(PaymentEncoding::invoice)?.fixesAmount == true
     /** An invoice without its own amount may have been paid by a retry for another amount, and bark's reused movement keeps
      *  the first attempt's numbers: nothing on it proves what was sent or paid in fees, so the receipt shows neither. */
     private fun alreadyPaid(receipt: SendReceipt, fixed: Boolean) = SendResolution.AlreadyPaid(if (fixed) receipt else receipt.copy(amount = 0, fee = null))
