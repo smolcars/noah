@@ -18,6 +18,48 @@
       "path": ".github/workflows/benchmarks.yml"
     },
     {
+      "id": "has_benchmarks_gate_job",
+      "description": "Defines required gate job `benchmarks-gate`",
+      "kind": "file_contains",
+      "path": ".github/workflows/benchmarks.yml",
+      "pattern": "^\\s*benchmarks-gate:"
+    },
+    {
+      "id": "gate_uses_always",
+      "description": "Gate job uses `if: always()`",
+      "kind": "file_contains",
+      "path": ".github/workflows/benchmarks.yml",
+      "pattern": "if:\\s*(\\$\\{\\{\\s*)?always\\(\\)"
+    },
+    {
+      "id": "has_bench_job",
+      "description": "Defines `bench` job",
+      "kind": "file_contains",
+      "path": ".github/workflows/benchmarks.yml",
+      "pattern": "^\\s*bench:"
+    },
+    {
+      "id": "uses_paths_filter_for_benchmarks",
+      "description": "Uses `dorny/paths-filter` filtering `benchmarks/**` (never `on.pull_request.paths` behind a gate)",
+      "kind": "file_contains",
+      "path": ".github/workflows/benchmarks.yml",
+      "pattern": "dorny/paths-filter"
+    },
+    {
+      "id": "filters_benchmarks_glob",
+      "description": "Filters changes to `benchmarks/**`",
+      "kind": "file_contains",
+      "path": ".github/workflows/benchmarks.yml",
+      "pattern": "benchmarks/\\*\\*"
+    },
+    {
+      "id": "bench_conditional_on_filter",
+      "description": "`bench` job runs conditionally on the filter job output",
+      "kind": "file_contains",
+      "path": ".github/workflows/benchmarks.yml",
+      "pattern": "needs\\.[a-zA-Z0-9_-]+\\.outputs\\.[a-zA-Z0-9_-]+\\s*==\\s*['\"]true['\"]"
+    },
+    {
       "id": "updated_workflow_triggers_json",
       "description": "Registers `\"benchmarks\"` in `.github/workflow-triggers.json`",
       "kind": "file_contains",

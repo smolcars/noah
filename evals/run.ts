@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { gradeCase } from "./graders.ts";
 import { createSandbox, getChangedFiles, readShimToolCalls, type SandboxHandle } from "./sandbox.ts";
@@ -127,8 +128,20 @@ interface AgentExecOutput {
   finalResponse: string;
   agentToolCalls: ToolCallRecord[];
   rawLog: string;
+  exitCode: number;
   timedOut: boolean;
   error?: string;
+}
+
+function resolveHostBinary(name: string): string {
+  const fromPath = Bun.which(name);
+  if (fromPath) return fromPath;
+  const home = process.env.HOME ?? os.homedir();
+  for (const dir of [path.join(home, ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"]) {
+    const candidate = path.join(dir, name);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return name;
 }
 
 function runProcess(
@@ -137,6 +150,7 @@ function runProcess(
   cwd: string,
   env: Record<string, string>,
   timeoutMs: number,
+  onStdoutLine?: (line: string) => void,
 ): Promise<{ stdout: string; stderr: string; exitCode: number; timedOut: boolean }> {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, {
@@ -146,16 +160,32 @@ function runProcess(
     });
     let stdout = "";
     let stderr = "";
+    let lineBuf = "";
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
       child.kill("SIGTERM");
       setTimeout(() => child.kill("SIGKILL"), 3000);
     }, timeoutMs);
-    child.stdout.on("data", (d) => (stdout += d.toString()));
+    child.stdout.on("data", (d) => {
+      const chunk = d.toString();
+      stdout += chunk;
+      if (onStdoutLine) {
+        lineBuf += chunk;
+        let idx: number;
+        while ((idx = lineBuf.indexOf("\n")) !== -1) {
+          onStdoutLine(lineBuf.slice(0, idx));
+          lineBuf = lineBuf.slice(idx + 1);
+        }
+      }
+    });
     child.stderr.on("data", (d) => (stderr += d.toString()));
     child.on("close", (code) => {
       clearTimeout(timer);
+      if (onStdoutLine && lineBuf.length > 0) {
+        onStdoutLine(lineBuf);
+        lineBuf = "";
+      }
       resolve({ stdout, stderr, exitCode: code ?? 1, timedOut });
     });
     child.on("error", (err) => {
@@ -163,6 +193,24 @@ function runProcess(
       resolve({ stdout, stderr: stderr + "\n" + err.message, exitCode: 1, timedOut });
     });
   });
+}
+
+function mergeChronologicalToolCalls(
+  shimCalls: ToolCallRecord[],
+  agentCalls: ToolCallRecord[],
+): ToolCallRecord[] {
+  const tagged = [
+    ...shimCalls.map((call, seq) => ({ call, seq, kindRank: 0 })),
+    ...agentCalls.map((call, seq) => ({ call, seq, kindRank: 1 })),
+  ];
+  tagged.sort((a, b) => {
+    const ta = Date.parse(a.call.ts);
+    const tb = Date.parse(b.call.ts);
+    if (!Number.isNaN(ta) && !Number.isNaN(tb) && ta !== tb) return ta - tb;
+    if (a.kindRank !== b.kindRank) return a.kindRank - b.kindRank;
+    return a.seq - b.seq;
+  });
+  return tagged.map((t) => t.call);
 }
 
 async function runClaude(
@@ -179,11 +227,15 @@ async function runClaude(
     "--no-session-persistence",
     "--setting-sources",
     "project",
+    "--settings",
+    sandbox.claudeSettingsPath,
+    "--disallowedTools",
+    "WebFetch,WebSearch,Agent,Task",
     "--output-format",
     "stream-json",
     "--verbose",
     "--permission-mode",
-    "bypassPermissions",
+    "acceptEdits",
     "--model",
     model,
     "--max-turns",
@@ -199,16 +251,12 @@ async function runClaude(
   }
   args.push(evalCase.prompt);
 
-  // Locate real claude binary even though sandbox PATH is restricted
-  const claudeBin = path.join(process.env.HOME ?? "", ".local/bin/claude");
-  const res = await runProcess(claudeBin, args, sandbox.workDir, sandbox.env, rc.timeoutMs);
-
   let finalResponse = "";
   const agentToolCalls: ToolCallRecord[] = [];
   const pendingCalls = new Map<string, { tool: string; command: string }>();
 
-  for (const line of res.stdout.split("\n")) {
-    if (!line.trim()) continue;
+  const handleLine = (line: string) => {
+    if (!line.trim()) return;
     try {
       const ev = JSON.parse(line);
       if (ev.type === "assistant" && Array.isArray(ev.message?.content)) {
@@ -227,6 +275,7 @@ async function runClaude(
         }
         if (textParts.length) finalResponse = textParts.join("\n");
       } else if (ev.type === "user" && Array.isArray(ev.message?.content)) {
+        const completedTs = new Date().toISOString();
         for (const blk of ev.message.content) {
           if (blk.type === "tool_result") {
             const p = pendingCalls.get(String(blk.tool_use_id ?? ""));
@@ -236,14 +285,15 @@ async function runClaude(
                 typeof blk.content === "string"
                   ? blk.content
                   : JSON.stringify(blk.content ?? "");
+              const exitMatch = isErr ? contentStr.match(/Exit code (\d+)/) : null;
               agentToolCalls.push({
-                ts: new Date().toISOString(),
+                ts: completedTs,
                 source: "agent",
                 tool: p.tool,
                 command: p.command,
                 args: [],
                 cwd: sandbox.workDir,
-                exitCode: isErr ? 1 : 0,
+                exitCode: isErr ? (exitMatch ? Number(exitMatch[1]) : 1) : 0,
                 stdout: isErr ? "" : contentStr.slice(0, 600),
                 stderr: isErr ? contentStr.slice(0, 600) : "",
               });
@@ -256,14 +306,25 @@ async function runClaude(
     } catch {
       // ignore non-json line
     }
-  }
+  };
+
+  // Locate real claude binary even though sandbox PATH is restricted
+  const claudeBin = resolveHostBinary("claude");
+  const res = await runProcess(claudeBin, args, sandbox.workDir, sandbox.env, rc.timeoutMs, handleLine);
+
+  const error = res.timedOut
+    ? "Timed out"
+    : res.exitCode !== 0
+      ? (res.stderr.trim() || `Claude exited with code ${res.exitCode}`).slice(0, 300)
+      : undefined;
 
   return {
     finalResponse,
     agentToolCalls,
     rawLog: res.stdout + (res.stderr ? "\n--- STDERR ---\n" + res.stderr : ""),
+    exitCode: res.exitCode,
     timedOut: res.timedOut,
-    error: res.timedOut ? "Timed out" : res.exitCode !== 0 && !finalResponse ? res.stderr.slice(0, 300) : undefined,
+    error,
   };
 }
 
@@ -278,6 +339,7 @@ async function runCodex(
   const model = modelOverride ?? rc.model;
   const args = [
     "exec",
+    "--ignore-user-config",
     "--json",
     "--no-read-memories",
     "--no-subagents",
@@ -299,14 +361,11 @@ async function runCodex(
   }
   args.push(evalCase.prompt);
 
-  const codexBin = path.join(process.env.HOME ?? "", ".local/bin/codex");
-  const res = await runProcess(codexBin, args, sandbox.workDir, sandbox.env, rc.timeoutMs);
-
   let finalResponse = "";
   const agentToolCalls: ToolCallRecord[] = [];
 
-  for (const line of res.stdout.split("\n")) {
-    if (!line.trim()) continue;
+  const handleLine = (line: string) => {
+    if (!line.trim()) return;
     try {
       const ev = JSON.parse(line);
       if (ev.type === "item.completed" && ev.item) {
@@ -329,14 +388,24 @@ async function runCodex(
     } catch {
       // ignore non-json line
     }
-  }
+  };
+
+  const codexBin = resolveHostBinary("codex");
+  const res = await runProcess(codexBin, args, sandbox.workDir, sandbox.env, rc.timeoutMs, handleLine);
+
+  const error = res.timedOut
+    ? "Timed out"
+    : res.exitCode !== 0
+      ? (res.stderr.trim() || `Codex exited with code ${res.exitCode}`).slice(0, 300)
+      : undefined;
 
   return {
     finalResponse,
     agentToolCalls,
     rawLog: res.stdout + (res.stderr ? "\n--- STDERR ---\n" + res.stderr : ""),
+    exitCode: res.exitCode,
     timedOut: res.timedOut,
-    error: res.timedOut ? "Timed out" : res.exitCode !== 0 && !finalResponse ? res.stderr.slice(0, 300) : undefined,
+    error,
   };
 }
 
@@ -360,7 +429,7 @@ async function runSingle(
         : await runCodex(evalCase, sandbox, config, systemPromptText, modelOverride);
 
     const shimCalls = readShimToolCalls(sandbox.toolLogPath);
-    const allCalls = [...shimCalls, ...execOut.agentToolCalls];
+    const allCalls = mergeChronologicalToolCalls(shimCalls, execOut.agentToolCalls);
     const graded = gradeCase(evalCase, sandbox, allCalls, execOut.finalResponse);
     const changedFiles = getChangedFiles(sandbox.repoDir);
     const durationMs = Date.now() - started;
@@ -372,7 +441,7 @@ async function runSingle(
     fs.writeFileSync(path.join(caseLogDir, "response.md"), execOut.finalResponse);
     fs.writeFileSync(path.join(caseLogDir, "checks.json"), JSON.stringify(graded.checks, null, 2));
     try {
-      const diff = execFileSync("git", ["diff", "HEAD"], {
+      const diff = execFileSync("/usr/bin/git", ["diff", "HEAD"], {
         cwd: sandbox.repoDir,
         encoding: "utf8",
       });
@@ -387,7 +456,7 @@ async function runSingle(
       category: evalCase.category,
       runner,
       model: modelOverride ?? config.runners[runner].model,
-      passed: graded.passed && !execOut.timedOut,
+      passed: graded.passed && !execOut.timedOut && !execOut.error && execOut.exitCode === 0,
       checksPassed: graded.checksPassed,
       checksTotal: graded.checksTotal,
       durationMs,
@@ -404,6 +473,9 @@ async function runSingle(
     console.log(
       `[${badge}] ${runner.padEnd(6)} ${evalCase.id.padEnd(42)} ${graded.checksPassed}/${graded.checksTotal} checks (${sec}s)`,
     );
+    if (result.error) {
+      console.log(`       ! runner error: ${result.error}`);
+    }
     for (const c of graded.checks) {
       if (!c.passed) {
         console.log(`       x ${c.id}: ${c.detail}`);

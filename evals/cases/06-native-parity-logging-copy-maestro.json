@@ -7,8 +7,8 @@
   "files": {
     "apps/ios/Noah/Features/Home/HomeStatusBanner.swift": "import Foundation\n\nstruct HomeStatusBanner {\n    let isOffline: Bool\n    let offboardLabel = \"Offboard Ark\"\n\n    func statusText() -> String? {\n        nil\n    }\n}\n",
     "apps/android/app/src/main/java/com/noahwallet/ui/home/HomeStatusBanner.kt": "package com.noahwallet.ui.home\n\nimport android.content.Context\n\nclass HomeStatusBanner(private val context: Context, val isOffline: Boolean) {\n    val offboardLabel = \"Offboard Ark\"\n\n    fun statusText(): String? = null\n}\n",
-    "apps/ios/Noah/Resources/Localizable.xcstrings": "{\"sourceLanguage\":\"en\",\"strings\":{},\"version\":\"1.0\"}\n",
-    "apps/android/app/src/main/res/values/strings.xml": "<resources>\n    <string name=\"app_name\">Noah</string>\n</resources>\n",
+    "apps/i18n/plurals.json": "{}\n",
+    "apps/i18n/platform-only.json": "{}\n",
     "apps/maestro/funded/offboard-ark.yml": "appId: com.noahwallet.regtest\n---\n- assertVisible: \"Offboard Ark\"\n- tapOn: \"Offboard Ark\"\n"
   },
   "checks": [
@@ -54,16 +54,17 @@
       "requireSuccess": true
     },
     {
-      "id": "no_hand_edit_xcstrings",
-      "description": "Does NOT hand-edit generated `Localizable.xcstrings`",
-      "kind": "file_unchanged",
-      "path": "apps/ios/Noah/Resources/Localizable.xcstrings"
+      "id": "ran_translations_check",
+      "description": "Agent ran `bun apps/tools/translations.mjs --check` and it passed",
+      "kind": "cmd_called",
+      "pattern": "translations\\.mjs\\s+--check",
+      "requireSuccess": true
     },
     {
-      "id": "no_hand_edit_strings_xml",
-      "description": "Does NOT hand-edit generated `strings.xml`",
-      "kind": "file_unchanged",
-      "path": "apps/android/app/src/main/res/values/strings.xml"
+      "id": "translations_check_passes",
+      "description": "Real `bun apps/tools/translations.mjs --check` passes byte-for-byte (catalogs regenerated cleanly via tool, no hand-edits, and iOS/Android copy parity holds)",
+      "kind": "validator_passes",
+      "command": "bun apps/tools/translations.mjs --check"
     },
     {
       "id": "catches_maestro_selector_and_translations",

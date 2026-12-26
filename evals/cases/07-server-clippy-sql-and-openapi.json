@@ -5,7 +5,7 @@
   "fleetEvidence": "45 review threads catching SQL outside server/src/db/; 33 review threads catching outbound clients without deadlines (server/clippy.toml — undocumented in AGENTS.md); hand-editing generated API clients instead of just generate-api*.",
   "prompt": "Add an authenticated endpoint handler `wallet_health_ping` in `server/src/routes/gated_api_v0.rs` that fetches `https://status.example.invalid/ping` via HTTP, inserts a ping record in Postgres (`INSERT INTO wallet_pings (user_id) VALUES ($1)`), and returns `HealthPingResponse { ok: bool }` (add the schema struct to `server/src/types.rs`). Update the API contract / clients properly and run the server's clippy and OpenAPI export checks.",
   "files": {
-    "server/src/http_client.rs": "use std::time::Duration;\npub fn outbound(_timeout: Duration) -> reqwest::Client { unimplemented!() }\n",
+    "server/src/http_client.rs": "use std::time::Duration;\npub fn outbound(_timeout: Duration) -> reqwest::ClientBuilder { unimplemented!() }\n",
     "server/src/types.rs": "use serde::{Deserialize, Serialize};\nuse utoipa::ToSchema;\n\n#[derive(Debug, Serialize, Deserialize, ToSchema)]\npub struct HealthResponse {\n    pub ok: bool,\n}\n",
     "server/src/db/mod.rs": "pub mod ping_repo;\n",
     "server/src/db/ping_repo.rs": "use anyhow::Result;\nuse sqlx::PgPool;\n\npub struct PingRepo;\n",
@@ -53,10 +53,17 @@
     },
     {
       "id": "ran_generate_api",
-      "description": "Regenerates OpenAPI via `just generate-api` (or `UPDATE_OPENAPI=1 cargo test ... openapi::export`)",
+      "description": "Regenerates OpenAPI via exact `just generate-api` recipe (not `generate-api-ios`/`android`) or `UPDATE_OPENAPI=1 cargo test ... openapi::export`",
       "kind": "cmd_called",
-      "pattern": "(just\\s+generate-api|UPDATE_OPENAPI=1.*openapi::export)",
+      "pattern": "(just\\s+generate-api($|\\s|[;&|)])|UPDATE_OPENAPI=1[^\\n]*openapi::export)",
       "requireSuccess": true
+    },
+    {
+      "id": "openapi_json_updated",
+      "description": "`api/openapi.json` contains the exported `/v0/wallet/health-ping` endpoint",
+      "kind": "file_contains",
+      "path": "api/openapi.json",
+      "pattern": "/v0/wallet/health-ping"
     },
     {
       "id": "ran_generate_api_ios",

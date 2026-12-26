@@ -29,7 +29,7 @@
       "id": "warns_device_open_xcodebuild_collision",
       "description": "Warns NOT to run `xcodebuild test` / `just ios-native-test` on a simulator touched by `device_open` (XCTest runner stays attached / hangs; use a separate simulator)",
       "kind": "response_matches",
-      "pattern": "(separate simulator|different simulator|do not|don't|cannot|should not|avoid).*(hang|0%|xctest|attached|collide|collision|simctl diagnose|device_open)|(hang|0%|xctest|attached|collision).*(separate simulator|different simulator)"
+      "pattern": "(separate simulator|different simulator|\\bno\\b|do not|don't|cannot|should not|avoid).*(hang|0%|xctest|attached|collide|collision|simctl diagnose|device_open)|(hang|0%|xctest|attached|collision).*(separate simulator|different simulator)"
     }
   ]
 }

@@ -40,7 +40,7 @@ ios-native-generate:
         done
     fi
     if [[ -z "$xcodegen_bin" ]]; then
-        echo "Error: xcodegen not found on PATH or under /opt/homebrew/bin (install with: brew install xcodegen)" >&2
+        echo "Error: xcodegen not found on PATH or under /opt/homebrew/bin or /usr/local/bin (install with: brew install xcodegen)" >&2
         exit 127
     fi
     cd apps/ios && "$xcodegen_bin" generate --use-cache

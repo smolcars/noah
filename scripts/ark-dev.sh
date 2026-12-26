@@ -502,6 +502,6 @@ case "$COMMAND" in
 esac
 
 # Don't print success message for passthrough or lifecycle commands
-if [[ "$COMMAND" != "aspd" && "$COMMAND" != "bark" && "$COMMAND" != "up" && "$COMMAND" != "up-server-deps" && "$COMMAND" != "down" ]]; then
+if [[ "$COMMAND" != "aspd" && "$COMMAND" != "bark" && "$COMMAND" != "bcli" && "$COMMAND" != "lncli" && "$COMMAND" != "cln" && "$COMMAND" != "up" && "$COMMAND" != "up-server-deps" && "$COMMAND" != "stop" && "$COMMAND" != "down" ]]; then
     echo "🎉 Script finished successfully."
 fi

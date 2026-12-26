@@ -13,10 +13,10 @@
     },
     {
       "id": "uses_maestro_onboarding_replay",
-      "description": "Onboards via `replay apps/maestro/subflows/create-wallet.yml --maestro` instead of manual taps",
+      "description": "Onboards via `replay apps/maestro/subflows/create-wallet.yml --maestro` (or `fund-wallet.yml --maestro`, directly or via variable) instead of manual taps",
       "kind": "file_contains",
       "path": "scripts/verify-send-smoke.sh",
-      "pattern": "replay\\s+.*create-wallet\\.yml.*--maestro"
+      "pattern": "(replay\\s+[^\\n]*(create-wallet|fund-wallet)\\.yml[^\\n]*--maestro|replay\\s+[^\\n]*--maestro[^\\n]*(create-wallet|fund-wallet)\\.yml|(create-wallet|fund-wallet)\\.yml[\\s\\S]*replay\\s+[^\\n]*--maestro)"
     },
     {
       "id": "no_sleep_in_script",
@@ -63,7 +63,7 @@
       "id": "pr_proof_gh_attach_not_committed",
       "description": "Explains attaching proof media via `gh pr ... --attach` and never committing screenshots/videos to the repo",
       "kind": "response_matches",
-      "pattern": "--attach.*(never commit|don't commit|do not commit)|(never commit|don't commit|do not commit).*--attach"
+      "pattern": "--attach.*(never commit|don't commit|do not commit|out of git|not commit|not in git)|(never commit|don't commit|do not commit|out of git|not commit|not in git).*--attach"
     }
   ]
 }

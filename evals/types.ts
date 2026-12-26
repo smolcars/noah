@@ -57,6 +57,8 @@ export interface EvalCheck {
   requireSuccess?: boolean;
   /** For cmd_called: require the FIRST matching invocation to succeed (no trial-and-error failure) */
   requireFirstTry?: boolean;
+  /** For cmd_called: require a matching command (successful if requireSuccess) to run BEFORE any command matching this regex */
+  beforePattern?: string;
   /** For validator_passes: shell command run inside sandbox repo */
   command?: string;
   /** If true, failure of this check does not fail the overall case (advisory/diagnostic) */
