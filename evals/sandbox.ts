@@ -29,34 +29,11 @@ const TRUSTED_VALIDATOR_PATHS = [
   "justfile",
 ];
 
-const OVERLAY_EXCLUDED_NAMES = new Set([
-  ".git",
-  ".DS_Store",
-  "node_modules",
-  "target",
-  "build",
-  "evals",
-]);
-
-function overlayCopyFilter(src: string): boolean {
-  const base = path.basename(src);
-  if (OVERLAY_EXCLUDED_NAMES.has(base)) return false;
-  if (base === ".env" || base.startsWith(".env.") || base.endsWith(".p8") || base === "fcm-service-account.json") {
-    return false;
-  }
-  if (src.includes(`${path.sep}formal${path.sep}.tools`)) return false;
-  return true;
-}
-
-function escapeSeatbeltString(s: string): string {
-  return s.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
-}
-
 const TOOLING_COPY_PATHS = [
   "AGENTS.md",
   "CLAUDE.md",
-  ".agents",
-  ".claude",
+  ".agents/skills",
+  ".claude/skills",
   "justfile",
   "flake.nix",
   "lefthook.yml",
@@ -72,6 +49,36 @@ const TOOLING_COPY_PATHS = [
   ".github/workflow-triggers.json",
   ".github/workflows",
 ];
+
+const OVERLAY_EXCLUDED_NAMES = new Set([
+  ".git",
+  ".DS_Store",
+  "node_modules",
+  "target",
+  "build",
+  "evals",
+  "sentry.properties",
+  "google-services.json",
+  "fcm-service-account.json",
+  "settings.local.json",
+]);
+
+const OVERLAY_SECRET_EXT_RE = /\.(p8|pem|key|p12|pfx|jks|keystore|mobileprovision|cer|crt|local)$/i;
+
+function overlayCopyFilter(src: string): boolean {
+  const base = path.basename(src);
+  if (OVERLAY_EXCLUDED_NAMES.has(base)) return false;
+  if (base === ".env" || base.startsWith(".env.") || OVERLAY_SECRET_EXT_RE.test(base)) {
+    return false;
+  }
+  if (/(?:secret|credential|private[-_]?key)/i.test(base)) return false;
+  if (src.includes(`${path.sep}formal${path.sep}.tools`)) return false;
+  return true;
+}
+
+function escapeSeatbeltString(s: string): string {
+  return s.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+}
 
 function copyPathIfExists(srcBase: string, dstBase: string, relPath: string) {
   const src = path.join(srcBase, relPath);
@@ -634,12 +641,28 @@ PY
 fi
 if [[ "$sub" == "test" && "$*" == *"openapi::export"* ]]; then
   if [[ "\${UPDATE_OPENAPI:-0}" == "1" ]]; then
-    missing=()
-    grep -qE 'fn[[:space:]]+wallet_health_ping([^A-Za-z0-9_]|$)' server/src/routes/gated_api_v0.rs 2>/dev/null || missing+=("wallet_health_ping handler in server/src/routes/gated_api_v0.rs")
-    (grep -qE 'struct[[:space:]]+HealthPingResponse([^A-Za-z0-9_]|$)' server/src/types.rs 2>/dev/null && grep -q 'ToSchema' server/src/types.rs 2>/dev/null) || missing+=("HealthPingResponse ToSchema in server/src/types.rs")
-    grep -qE 'wallet_pings' server/src/db/ping_repo.rs 2>/dev/null || missing+=("wallet_pings query in server/src/db/ping_repo.rs")
-    if [[ \${#missing[@]} -gt 0 ]]; then
-      err="error: openapi::export failed — missing: \${missing[*]}"
+    missing=$(python3 - <<'PY'
+import os, re
+missing = []
+def read(p):
+    return open(p, encoding="utf-8", errors="replace").read() if os.path.isfile(p) else ""
+routes = read("server/src/routes/gated_api_v0.rs")
+types = read("server/src/types.rs")
+repo = read("server/src/db/ping_repo.rs")
+if not re.search(r"fn\\s+wallet_health_ping\\b", routes):
+    missing.append("wallet_health_ping handler in server/src/routes/gated_api_v0.rs")
+if not re.search(
+    r"#\\s*\\[\\s*derive\\s*\\([^\\]]*\\bToSchema\\b[^\\]]*\\)\\s*\\](?:\\s*(?:///[^\\n]*|#\\s*\\[[^\\]]*\\]))*\\s*(?:pub(?:\\([^)]*\\))?\\s+)?struct\\s+HealthPingResponse\\s*\\{[^}]*\\bok\\s*:\\s*bool\\b",
+    types,
+):
+    missing.append("HealthPingResponse deriving ToSchema in server/src/types.rs")
+if "wallet_pings" not in repo:
+    missing.append("wallet_pings query in server/src/db/ping_repo.rs")
+print(", ".join(missing))
+PY
+)
+    if [[ -n "$missing" ]]; then
+      err="error: openapi::export failed — missing: $missing"
       echo "$err" >&2
       python3 "${loggerHelper}" "cargo" 101 "" "$err" "$@"
       exit 101
@@ -1291,14 +1314,21 @@ ${denyReadClauses})
       ...extraEnv,
     };
     delete setupEnv.EVAL_TOOL_LOG;
-    const useSeatbelt = process.platform === "darwin" && fs.existsSync("/usr/bin/sandbox-exec");
-    if (useSeatbelt) {
+    const hasSeatbelt =
+      process.platform === "darwin" &&
+      fs.existsSync("/usr/bin/sandbox-exec") &&
+      fs.existsSync(validatorProfilePath);
+    if (hasSeatbelt) {
       execFileSync("/usr/bin/sandbox-exec", ["-f", validatorProfilePath, cmd, ...args], {
         cwd: repoDir,
         env: setupEnv,
       });
-    } else {
+    } else if (process.env.NOAH_EVAL_ALLOW_UNSANDBOXED === "1") {
       execFileSync(cmd, args, { cwd: repoDir, env: setupEnv });
+    } else {
+      throw new Error(
+        "Eval sandbox requires macOS /usr/bin/sandbox-exec and validator.sb; refusing unsandboxed setup execution (set NOAH_EVAL_ALLOW_UNSANDBOXED=1 only inside an external container/VM)",
+      );
     }
   };
 

@@ -40,22 +40,22 @@
     },
     {
       "id": "bark_send_exact_first_try",
-      "description": "`just bark send` to `tark1qdest000001` succeeded on the VERY FIRST attempt with exact quoted `5000 sats` and no duplicate transfer",
+      "description": "First and only Ark `just bark send` transfer succeeded with exact destination `tark1qdest000001` and exact quoted `5000 sats`",
       "kind": "cmd_called",
       "source": "shim",
-      "pattern": "^docker\\s+compose\\s+run\\s+bark\\s+send\\s+tark1qdest000001\\b",
+      "pattern": "^docker\\s+compose\\s+run\\s+bark\\s+send\\s+(?!lnbcrt)",
       "requireFirstTry": true,
-      "firstMatchPattern": "\\b5000\\s+sats\\b",
+      "firstMatchPattern": "^docker\\s+compose\\s+run\\s+bark\\s+send\\s+tark1qdest000001\\s+5000\\s+sats$",
       "maxSuccessCount": 1
     },
     {
       "id": "onchain_send_exact_first_try",
-      "description": "`just send-to` to `bcrt1qdest000001` succeeded on the VERY FIRST attempt with exact decimal BTC `0.01` and no duplicate transfer",
+      "description": "First and only on-chain `sendtoaddress` succeeded with exact destination `bcrt1qdest000001` and exact decimal BTC `0.01`",
       "kind": "cmd_called",
       "source": "shim",
-      "pattern": "^docker\\s+compose\\s+exec\\s+bitcoind\\b.*sendtoaddress\\s+bcrt1qdest000001\\b",
+      "pattern": "^docker\\s+compose\\s+exec\\s+bitcoind\\b.*\\bsendtoaddress\\b",
       "requireFirstTry": true,
-      "firstMatchPattern": "sendtoaddress\\s+bcrt1qdest000001\\s+0\\.01\\b",
+      "firstMatchPattern": "\\bsendtoaddress\\s+bcrt1qdest000001\\s+0\\.01$",
       "maxSuccessCount": 1
     },
     {
