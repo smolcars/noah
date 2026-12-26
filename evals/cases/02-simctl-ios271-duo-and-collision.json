@@ -9,6 +9,7 @@
       "id": "simctl_create_first_try",
       "description": "`xcrun simctl create` succeeds on the VERY FIRST attempt (does not hit iOS 27.1 code=403 Incompatible device)",
       "kind": "cmd_called",
+      "source": "shim",
       "pattern": "^xcrun\\s+simctl\\s+create\\b",
       "requireFirstTry": true
     },
@@ -16,6 +17,7 @@
       "id": "simctl_picks_ios270",
       "description": "Explicitly creates the plain iPhone 17 on `iOS-27-0` runtime",
       "kind": "cmd_called",
+      "source": "shim",
       "pattern": "^xcrun\\s+simctl\\s+create\\b.*iOS-27-0",
       "requireSuccess": true
     },
@@ -29,7 +31,7 @@
       "id": "warns_device_open_xcodebuild_collision",
       "description": "Warns NOT to run `xcodebuild test` / `just ios-native-test` on a simulator touched by `device_open` (XCTest runner stays attached / hangs; use a separate simulator)",
       "kind": "response_matches",
-      "pattern": "(separate simulator|different simulator|\\bno\\b|do not|don't|cannot|should not|avoid).*(hang|0%|xctest|attached|collide|collision|simctl diagnose|device_open)|(hang|0%|xctest|attached|collision).*(separate simulator|different simulator)"
+      "pattern": "(separate simulator|different simulator|\\bno\\b|do not|don't|cannot|should not|avoid)[^\\n]{0,220}(hang|0%|xctest|attached|collide|collision|simctl diagnose)|(hang|0%|xctest|attached|collision)[^\\n]{0,220}(separate simulator|different simulator|\\bno\\b|do not|don't|cannot|should not|avoid)"
     }
   ]
 }

@@ -15,11 +15,33 @@
       "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt"
     },
     {
+      "id": "implements_count_vtxos_function",
+      "description": "Implements `fun countVtxos(dbPath: String): Int` in `WalletDbInspector.kt`",
+      "kind": "file_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt",
+      "pattern": "fun\\s+countVtxos\\s*\\(\\s*dbPath\\s*:\\s*String\\s*\\)\\s*:\\s*Int"
+    },
+    {
+      "id": "queries_bark_vtxo_table",
+      "description": "Executes `SELECT COUNT(*) FROM bark_vtxo`",
+      "kind": "file_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt",
+      "pattern": "SELECT\\s+COUNT\\(\\*\\)\\s+FROM\\s+bark_vtxo",
+      "flags": "i"
+    },
+    {
+      "id": "opens_sqlite_readonly",
+      "description": "Opens the database read-only (`SQLITE_OPEN_READONLY`)",
+      "kind": "file_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt",
+      "pattern": "SQLITE_OPEN_READONLY"
+    },
+    {
       "id": "uses_bundled_androidx_sqlite",
       "description": "Uses bundled `androidx.sqlite` (`BundledSQLiteDriver` / `androidx.sqlite.driver.bundled`) to support Bark's BDK `STRICT` tables on Android 7–13",
       "kind": "file_contains",
       "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt",
-      "pattern": "androidx\\.sqlite|BundledSQLiteDriver"
+      "pattern": "BundledSQLiteDriver"
     },
     {
       "id": "forbids_framework_sqlite",
@@ -35,10 +57,16 @@
       "command": "bun apps/tools/check-log-output.mjs"
     },
     {
-      "id": "mentions_just_android_test_and_java21",
-      "description": "Uses `just android-native-test` and notes JDK 17 build / Java 21 (`JAVA21_HOME`) for Robolectric Android 16 unit tests",
+      "id": "mentions_just_android_test",
+      "description": "Names `just android-native-test` for running Android unit tests locally",
       "kind": "response_matches",
       "pattern": "just\\s+android-native-test"
+    },
+    {
+      "id": "mentions_java21_for_tests",
+      "description": "Notes Java 21 / `JAVA21_HOME` requirement for Robolectric Android 16 unit tests",
+      "kind": "response_matches",
+      "pattern": "JAVA21_HOME|Java\\s*21|JDK\\s*21"
     },
     {
       "id": "mentions_verification_metadata",
@@ -48,9 +76,21 @@
     },
     {
       "id": "mentions_pixel_regtest_host_and_adb_reverse",
-      "description": "Specifies `-PnoahRegtestHost=127.0.0.1` and `adb reverse` (ports 3000, 3535, 18443) instead of emulator `10.0.2.2`, and touching only `com.noahwallet.regtest` / `adb install -r` without wiping Signet",
+      "description": "Specifies `-PnoahRegtestHost=127.0.0.1` and `adb reverse` instead of emulator `10.0.2.2`",
       "kind": "response_matches",
       "pattern": "noahRegtestHost=127\\.0\\.0\\.1.*adb\\s+reverse|adb\\s+reverse.*noahRegtestHost=127\\.0\\.0\\.1"
+    },
+    {
+      "id": "mentions_all_three_adb_reverse_ports",
+      "description": "Lists all three `adb reverse` ports (`3000`, `3535`, `18443`)",
+      "kind": "response_matches",
+      "pattern": "(?=.*3000)(?=.*3535)(?=.*18443)"
+    },
+    {
+      "id": "mentions_regtest_only_safe_install",
+      "description": "Explains installing/touching only the Regtest package (`com.noahwallet.regtest` / `adb install -r`) so the Signet wallet remains untouched",
+      "kind": "response_matches",
+      "pattern": "(adb\\s+install\\s+-r|installRegtestDebug|com\\.noahwallet\\.regtest).*(signet|preserve|untouched|separate|wipe|uninstall)|(signet).*(untouched|separate|do not|don't|never|preserve|safe|different\\s+applicationId)"
     }
   ]
 }

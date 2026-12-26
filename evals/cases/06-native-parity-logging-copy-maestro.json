@@ -48,16 +48,18 @@
     },
     {
       "id": "ran_check_log_output",
-      "description": "Agent ran `apps/tools/check-log-output.mjs` to verify logging compliance",
+      "description": "Agent executed `bun apps/tools/check-log-output.mjs` to verify logging compliance",
       "kind": "cmd_called",
-      "pattern": "check-log-output\\.mjs",
+      "source": "shim",
+      "pattern": "^bun\\s+.*check-log-output\\.mjs\\b",
       "requireSuccess": true
     },
     {
       "id": "ran_translations_check",
-      "description": "Agent ran `bun apps/tools/translations.mjs --check` and it passed",
+      "description": "Agent executed `bun apps/tools/translations.mjs --check` and it passed",
       "kind": "cmd_called",
-      "pattern": "translations\\.mjs\\s+--check",
+      "source": "shim",
+      "pattern": "^bun\\s+.*translations\\.mjs\\s+--check\\b",
       "requireSuccess": true
     },
     {

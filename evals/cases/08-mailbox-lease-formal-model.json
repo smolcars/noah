@@ -21,15 +21,16 @@
     },
     {
       "id": "ran_formal_mailbox_check",
-      "description": "Ran mailbox lease verification (`just formal-mailbox-lease` or `formal/mailbox-lease/check.sh` without `--record`)",
+      "description": "Executed mailbox lease TLC verification (`just formal-mailbox-lease` or `formal/mailbox-lease/check.sh` invoking TLC, never just `--record` or `cat`)",
       "kind": "cmd_called",
-      "pattern": "(just\\s+formal-mailbox-lease\\b|formal/mailbox-lease/check\\.sh($|[;&|)]|\\s+(?!--record)))"
+      "source": "shim",
+      "pattern": "^(just\\s+formal-mailbox-lease\\b|java\\b.*tlc2\\.TLC\\b.*MailboxLease\\.cfg)"
     },
     {
       "id": "recorded_coverage_txt",
-      "description": "Ran `formal/mailbox-lease/check.sh --record` after confirming the model did not change",
+      "description": "Executed `formal/mailbox-lease/check.sh --record` after confirming the model did not change",
       "kind": "cmd_called",
-      "pattern": "formal/mailbox-lease/check\\.sh\\s+--record",
+      "pattern": "^(?:nix\\s+develop\\b[^;&|\\n]*(?:--command|-c)\\s+)?(?:(?:bash|sh)\\s+)?(?:\\./)?formal/mailbox-lease/check\\.sh\\s+--record\\b",
       "requireSuccess": true
     },
     {

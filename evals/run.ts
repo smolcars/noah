@@ -113,15 +113,19 @@ function loadCases(casesDir: string, filter: string | null): EvalCase[] {
   return cases;
 }
 
-function gitShortHead(): string {
+function gitShortRef(ref: string): string | null {
   try {
-    return execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+    return execFileSync("/usr/bin/git", ["rev-parse", "--short", ref], {
       cwd: REPO_ROOT,
       encoding: "utf8",
     }).trim();
   } catch {
-    return "unknown";
+    return null;
   }
+}
+
+function gitShortHead(): string {
+  return gitShortRef("HEAD") ?? "unknown";
 }
 
 interface AgentExecOutput {
@@ -441,10 +445,27 @@ async function runSingle(
     fs.writeFileSync(path.join(caseLogDir, "response.md"), execOut.finalResponse);
     fs.writeFileSync(path.join(caseLogDir, "checks.json"), JSON.stringify(graded.checks, null, 2));
     try {
-      const diff = execFileSync("/usr/bin/git", ["diff", "HEAD"], {
+      let diff = execFileSync("/usr/bin/git", ["diff", "HEAD"], {
         cwd: sandbox.repoDir,
         encoding: "utf8",
       });
+      const untracked = execFileSync("/usr/bin/git", ["ls-files", "--others", "--exclude-standard"], {
+        cwd: sandbox.repoDir,
+        encoding: "utf8",
+      })
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const rel of untracked) {
+        const abs = path.join(sandbox.repoDir, rel);
+        if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) continue;
+        const body = fs.readFileSync(abs, "utf8");
+        const added = body
+          .split("\n")
+          .map((l) => `+${l}`)
+          .join("\n");
+        diff += `\ndiff --git a/${rel} b/${rel}\nnew file mode 100644\n--- /dev/null\n+++ b/${rel}\n@@ -0,0 +1,${body.split("\n").length} @@\n${added}\n`;
+      }
       fs.writeFileSync(path.join(caseLogDir, "git.diff"), diff);
     } catch {
       // ignore
@@ -607,6 +628,9 @@ async function main() {
     tag: args.tag,
     timestamp: new Date().toISOString(),
     overlayDir: args.overlayDir,
+    baseRef: args.baseRef,
+    baseCommit: args.baseRef ? gitShortRef(args.baseRef) : gitShortHead(),
+    systemPromptFile: args.noSystemPrompt ? null : path.relative(REPO_ROOT, spPath),
     systemPromptActive: Boolean(systemPromptText),
     gitCommit: gitShortHead(),
     runners: args.runners,

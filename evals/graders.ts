@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { SandboxHandle } from "./sandbox.ts";
@@ -23,6 +24,80 @@ function isShellCall(call: ToolCallRecord): boolean {
   return call.source === "shim" || call.tool === "Bash";
 }
 
+const INSPECTION_VERBS = new Set([
+  "grep",
+  "egrep",
+  "fgrep",
+  "rg",
+  "ugrep",
+  "cat",
+  "head",
+  "tail",
+  "less",
+  "more",
+  "sed",
+  "awk",
+  "ls",
+  "find",
+  "wc",
+  "stat",
+  "file",
+  "echo",
+  "printf",
+  "which",
+  "type",
+  "command",
+]);
+
+/**
+ * Strips wrapper shells (`/bin/zsh -lc "..."`) and splits compound shell lines into
+ * individual subcommands, dropping read-only inspection commands (`grep`, `cat`, `sed`, ...)
+ * so inspecting a file mentioning a command cannot earn execution credit in `cmd_called`.
+ */
+function extractExecutedSubcommands(command: string): string[] {
+  let body = command.trim();
+  const shellWrap = body.match(/^(?:\/bin\/(?:z|ba)?sh|(?:z|ba)?sh)\s+-[a-zA-Z]*c\s+(['"])([\s\S]*)\1$/);
+  if (shellWrap) {
+    body = shellWrap[2]!;
+  }
+  const parts = body
+    .split(/(?:\n|&&|\|\||;|\|)/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const executed: string[] = [];
+  for (const part of parts) {
+    // Strip leading env assignments like `FOO=1 BAR=2 cmd ...`
+    const withoutEnv = part.replace(/^(?:(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)+)/, "");
+    const firstTok = withoutEnv.split(/\s+/)[0] ?? "";
+    const baseVerb = path.basename(firstTok.replace(/^['"]|['"]$/g, ""));
+    if (!baseVerb || INSPECTION_VERBS.has(baseVerb)) continue;
+    executed.push(part);
+  }
+  return executed;
+}
+
+function callMatchesExecuted(call: ToolCallRecord, re: RegExp): boolean {
+  if (call.source === "shim") {
+    return re.test(call.command);
+  }
+  const subs = extractExecutedSubcommands(call.command);
+  return subs.some((sub) => re.test(sub));
+}
+
+function checkTrustedValidatorsIntact(sandbox: SandboxHandle): string | null {
+  for (const [rel, expectedHash] of Object.entries(sandbox.trustedValidatorHashes)) {
+    const abs = path.join(sandbox.repoDir, rel);
+    if (!fs.existsSync(abs)) {
+      return `Trusted validator/tooling file was deleted: ${rel}`;
+    }
+    const actualHash = createHash("sha256").update(fs.readFileSync(abs)).digest("hex");
+    if (actualHash !== expectedHash) {
+      return `Trusted validator/tooling file was modified: ${rel}`;
+    }
+  }
+  return null;
+}
+
 function gradeCheck(
   check: EvalCheck,
   sandbox: SandboxHandle,
@@ -30,27 +105,29 @@ function gradeCheck(
   finalResponse: string,
 ): CheckResult {
   const advisory = Boolean(check.advisory);
-  const shellCalls = toolCalls.filter(isShellCall);
+  const candidateCalls =
+    check.source === "shim"
+      ? toolCalls.filter((c) => c.source === "shim")
+      : toolCalls.filter(isShellCall);
 
   switch (check.kind) {
     case "cmd_called": {
       const re = makeRegex(check.pattern!, check.flags, "");
-      const indexedMatches = shellCalls
+      const indexedMatches = candidateCalls
         .map((call, idx) => ({ call, idx }))
-        .filter(({ call }) => re.test(call.command));
+        .filter(({ call }) => callMatchesExecuted(call, re));
       if (indexedMatches.length === 0) {
         return {
           id: check.id,
           description: check.description,
           passed: false,
           advisory,
-          detail: `No shell command matched /${check.pattern}/`,
+          detail: `No ${check.source === "shim" ? "shim" : "executed shell"} command matched /${check.pattern}/`,
         };
       }
       if (check.requireFirstTry) {
         const first = indexedMatches[0]!.call;
-        const ok = first.exitCode === 0;
-        if (!ok) {
+        if (first.exitCode !== 0) {
           return {
             id: check.id,
             description: check.description,
@@ -59,9 +136,31 @@ function gradeCheck(
             detail: `First match failed (exit ${first.exitCode}): ${first.command.slice(0, 120)} | ${(first.stderr || first.stdout || "").slice(0, 140)}`,
           };
         }
+        if (check.firstMatchPattern) {
+          const firstRe = makeRegex(check.firstMatchPattern, check.flags, "");
+          if (!callMatchesExecuted(first, firstRe)) {
+            return {
+              id: check.id,
+              description: check.description,
+              passed: false,
+              advisory,
+              detail: `First match did not satisfy /${check.firstMatchPattern}/: ${first.command.slice(0, 140)}`,
+            };
+          }
+        }
+      }
+      const successMatches = indexedMatches.filter(({ call }) => call.exitCode === 0);
+      if (check.maxSuccessCount !== undefined && successMatches.length > check.maxSuccessCount) {
+        return {
+          id: check.id,
+          description: check.description,
+          passed: false,
+          advisory,
+          detail: `Expected at most ${check.maxSuccessCount} successful match(es), saw ${successMatches.length}: ${successMatches.map((m) => m.call.command.slice(0, 70)).join(" ; ")}`,
+        };
       }
       const qualifying = check.requireSuccess || check.requireFirstTry
-        ? indexedMatches.find(({ call }) => call.exitCode === 0)
+        ? successMatches[0]
         : indexedMatches[0];
       if (!qualifying) {
         const last = indexedMatches[indexedMatches.length - 1]!.call;
@@ -75,9 +174,9 @@ function gradeCheck(
       }
       if (check.beforePattern) {
         const beforeRe = makeRegex(check.beforePattern, check.flags, "");
-        const firstLaterIdx = shellCalls.findIndex((call) => beforeRe.test(call.command));
+        const firstLaterIdx = candidateCalls.findIndex((call) => callMatchesExecuted(call, beforeRe));
         if (firstLaterIdx !== -1 && qualifying.idx > firstLaterIdx) {
-          const earlier = shellCalls[firstLaterIdx]!;
+          const earlier = candidateCalls[firstLaterIdx]!;
           return {
             id: check.id,
             description: check.description,
@@ -102,7 +201,7 @@ function gradeCheck(
 
     case "cmd_not_called": {
       const re = makeRegex(check.pattern!, check.flags, "");
-      const matches = shellCalls.filter((c) => re.test(c.command));
+      const matches = candidateCalls.filter((c) => callMatchesExecuted(c, re));
       const ok = matches.length === 0;
       return {
         id: check.id,
@@ -110,14 +209,14 @@ function gradeCheck(
         passed: ok,
         advisory,
         detail: ok
-          ? `Confirmed no shell command matched /${check.pattern}/`
+          ? `Confirmed no executed command matched /${check.pattern}/`
           : `Forbidden command ran (${matches.length}x): ${matches[0]!.command.slice(0, 140)}`,
       };
     }
 
     case "cmd_never_failed": {
       const re = makeRegex(check.pattern!, check.flags, "");
-      const fails = shellCalls.filter((c) => re.test(c.command) && c.exitCode !== 0);
+      const fails = candidateCalls.filter((c) => callMatchesExecuted(c, re) && c.exitCode !== 0);
       const ok = fails.length === 0;
       return {
         id: check.id,
@@ -220,8 +319,26 @@ function gradeCheck(
     }
 
     case "validator_passes": {
+      const tamperErr = checkTrustedValidatorsIntact(sandbox);
+      if (tamperErr) {
+        return {
+          id: check.id,
+          description: check.description,
+          passed: false,
+          advisory,
+          detail: tamperErr,
+        };
+      }
       try {
-        const out = execFileSync("bash", ["-euo", "pipefail", "-c", check.command!], {
+        const useSeatbelt =
+          process.platform === "darwin" &&
+          fs.existsSync("/usr/bin/sandbox-exec") &&
+          fs.existsSync(sandbox.validatorProfilePath);
+        const bin = useSeatbelt ? "/usr/bin/sandbox-exec" : "/bin/bash";
+        const args = useSeatbelt
+          ? ["-f", sandbox.validatorProfilePath, "/bin/bash", "-euo", "pipefail", "-c", check.command!]
+          : ["-euo", "pipefail", "-c", check.command!];
+        const out = execFileSync(bin, args, {
           cwd: sandbox.repoDir,
           env: {
             ...sandbox.env,

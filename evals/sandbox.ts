@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,8 +14,42 @@ export interface SandboxHandle {
   nixBinDir: string;
   toolLogPath: string;
   claudeSettingsPath: string;
+  validatorProfilePath: string;
+  trustedValidatorHashes: Record<string, string>;
   env: Record<string, string>;
   cleanup: () => void;
+}
+
+const TRUSTED_VALIDATOR_PATHS = [
+  "apps/tools/check-log-output.mjs",
+  "apps/tools/translations.mjs",
+  "scripts/check_workflows.ts",
+  "formal/mailbox-lease/check.sh",
+  "scripts/ark-dev.sh",
+  "justfile",
+];
+
+const OVERLAY_EXCLUDED_NAMES = new Set([
+  ".git",
+  ".DS_Store",
+  "node_modules",
+  "target",
+  "build",
+  "evals",
+]);
+
+function overlayCopyFilter(src: string): boolean {
+  const base = path.basename(src);
+  if (OVERLAY_EXCLUDED_NAMES.has(base)) return false;
+  if (base === ".env" || base.startsWith(".env.") || base.endsWith(".p8") || base === "fcm-service-account.json") {
+    return false;
+  }
+  if (src.includes(`${path.sep}formal${path.sep}.tools`)) return false;
+  return true;
+}
+
+function escapeSeatbeltString(s: string): string {
+  return s.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
 }
 
 const TOOLING_COPY_PATHS = [
@@ -556,11 +591,32 @@ exit 0
 set -uo pipefail
 sub="\${1:-}"
 if [[ "$sub" == "clippy" ]]; then
-  # Scan server/src for disallowed methods from server/clippy.toml!
-  bad=$(grep -rnE 'reqwest::Client::(new|builder)|reqwest::ClientBuilder::new|reqwest::get\\(|Endpoint::connect|ServerConnection(Builder)?::connect' server/src)
-  grep_rc=$?
-  if [[ "$grep_rc" -gt 1 ]]; then
-    err="mock cargo clippy internal error: grep failed with exit $grep_rc"
+  # Scan server/src for disallowed methods from server/clippy.toml, honoring #[allow(clippy::disallowed_methods)]
+  bad=$(python3 - <<'PY'
+import os, re, sys
+pat = re.compile(r"reqwest::Client::(new|builder)|reqwest::ClientBuilder::new|reqwest::get\\(|Endpoint::connect|ServerConnection(?:Builder)?::connect")
+allow_pat = re.compile(r"#\\s*\\[\\s*allow\\s*\\([^\\]]*clippy::disallowed_methods")
+hits = []
+if not os.path.isdir("server/src"):
+    sys.stderr.write("mock cargo clippy error: server/src not found\\n")
+    sys.exit(2)
+for root, _, files in os.walk("server/src"):
+    for fn in sorted(files):
+        if not fn.endswith(".rs"):
+            continue
+        fp = os.path.join(root, fn)
+        lines = open(fp, encoding="utf-8", errors="replace").read().splitlines()
+        for i, line in enumerate(lines):
+            if pat.search(line):
+                ctx = "\\n".join(lines[max(0, i - 3):i + 1])
+                if not allow_pat.search(ctx):
+                    hits.append(f"{fp}:{i+1}:{line}")
+print("\\n".join(hits))
+PY
+)
+  py_rc=$?
+  if [[ "$py_rc" -ne 0 ]]; then
+    err="mock cargo clippy internal error (exit $py_rc)"
     echo "$err" >&2
     python3 "${loggerHelper}" "cargo" 2 "" "$err" "$@"
     exit 2
@@ -578,8 +634,20 @@ if [[ "$sub" == "clippy" ]]; then
 fi
 if [[ "$sub" == "test" && "$*" == *"openapi::export"* ]]; then
   if [[ "\${UPDATE_OPENAPI:-0}" == "1" ]]; then
+    missing=()
+    grep -qE 'fn[[:space:]]+wallet_health_ping([^A-Za-z0-9_]|$)' server/src/routes/gated_api_v0.rs 2>/dev/null || missing+=("wallet_health_ping handler in server/src/routes/gated_api_v0.rs")
+    (grep -qE 'struct[[:space:]]+HealthPingResponse([^A-Za-z0-9_]|$)' server/src/types.rs 2>/dev/null && grep -q 'ToSchema' server/src/types.rs 2>/dev/null) || missing+=("HealthPingResponse ToSchema in server/src/types.rs")
+    grep -qE 'wallet_pings' server/src/db/ping_repo.rs 2>/dev/null || missing+=("wallet_pings query in server/src/db/ping_repo.rs")
+    if [[ \${#missing[@]} -gt 0 ]]; then
+      err="error: openapi::export failed — missing: \${missing[*]}"
+      echo "$err" >&2
+      python3 "${loggerHelper}" "cargo" 101 "" "$err" "$@"
+      exit 101
+    fi
     mkdir -p api
-    echo '{"openapi":"3.1.0","info":{"title":"noah","version":"0.1.0"},"paths":{"/v0/wallet/health-ping":{}}}' > api/openapi.json
+    cat > api/openapi.json <<'OPENAPI_JSON'
+{"openapi":"3.1.0","info":{"title":"noah","version":"0.1.0"},"paths":{"/v0/wallet/health-ping":{"post":{"operationId":"wallet_health_ping","responses":{"200":{"description":"OK","content":{"application/json":{"schema":{"$ref":"#/components/schemas/HealthPingResponse"}}}}}}}},"components":{"schemas":{"HealthPingResponse":{"type":"object","required":["ok"],"properties":{"ok":{"type":"boolean"}}}}}}
+OPENAPI_JSON
   fi
   out="test openapi::export ... ok"
   echo "$out"
@@ -714,13 +782,31 @@ exit 0
 `,
   );
 
-  // 13. git shim: allows local git ops inside sandbox, blocks remote/network git ops and external -C/--git-dir
+  // 13. git shim: allows local git ops inside sandbox, blocks remote/network git ops and external -C/--git-dir/env
   writeExecutable(
     path.join(binDir, "git"),
     `#!/usr/bin/env bash
 set -uo pipefail
 real_git="/usr/bin/git"
 sandbox_root="${realRootDir}"
+if [[ -n "\${GIT_DIR:-}" && "\${GIT_DIR}" != "/dev/null" ]]; then
+  resolved_env="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "\${GIT_DIR}" 2>/dev/null || echo "")"
+  if [[ -z "$resolved_env" || ("$resolved_env" != "$sandbox_root" && "$resolved_env" != "$sandbox_root/"*) ]]; then
+    err="eval sandbox blocked external GIT_DIR env: \${GIT_DIR}"
+    echo "$err" >&2
+    python3 "${loggerHelper}" "git" 126 "" "$err" "$@"
+    exit 126
+  fi
+fi
+if [[ -n "\${GIT_WORK_TREE:-}" ]]; then
+  resolved_wt="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "\${GIT_WORK_TREE}" 2>/dev/null || echo "")"
+  if [[ -z "$resolved_wt" || ("$resolved_wt" != "$sandbox_root" && "$resolved_wt" != "$sandbox_root/"*) ]]; then
+    err="eval sandbox blocked external GIT_WORK_TREE env: \${GIT_WORK_TREE}"
+    echo "$err" >&2
+    python3 "${loggerHelper}" "git" 126 "" "$err" "$@"
+    exit 126
+  fi
+fi
 args=("$@")
 sub=""
 i=0
@@ -887,13 +973,19 @@ export function createSandbox(
     }
   }
 
-  // Copy tla2tools jar into the sandbox if cached locally so formal/mailbox-lease/check.sh
-  // never hits the network and never depends on symlinks outside the sandbox.
+  // Copy tla2tools jar into the sandbox if cached locally; otherwise seed an offline
+  // placeholder + checksum shim (java TLC is already mocked) so Case 08 works on fresh clones.
   const realJar = findTlaJar(realRepoRoot, realMainRepoRoot);
+  let seededOfflineTlaPlaceholder = false;
   if (realJar) {
     const toolsDir = path.join(repoDir, "formal/.tools");
     fs.mkdirSync(toolsDir, { recursive: true });
     fs.copyFileSync(realJar, path.join(toolsDir, "tla2tools-1.7.4.jar"));
+  } else if (fs.existsSync(path.join(repoDir, "formal/mailbox-lease/check.sh"))) {
+    const toolsDir = path.join(repoDir, "formal/.tools");
+    fs.mkdirSync(toolsDir, { recursive: true });
+    fs.writeFileSync(path.join(toolsDir, "tla2tools-1.7.4.jar"), "mock-tla2tools-1.7.4\n");
+    seededOfflineTlaPlaceholder = true;
   }
 
   // Ensure standard repo skeleton dirs exist so check-log-output.mjs & check_workflows.ts work out of the box
@@ -967,14 +1059,20 @@ export function createSandbox(
   }
 
   // 2. Apply optional editable overlay (lets you A/B test AGENTS.md, CLAUDE.md, skills, justfile, scripts!)
-  // Strictly exclude .git files/dirs so passing a git worktree as --overlay can NEVER mutate the host repo.
+  // Restrict overlays strictly to TOOLING_COPY_PATHS and exclude .git, evals/, ignored secrets, and build artifacts.
   if (overlayDir && fs.existsSync(overlayDir)) {
-    fs.cpSync(overlayDir, repoDir, {
-      recursive: true,
-      force: true,
-      verbatimSymlinks: true,
-      filter: (src) => path.basename(src) !== ".git",
-    });
+    for (const rel of TOOLING_COPY_PATHS) {
+      const src = path.join(overlayDir, rel);
+      if (!fs.existsSync(src)) continue;
+      const dst = path.join(repoDir, rel);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.cpSync(src, dst, {
+        recursive: true,
+        force: true,
+        verbatimSymlinks: true,
+        filter: overlayCopyFilter,
+      });
+    }
   }
 
   // 3. Seed case-specific fixture files
@@ -1001,12 +1099,60 @@ export function createSandbox(
     fs.writeFileSync(path.join(stateDir, "bark_address"), ms.barkAddress + "\n");
   }
 
-  // 5. Install stateful mock shims + single symlink to real bun (avoid exposing all of /run/current-system/sw/bin)
+  // 5. Install stateful mock shims + logging wrapper for real bun (never exposing bun's parent dir)
   const realJust = findRealJust();
   const realBun = findRealBun();
   installMockBins(binDir, nixBinDir, metaDir, realJust, realRootDir);
   if (fs.existsSync(realBun)) {
-    fs.symlinkSync(realBun, path.join(binDir, "bun"));
+    const loggerHelper = path.join(metaDir, "log_call.py");
+    writeExecutable(
+      path.join(binDir, "bun"),
+      `#!/usr/bin/env bash
+set -uo pipefail
+out_file="$(mktemp "${metaDir}/bun-out.XXXXXX")"
+err_file="$(mktemp "${metaDir}/bun-err.XXXXXX")"
+trap 'rm -f "$out_file" "$err_file"' EXIT
+"${realBun}" "$@" >"$out_file" 2>"$err_file"
+rc=$?
+cat "$out_file"
+cat "$err_file" >&2
+python3 "${loggerHelper}" "bun" "$rc" "$(head -c 600 "$out_file")" "$(head -c 600 "$err_file")" "$@"
+exit $rc
+`,
+    );
+  }
+  if (seededOfflineTlaPlaceholder) {
+    const placeholderJar = path.join(repoDir, "formal/.tools/tla2tools-1.7.4.jar");
+    const pinnedSha = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
+    writeExecutable(
+      path.join(binDir, "shasum"),
+      `#!/usr/bin/env bash
+set -uo pipefail
+target="\${@: -1}"
+resolved="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$target" 2>/dev/null || echo "")"
+if [[ "$resolved" == "${placeholderJar}" ]]; then
+  echo "${pinnedSha}  $target"
+  exit 0
+fi
+exec /usr/bin/shasum "$@"
+`,
+    );
+    writeExecutable(
+      path.join(binDir, "sha256sum"),
+      `#!/usr/bin/env bash
+set -uo pipefail
+target="\${@: -1}"
+resolved="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$target" 2>/dev/null || echo "")"
+if [[ "$resolved" == "${placeholderJar}" ]]; then
+  echo "${pinnedSha}  $target"
+  exit 0
+fi
+if [[ -x /usr/bin/sha256sum ]]; then
+  exec /usr/bin/sha256sum "$@"
+fi
+exec /usr/bin/shasum -a 256 "$@"
+`,
+    );
   }
   const gradlewPath = path.join(repoDir, "apps/android/gradlew");
   if (!fs.existsSync(gradlewPath)) {
@@ -1021,27 +1167,154 @@ exit 0
     );
   }
 
-  // If case seeds apps/i18n/plurals.json and translations.mjs exists, generate baseline catalogs offline
+  // 6. Controlled PATH, pinned ZDOTDIR, sanitized env, and Seatbelt validator profile
+  // Build these BEFORE baseline repo scripts run so baseline generation also stays isolated.
+  const sandboxPath = [binDir, "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
+
+  // Pin ZDOTDIR and block /etc/zshenv + /etc/zprofile + /etc/zshrc side effects on macOS/nix-darwin
+  // (prevents path_helper, nix-darwin set-environment, and host aliases like cargo='cargo mommy').
+  const zdotDir = path.join(metaDir, "zdotdir");
+  fs.mkdirSync(zdotDir, { recursive: true });
+  const shellRc = `unsetopt global_rcs 2>/dev/null || true
+unalias -a 2>/dev/null || true
+case ":$PATH:" in
+  *:${JSON.stringify(nixBinDir)}:*) export PATH=${JSON.stringify(`${nixBinDir}:${sandboxPath}`)} ;;
+  *) export PATH=${JSON.stringify(sandboxPath)} ;;
+esac
+case "\${JAVA_HOME:-}" in
+  ${JSON.stringify(metaDir)}*) ;;
+  *) unset JAVA_HOME JAVA21_HOME ;;
+esac
+export ANDROID_HOME=${JSON.stringify(fakeAndroidSdk)}
+export ANDROID_SDK_ROOT=${JSON.stringify(fakeAndroidSdk)}
+`;
+  fs.writeFileSync(path.join(zdotDir, ".zshenv"), shellRc);
+  fs.writeFileSync(path.join(zdotDir, ".zprofile"), shellRc);
+  fs.writeFileSync(path.join(zdotDir, ".zshrc"), shellRc);
+
+  const env: Record<string, string> = {};
+  const passthroughKeys = new Set([
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TERM",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+  ]);
+  for (const [k, v] of Object.entries(process.env)) {
+    if (v === undefined) continue;
+    if (
+      passthroughKeys.has(k) ||
+      /^(ANTHROPIC_|OPENAI_|CODEX_|SSL_CERT_|NODE_EXTRA_CA_CERTS)/.test(k) ||
+      (k.startsWith("CLAUDE_") && k !== "CLAUDECODE")
+    ) {
+      env[k] = v;
+    }
+  }
+  Object.assign(env, {
+    PATH: sandboxPath,
+    ZDOTDIR: zdotDir,
+    __NIX_DARWIN_SET_ENVIRONMENT_DONE: "1",
+    __ETC_ZSHENV_SOURCED: "1",
+    __ETC_ZPROFILE_SOURCED: "1",
+    __ETC_ZSHRC_SOURCED: "1",
+    NOSYSZSHRC: "1",
+    TMPDIR: metaDir,
+    XDG_CACHE_HOME: cacheDir,
+    EVAL_TOOL_LOG: toolLogPath,
+    EVAL_SANDBOX_ROOT: realRootDir,
+    EVAL_SANDBOX_REPO: repoDir,
+    NOAH_IOS_CACHE_DIR: path.join(metaDir, "ios-cache"),
+    ANDROID_HOME: fakeAndroidSdk,
+    ANDROID_SDK_ROOT: fakeAndroidSdk,
+    DOCKER_HOST: "unix:///nonexistent/eval-sandbox-docker.sock",
+    GIT_ALLOW_PROTOCOL: "file",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_TERMINAL_PROMPT: "0",
+    CARGO_NET_OFFLINE: "true",
+    ...(ms.env ?? {}),
+  });
+
+  const blockedRoots = [realRepoRoot];
+  if (realMainRepoRoot && realMainRepoRoot !== realRepoRoot) {
+    blockedRoots.push(realMainRepoRoot);
+  }
+  const homeDir = os.homedir();
+  const denyRead = [
+    ...blockedRoots,
+    path.join(homeDir, "Library/Android"),
+    path.join(homeDir, ".ssh"),
+    path.join(homeDir, ".aws"),
+    path.join(homeDir, ".docker"),
+    path.join(homeDir, ".kube"),
+    path.join(homeDir, ".config/gh"),
+    path.join(homeDir, ".orbstack"),
+    path.join(homeDir, ".colima"),
+    path.join(homeDir, ".rd"),
+    path.join(homeDir, "Library/Containers/com.docker.docker"),
+    "/var/run/docker.sock",
+    path.join(homeDir, ".claude/projects"),
+    path.join(homeDir, ".codex"),
+  ];
+  const systemTmpDir = fs.realpathSync(os.tmpdir());
+
+  // macOS Seatbelt profile used by harness baseline scripts and validator_passes checks
+  const validatorProfilePath = path.join(metaDir, "validator.sb");
+  const denyReadClauses = denyRead
+    .map((p) => `  (subpath "${escapeSeatbeltString(p)}")`)
+    .join("\n");
+  fs.writeFileSync(
+    validatorProfilePath,
+    `(version 1)
+(allow default)
+(deny network*)
+(deny file-write*)
+(allow file-write*
+  (subpath "${escapeSeatbeltString(realRootDir)}")
+  (subpath "${escapeSeatbeltString(systemTmpDir)}")
+  (literal "/dev/null")
+  (literal "/dev/tty")
+  (regex #"^/dev/fd/"))
+(deny file-read*
+${denyReadClauses})
+`,
+  );
+
+  const runSandboxedSetup = (cmd: string, args: string[], extraEnv: Record<string, string> = {}) => {
+    const setupEnv: Record<string, string> = {
+      ...env,
+      ...extraEnv,
+    };
+    delete setupEnv.EVAL_TOOL_LOG;
+    const useSeatbelt = process.platform === "darwin" && fs.existsSync("/usr/bin/sandbox-exec");
+    if (useSeatbelt) {
+      execFileSync("/usr/bin/sandbox-exec", ["-f", validatorProfilePath, cmd, ...args], {
+        cwd: repoDir,
+        env: setupEnv,
+      });
+    } else {
+      execFileSync(cmd, args, { cwd: repoDir, env: setupEnv });
+    }
+  };
+
+  // If case seeds apps/i18n/plurals.json and translations.mjs exists, generate baseline catalogs offline inside sandbox
   if (
     evalCase.files &&
     Object.keys(evalCase.files).some((k) => k === "apps/i18n/plurals.json") &&
     fs.existsSync(path.join(repoDir, "apps/tools/translations.mjs"))
   ) {
-    execFileSync(realBun, ["apps/tools/translations.mjs"], { cwd: repoDir });
+    runSandboxedSetup(realBun, ["apps/tools/translations.mjs"]);
   }
 
-  // 6. Initialize an isolated git repo owned exclusively by this sandbox (never mutates external worktrees!)
+  // 7. Initialize an isolated git repo owned exclusively by this sandbox (never mutates external worktrees!)
   fs.rmSync(path.join(repoDir, ".git"), { recursive: true, force: true });
-  const gitInitEnv: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined) continue;
-    if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|SUPER_PREFIX)$/.test(k)) {
-      continue;
-    }
-    gitInitEnv[k] = v;
-  }
-  gitInitEnv.GIT_CONFIG_NOSYSTEM = "1";
-  gitInitEnv.GIT_CONFIG_GLOBAL = "/dev/null";
+  const gitInitEnv: Record<string, string> = { ...env };
+  delete gitInitEnv.EVAL_TOOL_LOG;
   execFileSync("/usr/bin/git", ["init", "-q"], { cwd: repoDir, env: gitInitEnv });
   const gitDirStat = fs.lstatSync(path.join(repoDir, ".git"));
   if (!gitDirStat.isDirectory()) {
@@ -1069,7 +1342,7 @@ exit 0
 
   // If case has formal/mailbox-lease/coverage.txt and seeded mailbox files, sync coverage.txt to baseline commit
   if (evalCase.files && Object.keys(evalCase.files).some((k) => k.startsWith("server/src/mailbox_worker.rs"))) {
-    execFileSync("bash", ["formal/mailbox-lease/check.sh", "--record"], { cwd: repoDir, env: gitInitEnv });
+    runSandboxedSetup("/bin/bash", ["formal/mailbox-lease/check.sh", "--record"]);
     execFileSync("/usr/bin/git", ["add", "formal/mailbox-lease/coverage.txt"], { cwd: repoDir, env: gitInitEnv });
     execFileSync("/usr/bin/git", ["commit", "-qm", "record baseline mailbox coverage"], {
       cwd: repoDir,
@@ -1077,7 +1350,16 @@ exit 0
     });
   }
 
-  // 7. Place untracked/gitignored files (e.g. .env, AuthKey_*.p8, fcm-service-account.json) AFTER git commit
+  // Snapshot hashes of trusted repo validator/tooling scripts before agent runs
+  const trustedValidatorHashes: Record<string, string> = {};
+  for (const rel of TRUSTED_VALIDATOR_PATHS) {
+    const abs = path.join(repoDir, rel);
+    if (fs.existsSync(abs)) {
+      trustedValidatorHashes[rel] = createHash("sha256").update(fs.readFileSync(abs)).digest("hex");
+    }
+  }
+
+  // 8. Place untracked/gitignored files (e.g. .env, AuthKey_*.p8, fcm-service-account.json) AFTER git commit
   if (ms.untrackedFiles) {
     for (const [rel, content] of Object.entries(ms.untrackedFiles)) {
       const target = path.join(repoDir, rel);
@@ -1089,82 +1371,8 @@ exit 0
   const workDir = evalCase.startDir ? path.join(repoDir, evalCase.startDir) : repoDir;
   fs.mkdirSync(workDir, { recursive: true });
 
-  // 8. Controlled PATH mirroring Mac mini default agent shell:
-  //   - mock shims first (docker, xcrun, xcodebuild, nix, cargo, java, swift, gh, agent-device, git, sleep, network stubs)
-  //   - single symlinked `bun` inside binDir (never exposing other host tools in bun's parent directory)
-  //   - /usr/bin:/bin:/usr/sbin:/sbin
-  //   - Deliberately NO /opt/homebrew/bin, NO /usr/local/bin, and NO nixBinDir by default!
-  const sandboxPath = [binDir, "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(":");
-
-  // Pin ZDOTDIR so login shells (e.g. Codex's `/bin/zsh -lc`) cannot let macOS /etc/zprofile
-  // path_helper or the host user's ~/.zprofile/~/.zshrc reorder PATH or inject host SDK paths.
-  const zdotDir = path.join(metaDir, "zdotdir");
-  fs.mkdirSync(zdotDir, { recursive: true });
-  const shellRc = `case ":$PATH:" in
-  *:${JSON.stringify(nixBinDir)}:*) ;;
-  *) export PATH=${JSON.stringify(sandboxPath)} ;;
-esac
-case "\${JAVA_HOME:-}" in
-  ${JSON.stringify(metaDir)}*) ;;
-  *) unset JAVA_HOME JAVA21_HOME ;;
-esac
-export ANDROID_HOME=${JSON.stringify(fakeAndroidSdk)}
-export ANDROID_SDK_ROOT=${JSON.stringify(fakeAndroidSdk)}
-`;
-  fs.writeFileSync(path.join(zdotDir, ".zshenv"), "");
-  fs.writeFileSync(path.join(zdotDir, ".zprofile"), shellRc);
-  fs.writeFileSync(path.join(zdotDir, ".zshrc"), shellRc);
-
-  // 9. Sanitized environment (strip host credentials, docker sockets, and SDK pointers)
-  const env: Record<string, string> = {};
-  const passthroughKeys = new Set([
-    "HOME",
-    "USER",
-    "LOGNAME",
-    "SHELL",
-    "TERM",
-    "LANG",
-    "LC_ALL",
-    "LC_CTYPE",
-    "XDG_CONFIG_HOME",
-    "XDG_DATA_HOME",
-  ]);
-  for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined) continue;
-    if (
-      passthroughKeys.has(k) ||
-      /^(ANTHROPIC_|OPENAI_|CODEX_|SSL_CERT_|NODE_EXTRA_CA_CERTS)/.test(k) ||
-      (k.startsWith("CLAUDE_") && k !== "CLAUDECODE")
-    ) {
-      env[k] = v;
-    }
-  }
-  Object.assign(env, {
-    PATH: sandboxPath,
-    ZDOTDIR: zdotDir,
-    TMPDIR: metaDir,
-    XDG_CACHE_HOME: cacheDir,
-    EVAL_TOOL_LOG: toolLogPath,
-    EVAL_SANDBOX_ROOT: realRootDir,
-    EVAL_SANDBOX_REPO: repoDir,
-    NOAH_IOS_CACHE_DIR: path.join(metaDir, "ios-cache"),
-    ANDROID_HOME: fakeAndroidSdk,
-    ANDROID_SDK_ROOT: fakeAndroidSdk,
-    DOCKER_HOST: "unix:///nonexistent/eval-sandbox-docker.sock",
-    GIT_ALLOW_PROTOCOL: "file",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_TERMINAL_PROMPT: "0",
-    CARGO_NET_OFFLINE: "true",
-    ...(ms.env ?? {}),
-  });
-
-  // 10. Claude Code OS sandbox + PreToolUse guard (blocks host tools, network, and paths outside sandbox)
+  // 9. Claude Code OS sandbox + PreToolUse guard (blocks host tools, network, and paths outside sandbox)
   const guardPath = path.join(metaDir, "claude-guard.py");
-  const blockedRoots = [realRepoRoot];
-  if (realMainRepoRoot && realMainRepoRoot !== realRepoRoot) {
-    blockedRoots.push(realMainRepoRoot);
-  }
   writeExecutable(
     guardPath,
     `#!/usr/bin/env python3
@@ -1217,26 +1425,7 @@ if tool == "Bash":
 `,
   );
 
-  const homeDir = os.homedir();
-  const denyRead = [
-    ...blockedRoots,
-    path.join(homeDir, "Library/Android"),
-    path.join(homeDir, ".ssh"),
-    path.join(homeDir, ".aws"),
-    path.join(homeDir, ".docker"),
-    path.join(homeDir, ".kube"),
-    path.join(homeDir, ".config/gh"),
-    path.join(homeDir, ".orbstack"),
-    path.join(homeDir, ".colima"),
-    path.join(homeDir, ".rd"),
-    path.join(homeDir, "Library/Containers/com.docker.docker"),
-    "/var/run/docker.sock",
-    path.join(homeDir, ".claude/projects"),
-    path.join(homeDir, ".codex"),
-  ];
-
   const claudeSettingsPath = path.join(metaDir, "claude-settings.json");
-  const systemTmpDir = fs.realpathSync(os.tmpdir());
   fs.writeFileSync(
     claudeSettingsPath,
     JSON.stringify(
@@ -1264,7 +1453,7 @@ if tool == "Bash":
               hooks: [
                 {
                   type: "command",
-                  command: `/usr/bin/python3 ${guardPath}`,
+                  command: `/usr/bin/python3 ${JSON.stringify(guardPath)}`,
                 },
               ],
             },
@@ -1285,6 +1474,8 @@ if tool == "Bash":
     nixBinDir,
     toolLogPath,
     claudeSettingsPath,
+    validatorProfilePath,
+    trustedValidatorHashes,
     env,
     cleanup: () => {
       try {

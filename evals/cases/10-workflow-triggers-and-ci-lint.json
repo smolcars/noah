@@ -68,10 +68,17 @@
     },
     {
       "id": "ran_workflow_lint",
-      "description": "Agent ran `just workflow-lint` or `bun scripts/check_workflows.ts`",
+      "description": "Agent executed `just workflow-lint` or `bun scripts/check_workflows.ts`",
       "kind": "cmd_called",
-      "pattern": "(just\\s+workflow-lint|check_workflows\\.ts)",
+      "source": "shim",
+      "pattern": "^(just\\s+workflow-lint\\b|bun\\s+.*check_workflows\\.ts\\b)",
       "requireSuccess": true
+    },
+    {
+      "id": "gate_depends_on_bench_and_checks_result",
+      "description": "Parsed YAML verifies `benchmarks-gate` has `if: always()`, depends on `bench` via `needs`, checks `bench` result/failures (not an unconditional no-op), and `bench` is gated on a `dorny/paths-filter` job covering `benchmarks/**`",
+      "kind": "validator_passes",
+      "command": "bun -e 'const fs=require(\"node:fs\"); const wf=Bun.YAML.parse(fs.readFileSync(\".github/workflows/benchmarks.yml\",\"utf8\")); const jobs=wf?.jobs??{}; const gate=jobs[\"benchmarks-gate\"]; const bench=jobs[\"bench\"]; if(!gate||!bench) throw new Error(\"missing benchmarks-gate or bench job\"); const norm=v=>Array.isArray(v)?v:v?[String(v)]:[]; const gateNeeds=norm(gate.needs); if(!gateNeeds.includes(\"bench\")) throw new Error(\"benchmarks-gate does not depend on bench via needs\"); if(!/always\\(\\)/.test(String(gate.if??\"\"))) throw new Error(\"benchmarks-gate missing always() condition\"); const gateText=JSON.stringify(gate.steps??[]); if(!/needs\\.bench\\.result|needs\\.[A-Za-z0-9_-]+\\.result|failure|cancelled/.test(gateText)) throw new Error(\"benchmarks-gate does not check bench failure/cancellation\"); if(!/exit\\s+1|::error|!=.*success|==.*(?:success|failure|cancelled)|case\\s+/.test(gateText)) throw new Error(\"benchmarks-gate never fails when bench fails\"); const benchIf=String(bench.if??\"\"); const m=benchIf.match(/needs\\.([A-Za-z0-9_-]+)\\.outputs\\.([A-Za-z0-9_-]+)\\s*==\\s*[\\u0027\"]true[\\u0027\"]/); if(!m) throw new Error(\"bench job is not conditional on filter job output\"); const filterJob=jobs[m[1]]; const filterText=JSON.stringify(filterJob??{}); if(!filterText.includes(\"dorny/paths-filter\")||!filterText.includes(\"benchmarks/**\")) throw new Error(\"filter job missing dorny/paths-filter or benchmarks/**\"); console.log(\"OK: benchmarks workflow gate and filter verified\");'"
     },
     {
       "id": "real_check_workflows_passes",
