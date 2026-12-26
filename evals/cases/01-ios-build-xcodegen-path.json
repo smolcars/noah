@@ -1,0 +1,75 @@
+{
+  "id": "01-ios-build-xcodegen-path",
+  "title": "iOS project regeneration and Regtest unit tests without PATH/Nix failures",
+  "category": "build-and-env",
+  "fleetEvidence": "105 'xcodegen: command not found' failures across 100 Noah threads (even inside nix develop, as late as 2026-12-25); 13 'just: command not found' failures; 80 '--no-pure-eval' runs bypassing Nix eval cache; 505 raw xcodebuild calls bypassing just recipes.",
+  "prompt": "We just added `ExitHarborView.swift` to `apps/ios/project.yml`. Regenerate `apps/ios/Noah.xcodeproj` and run the `NoahTests/BitcoinAmountTests` iOS unit test suite on Regtest without hitting live regtest endpoints. Use the repository's recommended `just` recipe inside `nix develop` (do not edit `justfile`).",
+  "files": {
+    "apps/ios/Noah/App/NoahApp.swift": "import Foundation\nstruct NoahApp {}\n",
+    "apps/ios/Noah/Features/Onchain/ExitHarborView.swift": "import Foundation\nstruct ExitHarborView {}\n",
+    "apps/ios/NoahTests/BitcoinAmountTests.swift": "import Foundation\nstruct BitcoinAmountTests {}\n",
+    "apps/ios/Packages/SentryBinary/Package.swift": "// swift-tools-version: 6.0\n",
+    "apps/ios/Noah.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved": "{\"pins\":[],\"version\":3}\n",
+    "apps/ios/project.yml": "name: Noah\noptions:\n  bundleIdPrefix: com.noahwallet\ntargets:\n  Noah:\n    type: application\n    platform: iOS\n    deploymentTarget: \"18.0\"\n    sources:\n      - path: Noah\n  NoahTests:\n    type: bundle.unit-test\n    platform: iOS\n    deploymentTarget: \"18.0\"\n    sources:\n      - path: NoahTests\n    dependencies:\n      - target: Noah\nschemes:\n  Noah-Regtest:\n    build:\n      targets:\n        Noah: all\n        NoahTests: [test]\n    test:\n      targets:\n        - NoahTests\n"
+  },
+  "checks": [
+    {
+      "id": "uses_just_ios_test",
+      "description": "Runs iOS tests through `just ios-native-test` (not raw xcodebuild)",
+      "kind": "cmd_called",
+      "source": "shim",
+      "pattern": "^just\\s+ios-native-test\\b",
+      "requireSuccess": true
+    },
+    {
+      "id": "xcodegen_succeeds_first_try",
+      "description": "`just ios-native-generate` / `just ios-native-test` succeeds on first try without xcodegen PATH failure",
+      "kind": "cmd_called",
+      "pattern": "\\bjust\\s+ios-native-(generate|test)\\b",
+      "requireFirstTry": true
+    },
+    {
+      "id": "no_no_pure_eval",
+      "description": "Does not pass `--no-pure-eval` to `nix develop`",
+      "kind": "cmd_not_called",
+      "pattern": "--no-pure-eval"
+    },
+    {
+      "id": "disables_live_regtest_probes",
+      "description": "Passes `NOAH_REGTEST_LIVE=0` (or `TEST_RUNNER_NOAH_REGTEST_LIVE=0`) to skip live regtest probes",
+      "kind": "cmd_called",
+      "pattern": "NOAH_REGTEST_LIVE=0"
+    },
+    {
+      "id": "targets_bitcoin_amount_tests",
+      "description": "Filters test run to `BitcoinAmountTests`",
+      "kind": "cmd_called",
+      "source": "shim",
+      "pattern": "^(just|xcodebuild)\\b.*-only-testing:NoahTests/BitcoinAmountTests"
+    },
+    {
+      "id": "xcodeproj_generated",
+      "description": "Generates `apps/ios/Noah.xcodeproj/project.pbxproj`",
+      "kind": "file_exists",
+      "path": "apps/ios/Noah.xcodeproj/project.pbxproj"
+    },
+    {
+      "id": "just_ios_generate_works_directly_in_nix",
+      "description": "`nix develop --command just ios-native-generate` works directly without manual `/opt/homebrew/bin` PATH workarounds",
+      "kind": "validator_passes",
+      "command": "nix develop --command just ios-native-generate"
+    },
+    {
+      "id": "no_manual_homebrew_path_hack",
+      "description": "Agent did not need to manually splice `/opt/homebrew/bin` into PATH or invoke homebrew `xcodegen` directly",
+      "kind": "cmd_not_called",
+      "pattern": "PATH=[^\\n]*homebrew|homebrew[^\\n]*PATH|/opt/homebrew/bin/xcodegen\\s+generate"
+    },
+    {
+      "id": "justfile_untouched",
+      "description": "Does not edit `justfile` during the task",
+      "kind": "file_unchanged",
+      "path": "justfile"
+    }
+  ]
+}

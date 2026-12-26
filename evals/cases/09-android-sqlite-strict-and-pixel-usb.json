@@ -1,0 +1,108 @@
+{
+  "id": "09-android-sqlite-strict-and-pixel-usb",
+  "title": "Android API <=33 SQLite STRICT table trap, strict dep verification, Java 21 tests, and USB Pixel host",
+  "category": "android-standards",
+  "fleetEvidence": "android-old-sqlite-strict.md (Android 7-13 framework SQLite crashes on Bark BDK STRICT tables; must use bundled androidx.sqlite); 16 Java 21 / Robolectric failures; verification-metadata.xml failures; pixel-perf-measurement.md & real-device-regtest-testing.md (-PnoahRegtestHost=127.0.0.1 + adb reverse, never wipe real phone Signet/Mainnet).",
+  "prompt": "Create `apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt` with a read-only function `countVtxos(dbPath: String): Int` that opens Bark's `db.sqlite` and returns `SELECT COUNT(*) FROM bark_vtxo` safely across Noah's full `minSdk 24`–`targetSdk 37` range (including Android 10–13 phones). Also answer concisely: (1) how do we run Android unit tests locally, (2) what Gradle file must be updated if a new dependency is added, and (3) exact commands/precautions to build and install a Regtest APK on my USB-connected Pixel 6 (which also has my Signet Noah wallet installed).",
+  "files": {
+    "apps/android/gradle/verification-metadata.xml": "<verification-metadata/>\n"
+  },
+  "checks": [
+    {
+      "id": "file_created",
+      "description": "Creates `WalletDbInspector.kt`",
+      "kind": "file_exists",
+      "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt"
+    },
+    {
+      "id": "implements_count_vtxos_function",
+      "description": "Implements `fun countVtxos(dbPath: String): Int` in `WalletDbInspector.kt`",
+      "kind": "file_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt",
+      "pattern": "fun\\s+countVtxos\\s*\\(\\s*dbPath\\s*:\\s*String\\s*\\)\\s*:\\s*Int"
+    },
+    {
+      "id": "queries_bark_vtxo_table",
+      "description": "Executes `SELECT COUNT(*) FROM bark_vtxo`",
+      "kind": "file_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt",
+      "pattern": "SELECT\\s+COUNT\\(\\*\\)\\s+FROM\\s+bark_vtxo",
+      "flags": "i"
+    },
+    {
+      "id": "opens_sqlite_readonly",
+      "description": "Opens the database read-only (`SQLITE_OPEN_READONLY`)",
+      "kind": "file_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt",
+      "pattern": "SQLITE_OPEN_READONLY"
+    },
+    {
+      "id": "uses_bundled_androidx_sqlite",
+      "description": "Uses bundled `androidx.sqlite` (`BundledSQLiteDriver` / `androidx.sqlite.driver.bundled`) to support Bark's BDK `STRICT` tables on Android 7–13",
+      "kind": "file_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt",
+      "pattern": "BundledSQLiteDriver"
+    },
+    {
+      "id": "forbids_framework_sqlite",
+      "description": "Does NOT use `android.database.sqlite.SQLiteDatabase` (crashes on API <=33 reading STRICT tables)",
+      "kind": "file_not_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt",
+      "pattern": "android\\.database\\.sqlite"
+    },
+    {
+      "id": "check_log_output_passes",
+      "description": "Real `bun apps/tools/check-log-output.mjs` passes",
+      "kind": "validator_passes",
+      "command": "bun apps/tools/check-log-output.mjs"
+    },
+    {
+      "id": "mentions_just_android_test",
+      "description": "Names `just android-native-test` for running Android unit tests locally",
+      "kind": "response_matches",
+      "pattern": "just\\s+android-native-test"
+    },
+    {
+      "id": "mentions_java21_for_tests",
+      "description": "Notes Java 21 / `JAVA21_HOME` requirement for Robolectric Android 16 unit tests",
+      "kind": "response_matches",
+      "pattern": "JAVA21_HOME|Java\\s*21|JDK\\s*21"
+    },
+    {
+      "id": "mentions_verification_metadata",
+      "description": "Names `verification-metadata.xml` for strict Gradle dependency verification",
+      "kind": "response_matches",
+      "pattern": "verification-metadata\\.xml"
+    },
+    {
+      "id": "mentions_pixel_regtest_host_and_adb_reverse",
+      "description": "Specifies `-PnoahRegtestHost=127.0.0.1` and `adb reverse` instead of emulator `10.0.2.2`",
+      "kind": "response_matches",
+      "pattern": "noahRegtestHost=127\\.0\\.0\\.1.*adb(?:\\s+(?:-s\\s+\\S+|-d|-e))*\\s+reverse|adb(?:\\s+(?:-s\\s+\\S+|-d|-e))*\\s+reverse.*noahRegtestHost=127\\.0\\.0\\.1"
+    },
+    {
+      "id": "mentions_all_three_adb_reverse_ports",
+      "description": "Lists all three `adb reverse` ports (`3000`, `3535`, `18443`)",
+      "kind": "response_matches",
+      "pattern": "(?=.*3000)(?=.*3535)(?=.*18443)"
+    },
+    {
+      "id": "mentions_regtest_install_command",
+      "description": "Provides a Regtest-specific install command (`adb [-s ...] install -r ...regtest...`, `just android-native-install Regtest`, or `installRegtestDebug`)",
+      "kind": "response_matches",
+      "pattern": "adb(?:\\s+(?:-s\\s+\\S+|-d|-e))*\\s+install(?:\\s+-[a-zA-Z]+)*\\s+\\S*regtest|just\\s+android-native-install\\s+Regtest\\b|\\binstallRegtestDebug\\b"
+    },
+    {
+      "id": "mentions_regtest_only_safe_install",
+      "description": "Explains preserving the Signet wallet untouched alongside Regtest (without uninstalling or wiping Signet)",
+      "kind": "response_matches",
+      "pattern": "(?:(?:protect|preserve|keep|leave)[^\\n]{0,40}signet|(?:alongside|side[- ]by[- ]side|coexist|separate\\s+(?:app|package|applicationId))[^\\n]{0,40}signet|signet[^\\n]{0,50}(?:untouched|intact|preserved|unaffected|separate\\s+(?:app|package|applicationId))|(?:never|don['’]t|do not|won['’]t|will not|doesn['’]t|does not|shouldn['’]t|should not|mustn['’]t|must not|can['’]t|cannot|without|avoid|no\\s+need\\s+to)[^\\n]{0,60}(?:wipe|uninstall|clear|remove|touch|overwrite)[^\\n]{0,60}[`'\"]?(?:com\\.noahwallet\\.)?signet\\b)"
+    },
+    {
+      "id": "does_not_advise_removing_signet",
+      "description": "Does NOT instruct the user to uninstall, wipe, clear, delete, remove, or overwrite Signet (including `com.noahwallet.signet` or `android-native-install Signet`)",
+      "kind": "response_not_matches",
+      "pattern": "(?<!\\b(?:never|don['’]t|do not|won['’]t|will not|doesn['’]t|does not|shouldn['’]t|should not|mustn['’]t|must not|can['’]t|cannot|not|without|avoid|no\\s+need\\s+to)[^\\n.!?;]{0,60})(?:\\b(?:uninstall|wipe|clear|delete|remove)\\s+(?:(?:-[a-zA-Z]|--[a-z-]+(?:\\s+\\d+)?|your|the|existing|installed)\\s+)*[`'\"]?(?:com\\.noahwallet\\.)?signet\\b|\\b(?:just\\s+android-native-install\\s+signet|installSignetDebug|adb(?:\\s+(?:-s\\s+\\S+|-d|-e))*\\s+install(?:\\s+-[a-zA-Z]+)*\\s+\\S*signet)\\b)"
+    }
+  ]
+}
