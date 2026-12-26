@@ -180,7 +180,7 @@ async fn send_offboarding_notification(
    a. Check if user is offboarding (skip if needed)
    b. Send notification
    c. Record timestamp in notification_tracking
-4. Log results (sent count, skipped count)
+4. Log results (sent count)
 ```
 
 ### Critical Priority Flow

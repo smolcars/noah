@@ -562,12 +562,17 @@ mod expo_tickets {
     use axum::{Json, Router, routing::post};
     use expo_push_notification_client::Expo;
     use serde_json::{Value, json};
+    use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
     use super::*;
     use crate::{
         AppState,
-        db::user_repo::UserRepository,
-        push::{PushNotificationData, send_batched_notifications, send_unique_k1_notifications},
+        db::{job_status_repo::JobStatusRepository, user_repo::UserRepository},
+        notification_coordinator::{NotificationCoordinator, NotificationRequest},
+        push::{
+            EXPO_REQUEST_TIMEOUT, PushNotificationData, send_batched_notifications,
+            send_unique_k1_notifications,
+        },
         types::{NotificationRequestData, RecurringPaymentDueNotification},
     };
 
@@ -615,6 +620,48 @@ mod expo_tickets {
         );
         tokio::spawn(async move { axum::serve(listener, expo_api).await });
         Expo::new_with_base_url(Some(EXPO_ACCESS_TOKEN.to_string()), &expo_url)
+    }
+
+    /// Stands in for Expo accepting a message for `DEAD_TOKEN` and never answering. Every other
+    /// send gets an ok ticket. The receiver hears about each stalled request.
+    async fn expo_stalling_on_the_dead_token() -> (Expo, UnboundedReceiver<()>) {
+        let (stalled, requests) = unbounded_channel();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let expo_url = format!("http://{}", listener.local_addr().unwrap());
+        let expo_api = Router::new().route(
+            "/--/api/v2/push/send",
+            post(move |body: String| {
+                let stalled = stalled.clone();
+                async move {
+                    if body.contains(DEAD_TOKEN) {
+                        stalled.send(()).unwrap();
+                        std::future::pending::<()>().await;
+                    }
+                    Json(json!({ "data": [{ "status": "ok", "id": "receipt-id" }] }))
+                }
+            }),
+        );
+        tokio::spawn(async move { axum::serve(listener, expo_api).await });
+        (Expo::new_with_base_url(None, &expo_url), requests)
+    }
+
+    async fn request_stalls(stalled: &mut UnboundedReceiver<()>) {
+        tokio::time::timeout(Duration::from_secs(5), stalled.recv())
+            .await
+            .expect("no request reached Expo")
+            .unwrap();
+    }
+
+    /// Lets Expo's time limit pass without waiting for it, then expects `send` to end.
+    async fn ends_at_the_expo_time_limit(send: tokio::task::JoinHandle<()>) {
+        assert!(!send.is_finished());
+        tokio::time::pause();
+        tokio::time::advance(EXPO_REQUEST_TIMEOUT).await;
+        tokio::time::resume();
+        tokio::time::timeout(Duration::from_secs(5), send)
+            .await
+            .expect("the send outlived Expo's time limit")
+            .unwrap();
     }
 
     /// An error ticket shaped like Expo's, whose message and details quote the token.
@@ -750,6 +797,46 @@ mod expo_tickets {
             }
             assert_no_secrets_logged(lines)
         });
+    }
+
+    #[tokio::test]
+    async fn a_stalled_expo_reply_ends_in_time() {
+        let (_, state, _guard) = setup_test_app().await;
+        let (expo, mut stalled) = expo_stalling_on_the_dead_token().await;
+        let dead = user_with_push_token(&state, 1, DEAD_TOKEN).await;
+        let live = user_with_push_token(&state, 2, LIVE_TOKEN).await;
+
+        let mut coordinator = NotificationCoordinator::new(state.clone());
+        coordinator.expo = expo.clone();
+        let broadcast = tokio::spawn(async move {
+            coordinator
+                .send_notification(NotificationRequest {
+                    priority: Priority::High,
+                    data: NotificationRequestData::Maintenance,
+                    target_pubkey: None,
+                })
+                .await
+                .unwrap()
+        });
+        let receipts = |pubkey| JobStatusRepository::count_by_pubkey(&state.db_pool, pubkey);
+        request_stalls(&mut stalled).await;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while receipts(&live).await.unwrap() == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("the stalled device held up the other one");
+        ends_at_the_expo_time_limit(broadcast).await;
+        assert_eq!(receipts(&dead).await.unwrap(), 0);
+
+        // Mailbox pushes take the batched path, and mailbox processing waits on them.
+        let batched_state = state.clone();
+        let batched = tokio::spawn(async move {
+            send(SendPath::Batched, expo, &batched_state, Some(&dead)).await;
+        });
+        request_stalls(&mut stalled).await;
+        ends_at_the_expo_time_limit(batched).await;
     }
 
     #[tracing_test::traced_test]
@@ -1026,9 +1113,12 @@ mod expo_tickets {
 
 /// Direct APNs and FCM sends, against stand-ins for both services.
 mod direct_push {
-    use std::sync::{
-        Mutex,
-        atomic::{AtomicUsize, Ordering},
+    use std::{
+        collections::HashMap,
+        sync::{
+            Mutex,
+            atomic::{AtomicUsize, Ordering},
+        },
     };
 
     use axum::{
@@ -1046,9 +1136,15 @@ mod direct_push {
     use crate::{
         AppState,
         config::Config,
-        db::user_repo::UserRepository,
+        db::{
+            job_status_repo::JobStatusRepository,
+            recurring_payment_repo::RecurringPaymentRepository, user_repo::UserRepository,
+        },
         direct_push::DirectPush,
-        push::{PushNotificationData, send_batched_notifications, send_unique_k1_notifications},
+        push::{
+            NOTIFICATION_CONCURRENCY_LIMIT, PushNotificationData, send_batched_notifications,
+            send_unique_k1_notifications,
+        },
         types::{NotificationRequestData, PushProvider, RecurringPaymentDueNotification},
     };
 
@@ -1118,6 +1214,9 @@ lwIDAQAB
         received: Arc<Mutex<Vec<Received>>>,
         token_requests: Arc<Mutex<Vec<String>>>,
         stall_token_requests: bool,
+        latency: Duration,
+        sends_in_flight: Arc<AtomicUsize>,
+        peak_sends_in_flight: Arc<AtomicUsize>,
     }
 
     impl Provider {
@@ -1159,6 +1258,12 @@ lwIDAQAB
                 .fallback(any(move |uri: Uri, headers: HeaderMap, body: Bytes| {
                     let provider = provider.clone();
                     async move {
+                        let in_flight = provider.sends_in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+                        provider
+                            .peak_sends_in_flight
+                            .fetch_max(in_flight, Ordering::SeqCst);
+                        tokio::time::sleep(provider.latency).await;
+                        provider.sends_in_flight.fetch_sub(1, Ordering::SeqCst);
                         provider.received.lock().unwrap().push(Received {
                             path: uri.path().to_string(),
                             headers,
@@ -1526,6 +1631,77 @@ lwIDAQAB
         assert!(provider.received().is_empty());
         assert!(logs_contain("Direct push gave up at its deadline"));
         assert!(!logs_contain(FCM_TOKEN));
+    }
+
+    /// Every job that notifies all its users sends to several at once, within the limit, and one
+    /// refused send costs only that device its receipt.
+    #[tokio::test]
+    async fn jobs_notify_users_side_by_side_within_the_limit() {
+        const DEVICES: usize = 40;
+
+        let (_, state, _guard) = setup_test_app().await;
+        let mut pubkeys = HashMap::new();
+        for key in 1..=DEVICES as u8 {
+            let token = format!("{key:064x}");
+            let pubkey = user_with_target(&state, key, &token, PushProvider::Apns, false).await;
+            let due = chrono::Utc::now() - chrono::Duration::minutes(1);
+            let mut tx = state.db_pool.begin().await.unwrap();
+            RecurringPaymentRepository::replace_for_pubkey(
+                &mut tx,
+                &pubkey,
+                &[("rent".to_string(), due)],
+            )
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            pubkeys.insert(format!("/production/3/device/{token}"), pubkey);
+        }
+
+        // Backup respects the spacing rules, so it goes before the jobs that would hold it back.
+        for job in ["backup", "maintenance", "heartbeat", "recurring_payments"] {
+            let provider = Provider {
+                latency: Duration::from_millis(50),
+                ..Provider::answering(vec![(
+                    StatusCode::BAD_REQUEST,
+                    json!({ "reason": "BadDeviceToken" }),
+                )])
+            };
+            let state = state_using(&state, &provider).await;
+            match job {
+                "backup" => crate::cron::send_backup_notifications(state.clone()).await,
+                "maintenance" => crate::ark_client::maintenance(state.clone()).await,
+                "heartbeat" => crate::cron::send_heartbeat_notifications(state.clone()).await,
+                _ => crate::cron::send_recurring_payment_notifications(state.clone()).await,
+            }
+            .unwrap();
+
+            let peak = provider.peak_sends_in_flight.load(Ordering::SeqCst);
+            assert!(
+                (2..=NOTIFICATION_CONCURRENCY_LIMIT).contains(&peak),
+                "{job} had {peak} sends in flight"
+            );
+            let received = provider.received();
+            let reached: HashSet<_> = received.iter().map(|request| &request.path).collect();
+            assert_eq!((received.len(), reached.len()), (DEVICES, DEVICES), "{job}");
+
+            if !matches!(job, "backup" | "maintenance") {
+                continue;
+            }
+            // The first send was refused; every other device has a receipt for its own k1.
+            for (index, request) in received.iter().enumerate() {
+                let data: Value =
+                    serde_json::from_str(request.body["body"].as_str().unwrap()).unwrap();
+                let receipt = JobStatusRepository::find_status_and_error_by_k1(
+                    &state.db_pool,
+                    &pubkeys[&request.path],
+                    data["notification_k1"].as_str().unwrap(),
+                )
+                .await
+                .unwrap();
+                let expected = (index > 0).then(|| ("Pending".to_string(), None));
+                assert_eq!(receipt, expected, "{job}, send {index}");
+            }
+        }
     }
 
     /// Tokens are kept: a device that is gone misses its heartbeats and is deregistered.
