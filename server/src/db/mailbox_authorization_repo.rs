@@ -178,12 +178,16 @@ impl<'a> MailboxAuthorizationRepository<'a> {
         Ok(records)
     }
 
+    /// Skips the mailboxes in `listed`, those the worker still has a session
+    /// for. It would not start a second one, so claiming them would only hold
+    /// the lease with no session once the old one ends.
     pub async fn claim_runnable(
         &self,
         now: DateTime<Utc>,
         worker_id: &str,
         lease_expires_at: DateTime<Utc>,
         limit: i64,
+        listed: &[String],
     ) -> Result<Vec<ActiveMailboxAuthorization>> {
         let records = sqlx::query_as::<_, ActiveMailboxAuthorization>(
             "WITH candidates AS (
@@ -195,8 +199,9 @@ impl<'a> MailboxAuthorizationRepository<'a> {
                   AND ma.authorization_hex IS NOT NULL
                   AND ma.authorization_expires_at IS NOT NULL
                   AND ma.authorization_expires_at > $1
-                  AND (ma.next_retry_at IS NULL OR ma.next_retry_at <= $2)
+                  AND (ma.next_retry_at IS NULL OR ma.next_retry_at <= now())
                   AND (ma.lease_expires_at IS NULL OR ma.lease_expires_at <= $2)
+                  AND NOT (ma.pubkey = ANY($6))
                   AND u.status = 'active'
                 ORDER BY COALESCE(ma.last_connected_at, to_timestamp(0)) ASC, ma.updated_at ASC
                 LIMIT $4
@@ -222,6 +227,7 @@ impl<'a> MailboxAuthorizationRepository<'a> {
         .bind(worker_id)
         .bind(limit)
         .bind(lease_expires_at)
+        .bind(listed)
         .fetch_all(self.pool)
         .await?;
 
@@ -363,9 +369,7 @@ impl<'a> MailboxAuthorizationRepository<'a> {
         Ok(())
     }
 
-    /// The delay counts from this statement. Counted from before the wait for a
-    /// connection, a retry could be due while its old session is still ending;
-    /// the worker would claim it, skip it, and hold the lease with no session.
+    /// The delay counts on the database's clock, as `claim_runnable` reads it.
     pub async fn mark_retry(
         &self,
         pubkey: &str,

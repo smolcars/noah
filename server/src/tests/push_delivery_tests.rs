@@ -66,6 +66,7 @@ async fn mailbox_claim_push_reaches_expo_and_unified_push() {
                 &session.worker_id,
                 Utc::now() + chrono::Duration::minutes(1),
                 1,
+                &[],
             )
             .await
             .unwrap()
@@ -150,6 +151,7 @@ async fn mailbox_arkoor_payment_sends_one_push_for_all_its_vtxos() {
             &session.worker_id,
             Utc::now() + chrono::Duration::minutes(1),
             1,
+            &[],
         )
         .await
         .unwrap()
@@ -239,6 +241,7 @@ async fn claim_mailbox(
         &session.worker_id,
         Utc::now() + chrono::Duration::minutes(1),
         1,
+        &[],
     )
     .await
     .unwrap()

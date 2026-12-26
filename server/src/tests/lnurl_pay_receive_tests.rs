@@ -300,6 +300,7 @@ impl Recipient {
                 &session.worker_id,
                 Utc::now() + chrono::Duration::minutes(1),
                 1,
+                &[],
             )
             .await
             .unwrap()

@@ -1037,11 +1037,11 @@ async fn test_claim_runnable_mailboxes_is_exclusive_per_worker() {
     let now = Utc::now();
     let lease_until = now + chrono::TimeDelta::seconds(30);
     let first_claim = mailbox_repo
-        .claim_runnable(now, "worker-a", lease_until, 10)
+        .claim_runnable(now, "worker-a", lease_until, 10, &[])
         .await
         .unwrap();
     let second_claim = mailbox_repo
-        .claim_runnable(now, "worker-b", lease_until, 10)
+        .claim_runnable(now, "worker-b", lease_until, 10, &[])
         .await
         .unwrap();
 
@@ -1119,7 +1119,7 @@ async fn test_claim_runnable_skips_rows_already_leased_by_same_worker() {
     .unwrap();
 
     let claimed = mailbox_repo
-        .claim_runnable(now, "worker-a", lease_until, 2)
+        .claim_runnable(now, "worker-a", lease_until, 2, &[])
         .await
         .unwrap();
 
@@ -1217,7 +1217,7 @@ async fn test_release_all_claims_frees_only_that_workers_leases() {
     let now = Utc::now();
     let lease_until = now + chrono::TimeDelta::seconds(120);
     let claimed = mailbox_repo
-        .claim_runnable(now, "worker-a", lease_until, 10)
+        .claim_runnable(now, "worker-a", lease_until, 10, &[])
         .await
         .unwrap();
     assert_eq!(claimed.len(), 3);
@@ -1233,7 +1233,7 @@ async fn test_release_all_claims_frees_only_that_workers_leases() {
     // A replacement worker can claim the released rows straight away, while
     // the row another worker holds stays leased.
     let mut reclaimed = mailbox_repo
-        .claim_runnable(now, "worker-c", lease_until, 10)
+        .claim_runnable(now, "worker-c", lease_until, 10, &[])
         .await
         .unwrap()
         .into_iter()
@@ -1422,9 +1422,53 @@ async fn test_mailbox_retry_backs_off_until_a_stream_stays_open() {
     assert_eq!(fail_after(Some(secs(1)), secs(0)).await.0, 2);
 }
 
+/// Opens a stream after 50 ms and keeps it open until the session is cancelled.
+#[derive(Default)]
+struct OpeningMailboxTransport {
+    starting: std::sync::atomic::AtomicUsize,
+    peak_starting: std::sync::atomic::AtomicUsize,
+    opened: std::sync::atomic::AtomicUsize,
+}
+
+impl OpeningMailboxTransport {
+    async fn wait_for_streams(&self, count: usize) {
+        tokio::time::timeout(std::time::Duration::from_secs(10), async {
+            while self.opened.load(std::sync::atomic::Ordering::SeqCst) < count {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{count} streams should open within seconds"));
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::mailbox_worker::MailboxTransport for OpeningMailboxTransport {
+    async fn run_session(
+        &self,
+        _app_state: crate::AppState,
+        _mailbox: crate::db::mailbox_authorization_repo::ActiveMailboxAuthorization,
+        session: crate::mailbox_worker::MailboxSessionContext,
+    ) -> anyhow::Result<crate::mailbox_worker::MailboxSessionOutcome> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let starting = self.starting.fetch_add(1, SeqCst) + 1;
+        self.peak_starting.fetch_max(starting, SeqCst);
+        // Longer than the pause between claim batches, so a batch meets the last one still opening.
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        self.starting.fetch_sub(1, SeqCst);
+        session
+            .stream_opened_at
+            .set(tokio::time::Instant::now())
+            .unwrap();
+        self.opened.fetch_add(1, SeqCst);
+        session.cancellation_token.cancelled().await;
+        Ok(crate::mailbox_worker::MailboxSessionOutcome::Completed)
+    }
+}
+
 #[tracing_test::traced_test]
 #[tokio::test]
-async fn test_mailbox_worker_claims_more_than_one_batch_per_scan() {
+async fn test_mailbox_worker_claims_every_batch_in_one_scan_but_starts_one_at_a_time() {
     let (_app, app_state, _guard) = setup_test_app().await;
 
     use crate::db::mailbox_authorization_repo::MailboxAuthorizationRepository;
@@ -1450,33 +1494,67 @@ async fn test_mailbox_worker_claims_more_than_one_batch_per_scan() {
             .unwrap();
     }
 
+    let transport = std::sync::Arc::new(OpeningMailboxTransport::default());
     let worker = MailboxWorker::new(
         app_state.clone(),
-        std::sync::Arc::new(StuckMailboxTransport {
-            started: Default::default(),
-        }),
+        transport.clone(),
         MailboxWorkerConfig {
             batch_size: 2,
             scan_interval: std::time::Duration::from_secs(600),
+            // Renewals wake the loop between batches, which must not start more.
+            claim_renew_interval: std::time::Duration::from_millis(10),
             ..Default::default()
         },
     );
     let run = tokio::spawn(async move { worker.run(Default::default()).await });
+    transport.wait_for_streams(5).await;
+    assert_eq!(
+        transport
+            .peak_starting
+            .load(std::sync::atomic::Ordering::SeqCst),
+        2
+    );
+    run.abort();
+}
 
-    tokio::time::timeout(std::time::Duration::from_secs(10), async {
-        while sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM mailbox_authorizations WHERE lease_owner IS NOT NULL",
-        )
-        .fetch_one(&app_state.db_pool)
-        .await
-        .unwrap()
-            < 5
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("every mailbox should be claimed before the next scan");
+/// A new authorization frees the lease while the old session still streams. Claimed then, the
+/// lease would be held for its whole term with no session once the old one ends.
+#[tracing_test::traced_test]
+#[tokio::test]
+async fn test_reauthorized_mailbox_streams_again_once_its_old_session_ends() {
+    let (_app, app_state, _guard) = setup_test_app().await;
+    let user = TestUser::new_with_key(&[0xb7; 32]);
+    create_test_user(&app_state, &user, None).await;
+
+    use crate::db::mailbox_authorization_repo::MailboxAuthorizationRepository;
+    use crate::mailbox_worker::{MailboxWorker, MailboxWorkerConfig};
+    let authorize = async || {
+        MailboxAuthorizationRepository::new(&app_state.db_pool)
+            .upsert(
+                &user.pubkey().to_string(),
+                "deadbeef",
+                "cafebabe",
+                Utc::now().timestamp() + 3600,
+            )
+            .await
+            .unwrap();
+    };
+    authorize().await;
+
+    let transport = std::sync::Arc::new(OpeningMailboxTransport::default());
+    let worker = MailboxWorker::new(
+        app_state.clone(),
+        transport.clone(),
+        MailboxWorkerConfig {
+            scan_interval: std::time::Duration::from_millis(20),
+            claim_renew_interval: std::time::Duration::from_millis(500),
+            ..Default::default()
+        },
+    );
+    let run = tokio::spawn(async move { worker.run(Default::default()).await });
+    transport.wait_for_streams(1).await;
+    authorize().await;
+    transport.wait_for_streams(2).await;
     run.abort();
 }
 

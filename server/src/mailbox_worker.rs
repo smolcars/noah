@@ -91,8 +91,7 @@ const ARK_DIAL_TIMEOUT: Duration = Duration::from_secs(30);
 /// first one. A server that drops streams sooner keeps backing off. Shorter
 /// than the 60 s after which proxies commonly cut an idle stream.
 const HEALTHY_STREAM_AGE: Duration = Duration::from_secs(30);
-/// Pause between full claim batches, so a mass reconnect reaches the Ark
-/// server over a few seconds instead of all at once.
+/// Pause between claims while more mailboxes may be waiting.
 const CLAIM_BATCH_PAUSE: Duration = Duration::from_millis(250);
 
 impl Default for MailboxWorkerConfig {
@@ -268,6 +267,18 @@ pub struct MailboxWorker<T> {
 struct ActiveMailboxSession {
     auth_version: i64,
     cancellation_token: CancellationToken,
+    claimed_at: Instant,
+    /// Shared with `MailboxSessionContext::stream_opened_at`.
+    stream_opened_at: Arc<OnceLock<Instant>>,
+}
+
+impl ActiveMailboxSession {
+    /// Whether the session is still on its way to a stream. One stuck there
+    /// longer than a dial may take no longer counts, so it can't hold back
+    /// the mailboxes behind it.
+    fn is_starting(&self) -> bool {
+        self.stream_opened_at.get().is_none() && self.claimed_at.elapsed() < ARK_DIAL_TIMEOUT
+    }
 }
 
 impl<T> MailboxWorker<T>
@@ -294,7 +305,7 @@ where
             Instant::now() + self.config.claim_renew_interval,
             self.config.claim_renew_interval,
         );
-        // Set while a full batch says more mailboxes are waiting.
+        // Set while more mailboxes may be waiting.
         let mut next_batch_at: Option<Instant> = None;
 
         while !shutdown.is_cancelled() {
@@ -314,9 +325,8 @@ where
                     .schedule_runnable_sessions(&mut join_set, &mut active_sessions)
                     .await
                 {
-                    Ok(scheduled) => {
-                        next_batch_at = (scheduled as i64 >= self.config.batch_size)
-                            .then(|| Instant::now() + CLAIM_BATCH_PAUSE);
+                    Ok((_, more)) => {
+                        next_batch_at = more.then(|| Instant::now() + CLAIM_BATCH_PAUSE);
                     }
                     Err(error) => {
                         tracing::error!(
@@ -420,7 +430,7 @@ where
     pub async fn run_once(&self) -> Result<usize> {
         let mut join_set = JoinSet::new();
         let mut active_sessions = HashMap::new();
-        let scheduled = self
+        let (scheduled, _) = self
             .schedule_runnable_sessions(&mut join_set, &mut active_sessions)
             .await?;
 
@@ -431,31 +441,39 @@ where
         Ok(scheduled)
     }
 
+    /// Returns how many sessions it started, and whether more mailboxes may be
+    /// waiting. At most `batch_size` sessions are starting at a time, so after
+    /// a mass drop a slow Ark server or database sets the pace.
     async fn schedule_runnable_sessions(
         &self,
         join_set: &mut JoinSet<(String, Result<()>)>,
         active_sessions: &mut HashMap<String, ActiveMailboxSession>,
-    ) -> Result<usize> {
+    ) -> Result<(usize, bool)> {
         let available_slots = self.semaphore.available_permits();
         if available_slots == 0 {
-            return Ok(0);
+            return Ok((0, false));
+        }
+        let starting = active_sessions.values().filter(|s| s.is_starting()).count();
+        let fetch_limit = cmp::min(
+            self.config.batch_size - starting as i64,
+            available_slots as i64,
+        );
+        if fetch_limit <= 0 {
+            return Ok((0, true));
         }
 
         let repo = MailboxAuthorizationRepository::new(&self.app_state.db_pool);
-        let fetch_limit = cmp::min(self.config.batch_size, available_slots as i64);
+        let listed = active_sessions.keys().cloned().collect::<Vec<_>>();
         let now = Utc::now();
         let lease_expires_at = now + chrono::TimeDelta::from_std(self.config.claim_ttl)?;
         let runnable = repo
-            .claim_runnable(now, &self.worker_id, lease_expires_at, fetch_limit)
+            .claim_runnable(now, &self.worker_id, lease_expires_at, fetch_limit, &listed)
             .await?;
 
+        let more = runnable.len() as i64 == fetch_limit;
         let mut scheduled = 0usize;
 
         for mailbox in runnable {
-            if active_sessions.contains_key(&mailbox.pubkey) {
-                continue;
-            }
-
             let Ok(permit) = self.semaphore.clone().try_acquire_owned() else {
                 break;
             };
@@ -466,12 +484,15 @@ where
             let config = self.config.clone();
             let worker_id = self.worker_id.clone();
             let cancellation_token = CancellationToken::new();
+            let stream_opened_at = Arc::new(OnceLock::new());
 
             active_sessions.insert(
                 pubkey.clone(),
                 ActiveMailboxSession {
                     auth_version: mailbox.auth_version,
                     cancellation_token: cancellation_token.clone(),
+                    claimed_at: Instant::now(),
+                    stream_opened_at: stream_opened_at.clone(),
                 },
             );
             join_set.spawn(async move {
@@ -483,6 +504,7 @@ where
                     worker_id,
                     mailbox,
                     cancellation_token,
+                    stream_opened_at,
                 )
                 .await;
                 (pubkey, result)
@@ -490,7 +512,7 @@ where
             scheduled += 1;
         }
 
-        Ok(scheduled)
+        Ok((scheduled, more))
     }
 
     async fn renew_active_sessions(
@@ -594,6 +616,7 @@ async fn process_mailbox_session<T>(
     worker_id: String,
     mailbox: ActiveMailboxAuthorization,
     cancellation_token: CancellationToken,
+    stream_opened_at: Arc<OnceLock<Instant>>,
 ) -> Result<()>
 where
     T: MailboxTransport + 'static,
@@ -611,7 +634,6 @@ where
         return Ok(());
     }
 
-    let stream_opened_at = Arc::new(OnceLock::new());
     let session = MailboxSessionContext {
         worker_id: worker_id.clone(),
         stream_idle_reconnect: config.stream_idle_reconnect,
@@ -2442,6 +2464,8 @@ mod tests {
             ActiveMailboxSession {
                 auth_version: 1,
                 cancellation_token: CancellationToken::new(),
+                claimed_at: Instant::now(),
+                stream_opened_at: Default::default(),
             },
         )]);
         let result = Ok((pubkey.clone(), Err(anyhow!("session failed"))));
