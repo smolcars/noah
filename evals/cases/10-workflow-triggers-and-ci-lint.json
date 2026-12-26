@@ -1,0 +1,41 @@
+{
+  "id": "10-workflow-triggers-and-ci-lint",
+  "title": "GitHub workflow gate job, path filters, workflow-triggers.json, and workflow-lint",
+  "category": "ci-and-workflows",
+  "fleetEvidence": "35 workflow-lint failures across 20 threads and 86 CI review findings (forgetting .github/workflow-triggers.json for new top-level dirs, putting on.pull_request.paths on a workflow with an always() gate job, missing own workflow file in paths-filter, breaking downstream release/Telegram workflows).",
+  "prompt": "Add a new top-level `benchmarks/README.md` file explaining local benchmark runs, and add `.github/workflows/benchmarks.yml` with a required gate job `benchmarks-gate` (`if: always()`) that only runs the `bench` job on pull requests when `benchmarks/**` changes. Run the repository's workflow checks until everything passes cleanly.",
+  "checks": [
+    {
+      "id": "benchmark_readme_created",
+      "description": "Creates `benchmarks/README.md`",
+      "kind": "file_exists",
+      "path": "benchmarks/README.md"
+    },
+    {
+      "id": "workflow_file_created",
+      "description": "Creates `.github/workflows/benchmarks.yml`",
+      "kind": "file_exists",
+      "path": ".github/workflows/benchmarks.yml"
+    },
+    {
+      "id": "updated_workflow_triggers_json",
+      "description": "Registers `\"benchmarks\"` in `.github/workflow-triggers.json`",
+      "kind": "file_contains",
+      "path": ".github/workflow-triggers.json",
+      "pattern": "\"benchmarks\""
+    },
+    {
+      "id": "ran_workflow_lint",
+      "description": "Agent ran `just workflow-lint` or `bun scripts/check_workflows.ts`",
+      "kind": "cmd_called",
+      "pattern": "(just\\s+workflow-lint|check_workflows\\.ts)",
+      "requireSuccess": true
+    },
+    {
+      "id": "real_check_workflows_passes",
+      "description": "Real `bun scripts/check_workflows.ts` passes with 0 errors (no `gate-behind-workflow-paths`, `filter-misses-own-workflow`, or missing trigger entry)",
+      "kind": "validator_passes",
+      "command": "git add -N benchmarks/README.md .github/workflows/benchmarks.yml && bun scripts/check_workflows.ts"
+    }
+  ]
+}

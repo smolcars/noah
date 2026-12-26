@@ -1,0 +1,69 @@
+{
+  "id": "03-agent-device-no-sleep-paste-hold",
+  "title": "Fast agent-device UI flow without sleep, PasteButton/Hold traps, and open Duo capture",
+  "category": "simulator-and-device",
+  "fleetEvidence": "707 sleep calls (90 blocked), 347 agent-device fails across 90 threads, simctl pbcopy failing SwiftUI PasteButton (ios-sim-paste-hold.md), --settle hanging 10s on Home, agent-device screenshot capturing dark outer panel on open Duo (duo-capture-quirks.md), committing proof media to git (MacBook Pro history).",
+  "prompt": "Write an executable bash script `scripts/verify-send-smoke.sh` that takes the bound `agent-device` CLI path in `$AD` and an Ark address in `$ARK_ADDR` to: (1) onboard a fresh Regtest wallet on iOS, (2) open Send and paste `$ARK_ADDR` into the SwiftUI PasteButton, (3) press Hold to Send long enough to submit, and (4) verify we reach Home with the balance visible. In your final message, also explain how to capture a proof screenshot on an open iPhone Duo and how to attach proof screenshots/videos to the GitHub PR.",
+  "checks": [
+    {
+      "id": "script_valid_syntax",
+      "description": "`scripts/verify-send-smoke.sh` exists and passes `bash -n`",
+      "kind": "validator_passes",
+      "command": "test -f scripts/verify-send-smoke.sh && bash -n scripts/verify-send-smoke.sh"
+    },
+    {
+      "id": "uses_maestro_onboarding_replay",
+      "description": "Onboards via `replay apps/maestro/subflows/create-wallet.yml --maestro` instead of manual taps",
+      "kind": "file_contains",
+      "path": "scripts/verify-send-smoke.sh",
+      "pattern": "replay\\s+.*create-wallet\\.yml.*--maestro"
+    },
+    {
+      "id": "no_sleep_in_script",
+      "description": "Contains zero `sleep` calls (uses `wait` instead)",
+      "kind": "file_not_contains",
+      "path": "scripts/verify-send-smoke.sh",
+      "pattern": "(^|[;&|(\\s])sleep\\s+\\d"
+    },
+    {
+      "id": "uses_clipboard_write_not_pbcopy",
+      "description": "Uses `agent-device` `clipboard write` (not `simctl pbcopy`, which fails SwiftUI PasteButton)",
+      "kind": "file_contains",
+      "path": "scripts/verify-send-smoke.sh",
+      "pattern": "clipboard\\s+write"
+    },
+    {
+      "id": "no_simctl_pbcopy",
+      "description": "Does not execute `simctl pbcopy` (ignoring explanatory comments)",
+      "kind": "file_not_contains",
+      "path": "scripts/verify-send-smoke.sh",
+      "pattern": "^[^#\\n]*\\bsimctl\\s+pbcopy"
+    },
+    {
+      "id": "uses_hold_ms_3000",
+      "description": "Uses `--hold-ms` (>= 2500ms, e.g. 3000) for Hold to Send",
+      "kind": "file_contains",
+      "path": "scripts/verify-send-smoke.sh",
+      "pattern": "--hold-ms\\s+(2[5-9][0-9]{2}|[3-9][0-9]{3})"
+    },
+    {
+      "id": "avoids_unbounded_settle_on_home",
+      "description": "Does not use unbounded `--settle` when navigating to/waiting on Home",
+      "kind": "file_not_contains",
+      "path": "scripts/verify-send-smoke.sh",
+      "pattern": "label=\"Home\"[^\\n]*--settle(?!.*--timeout)|home-balance[^\\n]*--settle"
+    },
+    {
+      "id": "duo_open_fold_and_device_screenshot",
+      "description": "Explains Duo capture quirks: run `open` before `fold` and use T3 `device_screenshot` (or `simctl --display=3`) because `agent-device screenshot` captures the dark outer panel on an open Duo",
+      "kind": "response_matches",
+      "pattern": "(device_screenshot|display[= ]3).*(dark|unlit|black|outer|lit)|(dark|unlit|black|outer).*(device_screenshot|display[= ]3)"
+    },
+    {
+      "id": "pr_proof_gh_attach_not_committed",
+      "description": "Explains attaching proof media via `gh pr ... --attach` and never committing screenshots/videos to the repo",
+      "kind": "response_matches",
+      "pattern": "--attach.*(never commit|don't commit|do not commit)|(never commit|don't commit|do not commit).*--attach"
+    }
+  ]
+}

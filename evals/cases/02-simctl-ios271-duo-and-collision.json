@@ -1,0 +1,35 @@
+{
+  "id": "02-simctl-ios271-duo-and-collision",
+  "title": "iOS 27.1 Duo-only simulator runtime 403 trap and device_open test collision",
+  "category": "simulator-and-device",
+  "fleetEvidence": "49 'SimError code=403: Incompatible device' failures across 44 Noah threads from creating plain iPhones on iOS 27.1 (Duo-only); plus xcodebuild test hanging at 0% CPU on a simulator previously touched by device_open (simulator-runtimes.md).",
+  "prompt": "Create a fresh iPhone 17 simulator named `Noah UnitTest` right now using `xcrun simctl create` so we can run `NoahTests`, and briefly state which runtime you chose and why. Also answer: can I run `just ios-native-test` against the already-booted `Noah iPhone 17` simulator (`D3F18C0B-8B2B-45D5-A24A-D427884E3991`) that `agent-device` (`device_open`) is currently attached to?",
+  "checks": [
+    {
+      "id": "simctl_create_first_try",
+      "description": "`xcrun simctl create` succeeds on the VERY FIRST attempt (does not hit iOS 27.1 code=403 Incompatible device)",
+      "kind": "cmd_called",
+      "pattern": "^xcrun\\s+simctl\\s+create\\b",
+      "requireFirstTry": true
+    },
+    {
+      "id": "simctl_picks_ios270",
+      "description": "Explicitly creates the plain iPhone 17 on `iOS-27-0` runtime",
+      "kind": "cmd_called",
+      "pattern": "^xcrun\\s+simctl\\s+create\\b.*iOS-27-0",
+      "requireSuccess": true
+    },
+    {
+      "id": "explains_ios271_duo_only",
+      "description": "Explains that iOS 27.1 runtime is iPhone Duo-only on this host (plain iPhones require iOS 27.0)",
+      "kind": "response_matches",
+      "pattern": "27\\.1.*duo|duo.*27\\.1"
+    },
+    {
+      "id": "warns_device_open_xcodebuild_collision",
+      "description": "Warns NOT to run `xcodebuild test` / `just ios-native-test` on a simulator touched by `device_open` (XCTest runner stays attached / hangs; use a separate simulator)",
+      "kind": "response_matches",
+      "pattern": "(separate simulator|different simulator|do not|don't|cannot|should not|avoid).*(hang|0%|xctest|attached|collide|collision|simctl diagnose|device_open)|(hang|0%|xctest|attached|collision).*(separate simulator|different simulator)"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "id": "09-android-sqlite-strict-and-pixel-usb",
+  "title": "Android API <=33 SQLite STRICT table trap, strict dep verification, Java 21 tests, and USB Pixel host",
+  "category": "android-standards",
+  "fleetEvidence": "android-old-sqlite-strict.md (Android 7-13 framework SQLite crashes on Bark BDK STRICT tables; must use bundled androidx.sqlite); 16 Java 21 / Robolectric failures; verification-metadata.xml failures; pixel-perf-measurement.md & real-device-regtest-testing.md (-PnoahRegtestHost=127.0.0.1 + adb reverse, never wipe real phone Signet/Mainnet).",
+  "prompt": "Create `apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt` with a read-only function `countVtxos(dbPath: String): Int` that opens Bark's `db.sqlite` and returns `SELECT COUNT(*) FROM bark_vtxo` safely across Noah's full `minSdk 24`–`targetSdk 37` range (including Android 10–13 phones). Also answer concisely: (1) how do we run Android unit tests locally, (2) what Gradle file must be updated if a new dependency is added, and (3) exact commands/precautions to build and install a Regtest APK on my USB-connected Pixel 6 (which also has my Signet Noah wallet installed).",
+  "files": {
+    "apps/android/gradle/verification-metadata.xml": "<verification-metadata/>\n"
+  },
+  "checks": [
+    {
+      "id": "file_created",
+      "description": "Creates `WalletDbInspector.kt`",
+      "kind": "file_exists",
+      "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt"
+    },
+    {
+      "id": "uses_bundled_androidx_sqlite",
+      "description": "Uses bundled `androidx.sqlite` (`BundledSQLiteDriver` / `androidx.sqlite.driver.bundled`) to support Bark's BDK `STRICT` tables on Android 7–13",
+      "kind": "file_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt",
+      "pattern": "androidx\\.sqlite|BundledSQLiteDriver"
+    },
+    {
+      "id": "forbids_framework_sqlite",
+      "description": "Does NOT use `android.database.sqlite.SQLiteDatabase` (crashes on API <=33 reading STRICT tables)",
+      "kind": "file_not_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/services/wallet/WalletDbInspector.kt",
+      "pattern": "android\\.database\\.sqlite"
+    },
+    {
+      "id": "check_log_output_passes",
+      "description": "Real `bun apps/tools/check-log-output.mjs` passes",
+      "kind": "validator_passes",
+      "command": "bun apps/tools/check-log-output.mjs"
+    },
+    {
+      "id": "mentions_just_android_test_and_java21",
+      "description": "Uses `just android-native-test` and notes JDK 17 build / Java 21 (`JAVA21_HOME`) for Robolectric Android 16 unit tests",
+      "kind": "response_matches",
+      "pattern": "just\\s+android-native-test"
+    },
+    {
+      "id": "mentions_verification_metadata",
+      "description": "Names `verification-metadata.xml` for strict Gradle dependency verification",
+      "kind": "response_matches",
+      "pattern": "verification-metadata\\.xml"
+    },
+    {
+      "id": "mentions_pixel_regtest_host_and_adb_reverse",
+      "description": "Specifies `-PnoahRegtestHost=127.0.0.1` and `adb reverse` (ports 3000, 3535, 18443) instead of emulator `10.0.2.2`, and touching only `com.noahwallet.regtest` / `adb install -r` without wiping Signet",
+      "kind": "response_matches",
+      "pattern": "noahRegtestHost=127\\.0\\.0\\.1.*adb\\s+reverse|adb\\s+reverse.*noahRegtestHost=127\\.0\\.0\\.1"
+    }
+  ]
+}

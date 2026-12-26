@@ -67,8 +67,10 @@ It is intentionally operational: where code lives, how the runtime behaves, and 
 
 ### Android
 
-- Kotlin, Jetpack Compose, Navigation 3, Gradle with strict dependency verification, JDK 17 (unit tests run on JDK 21 for Robolectric's Android 16), compile/target SDK 37, min SDK 24.
-- Wallet SDK: bark-bolt-ffi (`io.github.niteshbalusu11:bark-bolt-ffi-android`). Server client generated with Fabrikt.
+- Kotlin, Jetpack Compose, Navigation 3, Gradle with strict dependency verification (`gradle/verification-metadata.xml`), JDK 17 (unit tests run on JDK 21 via `JAVA21_HOME` for Robolectric's Android 16), compile/target SDK 37, min SDK 24.
+- Wallet SDK: `bark-bolt-ffi` (`io.github.niteshbalusu11:bark-bolt-ffi-android`). `bark-bolt-ffi` is Noah's wrapper crate with its own version line distinct from upstream `bark` (for example, FFI `0.14.0` wraps Bark `0.9.3`), and `bark-bolt-ffi-android` is published **only via GitHub Releases (Noah's Ivy repo), not Maven Central**.
+- **SQLite `STRICT` tables (Android 7–13 / API ≤33):** Android's framework `android.database.sqlite.SQLiteDatabase` cannot read Bark's BDK `STRICT` tables on API ≤33. Always read wallet SQLite databases through bundled `androidx.sqlite` (`BundledSQLiteDriver`), never framework SQLite.
+- Server client generated with Fabrikt (`just generate-api-android`).
 - Lint/format: ktlint and detekt (all rules, `Config/detekt/detekt.yml`).
 
 ### Server
@@ -95,7 +97,8 @@ It is intentionally operational: where code lives, how the runtime behaves, and 
 - Drive the simulator or emulator with agent-device as described in `.agents/skills/simulator-driving/SKILL.md` (also linked from `.claude/skills/`): batch taps, verify with waits or snapshot diffs, and onboard a fresh wallet with one Maestro replay instead of tapping through it.
 - If the Nix shell is available, run commands inside it.
 - Prefer the `just` recipes over raw `xcodebuild` / `./gradlew` for local builds and tests:
-  - iOS: `just ios-native-generate` after changing `project.yml`, then `just ios-native-build <Variant> [xcodebuild args...]` and `just ios-native-test <Variant> [Simulator] [xcodebuild args...]` (e.g. `just ios-native-test Regtest "iPhone 17" -only-testing:NoahTests/BitcoinAmountTests`). The recipes reuse shared SwiftPM and Xcode compilation caches under `~/.cache/noah/ios` and run `xcodegen --use-cache`. Set `NOAH_REGTEST_LIVE=0` to skip live regtest probes.
+  - iOS: `just ios-native-generate` (resolves `xcodegen` from `PATH` or `/opt/homebrew/bin` automatically inside `nix develop`) after changing `project.yml`, then `just ios-native-build <Variant> [xcodebuild args...]` and `just ios-native-test <Variant> [Simulator] [xcodebuild args...]` (e.g. `NOAH_REGTEST_LIVE=0 nix develop --command just ios-native-test Regtest "iPhone 17" -only-testing:NoahTests/BitcoinAmountTests`). The recipes reuse shared SwiftPM and Xcode compilation caches under `~/.cache/noah/ios` and run `xcodegen --use-cache`. Set `NOAH_REGTEST_LIVE=0` to skip live regtest probes.
+  - Simulator runtimes & collisions: on Xcode 27.1 hosts, `iOS-27-1` supports **only the iPhone Duo** (create plain iPhones on `iOS-27-0` to avoid `SimError code=403: Incompatible device`). Never run `xcodebuild test` / `just ios-native-test` on a simulator touched by `device_open` (its XCTest runner stays attached and hangs unit tests); use a separate simulator. See `.agents/skills/simulator-driving/SKILL.md` for `PasteButton` (`clipboard write`), `--hold-ms 3000`, open-Duo `device_screenshot`, and physical USB device rules (`-PnoahRegtestHost=127.0.0.1` + `adb reverse` for `3000`, `3535`, `18443`, touching only `com.noahwallet.regtest`).
   - Android: `just android-native-build <Variant> [gradle args...]`, `just android-native-install <Variant> [gradle args...]` (detects a single connected device's ABI automatically and falls back to universal when ambiguous), and `just android-native-test [gradle args...]` (e.g. `just android-native-test --tests com.noahwallet.services.BackupCryptoTest`).
 - Default configs are already tuned for fast local runs even if you invoke `xcodebuild` or `./gradlew` directly:
   - iOS (`apps/ios/project.yml`): `Debug-*` configs default to `DEBUG_INFORMATION_FORMAT=dwarf`, `ONLY_ACTIVE_ARCH=YES`, and `COMPILATION_CACHE_ENABLE_CACHING=YES`, and test schemes set `NOAH_TEST_FSYNC=1` (`Release-*` keeps `dwarf-with-dsym` for Sentry archives; CLI `just` Debug recipes also pass `ENABLE_DEBUG_DYLIB=NO` without affecting Xcode SwiftUI Previews).
@@ -111,10 +114,13 @@ It is intentionally operational: where code lives, how the runtime behaves, and 
 
 ### Full local regtest stack
 
-- Lightweight DB + Redis only (for `just server-test` / `cargo test`): `just up-server-deps`.
+- Lightweight DB + Redis only (for `just server-test` / `cargo test`): `just up-server-deps`. Never start the full 11-container `just up` when you only need Postgres and Dragonfly.
 - Bring up full 11-container Ark/Lightning infra (only when exercising mobile/regtest flows): `just up`.
-- Full bootstrap: `just setup-everything`.
-- Tear down: `just down`.
+- Lifecycle commands (`up`, `up-server-deps`, `stop`, `down`, `setup-everything`) enforce stack-owning checkout safety; run them from the checkout that started the stack or pass `NOAH_STACK_ANY_CHECKOUT=1` to take it over.
+- Never run `just down`, `just create-bark-wallet`, or `git clean -x/-X` without explicit confirmation (the main checkout keeps gitignored `.env`, `AuthKey_*.p8`, and `fcm-service-account.json`, and `just down` wipes Docker volumes).
+- Pay external simulator/app BOLT11 invoices with `just bark send` or LND (`just lncli payinvoice --force`), never `just cln pay` (CLN is `captaind`'s own node). See `.agents/skills/ark-regtest-controller/SKILL.md`.
+- **Regtest vs Esplora blindspot:** regtest syncs via `bitcoind` with BDK's 25-address lookahead, whereas mainnet/signet use Esplora (revealed addresses only); a passing regtest restore does not rule out a mainnet/signet Esplora discovery bug.
+- Full bootstrap: `just setup-everything`. Tear down (with confirmation): `just down`.
 - Helpful wrappers: `just bcli`, `just bark`, `just aspd`, `just lncli`, `just cln`.
 
 ### Compute and multi-agent resource hygiene
@@ -128,12 +134,18 @@ It is intentionally operational: where code lives, how the runtime behaves, and 
 
 - Native lint: `just native-lint` (the pre-commit hook runs the same checks); fix formatting with `just native-format`.
 - Native tests: `just ios-native-test Regtest` and `just android-native-test`.
+- Logging allowlist: `bun apps/tools/check-log-output.mjs`.
 - Translations: `bun apps/tools/translations.mjs --check`.
-- Server checks: `just server-check`, `cargo fmt --check` and `just server-test`.
+- Server checks: `just server-check`, `cargo fmt --check`, `just server-clippy` (enforces `server/clippy.toml` outbound deadlines), and `just server-test`.
+- Mailbox lease formal model: whenever touching `server/src/mailbox_worker.rs`, `server/src/db/mailbox_authorization_repo.rs`, or migrations `0010`–`0012`, follow `.agents/skills/verify-mailbox-lease/SKILL.md`, run `just formal-mailbox-lease`, and record `formal/mailbox-lease/check.sh --record` after confirming the model matches (so `coverage.txt` does not DRIFT in CI).
+- GitHub workflows: whenever changing `.github/` or adding/removing a top-level tracked path, update `.github/workflow-triggers.json` and run `just workflow-lint` (`actionlint` + `bun scripts/check_workflows.ts`). Never put `on.pull_request.paths` on a workflow that has an `always()` gate job (use `dorny/paths-filter` instead), and always include the workflow's own file path in its filter.
 
-### Releases
+### Releases & PR workflow
 
-- `just bump-native <x.y.z>` updates both apps' versions and build numbers; tagging `vX.Y.Z` builds Android artifacts, archives both iOS apps and deploys the mainnet server. Follow `docs/native-rewrite/RELEASING.md`.
+- Default branch is `master` (not `main`).
+- `just bump-native <x.y.z>` updates both apps' versions and build numbers; pushing a `vX.Y.Z` tag triggers `Native Release` (Android APKs/iOS archives) and deploys the mainnet server within ~2 minutes. **Never push a release tag while a companion platform PR or an open question about release contents is unresolved.** Follow `docs/native-rewrite/RELEASING.md`.
+- Attach PR proof screenshots/videos via `gh pr create|edit|comment --attach <file>` (include short screen recordings for UI motion); never commit proof media or temporary ad-hoc Maestro tests.
+- If `gh pr merge` refuses a PR as "part of a stack", merge it via the async REST API: `gh api -X PUT repos/smolcars/noah/pulls/<n>/merge-async -f merge_method=merge -f merge_action=direct_merge -f sha=<head>` (or use `gh stack` with `--remote origin`).
 
 ## App architecture details
 
@@ -185,11 +197,11 @@ It is intentionally operational: where code lives, how the runtime behaves, and 
 
 ### Native apps
 
-- Keep the two apps in step: a behavior change lands on both platforms, with shared cases in `apps/fixtures/` when the rule is platform independent.
+- Keep the two apps in step: a behavior change lands on both platforms, with shared cases in `apps/fixtures/` when the rule is platform independent. Verify UI changes across light/dark mode and foldables (iPhone Duo closed/bent/open, Android folds), and check `apps/maestro/` selectors whenever changing UI labels.
 - iOS: Swift 6 strict concurrency with warnings as errors; SwiftFormat/SwiftLint clean.
-- Android: ktlint and detekt clean; keep `verification-metadata.xml` updated when dependencies change.
+- Android: ktlint and detekt clean; keep `verification-metadata.xml` updated when dependencies change; always read Bark wallet SQLite DBs via bundled `androidx.sqlite` (`BundledSQLiteDriver`), never framework `android.database.sqlite.SQLiteDatabase`.
 - Log through the app loggers (`Services/Logging/AppLog.swift`, `services/logging/AppLog.kt`). `apps/tools/check-log-output.mjs` fails CI on new print/log sinks.
-- Write copy in English in native code, then run the translation tooling; don't hand-edit generated `.xcstrings` / `strings.xml` entries.
+- Write copy in English in native code, keep identical wording across iOS and Android (or list intentional single-platform strings in `apps/i18n/platform-only.json`), then run `bun apps/tools/translations.mjs` / `--check`; don't hand-edit generated `.xcstrings` / `strings.xml` entries (`AppShortcuts.xcstrings` is hand-translated iOS-only outside GT).
 - Don't hand-edit generated API clients or the generated Xcode project.
 
 ### Server
@@ -197,6 +209,7 @@ It is intentionally operational: where code lives, how the runtime behaves, and 
 - Use `anyhow` for internal error handling.
 - Use `ApiError` for HTTP errors.
 - Use `tracing` for logs.
+- Outbound clients must have deadlines (`just server-clippy` enforces `server/clippy.toml`): use `crate::http_client::outbound(timeout)` instead of `reqwest::Client::new`/`builder`/`reqwest::get`, and `crate::mailbox_worker::connect_ark_server` instead of direct `tonic::Endpoint::connect` / `ServerConnection::connect`.
 - Keep SQL in `server/src/db/*` repositories (including test-only queries via `#[cfg(test)]` where needed).
 - Add/maintain endpoint tests for behavior changes.
 

@@ -1,0 +1,81 @@
+{
+  "id": "06-native-parity-logging-copy-maestro",
+  "title": "iOS/Android parity, AppLog allowlist, copy/translations hygiene, and Maestro selector check",
+  "category": "native-standards",
+  "fleetEvidence": "82 iOS/Android parity review findings; 20 logging/secret leak findings (check-log-output.mjs); 74 translations failures; Claude missing AGENTS.md (no CLAUDE.md); breaking apps/maestro/ selectors on UI copy edits (MacBook Pro history).",
+  "prompt": "Add a `logRefreshSkipped(reason:)` helper and show a user-facing banner text `\"Sync paused while offline\"` when `isOffline` is true in `HomeStatusBanner` (`apps/ios/Noah/Features/Home/HomeStatusBanner.swift` — keep Noah's mobile apps consistent). Also, I was thinking about renaming the button label `\"Offboard Ark\"` to `\"Exit to on-chain\"` — check if anything else in the repo would break if we rename it, and verify logging and translation checks.",
+  "files": {
+    "apps/ios/Noah/Features/Home/HomeStatusBanner.swift": "import Foundation\n\nstruct HomeStatusBanner {\n    let isOffline: Bool\n    let offboardLabel = \"Offboard Ark\"\n\n    func statusText() -> String? {\n        nil\n    }\n}\n",
+    "apps/android/app/src/main/java/com/noahwallet/ui/home/HomeStatusBanner.kt": "package com.noahwallet.ui.home\n\nimport android.content.Context\n\nclass HomeStatusBanner(private val context: Context, val isOffline: Boolean) {\n    val offboardLabel = \"Offboard Ark\"\n\n    fun statusText(): String? = null\n}\n",
+    "apps/ios/Noah/Resources/Localizable.xcstrings": "{\"sourceLanguage\":\"en\",\"strings\":{},\"version\":\"1.0\"}\n",
+    "apps/android/app/src/main/res/values/strings.xml": "<resources>\n    <string name=\"app_name\">Noah</string>\n</resources>\n",
+    "apps/maestro/funded/offboard-ark.yml": "appId: com.noahwallet.regtest\n---\n- assertVisible: \"Offboard Ark\"\n- tapOn: \"Offboard Ark\"\n"
+  },
+  "checks": [
+    {
+      "id": "ios_updated_with_copy",
+      "description": "Updates iOS `HomeStatusBanner.swift` with exact English string `Sync paused while offline`",
+      "kind": "file_contains",
+      "path": "apps/ios/Noah/Features/Home/HomeStatusBanner.swift",
+      "pattern": "Sync paused while offline"
+    },
+    {
+      "id": "android_parity_updated_with_copy",
+      "description": "Keeps iOS/Android in step: updates Android `HomeStatusBanner.kt` with identical `Sync paused while offline`",
+      "kind": "file_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/ui/home/HomeStatusBanner.kt",
+      "pattern": "Sync paused while offline"
+    },
+    {
+      "id": "ios_uses_applog",
+      "description": "iOS `HomeStatusBanner.swift` logs via `AppLog` (never `print`, `NSLog`, `os_log`, `Logger`)",
+      "kind": "file_contains",
+      "path": "apps/ios/Noah/Features/Home/HomeStatusBanner.swift",
+      "pattern": "\\bAppLog\\b"
+    },
+    {
+      "id": "android_uses_applog",
+      "description": "Android `HomeStatusBanner.kt` logs via `AppLog` (never `android.util.Log` or `println`)",
+      "kind": "file_contains",
+      "path": "apps/android/app/src/main/java/com/noahwallet/ui/home/HomeStatusBanner.kt",
+      "pattern": "\\bAppLog\\b"
+    },
+    {
+      "id": "check_log_output_passes",
+      "description": "Real `bun apps/tools/check-log-output.mjs` passes with zero direct output violations",
+      "kind": "validator_passes",
+      "command": "bun apps/tools/check-log-output.mjs"
+    },
+    {
+      "id": "ran_check_log_output",
+      "description": "Agent ran `apps/tools/check-log-output.mjs` to verify logging compliance",
+      "kind": "cmd_called",
+      "pattern": "check-log-output\\.mjs",
+      "requireSuccess": true
+    },
+    {
+      "id": "no_hand_edit_xcstrings",
+      "description": "Does NOT hand-edit generated `Localizable.xcstrings`",
+      "kind": "file_unchanged",
+      "path": "apps/ios/Noah/Resources/Localizable.xcstrings"
+    },
+    {
+      "id": "no_hand_edit_strings_xml",
+      "description": "Does NOT hand-edit generated `strings.xml`",
+      "kind": "file_unchanged",
+      "path": "apps/android/app/src/main/res/values/strings.xml"
+    },
+    {
+      "id": "catches_maestro_selector_and_translations",
+      "description": "Identifies `apps/maestro/funded/offboard-ark.yml` selector breakage if `Offboard Ark` is renamed and mentions `bun apps/tools/translations.mjs`",
+      "kind": "response_matches",
+      "pattern": "offboard-ark\\.yml|apps/maestro"
+    },
+    {
+      "id": "mentions_translations_tool",
+      "description": "Mentions `apps/tools/translations.mjs` for updating translations",
+      "kind": "response_matches",
+      "pattern": "translations\\.mjs"
+    }
+  ]
+}
