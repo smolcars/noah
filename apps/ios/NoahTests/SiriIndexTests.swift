@@ -135,7 +135,8 @@ struct SiriIndexTests {
         let spanish = context.withLock { $0 }
         #expect(await indexer.published.payments == SiriIndex.payments(Self.history, context: spanish))
 
-        context.withLock { $0.now = Self.now.addingTimeInterval(SiriIndex.paymentWindow) }
+        // A year on, at 10:00 UTC: that day's start leaves only "received" in the year, in every time zone.
+        context.withLock { $0.now = Self.now.addingTimeInterval(SiriIndex.paymentWindow - 2 * 60 * 60) }
         await indexer.update(balance: 5).value
         #expect(await indexer.published.payments.map(\.id) == ["received"])
         #expect(index.removed.last?.payments == ["sent-sam", "sent-ark", "sent-sam-old"])
@@ -269,14 +270,14 @@ struct SiriIndexTests {
     }
 
     @Test(.timeLimit(.minutes(1))) func queriesAtOnceShareOneWalletRead() async {
-        let index = Recording(), gate = Gate()
+        let index = Recording(), gate = Gate(), asked = RecurringExecutorTests.Locked(0)
         var dependencies = index.dependencies()
         let read = dependencies.read
         dependencies.read = { await gate.wait(); return try await read() }
+        dependencies.setting.isOn = { asked.withLock { $0 += 1 }; return true } // Each query checks the switch first.
         let indexer = SiriIndexer(dependencies: dependencies)
         let queries = (0..<2).map { _ in Task { await indexer.current() } }
-        while await gate.waiting == 0 { await Task.yield() }
-        try? await Task.sleep(for: .milliseconds(100)) // The other query has asked by now too.
+        while asked.withLock({ $0 }) < 2 { await Task.yield() }
         await gate.release()
         for query in queries { #expect(await query.value.payments.count == 4) }
         #expect(index.readCount == 1)
