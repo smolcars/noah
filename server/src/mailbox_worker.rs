@@ -6,7 +6,7 @@ use std::{
     future::Future,
     str::FromStr,
     sync::{
-        Arc, Mutex, MutexGuard,
+        Arc, Mutex, MutexGuard, OnceLock,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
@@ -21,6 +21,7 @@ use bitcoin::Amount;
 use chrono::Utc;
 use expo_push_notification_client::Priority;
 use futures_util::{StreamExt, stream};
+use rand::RngExt;
 use server_rpc::{
     ServerConnection,
     client::ArkServiceInterceptor,
@@ -33,7 +34,7 @@ use server_rpc::{
 use tokio::{
     sync::Semaphore,
     task::JoinSet,
-    time::{Instant, interval_at, sleep},
+    time::{Instant, interval_at, sleep, sleep_until},
 };
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -86,13 +87,19 @@ const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 /// ArkInfo included. bark-server-rpc sets no connect timeout, and sessions
 /// queue behind a dial.
 const ARK_DIAL_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a stream must have been open for its failure to count as the
+/// first one. A server that drops streams sooner keeps backing off. Shorter
+/// than the 60 s after which proxies commonly cut an idle stream.
+const HEALTHY_STREAM_AGE: Duration = Duration::from_secs(30);
+/// Pause between claims while more mailboxes may be waiting.
+const CLAIM_BATCH_PAUSE: Duration = Duration::from_millis(250);
 
 impl Default for MailboxWorkerConfig {
     fn default() -> Self {
         let concurrency_limit = 250;
         Self {
             concurrency_limit,
-            scan_interval: Duration::from_secs(15),
+            scan_interval: Duration::from_secs(5),
             batch_size: 100,
             base_retry_delay: Duration::from_secs(5),
             max_retry_delay: Duration::from_secs(300),
@@ -221,6 +228,8 @@ pub struct MailboxSessionContext {
     pub cancellation_token: CancellationToken,
     /// `MailboxWorkerConfig::lnurl_report_wait`.
     pub lnurl_report_wait: Duration,
+    /// Set by the transport when the Ark server first accepts the session's stream.
+    pub stream_opened_at: Arc<OnceLock<Instant>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -258,6 +267,18 @@ pub struct MailboxWorker<T> {
 struct ActiveMailboxSession {
     auth_version: i64,
     cancellation_token: CancellationToken,
+    claimed_at: Instant,
+    /// Shared with `MailboxSessionContext::stream_opened_at`.
+    stream_opened_at: Arc<OnceLock<Instant>>,
+}
+
+impl ActiveMailboxSession {
+    /// Whether the session is still on its way to a stream. One stuck there
+    /// longer than a dial may take no longer counts, so it can't hold back
+    /// the mailboxes behind it.
+    fn is_starting(&self) -> bool {
+        self.stream_opened_at.get().is_none() && self.claimed_at.elapsed() < ARK_DIAL_TIMEOUT
+    }
 }
 
 impl<T> MailboxWorker<T>
@@ -284,6 +305,8 @@ where
             Instant::now() + self.config.claim_renew_interval,
             self.config.claim_renew_interval,
         );
+        // Set while more mailboxes may be waiting.
+        let mut next_batch_at: Option<Instant> = None;
 
         while !shutdown.is_cancelled() {
             while let Some(result) = join_set.try_join_next() {
@@ -297,22 +320,31 @@ where
                 }
             }
 
-            if let Err(error) = self
-                .schedule_runnable_sessions(&mut join_set, &mut active_sessions)
-                .await
-            {
-                tracing::error!(
-                    service = "mailbox_worker",
-                    error = %error,
-                    retry_delay_secs = self.config.base_retry_delay.as_secs(),
-                    "mailbox scheduler failed; retrying"
-                );
-                tokio::select! {
-                    _ = shutdown.cancelled() => {}
-                    _ = sleep(self.config.base_retry_delay) => {}
+            if next_batch_at.is_none_or(|at| at <= Instant::now()) {
+                match self
+                    .schedule_runnable_sessions(&mut join_set, &mut active_sessions)
+                    .await
+                {
+                    Ok((_, more)) => {
+                        next_batch_at = more.then(|| Instant::now() + CLAIM_BATCH_PAUSE);
+                    }
+                    Err(error) => {
+                        tracing::error!(
+                            service = "mailbox_worker",
+                            error = %error,
+                            retry_delay_secs = self.config.base_retry_delay.as_secs(),
+                            "mailbox scheduler failed; retrying"
+                        );
+                        tokio::select! {
+                            _ = shutdown.cancelled() => {}
+                            _ = sleep(self.config.base_retry_delay) => {}
+                        }
+                        continue;
+                    }
                 }
-                continue;
             }
+            let next_scan_at =
+                next_batch_at.unwrap_or_else(|| Instant::now() + self.config.scan_interval);
 
             tokio::select! {
                 _ = shutdown.cancelled() => {}
@@ -338,7 +370,7 @@ where
                     }
                     self.log_gauges(active_sessions.len()).await;
                 }
-                _ = sleep(self.config.scan_interval) => {}
+                _ = sleep_until(next_scan_at) => {}
             }
         }
 
@@ -398,7 +430,7 @@ where
     pub async fn run_once(&self) -> Result<usize> {
         let mut join_set = JoinSet::new();
         let mut active_sessions = HashMap::new();
-        let scheduled = self
+        let (scheduled, _) = self
             .schedule_runnable_sessions(&mut join_set, &mut active_sessions)
             .await?;
 
@@ -409,31 +441,39 @@ where
         Ok(scheduled)
     }
 
+    /// Returns how many sessions it started, and whether more mailboxes may be
+    /// waiting. At most `batch_size` sessions are starting at a time, so after
+    /// a mass drop a slow Ark server or database sets the pace.
     async fn schedule_runnable_sessions(
         &self,
         join_set: &mut JoinSet<(String, Result<()>)>,
         active_sessions: &mut HashMap<String, ActiveMailboxSession>,
-    ) -> Result<usize> {
+    ) -> Result<(usize, bool)> {
         let available_slots = self.semaphore.available_permits();
         if available_slots == 0 {
-            return Ok(0);
+            return Ok((0, false));
+        }
+        let starting = active_sessions.values().filter(|s| s.is_starting()).count();
+        let fetch_limit = cmp::min(
+            self.config.batch_size - starting as i64,
+            available_slots as i64,
+        );
+        if fetch_limit <= 0 {
+            return Ok((0, true));
         }
 
         let repo = MailboxAuthorizationRepository::new(&self.app_state.db_pool);
-        let fetch_limit = cmp::min(self.config.batch_size, available_slots as i64);
+        let listed = active_sessions.keys().cloned().collect::<Vec<_>>();
         let now = Utc::now();
         let lease_expires_at = now + chrono::TimeDelta::from_std(self.config.claim_ttl)?;
         let runnable = repo
-            .claim_runnable(now, &self.worker_id, lease_expires_at, fetch_limit)
+            .claim_runnable(now, &self.worker_id, lease_expires_at, fetch_limit, &listed)
             .await?;
 
+        let more = runnable.len() as i64 == fetch_limit;
         let mut scheduled = 0usize;
 
         for mailbox in runnable {
-            if active_sessions.contains_key(&mailbox.pubkey) {
-                continue;
-            }
-
             let Ok(permit) = self.semaphore.clone().try_acquire_owned() else {
                 break;
             };
@@ -444,12 +484,15 @@ where
             let config = self.config.clone();
             let worker_id = self.worker_id.clone();
             let cancellation_token = CancellationToken::new();
+            let stream_opened_at = Arc::new(OnceLock::new());
 
             active_sessions.insert(
                 pubkey.clone(),
                 ActiveMailboxSession {
                     auth_version: mailbox.auth_version,
                     cancellation_token: cancellation_token.clone(),
+                    claimed_at: Instant::now(),
+                    stream_opened_at: stream_opened_at.clone(),
                 },
             );
             join_set.spawn(async move {
@@ -461,6 +504,7 @@ where
                     worker_id,
                     mailbox,
                     cancellation_token,
+                    stream_opened_at,
                 )
                 .await;
                 (pubkey, result)
@@ -468,7 +512,7 @@ where
             scheduled += 1;
         }
 
-        Ok(scheduled)
+        Ok((scheduled, more))
     }
 
     async fn renew_active_sessions(
@@ -572,6 +616,7 @@ async fn process_mailbox_session<T>(
     worker_id: String,
     mailbox: ActiveMailboxAuthorization,
     cancellation_token: CancellationToken,
+    stream_opened_at: Arc<OnceLock<Instant>>,
 ) -> Result<()>
 where
     T: MailboxTransport + 'static,
@@ -594,6 +639,7 @@ where
         stream_idle_reconnect: config.stream_idle_reconnect,
         cancellation_token,
         lnurl_report_wait: config.lnurl_report_wait,
+        stream_opened_at: stream_opened_at.clone(),
     };
 
     let outcome = match transport
@@ -612,11 +658,20 @@ where
                 .await?;
         }
         MailboxSessionOutcome::Retryable { reason } => {
-            let retry_at =
-                Utc::now() + compute_retry_delay(&repo, &mailbox.pubkey, &config).await?;
+            let was_healthy = stream_opened_at
+                .get()
+                .is_some_and(|opened_at| opened_at.elapsed() >= HEALTHY_STREAM_AGE);
+            let failure_count = if was_healthy {
+                1
+            } else {
+                repo.current_failure_count(&mailbox.pubkey)
+                    .await?
+                    .saturating_add(1)
+            };
             repo.mark_retry(
                 &mailbox.pubkey,
-                retry_at,
+                retry_delay(failure_count, &config),
+                failure_count,
                 &reason,
                 mailbox.auth_version,
                 &worker_id,
@@ -633,25 +688,19 @@ where
         }
     }
 
-    repo.release_claim(&mailbox.pubkey, mailbox.auth_version, &worker_id)
-        .await?;
-
     Ok(())
 }
 
-async fn compute_retry_delay(
-    repo: &MailboxAuthorizationRepository<'_>,
-    pubkey: &str,
-    config: &MailboxWorkerConfig,
-) -> Result<chrono::TimeDelta> {
-    let retries = repo.current_failure_count(pubkey).await?.saturating_add(1);
-
-    let shift = retries.saturating_sub(1).min(16) as u32;
+fn retry_delay(failure_count: i32, config: &MailboxWorkerConfig) -> chrono::TimeDelta {
+    let shift = failure_count.saturating_sub(1).min(16) as u32;
     let base_secs = config.base_retry_delay.as_secs();
     let max_secs = config.max_retry_delay.as_secs();
     let delay_secs = cmp::min(base_secs.saturating_mul(1u64 << shift), max_secs);
 
-    Ok(chrono::TimeDelta::seconds(delay_secs as i64))
+    // Mailboxes fail together, so spread their retries. Only ever sooner: a
+    // retry due just after a scan would wait for the next one.
+    let delay_ms = delay_secs as i64 * 1000;
+    chrono::TimeDelta::milliseconds(rand::rng().random_range(delay_ms * 4 / 5..=delay_ms))
 }
 
 pub struct MailboxTransportUnavailable;
@@ -949,6 +998,7 @@ impl MailboxTransport for Beta8MailboxTransport {
                 Ok(response) => response.into_inner(),
                 Err(status) => return Ok(map_tonic_status(status)),
             };
+            session.stream_opened_at.get_or_init(Instant::now);
 
             tracing::trace!(
                 service = "mailbox_worker",
@@ -2414,6 +2464,8 @@ mod tests {
             ActiveMailboxSession {
                 auth_version: 1,
                 cancellation_token: CancellationToken::new(),
+                claimed_at: Instant::now(),
+                stream_opened_at: Default::default(),
             },
         )]);
         let result = Ok((pubkey.clone(), Err(anyhow!("session failed"))));

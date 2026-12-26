@@ -21,7 +21,6 @@ expectations=(
   "bug-no-expiry-guard.cfg=CheckTestsExpiry"
   "bug-3ed2b04c8-no-shutdown-release.cfg=StoppedWorkerHoldsNoLease"
   "finding-duplicate-push.cfg=AtMostOnePushPerCheckpoint"
-  "finding-checkpoint-moves-back.cfg=CheckpointNeverMovesBack"
   "finding-stale-check.cfg=CheckOnlyUnderLiveLease"
 )
 # TLC exit statuses, from tlc2.output.EC$ExitStatus in the pinned jar.

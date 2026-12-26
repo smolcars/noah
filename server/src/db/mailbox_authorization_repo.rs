@@ -1,5 +1,5 @@
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 
 /// A payment counted in `daily_payment_counts`.
@@ -178,12 +178,16 @@ impl<'a> MailboxAuthorizationRepository<'a> {
         Ok(records)
     }
 
+    /// Skips the mailboxes in `listed`, those the worker still has a session
+    /// for. It would not start a second one, so claiming them would only hold
+    /// the lease with no session once the old one ends.
     pub async fn claim_runnable(
         &self,
         now: DateTime<Utc>,
         worker_id: &str,
         lease_expires_at: DateTime<Utc>,
         limit: i64,
+        listed: &[String],
     ) -> Result<Vec<ActiveMailboxAuthorization>> {
         let records = sqlx::query_as::<_, ActiveMailboxAuthorization>(
             "WITH candidates AS (
@@ -195,8 +199,9 @@ impl<'a> MailboxAuthorizationRepository<'a> {
                   AND ma.authorization_hex IS NOT NULL
                   AND ma.authorization_expires_at IS NOT NULL
                   AND ma.authorization_expires_at > $1
-                  AND (ma.next_retry_at IS NULL OR ma.next_retry_at <= $2)
+                  AND (ma.next_retry_at IS NULL OR ma.next_retry_at <= now())
                   AND (ma.lease_expires_at IS NULL OR ma.lease_expires_at <= $2)
+                  AND NOT (ma.pubkey = ANY($6))
                   AND u.status = 'active'
                 ORDER BY COALESCE(ma.last_connected_at, to_timestamp(0)) ASC, ma.updated_at ASC
                 LIMIT $4
@@ -222,6 +227,7 @@ impl<'a> MailboxAuthorizationRepository<'a> {
         .bind(worker_id)
         .bind(limit)
         .bind(lease_expires_at)
+        .bind(listed)
         .fetch_all(self.pool)
         .await?;
 
@@ -363,21 +369,23 @@ impl<'a> MailboxAuthorizationRepository<'a> {
         Ok(())
     }
 
+    /// The delay counts on the database's clock, as `claim_runnable` reads it.
     pub async fn mark_retry(
         &self,
         pubkey: &str,
-        next_retry_at: DateTime<Utc>,
+        retry_in: TimeDelta,
+        failure_count: i32,
         last_error: &str,
         auth_version: i64,
         worker_id: &str,
     ) -> Result<()> {
         sqlx::query(
             "UPDATE mailbox_authorizations
-             SET failure_count = failure_count + 1,
+             SET failure_count = $6,
                  last_error = $2,
                  lease_owner = NULL,
                  lease_expires_at = NULL,
-                 next_retry_at = $3,
+                 next_retry_at = now() + $3,
                  status = 'active',
                  updated_at = now()
              WHERE pubkey = $1
@@ -386,9 +394,10 @@ impl<'a> MailboxAuthorizationRepository<'a> {
         )
         .bind(pubkey)
         .bind(last_error)
-        .bind(next_retry_at)
+        .bind(retry_in)
         .bind(auth_version)
         .bind(worker_id)
+        .bind(failure_count)
         .execute(self.pool)
         .await?;
 
@@ -722,30 +731,6 @@ impl<'a> MailboxAuthorizationRepository<'a> {
              WHERE pubkey = $1",
         )
         .bind(pubkey)
-        .execute(self.pool)
-        .await?;
-
-        Ok(())
-    }
-
-    pub async fn release_claim(
-        &self,
-        pubkey: &str,
-        auth_version: i64,
-        worker_id: &str,
-    ) -> Result<()> {
-        sqlx::query(
-            "UPDATE mailbox_authorizations
-             SET lease_owner = NULL,
-                 lease_expires_at = NULL,
-                 updated_at = now()
-             WHERE pubkey = $1
-               AND auth_version = $2
-               AND lease_owner = $3",
-        )
-        .bind(pubkey)
-        .bind(auth_version)
-        .bind(worker_id)
         .execute(self.pool)
         .await?;
 
