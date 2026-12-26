@@ -648,7 +648,8 @@ mod expo_tickets {
     async fn request_stalls(stalled: &mut UnboundedReceiver<()>) {
         tokio::time::timeout(Duration::from_secs(5), stalled.recv())
             .await
-            .expect("no request reached Expo");
+            .expect("no request reached Expo")
+            .unwrap();
     }
 
     /// Lets Expo's time limit pass without waiting for it, then expects `send` to end.

@@ -8,7 +8,7 @@ use crate::{
         user_repo::UserRepository,
     },
     fiat_rates,
-    notification_coordinator::{NotificationCoordinator, NotificationRequest},
+    notification_coordinator::{NotificationCoordinator, NotificationRequest, for_each_user},
     push::NOTIFICATION_CONCURRENCY_LIMIT,
     s3_client::S3BackupClient,
     types::{
@@ -16,7 +16,7 @@ use crate::{
     },
 };
 use expo_push_notification_client::Priority;
-use futures_util::{StreamExt, TryStreamExt, stream};
+use futures_util::{StreamExt, stream};
 use tokio_cron_scheduler::{Job, JobScheduler};
 
 const STALE_PENDING_JOB_TIMEOUT_MINUTES: i64 = 60;
@@ -79,35 +79,33 @@ pub async fn send_heartbeat_notifications(app_state: AppState) -> anyhow::Result
 
     let coordinator = NotificationCoordinator::new(app_state.clone());
 
-    stream::iter(active_users)
-        .map(anyhow::Ok)
-        .try_for_each_concurrent(NOTIFICATION_CONCURRENCY_LIMIT, |pubkey| {
-            let heartbeat_repo = &heartbeat_repo;
-            let coordinator = &coordinator;
-            async move {
-                let notification_id = heartbeat_repo.create_notification(&pubkey).await?;
+    for_each_user(active_users, |pubkey| {
+        let heartbeat_repo = &heartbeat_repo;
+        let coordinator = &coordinator;
+        async move {
+            let notification_id = heartbeat_repo.create_notification(&pubkey).await?;
 
-                let notification_data = NotificationRequestData::Heartbeat(HeartbeatNotification {
-                    notification_id: notification_id.clone(),
-                });
+            let notification_data = NotificationRequestData::Heartbeat(HeartbeatNotification {
+                notification_id: notification_id.clone(),
+            });
 
-                let request = NotificationRequest {
-                    priority: Priority::High,
-                    data: notification_data,
-                    target_pubkey: Some(pubkey.clone()),
-                };
+            let request = NotificationRequest {
+                priority: Priority::High,
+                data: notification_data,
+                target_pubkey: Some(pubkey.clone()),
+            };
 
-                if let Err(e) = coordinator.send_notification(request).await {
-                    tracing::error!(job = "heartbeat", pubkey = %pubkey, error = %e, "notification failed");
-                    // Rollback the created notification record
-                    if let Err(delete_err) = heartbeat_repo.delete_notification(&notification_id).await {
-                        tracing::error!(job = "heartbeat", notification_id = %notification_id, error = %delete_err, "failed to delete orphaned notification");
-                    }
+            if let Err(e) = coordinator.send_notification(request).await {
+                tracing::error!(job = "heartbeat", pubkey = %pubkey, error = %e, "notification failed");
+                // Rollback the created notification record
+                if let Err(delete_err) = heartbeat_repo.delete_notification(&notification_id).await {
+                    tracing::error!(job = "heartbeat", notification_id = %notification_id, error = %delete_err, "failed to delete orphaned notification");
                 }
-                Ok(())
             }
-        })
-        .await?;
+            Ok(())
+        }
+    })
+    .await?;
 
     // Cleanup old notifications
     heartbeat_repo.cleanup_old_notifications().await?;
