@@ -800,10 +800,9 @@ mod expo_tickets {
     }
 
     #[tokio::test]
-    async fn a_stalled_expo_reply_ends_in_time_and_holds_up_nobody_else() {
+    async fn a_stalled_expo_reply_ends_in_time() {
         let (_, state, _guard) = setup_test_app().await;
         let (expo, mut stalled) = expo_stalling_on_the_dead_token().await;
-        // The stalled device is first in line.
         let dead = user_with_push_token(&state, 1, DEAD_TOKEN).await;
         let live = user_with_push_token(&state, 2, LIVE_TOKEN).await;
 
