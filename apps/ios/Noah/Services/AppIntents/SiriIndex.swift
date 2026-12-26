@@ -70,9 +70,10 @@ enum SiriIndex {
                 summary: AssistantReply.balance(sats: sats, fiat: context.fiat(sats), locale: context.locale))
     }
 
-    /// Activity's settled payments (Last payment's rule), newest first, from the last year.
+    /// Activity's settled payments (Last payment's rule), newest first, from the last year. The year counts from the start
+    /// of today, so the result holds all day (see `SiriIndexer.Source`).
     static func payments(_ history: [HistoryTransaction], context: Context) -> [Payment] {
-        let since = context.now.addingTimeInterval(-paymentWindow)
+        let since = Calendar.current.startOfDay(for: context.now).addingTimeInterval(-paymentWindow)
         let payments = settled(history).compactMap { row -> Payment? in
             guard let sats = row.shownAmount, let date = row.timestamp, date >= since else { return nil }
             let incoming = row.direction == "incoming"
@@ -227,6 +228,8 @@ actor SiriIndexer {
 
     /// The payments and recipients last built. That takes every row, so a new balance alone reuses them.
     private var built: (source: Source, rows: SiriIndex.Snapshot)?
+    /// The wallet read queries are waiting for. iOS can ask several at once as Noah launches; they share it.
+    private var reading: Task<WalletRead?, Never>?
     /// Updates read before the wallet was deleted are dropped.
     private var cleared = 0
     /// What this process put in the index.
@@ -289,6 +292,7 @@ actor SiriIndexer {
             indexer.balance = nil
             indexer.history = nil
             indexer.built = nil
+            indexer.reading = nil
             await indexer.removeAll()
         }
     }
@@ -297,8 +301,11 @@ actor SiriIndexer {
     func current() async -> SiriIndex.Snapshot {
         guard history == nil, enabled else { return published }
         // Read before queueing: a background pass holding the wallet may be waiting on the queue to index.
-        let read = await readWallet()
+        let task = reading ?? Task { await readWallet() }
+        reading = task
+        let read = await task.value
         await serial { indexer in
+            if indexer.reading == task { indexer.reading = nil }
             // Even if rows were handed over meanwhile: `apply` keeps them and takes only a newer balance.
             guard indexer.dependencies.setting.isOn() else { return }
             indexer.apply(read)

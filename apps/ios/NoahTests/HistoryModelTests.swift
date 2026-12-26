@@ -111,18 +111,24 @@ struct HistoryModelTests {
         }
     }
 
-    /// The first rows carry an estimated date; the exact one follows without another wallet read.
+    /// The first rows carry estimated dates; exact ones follow without another wallet read. Going offline in between
+    /// leaves the rest with the first tip, which still estimates them.
     @Test func siriIndexGetsTheExactDatesOnceTheyAreRead() async {
-        final class Indexed: @unchecked Sendable { var value: [Double?] = [] }
+        struct Offline: Error {}
+        final class Indexed: @unchecked Sendable { var dates: [[Double?]] = [], tips: [UInt32?] = [] }
         let indexed = Indexed(), block = Date(timeIntervalSince1970: 1_700_000_000)
-        let chain = HistoryTransaction(id: "onchain-wallet-aa", type: "Onchain", amount: 21_000, date: "1970-01-01T00:00:00.000Z",
-                                       direction: "incoming", source: "onchain-wallet", txid: "aa", hasConfirmation: true, confirmationHeight: 42)
-        var dependencies = dependencies([chain])
-        dependencies.blockTime = { _ in block }
-        dependencies.indexRows = { rows, _ in indexed.value.append(rows.first?.sortTimestamp) }
+        let chain = ["aa", "bb"].map { txid in
+            HistoryTransaction(id: "onchain-wallet-\(txid)", type: "Onchain", amount: 21_000, date: "1970-01-01T00:00:00.000Z",
+                               direction: "incoming", source: "onchain-wallet", txid: txid, hasConfirmation: true, confirmationHeight: 42)
+        }
+        var dependencies = dependencies(chain)
+        dependencies.chainTip = { if indexed.tips.isEmpty { 1000 } else { throw Offline() } }
+        dependencies.blockTime = { if $0 == "aa" { block } else { throw Offline() } }
+        dependencies.indexRows = { rows, tip in indexed.dates.append(rows.map(\.sortTimestamp)); indexed.tips.append(tip) }
         let model = HistoryModel(dependencies: dependencies)
         await model.refresh(); await model.awaitEnrichment()
-        #expect(indexed.value == [nil, 1_700_000_000_000])
+        #expect(indexed.dates == [[nil, nil], [1_700_000_000_000, nil]])
+        #expect(indexed.tips == [1000, 1000])
     }
 
     @Test func unavailableMarketDataDoesNotHidePayments() async {

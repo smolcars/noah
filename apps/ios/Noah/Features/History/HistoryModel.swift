@@ -179,9 +179,9 @@ final class HistoryModel {
             dependencies.rowsShown(transactions.count)
             // One worker bounds optional requests without holding up wallet observation.
             enrichment = Task {
-                await self.index(latest, generation: generation)
+                let tip = await self.index(latest, generation: generation)
                 await previous?.value
-                await self.enrich(latest, generation: generation)
+                await self.enrich(latest, tip: tip, generation: generation)
             }
         } catch {
             guard self.generation == generation, !Task.isCancelled else { return }
@@ -196,12 +196,13 @@ final class HistoryModel {
         }
     }
 
-    /// Siri's index gets this refresh's rows once the chain tip dates their confirmed on-chain payments.
-    private func index(_ rows: [HistoryTransaction], generation: UUID) async {
+    /// Siri's index gets this refresh's rows once the chain tip, returned, dates their confirmed on-chain payments.
+    private func index(_ rows: [HistoryTransaction], generation: UUID) async -> UInt32? {
         var tip: UInt32?
         if rows.contains(where: { $0.source == "onchain-wallet" }) { tip = try? await dependencies.chainTip() }
-        guard self.generation == generation else { return }
+        guard self.generation == generation else { return nil }
         dependencies.indexRows(rows, tip)
+        return tip
     }
 
     private func withCachedBlockTime(_ row: HistoryTransaction) -> HistoryTransaction {
@@ -215,7 +216,7 @@ final class HistoryModel {
     }
 
     /// Names recurring payments, then dates `rows`' confirmed on-chain transactions from their blocks, showing each as it arrives.
-    private func enrich(_ rows: [HistoryTransaction], generation: UUID) async {
+    private func enrich(_ rows: [HistoryTransaction], tip: UInt32?, generation: UUID) async {
         var latest = rows
         let links = await dependencies.recurring()
         guard !Task.isCancelled, self.generation == generation else { return }
@@ -238,8 +239,8 @@ final class HistoryModel {
             transactions = Self.unified(latest)
             dated = true
         }
-        // Siri's index got estimated dates for these.
-        if dated { await index(latest, generation: generation) }
+        // Siri's index got estimated dates for these. The same tip still dates any whose block couldn't be read.
+        if dated { dependencies.indexRows(latest, tip) }
     }
 
     /// A payment's price on its day, else today's; read as its detail opens. Nil without a date or any price.
