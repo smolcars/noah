@@ -216,17 +216,10 @@ class HistoryModel(private val dependencies: Dependencies) {
         // Days already read need no request, so a refusal never blanks them.
         val days = rows.distinctBy(HistoryTransaction::day).filter { it.priceKey(currency) !in prices && it.hasDay }.iterator()
         val read = mutableMapOf<String, Double>()
-        var reachable = true
-        withTimeoutOrNull(EXPORT_MILLIS) {
-            repeat(EXPORT_READS) {
-                launch {
-                    while (reachable && days.hasNext()) {
-                        val row = days.next()
-                        try { dayPrice(row, currency)?.let { read[row.day] = it } }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { reachable = false }
-                    }
-                }
+        // The first failure ends the other reads too, so none of them holds the export up.
+        optional {
+            withTimeoutOrNull(EXPORT_MILLIS) {
+                repeat(EXPORT_READS) { launch { for (row in days) dayPrice(row, currency)?.let { read[row.day] = it } } }
             }
         }
         return rows.map { it.copy(btcPrice = read[it.day] ?: prices[it.priceKey(currency)] ?: it.btcPrice) }

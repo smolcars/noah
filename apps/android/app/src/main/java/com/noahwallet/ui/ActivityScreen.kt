@@ -121,7 +121,7 @@ internal fun paymentDetail(app: AppModel, state: ActivityState, price: Double?, 
             val request = chainReads.begin(record.id, app.summary?.fingerprint)
             fun current() = chainReads.current(request, state.selected, app.summary?.fingerprint)
             if (ActivityRules.pricedThen(HomeRow.of(record, null), Date()))
-                scope.launch { history.price(record, currency)?.let { pastPrices[record.id] = it } }
+                scope.launch { history.price(record, currency)?.let { if (current()) pastPrices[record.id] = it } }
             scope.launch { readChain(app, record, { if (current()) tip = it }) { txid, height -> if (current()) confirmedAt[txid] = height } }
         },
     )
@@ -129,8 +129,8 @@ internal fun paymentDetail(app: AppModel, state: ActivityState, price: Double?, 
 }
 
 /**
- * The open payment's chain reads, which outlive its selection: only the newest request writes, and only while its
- * payment is still open in the wallet that asked, so a slow read for an earlier payment can't lower the tip.
+ * The open payment's price and chain reads, which outlive its selection: only the newest request writes, and only while
+ * its payment is still open in the wallet that asked, so a slow read can't lower the tip or replace a past price with today's.
  */
 internal class ChainReads {
     data class Request(val generation: Long, val id: String, val wallet: String?)

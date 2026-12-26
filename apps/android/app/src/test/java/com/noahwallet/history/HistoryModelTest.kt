@@ -131,7 +131,7 @@ class HistoryModelTest {
     @Test fun exportStopsReadingWhenRefusedAndStaysComplete() = runBlocking {
         var calls = 0; var current = 0
         val rows = days(365)
-        val model = HistoryModel(dependencies().copy(price = { _, _ -> if (++calls > 300) error("429") else { yield(); 100000.0 } },
+        val model = HistoryModel(dependencies().copy(price = { _, _ -> if (++calls > 300) error("429") else 100000.0 },
             currentPrice = { current++; 50000.0 }))
         val lines = HistoryCSV.content(model.priced(rows, "USD"), "USD").trim().lines().drop(1)
         assertEquals(365, lines.size)
@@ -139,6 +139,13 @@ class HistoryModelTest {
         assertTrue("$calls requests", calls <= 304)
         // Days not read stay blank, never today's price.
         assertEquals(0, current)
+    }
+    @Test fun aRefusalEndsTheReadsBesideIt() = runBlocking {
+        var calls = 0
+        val rows = days(10)
+        val model = HistoryModel(dependencies().copy(price = { _, _ -> if (++calls == 4) error("429") else awaitCancellation() }))
+        assertEquals(rows, withTimeout(2000) { model.priced(rows, "USD") })
+        assertEquals(4, calls)
     }
     /** Neither a day the server has no price for nor a refusal costs a day its known price, or gets today's. */
     @Test fun exportKeepsKnownPricesAndLeavesTheRestBlank() = runBlocking {

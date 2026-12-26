@@ -60,9 +60,12 @@ struct ActivityExportSheet: View {
 
     private var buttons: some View {
         HStack(spacing: 10) {
-            Button("Cancel", action: onClose)
-                .buttonStyle(HomePillStyle(prominent: false, height: 52, font: NoahTokens.Typography.button))
-                .frame(maxWidth: .infinity)
+            Button("Cancel") {
+                exporting?.cancel()
+                onClose()
+            }
+            .buttonStyle(HomePillStyle(prominent: false, height: 52, font: NoahTokens.Typography.button))
+            .frame(maxWidth: .infinity)
             Button(action: export) {
                 Text(working ? "Exporting…" : "Export").frame(maxWidth: .infinity)
             }
