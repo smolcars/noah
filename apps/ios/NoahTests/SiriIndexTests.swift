@@ -115,6 +115,32 @@ struct SiriIndexTests {
         #expect(await indexer.published.payments.map(\.id) == ["sent-sam", "sent-ark", "sent-sam-old"])
     }
 
+    /// A new balance alone reuses the payments and recipients built before, until something else they show changes.
+    @Test func aNewBalanceKeepsPaymentsInStepWithSchedulesLanguageAndTheDay() async {
+        let index = Recording(), context = RecurringExecutorTests.Locked(Self.context)
+        var dependencies = index.dependencies()
+        dependencies.context = { context.withLock { $0 } }
+        let indexer = SiriIndexer(dependencies: dependencies)
+        await indexer.update(balance: 1, history: Self.history).value
+        await indexer.update(balance: 2).value
+        #expect(index.upserts.last == .init(balance: SiriIndex.balance(2, context: Self.context)))
+        #expect(await indexer.published.recipients.count == 3)
+
+        context.withLock { $0.recurring = [] }
+        await indexer.update(balance: 3).value
+        #expect(await indexer.published.recipients.map(\.destination) == ["sam@noahwallet.com", Self.ark])
+
+        context.withLock { $0.locale = "es" }
+        await indexer.update(balance: 4).value
+        let spanish = context.withLock { $0 }
+        #expect(await indexer.published.payments == SiriIndex.payments(Self.history, context: spanish))
+
+        context.withLock { $0.now = Self.now.addingTimeInterval(SiriIndex.paymentWindow - 24 * 60 * 60) }
+        await indexer.update(balance: 5).value
+        #expect(await indexer.published.payments.map(\.id) == ["received"])
+        #expect(index.removed.last?.payments == ["sent-sam", "sent-ark", "sent-sam-old"])
+    }
+
     @Test func olderReadsNeverReplaceNewerOnes() async {
         let index = Recording()
         let indexer = SiriIndexer(dependencies: index.dependencies())

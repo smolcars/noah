@@ -17,6 +17,15 @@ struct WalletSummaryTests {
         }
     }
 
+    /// iOS asks for Siri's suggestions as Noah launches, while Home reads the wallet: neither turns the other away.
+    @Test(.timeLimit(.minutes(1))) func siriReadsAnOpenWalletBesideHome() async throws {
+        try await withOfflineWallet { session, _ in
+            let read = SiriIndexer.Dependencies.live(services: AppServices(variant: .regtest, session: session)).read
+            let balance = try await session.withOpenWallet { _ in try await read().balance }
+            #expect(balance == 0)
+        }
+    }
+
     private func withOfflineWallet(_ body: (WalletSession, WalletDataLocation) async throws -> Void) async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "summary-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }

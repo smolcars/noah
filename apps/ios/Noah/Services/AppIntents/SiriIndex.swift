@@ -215,6 +215,17 @@ actor SiriIndexer {
     private nonisolated let stamps = Mutex(0)
     private var balance: (sats: UInt64, stamp: Int)?
     private var history: (rows: [HistoryTransaction], stamp: Int)?
+    /// What the payments and recipients are built from, but for the day: `history`'s stamp and what `context` adds.
+    private struct Source: Equatable {
+        var history: Int
+        var locale: String
+        var ownDomain: String
+        var recurring: [String]
+        var zone: TimeZone
+    }
+
+    /// The payments and recipients last built. That takes every row, so a new balance alone reuses them.
+    private var built: (source: Source, rows: SiriIndex.Snapshot)?
     /// Updates read before the wallet was deleted are dropped.
     private var cleared = 0
     /// What this process put in the index.
@@ -276,6 +287,7 @@ actor SiriIndexer {
             indexer.cleared = stamp
             indexer.balance = nil
             indexer.history = nil
+            indexer.built = nil
             await indexer.removeAll()
         }
     }
@@ -338,8 +350,15 @@ actor SiriIndexer {
         var target = indexed
         if let balance { target.balance = SiriIndex.balance(balance.sats, context: context) }
         if let history {
-            target.payments = SiriIndex.payments(history.rows, context: context)
-            target.recipients = SiriIndex.recipients(history.rows, context: context)
+            let source = Source(history: history.stamp, locale: context.locale, ownDomain: context.ownDomain,
+                                recurring: context.recurring.flatMap { [$0.label, $0.destination] }, zone: .current)
+            let rows = built.flatMap { $0.source == source ? $0.rows : nil }
+                ?? .init(payments: SiriIndex.payments(history.rows, context: context),
+                         recipients: SiriIndex.recipients(history.rows, context: context))
+            built = (source, rows)
+            let since = context.now.addingTimeInterval(-SiriIndex.paymentWindow)
+            target.payments = rows.payments.filter { $0.date >= since }
+            target.recipients = rows.recipients
         }
         do {
             // A new process doesn't know what the last one indexed: replace each kind wholesale the first time.
@@ -411,10 +430,15 @@ extension SiriIndexer.Dependencies {
                     && !FileManager.default.fileExists(atPath: location.deletionMarker.path)
             },
             read: {
-                try await services.withBackgroundWallet {
-                    try await services.ensureWalletOpen()
+                let read: @Sendable () async throws -> (balance: UInt64, history: [HistoryTransaction]) = {
                     guard let summary = try await services.session.summary() else { throw AppServices.SeedUnavailable() }
                     return (summary.balance.totalSats, try await services.session.datedTransactionHistory())
+                }
+                // iOS asks as Noah launches: background access would turn away Home's own reads of the wallet it just opened.
+                if await services.session.isOpen { return try await read() }
+                return try await services.withBackgroundWallet {
+                    try await services.ensureWalletOpen()
+                    return try await read()
                 }
             },
             recipientsChanged: {
