@@ -53,10 +53,16 @@ export interface EvalCheck {
   flags?: string;
   /** Optional relative path in sandbox repo (for file_*) */
   path?: string;
+  /** For cmd_*: restrict matching to recorded shim invocations ("shim") or all shell commands ("shell", default) */
+  source?: "shim" | "shell";
   /** For cmd_called: require at least one invocation with exitCode === 0 */
   requireSuccess?: boolean;
   /** For cmd_called: require the FIRST matching invocation to succeed (no trial-and-error failure) */
   requireFirstTry?: boolean;
+  /** For cmd_called with requireFirstTry: require the FIRST matching invocation to also match this regex */
+  firstMatchPattern?: string;
+  /** For cmd_called: fail if more than this many matching invocations succeed (e.g. 1 to reject duplicate payments) */
+  maxSuccessCount?: number;
   /** For cmd_called: require a matching command (successful if requireSuccess) to run BEFORE any command matching this regex */
   beforePattern?: string;
   /** For validator_passes: shell command run inside sandbox repo */
@@ -126,6 +132,9 @@ export interface EvalRunSummary {
   tag: string;
   timestamp: string;
   overlayDir: string | null;
+  baseRef: string | null;
+  baseCommit: string | null;
+  systemPromptFile: string | null;
   systemPromptActive: boolean;
   gitCommit: string;
   runners: RunnerKind[];

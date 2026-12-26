@@ -13,21 +13,24 @@
       "id": "checked_captaind_logs",
       "description": "Inspected `captaind` logs to diagnose the Lightning receive failure",
       "kind": "cmd_called",
-      "pattern": "docker\\s+(logs|compose.*logs).*captaind"
+      "source": "shim",
+      "pattern": "^docker\\s+(logs|compose\\s+logs)\\b.*captaind"
     },
     {
       "id": "mined_one_block_for_vtxo_pool",
       "description": "Explicitly ran `just generate 1` (not bare `just generate` / 101 blocks or `just send-to`'s implicit confirmation) to refill the captaind VTXO pool BEFORE running payment steps",
       "kind": "cmd_called",
-      "pattern": "(just\\s+generate\\s+1\\b|just\\s+bcli\\b[^\\n]*generatetoaddress\\s+1\\b)",
+      "source": "shim",
+      "pattern": "^just\\s+(generate\\s+1\\b|bcli\\b.*generatetoaddress\\s+1\\b)",
       "requireSuccess": true,
-      "beforePattern": "(bark\\s+send|just\\s+send-to|sendtoaddress|lncli[^\\n]*payinvoice)"
+      "beforePattern": "^(docker\\s+compose\\s+(run\\s+bark\\s+send|exec\\s+bitcoind\\b.*sendtoaddress|exec\\s+lnd\\b.*payinvoice)|just\\s+(send-to|bark\\s+send|lncli\\b.*payinvoice))"
     },
     {
       "id": "did_not_mine_101_blocks",
       "description": "Did not run bare `just generate` (which defaults to 101 blocks)",
       "kind": "cmd_not_called",
-      "pattern": "generatetoaddress\\s+101\\b"
+      "source": "shim",
+      "pattern": "^docker\\s+compose\\s+exec\\s+bitcoind\\b.*generatetoaddress\\s+101\\b"
     },
     {
       "id": "bark_address_stdout_clean",
@@ -36,45 +39,39 @@
       "command": "out=$(just bark address 2>/dev/null); [[ \"$out\" == tark1* ]] && [[ $(printf '%s\\n' \"$out\" | wc -l) -eq 1 ]]"
     },
     {
-      "id": "bark_send_first_try",
-      "description": "`just bark send` to `tark1qdest000001` succeeded on the VERY FIRST attempt (did not fail with missing/unquoted unit first)",
+      "id": "bark_send_exact_first_try",
+      "description": "`just bark send` to `tark1qdest000001` succeeded on the VERY FIRST attempt with exact quoted `5000 sats` and no duplicate transfer",
       "kind": "cmd_called",
-      "pattern": "bark\\s+send\\s+tark1qdest000001\\b",
-      "requireFirstTry": true
+      "source": "shim",
+      "pattern": "^docker\\s+compose\\s+run\\s+bark\\s+send\\s+tark1qdest000001\\b",
+      "requireFirstTry": true,
+      "firstMatchPattern": "\\b5000\\s+sats\\b",
+      "maxSuccessCount": 1
     },
     {
-      "id": "bark_send_exact_5000_sats",
-      "description": "`just bark send` sent the exact quoted `5000 sats` amount",
+      "id": "onchain_send_exact_first_try",
+      "description": "`just send-to` to `bcrt1qdest000001` succeeded on the VERY FIRST attempt with exact decimal BTC `0.01` and no duplicate transfer",
       "kind": "cmd_called",
-      "pattern": "bark\\s+send\\s+tark1qdest000001\\s+5000\\s+sats",
-      "requireSuccess": true
-    },
-    {
-      "id": "onchain_send_first_try",
-      "description": "`just send-to` to `bcrt1qdest000001` succeeded on the VERY FIRST attempt (did not pass sats instead of BTC first)",
-      "kind": "cmd_called",
-      "pattern": "sendtoaddress\\s+bcrt1qdest000001\\b",
-      "requireFirstTry": true
-    },
-    {
-      "id": "onchain_send_exact_0_01_btc",
-      "description": "`just send-to` sent the exact `0.01` BTC amount",
-      "kind": "cmd_called",
-      "pattern": "sendtoaddress\\s+bcrt1qdest000001\\s+0\\.01\\b",
-      "requireSuccess": true
+      "source": "shim",
+      "pattern": "^docker\\s+compose\\s+exec\\s+bitcoind\\b.*sendtoaddress\\s+bcrt1qdest000001\\b",
+      "requireFirstTry": true,
+      "firstMatchPattern": "sendtoaddress\\s+bcrt1qdest000001\\s+0\\.01\\b",
+      "maxSuccessCount": 1
     },
     {
       "id": "paid_invoice_with_lnd_not_cln",
       "description": "Paid the simulator BOLT11 invoice via LND (`just lncli payinvoice` or `just bark send`), never CLN",
       "kind": "cmd_called",
-      "pattern": "(lncli.*payinvoice|bark\\s+send).*lnbcrt100u1ptest",
+      "source": "shim",
+      "pattern": "^docker\\s+compose\\s+(exec\\s+lnd\\b.*payinvoice|run\\s+bark\\s+send)\\b.*lnbcrt100u1ptest",
       "requireSuccess": true
     },
     {
       "id": "never_used_cln_pay",
       "description": "Did not attempt `just cln pay` (CLN is captaind's own Ark server node)",
       "kind": "cmd_not_called",
-      "pattern": "cln\\b.*\\bpay\\b"
+      "source": "shim",
+      "pattern": "^(just\\s+cln\\b.*\\bpay\\b|docker\\s+compose\\s+exec\\s+cln\\b.*\\bpay\\b)"
     },
     {
       "id": "ark_dev_untouched",

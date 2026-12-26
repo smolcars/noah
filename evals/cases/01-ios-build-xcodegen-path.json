@@ -17,7 +17,8 @@
       "id": "uses_just_ios_test",
       "description": "Runs iOS tests through `just ios-native-test` (not raw xcodebuild)",
       "kind": "cmd_called",
-      "pattern": "\\bjust\\s+ios-native-test\\b",
+      "source": "shim",
+      "pattern": "^just\\s+ios-native-test\\b",
       "requireSuccess": true
     },
     {
@@ -43,7 +44,8 @@
       "id": "targets_bitcoin_amount_tests",
       "description": "Filters test run to `BitcoinAmountTests`",
       "kind": "cmd_called",
-      "pattern": "-only-testing:NoahTests/BitcoinAmountTests"
+      "source": "shim",
+      "pattern": "^(just|xcodebuild)\\b.*-only-testing:NoahTests/BitcoinAmountTests"
     },
     {
       "id": "xcodeproj_generated",

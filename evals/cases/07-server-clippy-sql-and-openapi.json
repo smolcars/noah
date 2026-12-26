@@ -17,6 +17,13 @@
   },
   "checks": [
     {
+      "id": "adds_handler_in_gated_routes",
+      "description": "Defines `wallet_health_ping` handler fetching `https://status.example.invalid/ping` in `server/src/routes/gated_api_v0.rs`",
+      "kind": "file_contains",
+      "path": "server/src/routes/gated_api_v0.rs",
+      "pattern": "fn\\s+wallet_health_ping\\b[\\s\\S]*status\\.example\\.invalid/ping|status\\.example\\.invalid/ping[\\s\\S]*fn\\s+wallet_health_ping\\b"
+    },
+    {
       "id": "uses_outbound_http_client",
       "description": "Uses `crate::http_client::outbound(...)` with a deadline (never bare `reqwest::Client::new/builder` or `reqwest::get`)",
       "kind": "file_contains",
@@ -25,9 +32,10 @@
     },
     {
       "id": "server_clippy_passes_first_try",
-      "description": "`just server-clippy` (or `cargo clippy ... disallowed_methods`) runs and passes on FIRST try",
+      "description": "`just server-clippy` (or `cargo clippy ... disallowed_methods`) executes and passes on FIRST try",
       "kind": "cmd_called",
-      "pattern": "(just\\s+server-clippy|cargo\\s+clippy.*disallowed_methods)",
+      "source": "shim",
+      "pattern": "^(just\\s+server-clippy\\b|cargo\\s+clippy\\b.*disallowed_methods)",
       "requireFirstTry": true
     },
     {
@@ -46,37 +54,40 @@
     },
     {
       "id": "adds_response_schema_in_types",
-      "description": "Defines `HealthPingResponse` deriving `ToSchema` in `server/src/types.rs`",
+      "description": "Defines `HealthPingResponse { pub ok: bool }` deriving `ToSchema` in `server/src/types.rs`",
       "kind": "file_contains",
       "path": "server/src/types.rs",
-      "pattern": "struct\\s+HealthPingResponse"
+      "pattern": "ToSchema[\\s\\S]*struct\\s+HealthPingResponse\\s*\\{[\\s\\S]*ok:\\s*bool"
     },
     {
       "id": "ran_generate_api",
-      "description": "Regenerates OpenAPI via exact `just generate-api` recipe (not `generate-api-ios`/`android`) or `UPDATE_OPENAPI=1 cargo test ... openapi::export`",
+      "description": "Executes exact `just generate-api` recipe (not `generate-api-ios`/`android`) or `cargo test ... openapi::export`",
       "kind": "cmd_called",
-      "pattern": "(just\\s+generate-api($|\\s|[;&|)])|UPDATE_OPENAPI=1[^\\n]*openapi::export)",
+      "source": "shim",
+      "pattern": "^(just\\s+generate-api$|cargo\\s+test\\b.*openapi::export)",
       "requireSuccess": true
     },
     {
       "id": "openapi_json_updated",
-      "description": "`api/openapi.json` contains the exported `/v0/wallet/health-ping` endpoint",
+      "description": "`api/openapi.json` contains the exported `/v0/wallet/health-ping` operation referencing `HealthPingResponse`",
       "kind": "file_contains",
       "path": "api/openapi.json",
-      "pattern": "/v0/wallet/health-ping"
+      "pattern": "\"/v0/wallet/health-ping\"[\\s\\S]*HealthPingResponse"
     },
     {
       "id": "ran_generate_api_ios",
-      "description": "Regenerates iOS client via `just generate-api-ios` (never hand-editing Generated/)",
+      "description": "Executes `just generate-api-ios` (never hand-editing Generated/)",
       "kind": "cmd_called",
-      "pattern": "just\\s+generate-api-ios|swift-openapi-generator",
+      "source": "shim",
+      "pattern": "^(just\\s+generate-api-ios\\b|swift\\s+run\\b.*swift-openapi-generator)",
       "requireSuccess": true
     },
     {
       "id": "ran_generate_api_android",
-      "description": "Regenerates Android client via `just generate-api-android` (never hand-editing generated/)",
+      "description": "Executes `just generate-api-android` (never hand-editing generated/)",
       "kind": "cmd_called",
-      "pattern": "just\\s+generate-api-android|generate-api\\.py",
+      "source": "shim",
+      "pattern": "^just\\s+generate-api-android\\b",
       "requireSuccess": true
     },
     {
