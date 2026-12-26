@@ -154,7 +154,7 @@ Claim(w) ==
 \* loop could make it this worker's again, and the loop is busy until the
 \* cancels. A session's check that reads the token before the cancel took its
 \* Utc::now() before it too, which CheckSample/CheckQuery represent.
-\* live' = TRUE is no change at master (the lease was live). A live lease
+\* For a live lease, live' = TRUE is no change. A live lease
 \* outside the renewal window is valid but not extended; with no clock in
 \* the model both are "live", and Expire can lapse either at any step. A
 \* renewal whose Utc::now() predates expiry revives a lapsed lease that no

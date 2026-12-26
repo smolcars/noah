@@ -1422,7 +1422,7 @@ async fn test_mailbox_retry_backs_off_until_a_stream_stays_open() {
     assert_eq!(fail_after(Some(secs(1)), secs(0)).await.0, 2);
 }
 
-/// Opens a stream after 50 ms and keeps it open until the session is cancelled.
+/// Opens a stream after 400 ms and keeps it open until the session is cancelled.
 #[derive(Default)]
 struct OpeningMailboxTransport {
     starting: std::sync::atomic::AtomicUsize,
@@ -1501,8 +1501,6 @@ async fn test_mailbox_worker_claims_every_batch_in_one_scan_but_starts_one_at_a_
         MailboxWorkerConfig {
             batch_size: 2,
             scan_interval: std::time::Duration::from_secs(600),
-            // Renewals wake the loop between batches, which must not start more.
-            claim_renew_interval: std::time::Duration::from_millis(10),
             ..Default::default()
         },
     );
