@@ -219,10 +219,16 @@ struct BtcMapModelTests {
         #expect(model.cities.isEmpty)
         #expect(await model.submittedCity()?.name == "London")
 
-        // Typing on after pressing Search must not jump to the older search's city.
-        let submitted = Task { await model.submittedCity() }
-        await Task { model.updateQuery("lon") }.value // Next in line, so it runs while the search waits for the repository.
-        #expect(await submitted.value == nil)
+        // Typing on, choosing a place or leaving the map after pressing Search must not jump to that search's city.
+        let place = try #require(await model.repository.load().places.first)
+        for meanwhile in [{ model.updateQuery("lon") }, { model.select(place) }] {
+            let submitted = Task { await model.submittedCity() }
+            await Task { meanwhile() }.value // Next in line, so it runs while the search waits for the repository.
+            #expect(await submitted.value == nil)
+        }
+        let left = Task { await model.submittedCity() }
+        left.cancel()
+        #expect(await left.value == nil)
     }
 
     @Test func viewportSurvivesReopenAndDefaultIsNotPersisted() throws {

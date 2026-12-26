@@ -129,11 +129,12 @@ final class BtcMapModel {
         }
     }
 
-    /// The best city for a submitted search, which can come before `cities` has caught up with what was typed.
+    /// The best city for a submitted search, which can come before `cities` has caught up with what was typed. Nil if
+    /// meanwhile the search changed, the map moved to something chosen on it, or the map closed.
     func submittedCity() async -> CitySearchEntry? {
-        let submitted = query
+        let submitted = query, camera = cameraRevision
         let city = try? await repository.searchCities(submitted, bias: viewport.center).first
-        return query == submitted ? city : nil
+        return !Task.isCancelled && query == submitted && cameraRevision == camera ? city : nil
     }
 
     func select(_ place: BtcMapPlace) {
