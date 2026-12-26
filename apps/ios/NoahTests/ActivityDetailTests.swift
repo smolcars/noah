@@ -197,16 +197,16 @@ struct ActivityDetailTests {
         paid.sentTo = [.init(destination: ActivityMappingTests.amountlessInvoice, amount_sat: 1_000, paymentMethod: "invoice")]
         paid.amount = 1_000
         paid.effectiveBalanceSat = -2_080
-        paid.btcPrice = 100_000
         // 2,080 sats at the payment's own price, never attempt 1's 1,000.
-        #expect(ActivityDetail.fiat(paid, current: nil, currency: "USD", locale: english, now: now) == "$2.08 at the time")
+        #expect(ActivityDetail.fiat(paid, past: 100_000, current: nil, currency: "USD", locale: english, now: now) == "$2.08 at the time")
+        #expect(ActivityDetail.fiat(paid, past: nil, current: 90_000, currency: "USD", locale: english, now: now) == nil)
         paid.effectiveBalanceSat = nil
-        #expect(ActivityDetail.fiat(paid, current: 90_000, currency: "USD", locale: english, now: now) == nil)
+        #expect(ActivityDetail.fiat(paid, past: 100_000, current: 90_000, currency: "USD", locale: english, now: now) == nil)
         // Today's rows use the current price; failed ones show none.
         var today = Self.lightningSend()
         today.date = "2026-10-23T09:00:00.000Z"
-        #expect(ActivityDetail.fiat(today, current: 100_000, currency: "USD", locale: english, now: now) == "$4.84")
-        #expect(ActivityDetail.fiat(Self.lightningSend(status: "failed"), current: 100_000, currency: "USD", locale: english, now: now) == nil)
+        #expect(ActivityDetail.fiat(today, past: 90_000, current: 100_000, currency: "USD", locale: english, now: now) == "$4.84")
+        #expect(ActivityDetail.fiat(Self.lightningSend(status: "failed"), past: 100_000, current: 100_000, currency: "USD", locale: english, now: now) == nil)
     }
 
     @Test func theRailFollowsWhatBarkRecorded() {
@@ -348,7 +348,7 @@ struct ActivityDetailReadsTests {
         let a = Self.pending("movement-a", txid: slow), b = Self.pending("movement-b", txid: fast)
         // A's read is still out when B is selected.
         let first = Task { await reads.load(a, blockTxid: slow, currency: "USD", history: history) }
-        while reads.price(for: a.id) == nil { await Task.yield() }
+        while reads.price(for: a.id, currency: "USD") == nil { await Task.yield() }
         // Not cancelled: the record check alone keeps A's answer off B.
         await reads.load(b, blockTxid: fast, currency: "USD", history: history)
         #expect(reads.status(for: b.id) == .inMempool && reads.tip(for: b.id) == 120)
@@ -356,10 +356,43 @@ struct ActivityDetailReadsTests {
         gate.continuation.yield(.confirmed(100))
         await first.value
         #expect(reads.status(for: b.id) == .inMempool)
-        #expect(reads.status(for: a.id) == nil && reads.price(for: a.id) == nil)
+        #expect(reads.status(for: a.id) == nil && reads.price(for: a.id, currency: "USD") == nil)
         // Selecting another payment clears what was read for the last one.
         reads.select("movement-c")
-        #expect(reads.status(for: b.id) == nil && reads.price(for: "movement-c") == nil)
+        #expect(reads.status(for: b.id) == nil && reads.price(for: "movement-c", currency: "USD") == nil)
+    }
+
+    /// A past payment's price that comes late, after another was opened or the currency changed, shows for neither.
+    @Test func aLatePriceShowsOnlyForItsPaymentAndCurrency() async {
+        let slow = AsyncStream<Void>.makeStream()
+        func paid(_ id: String, _ date: String) -> HistoryTransaction {
+            var row = ActivityDetailTests.lightningSend()
+            row.id = id
+            row.date = date
+            return row
+        }
+        let a = paid("movement-a", "2026-07-15T12:00:00.000Z"), b = paid("movement-b", "2026-07-16T12:00:00.000Z")
+        let history = HistoryModel(dependencies: .init(
+            load: { [] }, sync: {}, changes: { AsyncThrowingStream { $0.finish() } }, blockTime: { _ in nil },
+            price: { timestamp, currency in
+                guard timestamp == 1_784_116_800 else { return 60_000 }
+                if currency == "USD" { for await _ in slow.stream { break } }
+                return currency == "USD" ? 50_000 : 45_000
+            }, currentPrice: { _ in Issue.record("today's price is never read for a past payment"); return 1 }))
+        let reads = ActivityDetailReads()
+        let first = Task { await reads.load(a, blockTxid: nil, currency: "USD", history: history) }
+        while reads.recordID != a.id { await Task.yield() }
+        // Nothing shows while it waits; A in euros, then B, are read meanwhile.
+        #expect(reads.past(for: a.id, currency: "USD") == nil && reads.price(for: a.id, currency: "USD") == nil)
+        await reads.load(a, blockTxid: nil, currency: "EUR", history: history)
+        #expect(reads.past(for: a.id, currency: "EUR") == 45_000 && reads.past(for: a.id, currency: "USD") == nil)
+        await reads.load(b, blockTxid: nil, currency: "USD", history: history)
+        slow.continuation.finish()
+        await first.value
+        #expect(reads.past(for: b.id, currency: "USD") == 60_000 && reads.past(for: a.id, currency: "USD") == nil)
+        // Its answer is kept all the same: A opens with it.
+        await reads.load(a, blockTxid: nil, currency: "USD", history: history)
+        #expect(reads.past(for: a.id, currency: "USD") == 50_000)
     }
 
     /// A cancelled read writes nothing even when the selection didn't change.
@@ -373,7 +406,7 @@ struct ActivityDetailReadsTests {
         let reads = ActivityDetailReads()
         let a = Self.pending("movement-a", txid: slow)
         let task = Task { await reads.load(a, blockTxid: slow, currency: "USD", history: history) }
-        while reads.price(for: a.id) == nil { await Task.yield() }
+        while reads.price(for: a.id, currency: "USD") == nil { await Task.yield() }
         task.cancel()
         gate.continuation.yield(.confirmed(100))
         await task.value

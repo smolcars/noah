@@ -5,6 +5,7 @@ import com.noahwallet.api.generated.client.V0HistoricalPriceClient
 import com.noahwallet.api.generated.client.V0PricesClient
 import com.noahwallet.api.generated.models.HistoricalFiatPricePayload
 import com.noahwallet.services.AppServices
+import com.noahwallet.services.server.ServerFailure
 import com.noahwallet.services.server.value
 import com.noahwallet.services.wallet.WalletConfiguration
 import com.noahwallet.services.wallet.WalletSession
@@ -24,7 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.yield
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -36,6 +37,7 @@ class HistoryModel(private val dependencies: Dependencies) {
     data class Dependencies(
         val load: suspend () -> List<HistoryTransaction>, val sync: suspend () -> Unit,
         val changes: () -> Flow<String>, val blockTime: suspend (String) -> Date?,
+        /** The price on a timestamp's UTC day: null when the server has none; throws when it can't be reached or limits us. */
         val price: suspend (Long, String) -> Double?, val currentPrice: suspend (String) -> Double? = { null },
         val warn: (String) -> Unit = {},
         /** Recurring payments the journal recorded as paid, to name the rows they made. */
@@ -81,8 +83,10 @@ class HistoryModel(private val dependencies: Dependencies) {
                             }
                         }
                     },
-                    price = { timestamp, currency -> V0HistoricalPriceClient(client)
-                        .historicalFiatPrice(HistoricalFiatPricePayload(currency, timestamp)).value().rate },
+                    price = { timestamp, currency ->
+                        try { V0HistoricalPriceClient(client).historicalFiatPrice(HistoricalFiatPricePayload(currency, timestamp)).value().rate }
+                        catch (failure: ServerFailure) { if (failure.status == 500) null else throw failure }
+                    },
                     currentPrice = { currency -> V0PricesClient(client).fiatPrices(JsonObject(emptyMap())).value().rates[currency] },
                     warn = warn, recurring = recurring, rowsShown = rowsShown,
                 )
@@ -97,7 +101,8 @@ class HistoryModel(private val dependencies: Dependencies) {
     var revision by mutableLongStateOf(0L); private set
     private data class BlockTime(val hash: String?, val date: String, val timestamp: Double)
     private val blockTimes = mutableMapOf<String, BlockTime>()
-    private val prices = linkedMapOf<String, Double>()
+    /** Finished days' prices, by currency and UTC day. */
+    private val prices = mutableMapOf<String, Double>()
     private var generation = 0L
     private var enrichment: Job? = null
     private val enrichmentLock = Mutex()
@@ -111,7 +116,7 @@ class HistoryModel(private val dependencies: Dependencies) {
 
     internal suspend fun awaitEnrichment() { enrichment?.join() }
 
-    suspend fun observe(currency: String) {
+    suspend fun observe() {
         try {
             do {
                 var resubscribe = false
@@ -122,18 +127,18 @@ class HistoryModel(private val dependencies: Dependencies) {
                         finally { events.close() }
                     }
                     try {
-                        refresh(currency)
+                        refresh()
                         for (reason in events) {
-                            refresh(currency)
+                            refresh()
                             if (reason == "resyncRequired") { resubscribe = true; break }
                         }
                     } finally { enrichment?.cancel(); collector.cancelAndJoin(); events.cancel() }
                 }
             } while (resubscribe && currentCoroutineContext().isActive)
             // A closed session ends its stream; clear stale history through the normal read path.
-            refresh(currency)
+            refresh()
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { refresh(currency) }
+        catch (_: Exception) { refresh() }
         finally { enrichment?.cancel() }
     }
 
@@ -141,7 +146,7 @@ class HistoryModel(private val dependencies: Dependencies) {
     catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
     private fun Double?.validRate() = this?.takeIf { it.isFinite() && it > 0 }
 
-    suspend fun refresh(currency: String, sync: Boolean = false) {
+    suspend fun refresh(sync: Boolean = false) {
         val request = ++generation
         enrichment?.cancel()
         isRefreshing = true
@@ -157,7 +162,7 @@ class HistoryModel(private val dependencies: Dependencies) {
             dependencies.rowsShown(transactions.size)
             // One worker bounds optional requests; it never blocks the wallet event consumer.
             enrichment = CoroutineScope(currentCoroutineContext()).launch {
-                enrichmentLock.withLock { enrich(latest, currency, request) }
+                enrichmentLock.withLock { enrich(latest, request) }
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: AppServices.WalletSuspended) { unavailable(request, "Your wallet is suspended. Resume it to view transactions.") }
@@ -181,62 +186,63 @@ class HistoryModel(private val dependencies: Dependencies) {
         return row.copy(date = cached.date, dateLabel = null, sortTimestamp = cached.timestamp)
     }
 
-    private suspend fun enrich(rows: List<HistoryTransaction>, currency: String, request: Long) {
-        val work = Enrichment(rows, currency, request)
-        for (index in work.latest.indices) {
-            currentCoroutineContext().ensureActive()
-            if (request != generation) return
-            val dated = work.dated(index, work.latest[index]) ?: return
-            val row = work.priced(dated) ?: return
-            currentCoroutineContext().ensureActive()
-            if (request != generation) return
-            work.store(index, row)
-            // Cached quotes never suspend: bound merge/sort work and let wallet events run.
-            if ((index + 1) % 32 == 0 || index == work.latest.lastIndex) work.publish()
-        }
-    }
-
-    /** One enrichment pass over [request]'s rows: block times for confirmed on-chain rows, then each row's price. */
-    private inner class Enrichment(rows: List<HistoryTransaction>, private val currency: String, private val request: Long) {
+    /** Dates [rows]' confirmed on-chain transactions from their blocks, showing each as it arrives. */
+    private suspend fun enrich(rows: List<HistoryTransaction>, request: Long) {
         val latest = rows.toMutableList()
-        private var dirty = false
-
-        fun store(index: Int, row: HistoryTransaction) { latest[index] = row; dirty = true }
-
-        suspend fun publish() {
-            currentCoroutineContext().ensureActive()
-            if (request != generation || !dirty) return
-            transactions = HistoryRules.unified(latest)
-            dirty = false
-            yield()
-        }
-
-        /** A confirmed on-chain [row] with its block's time; null once a newer request has taken over. */
-        suspend fun dated(index: Int, row: HistoryTransaction): HistoryTransaction? {
-            val txid = row.txid ?: return row
-            if (row.source != "onchain-wallet" || row.hasConfirmation != true || row.sortTimestamp != null) return row
-            publish()
+        for ((index, row) in rows.withIndex()) {
+            val txid = row.txid?.takeIf { row.source == "onchain-wallet" && row.hasConfirmation == true && row.sortTimestamp == null } ?: continue
             val time = optional { dependencies.blockTime(txid) }
             currentCoroutineContext().ensureActive()
-            if (request != generation) return null
-            if (time == null) return row
-            blockTimes[txid] = BlockTime(row.confirmationHash, HistoryRules.isoDate(time), time.time.toDouble())
-            return withCachedBlockTime(row).also { store(index, it) }
-        }
-
-        /** [row] with its price on its day (cached), else today's; null once a newer request has taken over. */
-        suspend fun priced(row: HistoryTransaction): HistoryTransaction? {
-            val date = row.timestamp
-            if (date == null || date.time <= 0) return row
-            val key = "$currency:${row.date.take(10)}"
-            // Publish completed rows before a cache miss can stall the single worker.
-            val price = prices[key] ?: run { publish(); optional { dependencies.price(date.time / 1000, currency) }.validRate() }
-            currentCoroutineContext().ensureActive()
-            if (request != generation) return null
-            if (price == null) { publish(); return row.copy(btcPrice = optional { dependencies.currentPrice(currency) }.validRate()) }
-            prices[key] = price
-            if (prices.size > 200) prices.remove(prices.keys.first())
-            return row.copy(btcPrice = price)
+            if (request != generation) return
+            if (time != null) {
+                blockTimes[txid] = BlockTime(row.confirmationHash, HistoryRules.isoDate(time), time.time.toDouble())
+                latest[index] = withCachedBlockTime(row)
+                transactions = HistoryRules.unified(latest)
+            }
         }
     }
+
+    /** [row]'s price on its day, else today's; read as its detail opens. Null without a date or any price. */
+    suspend fun price(row: HistoryTransaction, currency: String): Double? {
+        if (!row.hasDay) return null
+        return optional { dayPrice(row, currency) } ?: optional { dependencies.currentPrice(currency) }.validRate()
+    }
+
+    /**
+     * [rows] with their prices, for the CSV export; blank where the server has none. Once it can't be reached or
+     * limits us, or after a minute, the days still unread stay blank too, so an export always finishes.
+     */
+    suspend fun priced(rows: List<HistoryTransaction>, currency: String): List<HistoryTransaction> {
+        // Days already read need no request, so a refusal never blanks them.
+        val days = rows.distinctBy(HistoryTransaction::day).filter { it.priceKey(currency) !in prices && it.hasDay }.iterator()
+        val read = mutableMapOf<String, Double>()
+        // The first failure ends the other reads too, so none of them holds the export up.
+        optional {
+            withTimeoutOrNull(EXPORT_MILLIS) {
+                repeat(EXPORT_READS) { launch { for (row in days) dayPrice(row, currency)?.let { read[row.day] = it } } }
+            }
+        }
+        return rows.map { it.copy(btcPrice = read[it.day] ?: prices[it.priceKey(currency)] ?: it.btcPrice) }
+    }
+
+    /** The price on [row]'s day. Kept once that UTC day is over, when it no longer changes. */
+    private suspend fun dayPrice(row: HistoryTransaction, currency: String): Double? {
+        val seconds = (row.timestamp ?: return null).time / 1000
+        val key = row.priceKey(currency)
+        return prices[key] ?: dependencies.price(seconds, currency).validRate()?.also {
+            if (row.day < HistoryRules.isoDate(Date()).take(10)) prices[key] = it
+        }
+    }
+
+    private companion object {
+        /** An export's requests at once: OkHttp runs five per host, so one stays free for the rest of the app. */
+        const val EXPORT_READS = 4
+        const val EXPORT_MILLIS = 60_000L
+    }
 }
+
+/** The UTC day a payment's price is for. */
+private val HistoryTransaction.day get() = date.take(10)
+private fun HistoryTransaction.priceKey(currency: String) = "$currency:$day"
+/** Unconfirmed and undated on-chain rows hold 1970. */
+private val HistoryTransaction.hasDay get() = (timestamp?.time ?: 0) > 0

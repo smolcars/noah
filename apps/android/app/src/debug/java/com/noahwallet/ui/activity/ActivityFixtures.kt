@@ -157,7 +157,7 @@ object ActivityFixtures {
         records = records(state, now), loading = state == "loading", error = if (state == "error") "Your wallet isn't ready. Please try again." else null,
         refreshing = false, unit = BitcoinAmountUnit.bip177, locale = Locale.US, hidden = hidden, ownDomain = "noahwallet.io", variant = "regtest",
         currency = "USD", price = 112_000.0, newRows = newRows, tip = tip, confirmedAt = mapOf(signedTxid to tip), now = now,
-    ).let { ui -> ui.copy(records = ui.records.map { if (it.source == "ark" || it.hasConfirmation == true) it.copy(btcPrice = 110_500.0) else it }) }
+    ).let { ui -> ui.copy(pastPrices = ui.records.associate { it.id to 110_500.0 }) }
 }
 
 /**

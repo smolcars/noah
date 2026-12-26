@@ -469,7 +469,7 @@ private struct ActivityListPane: View {
             let first = ActivityList.groups(visible, now: Date()).first?.transactions.first?.id
             withAnimation(NoahTokens.Motion.travel(reduceMotion)) { scrollAnchor = first }
         }
-        await history.refresh(currency: app.preferredCurrency, sync: true)
+        await history.refresh(sync: true)
     }
 }
 

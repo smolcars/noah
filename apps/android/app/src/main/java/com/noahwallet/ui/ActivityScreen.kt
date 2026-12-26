@@ -19,6 +19,7 @@ import com.noahwallet.services.storage.PersistedWalletState
 import com.noahwallet.services.wallet.ChainStatus
 import com.noahwallet.services.wallet.WalletConfiguration
 import com.noahwallet.ui.activity.*
+import com.noahwallet.ui.home.HomeRow
 import com.noahwallet.ui.home.HomeToasts
 import com.noahwallet.ui.settings.SettingsDestination
 import kotlinx.coroutines.*
@@ -56,9 +57,9 @@ fun ActivityScreen(app: AppModel, onRepeatPayment: (RepeatPayment) -> Unit, onRe
     val ui = detailUi.copy(refreshing = refreshing, newRows = ActivityRules.newRows(history.transactions, seen))
     val actions = detailActions.copy(
         refresh = {
-            scope.launch { refreshing = true; try { history.refresh(app.preferredCurrency, true) } finally { refreshing = false }; app.syncInBackground() }
+            scope.launch { refreshing = true; try { history.refresh(sync = true) } finally { refreshing = false }; app.syncInBackground() }
         },
-        retry = { scope.launch { history.refresh(app.preferredCurrency) } },
+        retry = { scope.launch { history.refresh() } },
         receive = onReceive,
         export = { records -> exportCSV(app, context, records) },
         barHidden = barHidden,
@@ -90,12 +91,15 @@ internal fun paymentDetail(app: AppModel, state: ActivityState, price: Double?, 
     var tip by remember { mutableStateOf<Long?>(null) }
     val confirmedAt = remember { mutableStateMapOf<String, Long>() }
     val chainReads = remember { ChainReads() }
+    val currency = app.preferredCurrency.takeIf { it in FiatCurrency.supported } ?: "USD"
+    // Kept by payment and currency, so a slow answer only ever prices the payment it was asked for.
+    val pastPrices = remember(currency) { mutableStateMapOf<String, Double>() }
     val debug = remember { app.settings.persistedState<PersistedWalletState>(PersistedWalletState.key)?.isDebugModeEnabled == true }
     val ui = ActivityUi(
         records = history.transactions, loading = history.isLoading, error = history.error, refreshing = false, unit = app.amountUnit,
         locale = Locale.forLanguageTag(app.localeIdentifier), hidden = app.hidden,
         ownDomain = app.server.state.lightningAddress?.substringAfter('@', "")?.takeIf { it.isNotEmpty() }, variant = BuildConfig.APP_VARIANT,
-        currency = app.preferredCurrency.takeIf { it in FiatCurrency.supported } ?: "USD", price = price, tip = tip, confirmedAt = confirmedAt.toMap(),
+        currency = currency, price = price, pastPrices = pastPrices.toMap(), tip = tip, confirmedAt = confirmedAt.toMap(),
         chainNeeded = WalletConfiguration.base(BuildConfig.APP_VARIANT).roundTxRequiredConfirmations.toLong(), revision = history.revision, now = Date(),
         debug = debug,
     )
@@ -116,6 +120,8 @@ internal fun paymentDetail(app: AppModel, state: ActivityState, price: Double?, 
         shown = { record ->
             val request = chainReads.begin(record.id, app.summary?.fingerprint)
             fun current() = chainReads.current(request, state.selected, app.summary?.fingerprint)
+            if (ActivityRules.pricedThen(HomeRow.of(record, null), Date()))
+                scope.launch { history.price(record, currency)?.let { if (current()) pastPrices[record.id] = it } }
             scope.launch { readChain(app, record, { if (current()) tip = it }) { txid, height -> if (current()) confirmedAt[txid] = height } }
         },
     )
@@ -123,8 +129,8 @@ internal fun paymentDetail(app: AppModel, state: ActivityState, price: Double?, 
 }
 
 /**
- * The open payment's chain reads, which outlive its selection: only the newest request writes, and only while its
- * payment is still open in the wallet that asked, so a slow read for an earlier payment can't lower the tip.
+ * The open payment's price and chain reads, which outlive its selection: only the newest request writes, and only while
+ * its payment is still open in the wallet that asked, so a slow read can't lower the tip or replace a past price with today's.
  */
 internal class ChainReads {
     data class Request(val generation: Long, val id: String, val wallet: String?)
@@ -149,9 +155,10 @@ private suspend fun readChain(app: AppModel, record: HistoryTransaction, tip: (L
     } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
 }
 
-/** Today's export: the CSV in the app's export folder, its one-day cleanup and the system share sheet. Null on success. */
+/** Today's export: the CSV with each payment's price on its day, in the app's export folder, its one-day cleanup and the system share sheet. Null on success. */
 private suspend fun exportCSV(app: AppModel, context: android.content.Context, records: List<HistoryTransaction>): String? {
-    val csv = HistoryCSV.content(records, app.preferredCurrency)
+    val currency = app.preferredCurrency
+    val csv = HistoryCSV.content(app.history.priced(records, currency), currency)
     var export: File? = null
     var launched = false
     return try {

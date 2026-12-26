@@ -599,7 +599,7 @@ class AppModel(application: Application, val settings: SettingsStorage = Setting
      */
     suspend fun catchUpInForeground(pass: suspend () -> Unit) {
         refresh()
-        history.refresh(preferredCurrency)
+        history.refresh()
         pass()
         refresh()
     }

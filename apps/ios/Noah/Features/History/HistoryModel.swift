@@ -9,6 +9,7 @@ final class HistoryModel {
         var sync: @Sendable () async throws -> Void
         var changes: @Sendable () async throws -> AsyncThrowingStream<String, Error>
         var blockTime: @Sendable (String) async throws -> Date?
+        /// The price on a timestamp's UTC day: nil when the server has none; throws when it can't be reached or limits us.
         var price: @Sendable (Int64, String) async throws -> Double?
         var currentPrice: @Sendable (String) async throws -> Double? = { _ in nil }
         /// Settled recurring occurrences to join by movement ID or payment hash.
@@ -58,9 +59,9 @@ final class HistoryModel {
                     return status?.confirmed == true ? status?.block_time.map(Date.init(timeIntervalSince1970:)) : nil
                 },
                 price: { timestamp, currency in
-                    let response = try await client.historicalFiatPrice(body: .json(.init(currency: currency, timestamp: timestamp)))
-                        .ok.body.json
-                    return response.rate.isFinite && response.rate > 0 ? response.rate : nil
+                    do {
+                        return try await client.historicalFiatPrice(body: .json(.init(currency: currency, timestamp: timestamp))).ok.body.json.rate
+                    } catch where ServerFailure.status(of: error) == 500 { return nil }
                 },
                 currentPrice: { currency in
                     let response = try await client.fiatPrices(body: .json(.init())).ok.body.json
@@ -90,8 +91,8 @@ final class HistoryModel {
     private let dependencies: Dependencies
     private struct BlockTime { let hash: String?; let date: String; let timestamp: Double }
     private var blockTimes: [String: BlockTime] = [:]
+    /// Finished days' prices, by currency and UTC day.
     private var prices: [String: Double] = [:]
-    private var priceKeys: [String] = []
     private var generation = UUID()
     private var enrichment: Task<Void, Never>?
     /// The last recurring join, applied at once so rows don't flicker on each refresh.
@@ -130,23 +131,23 @@ final class HistoryModel {
 
     /// The view owns this task's lifetime. Subscribe before the initial read;
     /// the session's initial event covers commits that race with mounting.
-    func observe(currency: String) async {
+    func observe() async {
         defer { enrichment?.cancel() }
         do {
             var resubscribe = true
             while resubscribe && !Task.isCancelled {
                 resubscribe = false
                 let changes = try await dependencies.changes()
-                await refresh(currency: currency)
+                await refresh()
                 for try await reason in changes {
                     guard !Task.isCancelled else { return }
-                    await refresh(currency: currency)
+                    await refresh()
                     if reason == "resyncRequired" { resubscribe = true; break }
                 }
             }
         } catch {
             guard !Task.isCancelled else { return }
-            await refresh(currency: currency)
+            await refresh()
         }
     }
 
@@ -156,7 +157,7 @@ final class HistoryModel {
             .sorted(by: HistoryRules.precedes)
     }
 
-    func refresh(currency: String, sync: Bool = false) async {
+    func refresh(sync: Bool = false) async {
         let generation = UUID()
         self.generation = generation
         let previous = enrichment
@@ -180,7 +181,7 @@ final class HistoryModel {
             enrichment = Task {
                 await self.index(latest, generation: generation)
                 await previous?.value
-                await self.enrich(latest, currency: currency, generation: generation)
+                await self.enrich(latest, generation: generation)
             }
         } catch {
             guard self.generation == generation, !Task.isCancelled else { return }
@@ -213,62 +214,87 @@ final class HistoryModel {
         return dated
     }
 
-    private func enrich(_ rows: [HistoryTransaction], currency: String, generation: UUID) async {
+    /// Names recurring payments, then dates `rows`' confirmed on-chain transactions from their blocks, showing each as it arrives.
+    private func enrich(_ rows: [HistoryTransaction], generation: UUID) async {
         var latest = rows
-        var dirty = false
-        @MainActor func publish() async {
-            guard !Task.isCancelled, self.generation == generation, dirty else { return }
-            transactions = Self.unified(latest)
-            dirty = false
-            await Task.yield()
-        }
         let links = await dependencies.recurring()
         guard !Task.isCancelled, self.generation == generation else { return }
         if links != recurringLinks {
             recurringLinks = links
             latest = HistoryMapping.joinRecurring(latest.map { var row = $0; row.recurring = nil; return row }, links: links)
-            dirty = true
-            await publish()
+            transactions = Self.unified(latest)
         }
         for index in latest.indices {
-            if Task.isCancelled || self.generation != generation { return }
-            if latest[index].source == "onchain-wallet", latest[index].hasConfirmation == true,
-               latest[index].sortTimestamp == nil, let txid = latest[index].txid {
-                await publish()
-                let time = try? await dependencies.blockTime(txid)
-                guard !Task.isCancelled, self.generation == generation else { return }
-                if let time {
-                    dependencies.blockTimeRead(txid, time)
-                    blockTimes[txid] = BlockTime(hash: latest[index].confirmationHash, date: HistoryRules.isoDate(time),
-                                                 timestamp: time.timeIntervalSince1970 * 1000)
-                    latest[index] = withCachedBlockTime(latest[index])
-                    dirty = true
-                }
-            }
-            if let date = latest[index].timestamp, date.timeIntervalSince1970 > 0 {
-                let seconds = Int64(date.timeIntervalSince1970)
-                let key = "\(currency):\(latest[index].date.prefix(10))"
-                let price: Double?
-                if let cached = prices[key] { price = cached }
-                else { await publish(); price = try? await dependencies.price(seconds, currency) }
-                guard !Task.isCancelled, self.generation == generation else { return }
-                if let price, price.isFinite, price > 0 {
-                    if prices[key] == nil { priceKeys.append(key) }
-                    prices[key] = price
-                    if priceKeys.count > 200 { prices.removeValue(forKey: priceKeys.removeFirst()) }
-                    latest[index].btcPrice = price
-                } else {
-                    // Publish completed rows before a cache miss can stall the single worker.
-                    await publish()
-                    latest[index].btcPrice = try? await dependencies.currentPrice(currency)
-                }
-            }
+            guard latest[index].source == "onchain-wallet", latest[index].hasConfirmation == true,
+                  latest[index].sortTimestamp == nil, let txid = latest[index].txid else { continue }
+            let time = try? await dependencies.blockTime(txid)
             guard !Task.isCancelled, self.generation == generation else { return }
-            dirty = true
-            // Cached quotes never suspend: bound merge/sort work and let wallet events run.
-            if (index + 1).isMultiple(of: 32) || index == latest.indices.last { await publish() }
+            guard let time else { continue }
+            dependencies.blockTimeRead(txid, time)
+            blockTimes[txid] = BlockTime(hash: latest[index].confirmationHash, date: HistoryRules.isoDate(time),
+                                         timestamp: time.timeIntervalSince1970 * 1000)
+            latest[index] = withCachedBlockTime(latest[index])
+            transactions = Self.unified(latest)
         }
     }
+
+    /// A payment's price on its day, else today's; read as its detail opens. Nil without a date or any price.
+    func price(for row: HistoryTransaction, currency: String) async -> Double? {
+        guard row.hasDay else { return nil }
+        if let price = try? await dayPrice(row, currency: currency) { return price }
+        return try? await dependencies.currentPrice(currency)
+    }
+
+    /// `rows` with their prices, for the CSV export; blank where the server has none. Once it can't be reached or
+    /// limits us, or after `limit`, the days still unread stay blank too, so an export always finishes.
+    func priced(_ rows: [HistoryTransaction], currency: String, limit: Duration = .seconds(60)) async -> [HistoryTransaction] {
+        enum Read { case day(Substring, Double?), stop }
+        var seen: Set<Substring> = [], read: [Substring: Double] = [:]
+        // Days already read need no request, so a refusal never blanks them.
+        var days = rows.filter { seen.insert($0.day).inserted && prices[$0.priceKey(currency)] == nil && $0.hasDay }.makeIterator()
+        await withTaskGroup(of: Read.self) { group in
+            var reading = 0
+            func readNext() {
+                guard let row = days.next() else { return }
+                reading += 1
+                group.addTask {
+                    do { return .day(row.day, try await self.dayPrice(row, currency: currency)) } catch { return .stop }
+                }
+            }
+            group.addTask { try? await Task.sleep(for: limit); return .stop }
+            // Four at once, as on Android.
+            for _ in 0..<4 { readNext() }
+            while reading > 0, case .day(let day, let price)? = await group.next() {
+                reading -= 1
+                read[day] = price
+                readNext()
+            }
+            group.cancelAll()
+        }
+        return rows.map { row in
+            var row = row
+            row.btcPrice = read[row.day] ?? prices[row.priceKey(currency)] ?? row.btcPrice
+            return row
+        }
+    }
+
+    /// The price on a payment's day. Kept once that UTC day is over, when it no longer changes.
+    private func dayPrice(_ row: HistoryTransaction, currency: String) async throws -> Double? {
+        guard let date = row.timestamp else { return nil }
+        let key = row.priceKey(currency)
+        if let price = prices[key] { return price }
+        guard let price = try await dependencies.price(Int64(date.timeIntervalSince1970), currency), price.isFinite, price > 0 else { return nil }
+        if row.day < HistoryRules.isoDate(Date()).prefix(10) { prices[key] = price }
+        return price
+    }
+}
+
+private extension HistoryTransaction {
+    /// The UTC day a payment's price is for.
+    var day: Substring { date.prefix(10) }
+    func priceKey(_ currency: String) -> String { "\(currency):\(day)" }
+    /// Unconfirmed and undated on-chain rows hold 1970.
+    var hasDay: Bool { (timestamp?.timeIntervalSince1970 ?? 0) > 0 }
 }
 
 /// The fields of Esplora's `/tx/:txid` that date a confirmation.

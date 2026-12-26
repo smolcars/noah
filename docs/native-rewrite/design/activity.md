@@ -89,7 +89,7 @@ The user decided these on 2026-10-23:
   - the 60 pt avatar, with the row's ring or badge;
   - the big signed amount (Space Grotesk; struck through when failed or canceled);
   - one status line: Sent, Received, Moved to Ark, Renewed N coins, Arriving, Sending · …, Exiting, Failed · nothing left your wallet, Refunded · back in your wallet, Canceled · …;
-  - "$X at the time": the historical price for settled rows, the current price for today's and pending rows. The line is omitted when no price exists, and for failed and canceled rows. "Recorded" stays as the status line when the status is unknown.
+  - "$X at the time": the historical price for settled rows, the current price for today's and pending rows. A past payment's price is read as its detail opens; its line stays blank until then, or when no price exists. The line is omitted for failed and canceled rows, and for today's and pending rows without a price. "Recorded" stays as the status line when the status is unknown.
 - **Block row:** pending on-chain payments show Send's mempool-style block row (a dot waiting in "next", then "Confirmed in block N · 1 of 2"). The data comes from today's chain status only; no new polling.
 - **Rows,** in order, each only when it applies:
 

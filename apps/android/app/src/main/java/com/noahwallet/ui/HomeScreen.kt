@@ -82,7 +82,7 @@ fun HomeScreen(model: AppModel, onViewAll: () -> Unit,
         rounds = { showRounds = true },
         refresh = {
             scope.launch { refreshing = true
-                try { model.refresh(model.session::syncArk); model.history.refresh(model.preferredCurrency); refreshRevision++ } finally { refreshing = false }
+                try { model.refresh(model.session::syncArk); model.history.refresh(); refreshRevision++ } finally { refreshing = false }
                 model.syncInBackground() }
         },
     )
@@ -284,8 +284,8 @@ internal fun HomePaymentSheet(ui: ActivityUi, state: ActivityState, actions: Act
     val toasts = remember { HomeToasts() }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    // As in Activity: the block row reads the chain as the payment opens and on each history read.
-    LaunchedEffect(record, ui.revision) { actions.shown(record) }
+    // As in Activity: its price and the block row's chain are read as the payment opens and on each history read.
+    LaunchedEffect(record, ui.revision, ui.currency) { actions.shown(record) }
     // The detail's own colour edge to edge, as on iOS: dark mode's sheet grey would hide its soft circles.
     MaterialTheme(MaterialTheme.colorScheme.copy(surfaceContainerLow = LocalPalette.current.background)) {
         com.noahwallet.ui.onboarding.OnboardingSheet({ state.selected = null }, sheet, padded = false) {

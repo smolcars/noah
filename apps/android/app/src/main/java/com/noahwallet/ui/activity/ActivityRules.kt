@@ -135,6 +135,9 @@ object ActivityRules {
     }
     /** Failed, refunded and canceled amounts are struck through and have no value at the time. */
     fun struck(home: HomeRow) = home.failed || home.canceled
+    /** Settled and dated before today: its value is the one on its own day. Other payments show today's. */
+    fun pricedThen(home: HomeRow, now: Date) = !struck(home) && !home.pending && home.amount != null && home.date != null &&
+        HomeDays.day(home.date, now) != HomeDays.Day.Today
 
     /** Whether the detail's status line shows the same plain label as the row's title ("Received", "Sent", "Moved to Ark"). */
     fun sharesTitle(row: Row): Boolean {
