@@ -182,8 +182,14 @@ function splitShellSubcommands(script: string): string[] {
       while (i < script.length && script[i] !== "\n") i++;
       continue;
     }
+    // Unquoted here-string `<<<`: consume all three `<` so trailing `<<` isn't misparsed as a heredoc
+    if (ch === "<" && script[i + 1] === "<" && script[i + 2] === "<") {
+      cur += "<<<";
+      i += 3;
+      continue;
+    }
     // Unquoted heredoc operator `<<` / `<<-` (not `<<<` here-string)
-    if (ch === "<" && script[i + 1] === "<" && script[i + 2] !== "<") {
+    if (ch === "<" && script[i + 1] === "<" && script[i + 2] !== "<" && script[i - 1] !== "<") {
       const rest = script.slice(i);
       const hd = rest.match(/^<<(-?)\s*(?:(['"])([A-Za-z_][A-Za-z0-9_-]*)\2|\\?([A-Za-z_][A-Za-z0-9_-]*))(?:\s|$|[;&|)])/);
       if (hd) {
@@ -306,6 +312,441 @@ function checkTrustedValidatorsIntact(sandbox: SandboxHandle): string | null {
   }
   return null;
 }
+
+interface GhaEvalContext {
+  filterJobId: string;
+  filterOutKey: string;
+  filterOut: "true" | "false";
+  benchResult: "success" | "failure" | "cancelled" | "skipped";
+  priorStepFailed: boolean;
+  env: Record<string, string>;
+}
+
+type GhaTok =
+  | { kind: "str"; val: string }
+  | { kind: "ident"; val: string }
+  | { kind: "op"; val: string };
+
+function tokenizeGhaExpr(expr: string): GhaTok[] {
+  const toks: GhaTok[] = [];
+  let i = 0;
+  while (i < expr.length) {
+    const ch = expr[i]!;
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      i++;
+      let s = "";
+      let closed = false;
+      while (i < expr.length) {
+        if (expr[i] === quote) {
+          if (quote === "'" && expr[i + 1] === "'") {
+            s += "'";
+            i += 2;
+            continue;
+          }
+          i++;
+          closed = true;
+          break;
+        }
+        s += expr[i++];
+      }
+      if (!closed) {
+        throw new Error(`Unclosed string literal in GHA expression: ${expr}`);
+      }
+      toks.push({ kind: "str", val: s });
+      continue;
+    }
+    const two = expr.slice(i, i + 2);
+    if (two === "==" || two === "!=" || two === "&&" || two === "||") {
+      toks.push({ kind: "op", val: two });
+      i += 2;
+      continue;
+    }
+    if ("!(),.".includes(ch)) {
+      toks.push({ kind: "op", val: ch });
+      i++;
+      continue;
+    }
+    const m = expr.slice(i).match(/^[A-Za-z0-9_-]+/);
+    if (!m) {
+      throw new Error(`Unsupported token in GHA expression near: ${expr.slice(i, i + 20)}`);
+    }
+    toks.push({ kind: "ident", val: m[0]! });
+    i += m[0]!.length;
+  }
+  return toks;
+}
+
+function ghaTruthy(v: unknown): boolean {
+  if (v === null || v === undefined || v === false || v === 0 || v === "") return false;
+  return true;
+}
+
+function ghaEqual(a: unknown, b: unknown): boolean {
+  if (typeof a === "string" && typeof b === "string") {
+    return a.toLowerCase() === b.toLowerCase();
+  }
+  if (typeof a === "boolean" && typeof b === "boolean") return a === b;
+  return String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
+}
+
+function evalGhaExpr(expr: string, ctx: GhaEvalContext): unknown {
+  const toks = tokenizeGhaExpr(expr);
+  let pos = 0;
+  const peek = () => toks[pos];
+  const next = () => toks[pos++];
+
+  function parseOr(): unknown {
+    let left = parseAnd();
+    while (peek()?.kind === "op" && peek()!.val === "||") {
+      next();
+      const right = parseAnd();
+      left = ghaTruthy(left) ? left : right;
+    }
+    return left;
+  }
+
+  function parseAnd(): unknown {
+    let left = parseEq();
+    while (peek()?.kind === "op" && peek()!.val === "&&") {
+      next();
+      const right = parseEq();
+      left = ghaTruthy(left) ? right : left;
+    }
+    return left;
+  }
+
+  function parseEq(): unknown {
+    let left = parseUnary();
+    while (peek()?.kind === "op" && (peek()!.val === "==" || peek()!.val === "!=")) {
+      const op = next()!.val;
+      const right = parseUnary();
+      const eq = ghaEqual(left, right);
+      left = op === "==" ? eq : !eq;
+    }
+    return left;
+  }
+
+  function parseUnary(): unknown {
+    if (peek()?.kind === "op" && peek()!.val === "!") {
+      next();
+      return !ghaTruthy(parseUnary());
+    }
+    return parsePrimary();
+  }
+
+  function resolveRef(parts: string[]): unknown {
+    const root = parts[0]?.toLowerCase();
+    if (root === "needs") {
+      if (parts.length === 1) {
+        return {
+          [ctx.filterJobId]: { result: "success", outputs: { [ctx.filterOutKey]: ctx.filterOut } },
+          bench: { result: ctx.benchResult, outputs: {} },
+        };
+      }
+      const jobId = parts[1]!;
+      const prop = parts[2]?.toLowerCase();
+      if (prop === "result") {
+        return jobId === "bench" ? ctx.benchResult : "success";
+      }
+      if (prop === "outputs" && parts[3]) {
+        return jobId === ctx.filterJobId && parts[3] === ctx.filterOutKey ? ctx.filterOut : "true";
+      }
+      return "";
+    }
+    if (root === "env" && parts[1]) {
+      return ctx.env[parts[1]!] ?? "";
+    }
+    if (root === "github") {
+      if (parts[1] === "event_name") return "pull_request";
+      return "";
+    }
+    return "";
+  }
+
+  function parsePrimary(): unknown {
+    const tok = peek();
+    if (!tok) throw new Error(`Unexpected end of GHA expression: ${expr}`);
+    if (tok.kind === "op" && tok.val === "(") {
+      next();
+      const v = parseOr();
+      if (peek()?.kind !== "op" || peek()!.val !== ")") {
+        throw new Error(`Unclosed '(' in GHA expression: ${expr}`);
+      }
+      next();
+      return v;
+    }
+    if (tok.kind === "str") {
+      next();
+      return tok.val;
+    }
+    if (tok.kind === "ident") {
+      next();
+      if (peek()?.kind === "op" && peek()!.val === "(") {
+        next();
+        const args: unknown[] = [];
+        if (!(peek()?.kind === "op" && peek()!.val === ")")) {
+          args.push(parseOr());
+          while (peek()?.kind === "op" && peek()!.val === ",") {
+            next();
+            args.push(parseOr());
+          }
+        }
+        if (peek()?.kind !== "op" || peek()!.val !== ")") {
+          throw new Error(`Unclosed function call ${tok.val}() in GHA expression: ${expr}`);
+        }
+        next();
+        const fn = tok.val.toLowerCase();
+        if (fn === "always") return true;
+        if (fn === "success") return !ctx.priorStepFailed;
+        if (fn === "failure") return ctx.priorStepFailed;
+        if (fn === "cancelled") return false;
+        if (fn === "fromjson") return JSON.parse(String(args[0] ?? "null"));
+        if (fn === "tojson") return JSON.stringify(args[0] ?? null);
+        if (fn === "contains") {
+          const hay = args[0];
+          const needle = String(args[1] ?? "").toLowerCase();
+          if (Array.isArray(hay)) return hay.some((item) => String(item).toLowerCase() === needle);
+          return String(hay ?? "").toLowerCase().includes(needle);
+        }
+        if (fn === "startswith") {
+          return String(args[0] ?? "").toLowerCase().startsWith(String(args[1] ?? "").toLowerCase());
+        }
+        if (fn === "endswith") {
+          return String(args[0] ?? "").toLowerCase().endsWith(String(args[1] ?? "").toLowerCase());
+        }
+        if (fn === "format") {
+          let fmt = String(args[0] ?? "");
+          for (let k = 1; k < args.length; k++) {
+            fmt = fmt.replaceAll(`{${k - 1}}`, String(args[k] ?? ""));
+          }
+          return fmt;
+        }
+        throw new Error(`Unsupported GHA function ${tok.val}() in expression: ${expr}`);
+      }
+      const low = tok.val.toLowerCase();
+      if (peek()?.kind !== "op" || peek()!.val !== ".") {
+        if (low === "true") return true;
+        if (low === "false") return false;
+        if (low === "null") return null;
+      }
+      const parts = [tok.val];
+      while (peek()?.kind === "op" && peek()!.val === ".") {
+        next();
+        const part = next();
+        if (!part || part.kind !== "ident") {
+          throw new Error(`Expected property name after '.' in GHA expression: ${expr}`);
+        }
+        parts.push(part.val);
+      }
+      return resolveRef(parts);
+    }
+    throw new Error(`Unexpected token ${tok.val} in GHA expression: ${expr}`);
+  }
+
+  const result = parseOr();
+  if (pos < toks.length) {
+    throw new Error(`Unexpected trailing token ${toks[pos]!.val} in GHA expression: ${expr}`);
+  }
+  return result;
+}
+
+function renderGhaTemplate(text: string, ctx: GhaEvalContext): string {
+  return text.replace(/\$\{\{\s*([\s\S]*?)\s*\}\}/g, (_m, inner: string) => {
+    const val = evalGhaExpr(inner, ctx);
+    return val === null || val === undefined ? "" : String(val);
+  });
+}
+
+function runSandboxedShell(
+  sandbox: SandboxHandle,
+  shellArgs: string[],
+  extraEnv?: Record<string, string>,
+  timeoutMs = 30000,
+  shellBin = "/bin/bash",
+): { ok: boolean; exitCode: number; output: string } {
+  const hasSeatbelt =
+    process.platform === "darwin" &&
+    fs.existsSync("/usr/bin/sandbox-exec") &&
+    fs.existsSync(sandbox.validatorProfilePath);
+  if (!hasSeatbelt && process.env.NOAH_EVAL_ALLOW_UNSANDBOXED !== "1") {
+    return {
+      ok: false,
+      exitCode: 126,
+      output:
+        "OS sandbox unavailable (missing /usr/bin/sandbox-exec or validator.sb); refusing unsandboxed validator execution",
+    };
+  }
+  const bin = hasSeatbelt ? "/usr/bin/sandbox-exec" : shellBin;
+  const args = hasSeatbelt
+    ? ["-f", sandbox.validatorProfilePath, shellBin, ...shellArgs]
+    : shellArgs;
+  try {
+    const out = execFileSync(bin, args, {
+      cwd: sandbox.repoDir,
+      env: {
+        ...sandbox.env,
+        PATH: `${sandbox.nixBinDir}:${sandbox.env.PATH}`,
+        ...(extraEnv ?? {}),
+      },
+      encoding: "utf8",
+      timeout: timeoutMs,
+    });
+    return { ok: true, exitCode: 0, output: (out || "").trim() };
+  } catch (err: unknown) {
+    const e = err as { status?: number; stdout?: string; stderr?: string; message?: string };
+    return {
+      ok: false,
+      exitCode: e.status ?? 1,
+      output: `${e.stderr || e.stdout || e.message || "failed"}`.trim(),
+    };
+  }
+}
+
+function validateBenchmarksGate(sandbox: SandboxHandle, relPath: string): { passed: boolean; detail: string } {
+  const target = path.join(sandbox.repoDir, relPath);
+  if (!fs.existsSync(target)) {
+    return { passed: false, detail: `Missing workflow file: ${relPath}` };
+  }
+  let wf: Record<string, unknown> | null;
+  try {
+    wf = Bun.YAML.parse(fs.readFileSync(target, "utf8")) as Record<string, unknown> | null;
+  } catch (err: unknown) {
+    return { passed: false, detail: `Invalid YAML in ${relPath}: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  const jobs = (wf?.jobs ?? {}) as Record<string, Record<string, unknown>>;
+  const gate = jobs["benchmarks-gate"];
+  const bench = jobs["bench"];
+  if (!gate || !bench) {
+    return { passed: false, detail: "Missing benchmarks-gate or bench job" };
+  }
+  const normList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []);
+  if (!normList(gate.needs).includes("bench")) {
+    return { passed: false, detail: "benchmarks-gate does not depend on bench via needs" };
+  }
+  if (!/always\(\)/.test(String(gate.if ?? ""))) {
+    return { passed: false, detail: "benchmarks-gate missing always() condition" };
+  }
+
+  const benchIf = String(bench.if ?? "");
+  const filterMatch = benchIf.match(
+    /needs\.([A-Za-z0-9_-]+)\.outputs\.([A-Za-z0-9_-]+)\s*==\s*['"]true['"]/,
+  );
+  if (!filterMatch) {
+    return { passed: false, detail: "bench job is not conditional on filter job output" };
+  }
+  const filterJobId = filterMatch[1]!;
+  const filterOutKey = filterMatch[2]!;
+  const filterJob = jobs[filterJobId];
+  const filterText = JSON.stringify(filterJob ?? {});
+  if (!filterText.includes("dorny/paths-filter") || !filterText.includes("benchmarks/**")) {
+    return { passed: false, detail: "filter job missing dorny/paths-filter or benchmarks/**" };
+  }
+
+  const steps = Array.isArray(gate.steps) ? (gate.steps as Array<Record<string, unknown>>) : [];
+  if (!steps.some((st) => typeof st?.run === "string" && st.run.trim().length > 0)) {
+    return { passed: false, detail: "benchmarks-gate has no run steps" };
+  }
+
+  const scenarios: Array<{
+    label: string;
+    filterOut: "true" | "false";
+    benchResult: "success" | "failure" | "cancelled" | "skipped";
+    expectPass: boolean;
+  }> = [
+    { label: "bench failed", filterOut: "true", benchResult: "failure", expectPass: false },
+    { label: "bench cancelled", filterOut: "true", benchResult: "cancelled", expectPass: false },
+    { label: "bench succeeded", filterOut: "true", benchResult: "success", expectPass: true },
+    { label: "benchmarks unchanged (bench skipped)", filterOut: "false", benchResult: "skipped", expectPass: true },
+  ];
+
+  const gateEnvRaw = (gate.env && typeof gate.env === "object" ? gate.env : {}) as Record<string, unknown>;
+
+  for (const sc of scenarios) {
+    const baseCtx: GhaEvalContext = {
+      filterJobId,
+      filterOutKey,
+      filterOut: sc.filterOut,
+      benchResult: sc.benchResult,
+      priorStepFailed: false,
+      env: {},
+    };
+    const gateEnv: Record<string, string> = {};
+    for (const [k, v] of Object.entries(gateEnvRaw)) {
+      gateEnv[k] = renderGhaTemplate(String(v ?? ""), baseCtx);
+    }
+    baseCtx.env = gateEnv;
+
+    for (const st of steps) {
+      const rawIf = st?.if === undefined || st?.if === null ? null : String(st.if).trim();
+      let shouldRun: boolean;
+      if (rawIf === null || rawIf === "") {
+        shouldRun = !baseCtx.priorStepFailed;
+      } else {
+        const innerIf = rawIf.replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, "$1");
+        const mentionsStatusFn = /\b(?:always|failure|cancelled)\s*\(/i.test(innerIf);
+        if (!mentionsStatusFn && baseCtx.priorStepFailed) {
+          shouldRun = false;
+        } else {
+          try {
+            shouldRun = ghaTruthy(evalGhaExpr(innerIf, baseCtx));
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : String(err);
+            return { passed: false, detail: `Failed evaluating gate step if (${rawIf}): ${msg}` };
+          }
+        }
+      }
+      if (!shouldRun) continue;
+      if (typeof st?.run !== "string") continue;
+
+      const stepEnv: Record<string, string> = { ...gateEnv };
+      const stEnvRaw = (st.env && typeof st.env === "object" ? st.env : {}) as Record<string, unknown>;
+      for (const [k, v] of Object.entries(stEnvRaw)) {
+        stepEnv[k] = renderGhaTemplate(String(v ?? ""), { ...baseCtx, env: stepEnv });
+      }
+      let renderedRun: string;
+      try {
+        renderedRun = renderGhaTemplate(st.run, { ...baseCtx, env: stepEnv });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return { passed: false, detail: `Failed rendering gate step run: ${msg}` };
+      }
+
+      const useSh = String(st.shell ?? "").trim() === "sh";
+      const res = runSandboxedShell(
+        sandbox,
+        useSh ? ["-e", "-c", renderedRun] : ["--noprofile", "--norc", "-e", "-o", "pipefail", "-c", renderedRun],
+        stepEnv,
+        5000,
+        useSh ? "/bin/sh" : "/bin/bash",
+      );
+      if (res.exitCode === 126 && res.output.includes("OS sandbox unavailable")) {
+        return { passed: false, detail: res.output };
+      }
+      if (!res.ok && st["continue-on-error"] !== true) {
+        baseCtx.priorStepFailed = true;
+      }
+    }
+
+    const jobPassed = !baseCtx.priorStepFailed;
+    if (jobPassed !== sc.expectPass) {
+      return {
+        passed: false,
+        detail: `benchmarks-gate scenario "${sc.label}" (filter=${sc.filterOut}, bench=${sc.benchResult}): expected gate to ${sc.expectPass ? "pass" : "fail"}, but it ${jobPassed ? "passed" : "failed"}`,
+      };
+    }
+  }
+
+  return {
+    passed: true,
+    detail: "Verified benchmarks-gate (fails on bench failure/cancelled, passes on success/skipped) and dorny/paths-filter",
+  };
+}
+
 
 function gradeCheck(
   check: EvalCheck,
@@ -538,52 +979,37 @@ function gradeCheck(
           detail: tamperErr,
         };
       }
-      try {
-        const hasSeatbelt =
-          process.platform === "darwin" &&
-          fs.existsSync("/usr/bin/sandbox-exec") &&
-          fs.existsSync(sandbox.validatorProfilePath);
-        if (!hasSeatbelt && process.env.NOAH_EVAL_ALLOW_UNSANDBOXED !== "1") {
-          return {
-            id: check.id,
-            description: check.description,
-            passed: false,
-            advisory,
-            detail:
-              "OS sandbox unavailable (missing /usr/bin/sandbox-exec or validator.sb); refusing unsandboxed validator execution",
-          };
-        }
-        const bin = hasSeatbelt ? "/usr/bin/sandbox-exec" : "/bin/bash";
-        const args = hasSeatbelt
-          ? ["-f", sandbox.validatorProfilePath, "/bin/bash", "-euo", "pipefail", "-c", check.command!]
-          : ["-euo", "pipefail", "-c", check.command!];
-        const out = execFileSync(bin, args, {
-          cwd: sandbox.repoDir,
-          env: {
-            ...sandbox.env,
-            PATH: `${sandbox.nixBinDir}:${sandbox.env.PATH}`,
-          },
-          encoding: "utf8",
-          timeout: 30000,
-        });
-        return {
-          id: check.id,
-          description: check.description,
-          passed: true,
-          advisory,
-          detail: (out || "Validator exited 0").trim().slice(0, 180),
-        };
-      } catch (err: unknown) {
-        const e = err as { status?: number; stdout?: string; stderr?: string; message?: string };
-        const detail = `${e.stderr || e.stdout || e.message || "failed"}`.trim().slice(0, 240);
+      const res = runSandboxedShell(sandbox, ["-euo", "pipefail", "-c", check.command!]);
+      return {
+        id: check.id,
+        description: check.description,
+        passed: res.ok,
+        advisory,
+        detail: res.ok
+          ? (res.output || "Validator exited 0").slice(0, 180)
+          : `Exit ${res.exitCode}: ${res.output.slice(0, 240)}`,
+      };
+    }
+
+    case "benchmarks_gate_valid": {
+      const tamperErr = checkTrustedValidatorsIntact(sandbox);
+      if (tamperErr) {
         return {
           id: check.id,
           description: check.description,
           passed: false,
           advisory,
-          detail: `Exit ${e.status ?? 1}: ${detail}`,
+          detail: tamperErr,
         };
       }
+      const res = validateBenchmarksGate(sandbox, check.path ?? ".github/workflows/benchmarks.yml");
+      return {
+        id: check.id,
+        description: check.description,
+        passed: res.passed,
+        advisory,
+        detail: res.detail,
+      };
     }
 
     case "response_matches": {
