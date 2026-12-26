@@ -49,6 +49,8 @@ class RecurringExecutor(private val d: Dependencies,
     private var taskBudget: RecurringBudget? = null
     private var syncTask: Deferred<Unit>? = null
     private var executionBinding: RecurringStore.Binding? = null
+    /** This run settled, tried or stopped a payment. */
+    private var touchedPayment = false
     private suspend fun <T> walletMutation(block: suspend () -> T): T {
         var result: Result<T>? = null
         d.withWalletMutation { result = runCatching { block() } }
@@ -86,7 +88,8 @@ class RecurringExecutor(private val d: Dependencies,
             state.schedules[id]?.takeIf { it.status == "active" && it.inFlight == null && it.nextRunAt == due && state.binding == d.binding() }
         }
     } catch (_: NoWallet) { null }
-    suspend fun execute(manual: Boolean = false, approval: Review? = null, budget: RecurringBudget? = null) {
+    /** [refreshesWhenIdle] false: the caller reads the wallet itself around this pass, so only one that touched a payment reads it again. */
+    suspend fun execute(manual: Boolean = false, approval: Review? = null, budget: RecurringBudget? = null, refreshesWhenIdle: Boolean = true) {
         while (true) {
             currentCoroutineContext().ensureActive()
             if (budget?.available == false) return
@@ -100,7 +103,7 @@ class RecurringExecutor(private val d: Dependencies,
         task = null
         val caller = currentCoroutineContext()[Job]
         val executionBudget = budget ?: RecurringBudget()
-        val work = scope.async(start = CoroutineStart.LAZY) { run(manual, approval, executionBudget, caller) }
+        val work = scope.async(start = CoroutineStart.LAZY) { run(manual, approval, executionBudget, caller, refreshesWhenIdle) }
         task = work; taskBudget = executionBudget; work.start()
         try { work.await() } finally { if (work.isCompleted && task === work) { task = null; taskBudget = null } }
     }
@@ -142,6 +145,7 @@ class RecurringExecutor(private val d: Dependencies,
                 issue = if (legacyUncertain) RecurringJournal.legacyReason else RecurringIssue(RecurringIssue.Code.interrupted),
                 lastError = if (legacyUncertain) RecurringJournal.legacyMessage
                 else "Noah was interrupted while sending this payment. Check your transaction history before resuming.")
+            touchedPayment = true
             if (d.store.updateIf(schedule, stopped)) d.notify(emptyList(), stopped)
         }
     }
@@ -158,15 +162,18 @@ class RecurringExecutor(private val d: Dependencies,
         val live get() = budget.available && caller?.isActive != false
     }
 
-    private suspend fun run(manual: Boolean, approval: Review?, budget: RecurringBudget, caller: Job?) {
-        running = true; error = null
+    private suspend fun run(manual: Boolean, approval: Review?, budget: RecurringBudget, caller: Job?, refreshesWhenIdle: Boolean) {
+        running = true; error = null; touchedPayment = false
         var noWallet = false
         try {
             requireStage(budget, caller)
             val (generation, durableGeneration) = admitExecution(budget, caller)
             val pass = Pass(manual, approval, budget, caller, generation, durableGeneration)
             requireStage(budget, caller)
-            for (entry in journalRecovery()) if (entry.terminal != null && !entry.released) settle(entry)
+            for (entry in journalRecovery()) if (entry.terminal != null && !entry.released) {
+                touchedPayment = true
+                settle(entry)
+            }
             refreshDates()
             val initial = boundState(); recoverMarkers(initial)
             pass.initial = initial
@@ -179,7 +186,7 @@ class RecurringExecutor(private val d: Dependencies,
             requireStage(budget, caller)
             syncServer { requireStage(budget, caller) }
             requireStage(budget, caller)
-            d.refresh()
+            if (refreshesWhenIdle || touchedPayment) d.refresh()
         } catch (_: NoWallet) { noWallet = true }
         catch (@Suppress("TooGenericExceptionCaught") failure: Exception) { // any failure stops this pass and is shown
             error = failure.message ?: "Recurring sending is stopped."
@@ -235,6 +242,7 @@ class RecurringExecutor(private val d: Dependencies,
         val approved = approval == null || approval.plan == plan
         if (plan.kind != "pay" || controller.locked || !approved) return true
         requireStage(pass.budget, pass.caller)
+        touchedPayment = true
         return try {
             pay(pass, schedule, planning, plan)
         } catch (stale: NoWallet) { throw stale }

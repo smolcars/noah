@@ -32,6 +32,7 @@ extension RecurringExecutorTests {
         var fees: LightningSendFees?
         var feeFetches = 0
         var feeFetchFails = false
+        var refreshes = 0
         var notified: [RecurringPayment] = []
         var notificationHook: (@MainActor (RecurringPayment) async throws -> Void)?
         var reservation: (@MainActor (@escaping @MainActor @Sendable () async -> Void) async throws -> Void)?
@@ -112,8 +113,10 @@ extension RecurringExecutorTests {
                                              }, automationGeneration: { [settings] in settings.string(forKey: WalletLifecycle.automationStopKey) },
                                              zone: { [zone] in zone.withLock { $0 } }, now: { [clock] in clock.withLock { $0 } },
                                              sync: { [self] entries in try await sync(entries) },
-                                             notifications: { [self] schedules, result in await notification(schedules, result) }))
+                                             notifications: { [self] schedules, result in await notification(schedules, result) },
+                                             refresh: { [self] in await refreshed() }))
         }
+        func refreshed() { refreshes += 1 }
         func fetchFees() throws -> LightningSendFees? {
             feeFetches += 1
             if feeFetchFails { throw URLError(.notConnectedToInternet) }
