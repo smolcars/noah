@@ -189,7 +189,7 @@ class AppModel(application: Application, val settings: SettingsStorage = Setting
     var autoBoardSuccessBanner by mutableStateOf<Pair<Long, Long>?>(null)
     var scannedDestination by mutableStateOf<String?>(null)
     /** Send reviews and recurring approvals on screen ([ReviewOpen]); an OS link is rejected while any is open. */
-    val openReviews = mutableIntStateOf(0)
+    val openReviews = PaymentReviews.count
     /** Send preparing or showing a review on screen ([ReviewOpen]); widget routes keep the app on Send meanwhile. */
     val sendBusy = mutableIntStateOf(0)
     /** A recurring payment's approval on screen ([ReviewOpen]); widget routes move nothing meanwhile. */

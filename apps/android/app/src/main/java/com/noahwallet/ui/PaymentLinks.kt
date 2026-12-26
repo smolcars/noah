@@ -96,12 +96,15 @@ class PaymentLinks : ViewModel() {
         private val schemeRegex = Regex("^[A-Za-z][A-Za-z0-9+.-]*$")
         const val blockedMessage = "Finish the current payment before opening another payment request."
 
+        /** Settings' probe for Android's Always choice ([com.noahwallet.ui.settings.LightningLinks]): never a payment. */
+        const val defaultCheck = "lightning:noah-default-check"
+
         /**
          * Extracts the payment request from an OS deep link (`bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:`).
          * `noahwallet:` unwraps any payment request a payment processor hands over (with or without `//`, and with
          * `bitcoin:` restored when `noahwallet:` replaced it before `?`); an empty one just opens Noah.
          */
-        fun destination(raw: String): String? = when (schemeOf(raw)) {
+        fun destination(raw: String): String? = if (raw.equals(defaultCheck, ignoreCase = true)) null else when (schemeOf(raw)) {
             in paymentSchemes -> raw
             "noahwallet" -> unwrap(raw)
             else -> null
@@ -216,6 +219,12 @@ class PaymentLinks : ViewModel() {
             return if (schemeRegex.matches(head)) head.lowercase() else null
         }
     }
+}
+
+/** Reviews in either activity prevent a new payment link from replacing the current approval. */
+internal object PaymentReviews {
+    // Shared by the main window and the browser's payment sheet, just like SendRuntime's controller.
+    val count = androidx.compose.runtime.mutableIntStateOf(0)
 }
 
 /** Holds [count] up while [open]: a Send review or recurring approval that an OS link mustn't replace. */

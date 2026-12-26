@@ -25,6 +25,7 @@
   <string name="gt_a301e27dce0ce4cd">"Actual onchain fee"</string>
   <string name="gt_9fd728c66c9a256b">"Add"</string>
   <string name="gt_322c0e13ef4fa485">"Add a note"</string>
+  <string name="gt_6bb0c6b359378058">"Add a note (optional)"</string>
   <string name="gt_cbad6124846a30ad">"Add about %1$s on-chain first. Each exit transaction’s fee comes from there."</string>
   <string name="gt_b5ff9ca4a77d7d6e">"Add about %1$s on-chain. Noah sends the next transaction once it confirms."</string>
   <string name="gt_223e44268146e60d">"Add amount"</string>
@@ -99,6 +100,7 @@
   <string name="gt_859a013e803dbdc6">"Arrives in Ark"</string>
   <string name="gt_5dda9fcf2694981e">"Arriving"</string>
   <string name="gt_f5dbed41f4b30cda">"Ask Siri about your wallet while your device is unlocked. Siri never sends money."</string>
+  <string name="gt_3be0feca7417d031">"Ask each time"</string>
   <string name="gt_5303e6e0d269f4d7">"Ask for at least 1 sat."</string>
   <string name="gt_e3c03bb0dee641c5">"Asks for %1$s"</string>
   <string name="gt_c6dd438b37364cad">"Asks when you have %1$s or more"</string>
@@ -215,6 +217,7 @@
   <string name="gt_0dfe1d63c9d86896">"Checking"</string>
   <string name="gt_ec963ffc911b8401">"Checking…"</string>
   <string name="gt_c7f937836f5d82d5">"Choose"</string>
+  <string name="gt_c93de01239fc9322">"Choose Noah"</string>
   <string name="gt_8a0840da9df48f32">"Choose VTXOs"</string>
   <string name="gt_ec1ad72325f469f2">"Choose a balance with sufficient funds."</string>
   <string name="gt_3b5a71ad765370b3">"Choose balance"</string>
@@ -682,7 +685,9 @@
   <string name="gt_25e852ed4ac97085">"Lightning invoice · recipient not named"</string>
   <string name="gt_31312f51a5df40b4">"Lightning invoices can only be paid once. Use a Lightning address or offer"</string>
   <string name="gt_49ae83f26e5d0d93">"Lightning is still finding a route. You can leave this screen; Noah finishes it in the background."</string>
+  <string name="gt_edf7bca7650048cf">"Lightning links"</string>
   <string name="gt_ca7eb2b925786eb2">"Lightning offer"</string>
+  <string name="gt_3e0d707508995333">"Lightning payment"</string>
   <string name="gt_c848258d87407dc8">"Lightning receive canceled"</string>
   <string name="gt_adca3e632d35cb12">"Lightning receive failed"</string>
   <string name="gt_62fefa2f21d50836">"Lightning send"</string>
@@ -831,6 +836,7 @@
   <string name="gt_b5bdadc7e5c0579d">"Noah Balance"</string>
   <string name="gt_51bf7dd8c85b84da">"Noah Wallet Transaction Export"</string>
   <string name="gt_518f6fc1d2bea961">"Noah can receive and renew while closed."</string>
+  <string name="gt_164bf72cb37c093a">"Noah can\'t pay this request"</string>
   <string name="gt_966bc2f318542271">"Noah can\'t read its secure storage yet. Unlock your device to continue."</string>
   <string name="gt_072dd91b690ac073">"Noah can\'t reconstruct this schedule\'s earlier payment history. Cancel it and explicitly approve a new recurring payment."</string>
   <string name="gt_a0bdac1d74ff4bfc">"Noah can\'t safely read this schedule. Cancel it and explicitly approve a new recurring payment."</string>
@@ -859,6 +865,8 @@
   <string name="gt_2588c7db9f3fe277">"Noah is locked"</string>
   <string name="gt_f590e31a6eb944e2">"Noah is still finishing a backup. Try again in a moment."</string>
   <string name="gt_338e68cc4323f294">"Noah notifications"</string>
+  <string name="gt_5cf827c7ba630ca7">"Noah now opens Lightning links."</string>
+  <string name="gt_4d41cf85fede884e">"Noah opens Lightning links."</string>
   <string name="gt_08b28eee5b5a6d39">"Noah registers this wallet with the server again. Your wallet stays."</string>
   <string name="gt_66d83386e06a076e">"Noah renews VTXOs automatically"</string>
   <string name="gt_29775aae70149c47">"Noah restores your wallet from its backup. Without one, it can still recover your balance."</string>
@@ -877,6 +885,7 @@
     <item quantity="one">"Not in a block yet · %1$s block"</item>
     <item quantity="other">"Not in a block yet · %1$s blocks"</item>
   </plurals>
+  <string name="gt_a0e63d7c7125d29a">"Not now"</string>
   <string name="gt_ca374c23ed92ea82">"Not registered"</string>
   <string name="gt_5fe2851c6d173f8d">"Not required"</string>
   <string name="gt_22b3467c1ba90e48">"Not saved"</string>
@@ -928,10 +937,12 @@
     <item quantity="other">"One claim for %1$s exits: %2$s received after a %3$s fee."</item>
   </plurals>
   <string name="gt_d6e3df34a55bbeb3">"One last transaction. Its fee comes out of the amount."</string>
+  <string name="gt_7d9346b6ddeff765">"One more step"</string>
   <string name="gt_51795cf8f3fe4c84">"One transaction per block: about ten minutes each."</string>
   <string name="gt_4831cbdad7ad0bb6">"Only for urgent alerts about your wallet."</string>
   <string name="gt_1c307fc3ba1249c9">"Only the claim fee is deducted from these coins."</string>
   <string name="gt_4de503f8d4f0bcbc">"Only %1$s available"</string>
+  <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
   <string name="gt_70fddf8df1a561da">"Open Noah to check"</string>
   <string name="gt_e2abf2ae09785e85">"Open Noah to send %1$s to %2$s."</string>
   <string name="gt_f9d77f6cb2f252e8">"Open Profile"</string>
@@ -940,6 +951,7 @@
   <string name="gt_ca381c1e76e681b6">"Open settings"</string>
   <string name="gt_762a16c9c74f5e0f">"Open wallet"</string>
   <string name="gt_6be6caff13df7c0f">"Open your wallet before changing the endpoint."</string>
+  <string name="gt_3b4f3048f9224655">"Open %1$s settings"</string>
   <string name="gt_f4ce6b8f22a13fe1">"Open %1$s in browser"</string>
   <string name="gt_ad26ddf0111b8ddb">"Opening Send to %1$s."</string>
   <string name="gt_eddd11b9cb21269b">"Opening Send."</string>
@@ -973,6 +985,7 @@
   <string name="gt_0e451980296d716f">"Pay again anyway"</string>
   <string name="gt_9411da19987facec">"Pay someone"</string>
   <string name="gt_fbccc2394f7f77c6">"Pay with"</string>
+  <string name="gt_80784fde9347b16b">"Pay with Noah"</string>
   <string name="gt_046aa79048e8f8a5">"Paying over Lightning"</string>
   <string name="gt_fef5813efef1e50a">"Paying %1$s sat/vB · waiting for block %2$s"</string>
   <string name="gt_d9c9afd836811e5a">"Payment ID"</string>
@@ -1030,6 +1043,7 @@
   <string name="gt_661ff40a07e037bb">"Queued"</string>
   <string name="gt_9742e27403a66695">"Queued %1$s"</string>
   <string name="gt_ecf58b0c890a1c76">"Raw transaction"</string>
+  <string name="gt_08384d8c9112a503">"Reading payment request…"</string>
   <string name="gt_cb1838ea58a69336">"Reading this screen and estimating fees never broadcasts an exit."</string>
   <string name="gt_5fa7aac5375c5815">"Ready"</string>
   <string name="gt_f476330a673de0fa">"Ready to claim"</string>
@@ -1301,6 +1315,8 @@
   <string name="gt_28c83220eb3316b6">"System settings"</string>
   <string name="gt_c76e6790bc5b4018">"Taken"</string>
   <string name="gt_857736cb0056f6bc">"Takes a day or more"</string>
+  <string name="gt_13c1edbfc840aee0">"Tap Choose Noah again. At the top, next to Open with Noah, tap Always."</string>
+  <string name="gt_ffaa68b5b61ce242">"Tap Choose Noah, pick Noah from the list, then tap Always."</string>
   <string name="gt_c1b6ab607ede57be">"Tap to pay"</string>
   <string name="gt_acdd1e734125f341">"Telegram"</string>
   <string name="gt_be8494fb38fef6d7">"Test and save"</string>
@@ -1421,6 +1437,7 @@
   <string name="gt_9dcff98e275f0cb9">"Timeline"</string>
   <string name="gt_e12a2ce4d26b2017">"Timelock"</string>
   <string name="gt_f4b06ef6d3c81436">"To"</string>
+  <string name="gt_4269815cdfa2695d">"To use Noah, open %1$s\'s settings, tap Open by default, then Clear default preferences. Then come back here."</string>
   <string name="gt_2b065c7c9ce466e5">"Today"</string>
   <string name="gt_8e5d375aee547cf8">"Too small to exit · under %1$s"</string>
   <string name="gt_168d36c2d331807e">"Took"</string>
@@ -1685,6 +1702,7 @@
   <string name="gt_643409a7df643204">"%1$s · fees ~%2$s"</string>
   <string name="gt_ac5913769f9a4809">"%1$s · in Ark"</string>
   <string name="gt_59d264482aee8976">"%1$s · share of %2$s for %3$s exits"</string>
+  <string name="gt_d3435381a67cfade">"%1$s opens Lightning links"</string>
   <string name="gt_d8c81b717fe6d90e">"%1$s rate unavailable"</string>
   <string name="gt_d4f415cb72b11142">"%1$s · %2$s. Your other backups stay."</string>
   <string name="gt_d10a2288d770c6b9">"%1$s at %2$s"</string>

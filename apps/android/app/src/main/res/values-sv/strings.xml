@@ -25,6 +25,7 @@
   <string name="gt_a301e27dce0ce4cd">"Faktisk avgift på blockkedjan"</string>
   <string name="gt_9fd728c66c9a256b">"Lägg till"</string>
   <string name="gt_322c0e13ef4fa485">"Lägg till en anteckning"</string>
+  <string name="gt_6bb0c6b359378058">"Add a note (optional)"</string>
   <string name="gt_cbad6124846a30ad">"Lägg först till ungefär %1$s på blockkedjan. Avgiften för varje uttagstransaktion tas därifrån."</string>
   <string name="gt_b5ff9ca4a77d7d6e">"Lägg till ungefär %1$s på blockkedjan. Noah skickar nästa transaktion när den har bekräftats."</string>
   <string name="gt_223e44268146e60d">"Lägg till belopp"</string>
@@ -99,6 +100,7 @@
   <string name="gt_859a013e803dbdc6">"Kommer fram i Ark"</string>
   <string name="gt_5dda9fcf2694981e">"På väg"</string>
   <string name="gt_f5dbed41f4b30cda">"Fråga Siri om din plånbok när enheten är upplåst. Siri skickar aldrig pengar."</string>
+  <string name="gt_3be0feca7417d031">"Ask each time"</string>
   <string name="gt_5303e6e0d269f4d7">"Begär minst 1 sat."</string>
   <string name="gt_e3c03bb0dee641c5">"Begär %1$s"</string>
   <string name="gt_c6dd438b37364cad">"Frågar när du har %1$s eller mer"</string>
@@ -215,6 +217,7 @@
   <string name="gt_0dfe1d63c9d86896">"Kontrollerar"</string>
   <string name="gt_ec963ffc911b8401">"Kontrollerar…"</string>
   <string name="gt_c7f937836f5d82d5">"Välj"</string>
+  <string name="gt_c93de01239fc9322">"Choose Noah"</string>
   <string name="gt_8a0840da9df48f32">"Välj VTXO:er"</string>
   <string name="gt_ec1ad72325f469f2">"Välj ett saldo med tillräckliga medel."</string>
   <string name="gt_3b5a71ad765370b3">"Välj saldo"</string>
@@ -682,7 +685,9 @@
   <string name="gt_25e852ed4ac97085">"Lightning-faktura · mottagare inte angiven"</string>
   <string name="gt_31312f51a5df40b4">"Lightning-fakturor kan bara betalas en gång. Använd en Lightning-adress eller ett Lightning-erbjudande"</string>
   <string name="gt_49ae83f26e5d0d93">"Lightning letar fortfarande efter en väg. Du kan lämna skärmen; Noah gör klart det i bakgrunden."</string>
+  <string name="gt_edf7bca7650048cf">"Lightning links"</string>
   <string name="gt_ca7eb2b925786eb2">"Lightning-erbjudande"</string>
+  <string name="gt_3e0d707508995333">"Lightning payment"</string>
   <string name="gt_c848258d87407dc8">"Mottagning via Lightning avbruten"</string>
   <string name="gt_adca3e632d35cb12">"Mottagning via Lightning misslyckades"</string>
   <string name="gt_62fefa2f21d50836">"Sändning via Lightning"</string>
@@ -831,6 +836,7 @@
   <string name="gt_b5bdadc7e5c0579d">"Noah-saldo"</string>
   <string name="gt_51bf7dd8c85b84da">"Transaktionsexport från Noah-plånboken"</string>
   <string name="gt_518f6fc1d2bea961">"Noah kan ta emot och förnya även när appen är stängd."</string>
+  <string name="gt_164bf72cb37c093a">"Noah can\'t pay this request"</string>
   <string name="gt_966bc2f318542271">"Noah kan inte läsa sin säkra lagring ännu. Lås upp enheten för att fortsätta."</string>
   <string name="gt_072dd91b690ac073">"Noah kan inte återskapa schemats tidigare betalningshistorik. Avsluta schemat och godkänn uttryckligen en ny återkommande betalning."</string>
   <string name="gt_a0bdac1d74ff4bfc">"Noah kan inte läsa det här schemat på ett säkert sätt. Avbryt det och godkänn uttryckligen en ny återkommande betalning."</string>
@@ -859,6 +865,8 @@
   <string name="gt_2588c7db9f3fe277">"Noah är låst"</string>
   <string name="gt_f590e31a6eb944e2">"Noah håller fortfarande på att slutföra en säkerhetskopiering. Försök igen om en stund."</string>
   <string name="gt_338e68cc4323f294">"Aviseringar från Noah"</string>
+  <string name="gt_5cf827c7ba630ca7">"Noah now opens Lightning links."</string>
+  <string name="gt_4d41cf85fede884e">"Noah opens Lightning links."</string>
   <string name="gt_08b28eee5b5a6d39">"Noah registrerar plånboken hos servern igen. Din plånbok finns kvar."</string>
   <string name="gt_66d83386e06a076e">"Noah förnyar VTXO:er automatiskt"</string>
   <string name="gt_29775aae70149c47">"Noah återställer din plånbok från dess säkerhetskopia. Utan en kan Noah ändå återställa ditt saldo."</string>
@@ -877,6 +885,7 @@
     <item quantity="one">"Inte i ett block än · %1$s block"</item>
     <item quantity="other">"Inte i ett block än · %1$s block"</item>
   </plurals>
+  <string name="gt_a0e63d7c7125d29a">"Not now"</string>
   <string name="gt_ca374c23ed92ea82">"Inte registrerad"</string>
   <string name="gt_5fe2851c6d173f8d">"Krävs inte"</string>
   <string name="gt_22b3467c1ba90e48">"Inte sparat"</string>
@@ -928,10 +937,12 @@
     <item quantity="other">"Ett inlösen för %1$s uttag: %2$s mottaget efter en avgift på %3$s."</item>
   </plurals>
   <string name="gt_d6e3df34a55bbeb3">"En sista transaktion. Dess avgift dras från beloppet."</string>
+  <string name="gt_7d9346b6ddeff765">"One more step"</string>
   <string name="gt_51795cf8f3fe4c84">"En transaktion per block: ungefär tio minuter var."</string>
   <string name="gt_4831cbdad7ad0bb6">"Bara för brådskande varningar om din plånbok."</string>
   <string name="gt_1c307fc3ba1249c9">"Endast inlösenavgiften dras från dessa mynt."</string>
   <string name="gt_4de503f8d4f0bcbc">"Bara %1$s tillgängligt"</string>
+  <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
   <string name="gt_70fddf8df1a561da">"Öppna Noah för att se efter"</string>
   <string name="gt_e2abf2ae09785e85">"Öppna Noah för att skicka %1$s till %2$s."</string>
   <string name="gt_f9d77f6cb2f252e8">"Öppna profil"</string>
@@ -940,6 +951,7 @@
   <string name="gt_ca381c1e76e681b6">"Öppna inställningar"</string>
   <string name="gt_762a16c9c74f5e0f">"Öppna plånboken"</string>
   <string name="gt_6be6caff13df7c0f">"Öppna din plånbok innan du ändrar slutpunkten."</string>
+  <string name="gt_3b4f3048f9224655">"Open %1$s settings"</string>
   <string name="gt_f4ce6b8f22a13fe1">"Öppna %1$s i webbläsaren"</string>
   <string name="gt_ad26ddf0111b8ddb">"Öppnar Skicka till %1$s."</string>
   <string name="gt_eddd11b9cb21269b">"Öppnar Skicka."</string>
@@ -973,6 +985,7 @@
   <string name="gt_0e451980296d716f">"Betala igen ändå"</string>
   <string name="gt_9411da19987facec">"Betala någon"</string>
   <string name="gt_fbccc2394f7f77c6">"Betala med"</string>
+  <string name="gt_80784fde9347b16b">"Pay with Noah"</string>
   <string name="gt_046aa79048e8f8a5">"Betalar via Lightning"</string>
   <string name="gt_fef5813efef1e50a">"Betalar %1$s sat/vB · väntar på block %2$s"</string>
   <string name="gt_d9c9afd836811e5a">"Betalnings-ID"</string>
@@ -1030,6 +1043,7 @@
   <string name="gt_661ff40a07e037bb">"I kö"</string>
   <string name="gt_9742e27403a66695">"I kö i %1$s"</string>
   <string name="gt_ecf58b0c890a1c76">"Råtransaktion"</string>
+  <string name="gt_08384d8c9112a503">"Reading payment request…"</string>
   <string name="gt_cb1838ea58a69336">"Inget nöduttag sänds när du läser den här skärmen eller får avgifter uppskattade."</string>
   <string name="gt_5fa7aac5375c5815">"Klart"</string>
   <string name="gt_f476330a673de0fa">"Klar att lösa in"</string>
@@ -1301,6 +1315,8 @@
   <string name="gt_28c83220eb3316b6">"Systeminställningar"</string>
   <string name="gt_c76e6790bc5b4018">"Upptaget"</string>
   <string name="gt_857736cb0056f6bc">"Tar en dag eller mer"</string>
+  <string name="gt_13c1edbfc840aee0">"Tap Choose Noah again. At the top, next to Open with Noah, tap Always."</string>
+  <string name="gt_ffaa68b5b61ce242">"Tap Choose Noah, pick Noah from the list, then tap Always."</string>
   <string name="gt_c1b6ab607ede57be">"Blippa för att betala"</string>
   <string name="gt_acdd1e734125f341">"Telegram"</string>
   <string name="gt_be8494fb38fef6d7">"Testa och spara"</string>
@@ -1421,6 +1437,7 @@
   <string name="gt_9dcff98e275f0cb9">"Tidslinje"</string>
   <string name="gt_e12a2ce4d26b2017">"Tidslås"</string>
   <string name="gt_f4b06ef6d3c81436">"Till"</string>
+  <string name="gt_4269815cdfa2695d">"To use Noah, open %1$s\'s settings, tap Open by default, then Clear default preferences. Then come back here."</string>
   <string name="gt_2b065c7c9ce466e5">"I dag"</string>
   <string name="gt_8e5d375aee547cf8">"För litet för uttag · under %1$s"</string>
   <string name="gt_168d36c2d331807e">"Tog"</string>
@@ -1685,6 +1702,7 @@
   <string name="gt_643409a7df643204">"%1$s · avgifter ~%2$s"</string>
   <string name="gt_ac5913769f9a4809">"%1$s · i Ark"</string>
   <string name="gt_59d264482aee8976">"%1$s · andel av %2$s för %3$s nöduttag"</string>
+  <string name="gt_d3435381a67cfade">"%1$s opens Lightning links"</string>
   <string name="gt_d8c81b717fe6d90e">"Växelkurs för %1$s saknas"</string>
   <string name="gt_d4f415cb72b11142">"%1$s · %2$s. Dina andra säkerhetskopior finns kvar."</string>
   <string name="gt_d10a2288d770c6b9">"%1$s kl. %2$s"</string>
