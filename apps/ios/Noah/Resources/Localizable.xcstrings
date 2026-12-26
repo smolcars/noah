@@ -38569,6 +38569,42 @@
         }
       }
     },
+    "Remote push": {
+      "comment": "GT gt_2e98da897a506660; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote push"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Push remoto"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リモートプッシュ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원격 푸시"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fjärrpush"
+          }
+        }
+      }
+    },
     "Remove payment": {
       "comment": "GT gt_4e9ea48ffbfb99b0; arguments: none",
       "extractionState": "manual",

@@ -1091,6 +1091,7 @@
   <string name="gt_c5bb2e9f9899e92e">"Regtest"</string>
   <string name="gt_3da089232bf0c887">"RegtestウォレットはEsploraの代わりにBitcoin Coreを使用します。"</string>
   <string name="gt_addcab98b516c661">"RegtestのウォレットはBitcoin Coreを使います。"</string>
+  <string name="gt_2e98da897a506660">"リモートプッシュ"</string>
   <string name="gt_4e9ea48ffbfb99b0">"支払いを削除"</string>
   <string name="gt_ed14fa72453957ca">"スクリーンショットを削除"</string>
   <string name="gt_90c1689b0b74f032">"更新"</string>

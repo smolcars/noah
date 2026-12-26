@@ -1091,6 +1091,7 @@
   <string name="gt_c5bb2e9f9899e92e">"Regtest"</string>
   <string name="gt_3da089232bf0c887">"Regtest 지갑은 Esplora 대신 Bitcoin Core를 사용합니다."</string>
   <string name="gt_addcab98b516c661">"Regtest 지갑은 Bitcoin Core를 사용합니다."</string>
+  <string name="gt_2e98da897a506660">"원격 푸시"</string>
   <string name="gt_4e9ea48ffbfb99b0">"결제 삭제"</string>
   <string name="gt_ed14fa72453957ca">"화면 캡처 삭제"</string>
   <string name="gt_90c1689b0b74f032">"갱신"</string>

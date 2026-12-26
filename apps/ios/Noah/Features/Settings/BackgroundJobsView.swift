@@ -442,8 +442,9 @@ struct BackgroundJobsView: View {
     private func filterTitle(_ filter: BackgroundJobReport.Filter) -> String {
         switch filter {
         case .all: L10n.text("All", locale: language)
-        case .maintenance: L10n.text("Maintenance", locale: language)
+        case .remotePush: L10n.text("Remote push", locale: language)
         case .scheduled: L10n.text("Scheduled", locale: language)
+        case .maintenance: L10n.text("Maintenance", locale: language)
         case .backup: L10n.text("Backup", locale: language)
         case .heartbeat: L10n.text("Heartbeat", locale: language)
         case .lightning: L10n.text("Lightning", locale: language)
