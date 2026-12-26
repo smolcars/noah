@@ -101,12 +101,6 @@
                 <data android:scheme="lnurlp" />
                 <data android:scheme="noahwallet" />
             </intent-filter>
-            <!-- Text another app shares with Noah: the payment request in it takes a link's path (deep-links.md). -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
             <!-- Receive, Scan and Send on a long press of the icon; each flavor's res/xml/shortcuts.xml names its own package. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
@@ -140,6 +134,12 @@
                 <data android:scheme="lightning" />
                 <data android:scheme="LIGHTNING" tools:ignore="AppLinkUrlError" />
                 <data android:sspPattern=".*" />
+            </intent-filter>
+            <!-- Text another app shares with Noah: the payment request in it opens this sheet as a link does (deep-links.md). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
         <!-- Static shortcuts always clear the task; this passes their route on as a widget tap does, from a task of its own. -->
