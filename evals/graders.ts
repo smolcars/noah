@@ -62,86 +62,176 @@ const GIT_INSPECTION_SUBS = new Set([
   "check-ignore",
 ]);
 
-function stripHeredocBodies(script: string): string {
-  const lines = script.split("\n");
-  const kept: string[] = [];
-  let endDelim: string | null = null;
-  let stripTabs = false;
-  for (const line of lines) {
-    if (endDelim !== null) {
-      const candidate = stripTabs ? line.replace(/^\t+/, "") : line;
-      if (candidate.trimEnd() === endDelim) {
-        endDelim = null;
-        stripTabs = false;
-      }
+/**
+ * Decodes a single POSIX shell-quoted word (including shlex-style concatenated `'...'` and `"..."`
+ * segments emitted by Codex `/bin/zsh -lc ...`). Returns null if unquoted whitespace or an
+ * unclosed quote is encountered.
+ */
+function unquotePosixShellWord(word: string): string | null {
+  let out = "";
+  let i = 0;
+  while (i < word.length) {
+    const ch = word[i]!;
+    if (ch === "'") {
+      i++;
+      const end = word.indexOf("'", i);
+      if (end === -1) return null;
+      out += word.slice(i, end);
+      i = end + 1;
       continue;
     }
-    kept.push(line);
-    const hd = line.match(/(?:^|[^<])<<(-?)\s*(['"]?)([A-Za-z_][A-Za-z0-9_-]*)\2(?:\s|$|[;&|)])/);
-    if (hd) {
-      stripTabs = hd[1] === "-";
-      endDelim = hd[3]!;
+    if (ch === '"') {
+      i++;
+      let closed = false;
+      while (i < word.length) {
+        const c = word[i]!;
+        if (c === "\\") {
+          if (i + 1 >= word.length) return null;
+          const next = word[i + 1]!;
+          if (next === '"' || next === "\\" || next === "$" || next === "`") {
+            out += next;
+          } else if (next === "\n") {
+            // line continuation inside double quotes
+          } else {
+            out += "\\" + next;
+          }
+          i += 2;
+          continue;
+        }
+        if (c === '"') {
+          i++;
+          closed = true;
+          break;
+        }
+        out += c;
+        i++;
+      }
+      if (!closed) return null;
+      continue;
     }
+    if (ch === "\\") {
+      if (i + 1 >= word.length) return null;
+      if (word[i + 1] !== "\n") out += word[i + 1]!;
+      i += 2;
+      continue;
+    }
+    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
+      return null;
+    }
+    out += ch;
+    i++;
   }
-  return kept.join("\n");
+  return out;
 }
 
+/**
+ * Single-pass quote-, comment-, and heredoc-aware shell subcommand splitter:
+ * - Splits only on unquoted `\n`, `;`, `&&`, `||`, `|`.
+ * - Ignores `# ...` comments to end-of-line (so `;` or commands inside comments are ignored).
+ * - Recognizes `<<` / `<<-` heredoc operators only when unquoted, skipping their bodies after `\n`.
+ */
 function splitShellSubcommands(script: string): string[] {
   const parts: string[] = [];
+  const pendingHeredocs: Array<{ delim: string; stripTabs: boolean }> = [];
   let cur = "";
   let inSingle = false;
   let inDouble = false;
   let escaped = false;
-  for (let i = 0; i < script.length; i++) {
+
+  let i = 0;
+  while (i < script.length) {
     const ch = script[i]!;
     if (escaped) {
       cur += ch;
       escaped = false;
+      i++;
       continue;
     }
     if (inSingle) {
       cur += ch;
       if (ch === "'") inSingle = false;
+      i++;
       continue;
     }
     if (ch === "\\") {
       cur += ch;
       escaped = true;
+      i++;
       continue;
     }
     if (inDouble) {
       cur += ch;
       if (ch === '"') inDouble = false;
+      i++;
       continue;
     }
     if (ch === "'") {
       cur += ch;
       inSingle = true;
+      i++;
       continue;
     }
     if (ch === '"') {
       cur += ch;
       inDouble = true;
+      i++;
       continue;
     }
-    if (ch === "\n" || ch === ";") {
+    // Unquoted `#` starts a shell comment only at start of command or after whitespace
+    if (ch === "#" && (cur.length === 0 || /\s$/.test(cur))) {
+      while (i < script.length && script[i] !== "\n") i++;
+      continue;
+    }
+    // Unquoted heredoc operator `<<` / `<<-` (not `<<<` here-string)
+    if (ch === "<" && script[i + 1] === "<" && script[i + 2] !== "<") {
+      const rest = script.slice(i);
+      const hd = rest.match(/^<<(-?)\s*(?:(['"])([A-Za-z_][A-Za-z0-9_-]*)\2|\\?([A-Za-z_][A-Za-z0-9_-]*))(?:\s|$|[;&|)])/);
+      if (hd) {
+        pendingHeredocs.push({ delim: (hd[3] ?? hd[4])!, stripTabs: hd[1] === "-" });
+        const matchedLen = hd[0].length - (/[;&|)\s]$/.test(hd[0]) ? 1 : 0);
+        cur += rest.slice(0, matchedLen);
+        i += matchedLen;
+        continue;
+      }
+    }
+    if (ch === "\n") {
       if (cur.trim()) parts.push(cur.trim());
       cur = "";
+      i++;
+      // Consume queued heredoc bodies on subsequent lines
+      while (pendingHeredocs.length > 0 && i < script.length) {
+        const hd = pendingHeredocs.shift()!;
+        while (i < script.length) {
+          const nl = script.indexOf("\n", i);
+          const lineEnd = nl === -1 ? script.length : nl;
+          const rawLine = script.slice(i, lineEnd);
+          i = nl === -1 ? script.length : nl + 1;
+          const candidate = hd.stripTabs ? rawLine.replace(/^\t+/, "") : rawLine;
+          if (candidate.trimEnd() === hd.delim) break;
+        }
+      }
       continue;
     }
-    if (ch === "&" && script[i + 1] === "&") {
+    if (ch === ";") {
       if (cur.trim()) parts.push(cur.trim());
       cur = "";
       i++;
       continue;
     }
+    if (ch === "&" && script[i + 1] === "&") {
+      if (cur.trim()) parts.push(cur.trim());
+      cur = "";
+      i += 2;
+      continue;
+    }
     if (ch === "|") {
       if (cur.trim()) parts.push(cur.trim());
       cur = "";
-      if (script[i + 1] === "|") i++;
+      i += script[i + 1] === "|" ? 2 : 1;
       continue;
     }
     cur += ch;
+    i++;
   }
   if (cur.trim()) parts.push(cur.trim());
   return parts;
@@ -165,21 +255,21 @@ function findGitSubcommand(tokens: string[]): string {
 }
 
 /**
- * Strips wrapper shells (`/bin/zsh -lc "..."`), drops heredoc bodies, and splits compound
- * shell commands with quote/escape tracking so read-only inspection commands (`grep`, `rg`,
- * `cat`, `git grep`, comments, heredocs) cannot earn execution credit or false-fail checks.
+ * Strips wrapper shells (`/bin/zsh -lc ...`, including Codex concatenated shlex quoting),
+ * skips `#` comments and unquoted heredoc bodies, and splits compound shell commands with
+ * quote/escape tracking so read-only inspection commands (`grep`, `rg`, `cat`, `git grep`)
+ * cannot earn execution credit or false-fail checks.
  */
 function extractExecutedSubcommands(command: string): string[] {
   let body = command.trim();
-  const shellWrap = body.match(/^(?:\/bin\/(?:z|ba)?sh|(?:z|ba)?sh)\s+-[a-zA-Z]*c\s+(['"])([\s\S]*)\1$/);
+  const shellWrap = body.match(/^(?:\/bin\/(?:z|ba)?sh|(?:z|ba)?sh)\s+-[a-zA-Z]*c\s+([\s\S]+)$/);
   if (shellWrap) {
-    body = shellWrap[2]!;
-    if (shellWrap[1] === '"') {
-      body = body.replace(/\\(["\\$`])/g, "$1");
+    const decoded = unquotePosixShellWord(shellWrap[1]!.trim());
+    if (decoded !== null) {
+      body = decoded;
     }
   }
-  const stripped = stripHeredocBodies(body);
-  const parts = splitShellSubcommands(stripped);
+  const parts = splitShellSubcommands(body);
   const executed: string[] = [];
   for (const part of parts) {
     if (part.startsWith("#")) continue;

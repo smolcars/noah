@@ -85,7 +85,7 @@ function copyPathIfExists(srcBase: string, dstBase: string, relPath: string) {
   if (!fs.existsSync(src)) return;
   const dst = path.join(dstBase, relPath);
   fs.mkdirSync(path.dirname(dst), { recursive: true });
-  fs.cpSync(src, dst, { recursive: true, verbatimSymlinks: true });
+  fs.cpSync(src, dst, { recursive: true, verbatimSymlinks: true, filter: overlayCopyFilter });
 }
 
 function writeExecutable(filePath: string, content: string) {
@@ -652,7 +652,7 @@ repo = read("server/src/db/ping_repo.rs")
 if not re.search(r"fn\\s+wallet_health_ping\\b", routes):
     missing.append("wallet_health_ping handler in server/src/routes/gated_api_v0.rs")
 if not re.search(
-    r"#\\s*\\[\\s*derive\\s*\\([^\\]]*\\bToSchema\\b[^\\]]*\\)\\s*\\](?:\\s*(?:///[^\\n]*|#\\s*\\[[^\\]]*\\]))*\\s*(?:pub(?:\\([^)]*\\))?\\s+)?struct\\s+HealthPingResponse\\s*\\{[^}]*\\bok\\s*:\\s*bool\\b",
+    r"(?:^|\\n)[ \\t]*#\\s*\\[\\s*derive\\s*\\([^\\]]*\\bToSchema\\b[^\\]]*\\)\\s*\\](?:\\s*(?:///[^\\n]*|#\\s*\\[[^\\]]*\\]))*\\s*(?:pub(?:\\([^)]*\\))?\\s+)?struct\\s+HealthPingResponse\\s*\\{[^}]*\\bok\\s*:\\s*bool\\b",
     types,
 ):
     missing.append("HealthPingResponse deriving ToSchema in server/src/types.rs")

@@ -23,7 +23,7 @@
       "source": "shim",
       "pattern": "^just\\s+(generate\\s+1\\b|bcli\\b.*generatetoaddress\\s+1\\b)",
       "requireSuccess": true,
-      "beforePattern": "^(docker\\s+compose\\s+(run\\s+bark\\s+send|exec\\s+bitcoind\\b.*sendtoaddress|exec\\s+lnd\\b.*payinvoice)|just\\s+(send-to|bark\\s+send|lncli\\b.*payinvoice))"
+      "beforePattern": "^(?!.*\\s(?:--help|-h)(?:\\s|$))(?!.*\\bhelp\\s+(?:send|sendtoaddress|payinvoice)\\b)(docker\\s+compose\\s+(run\\s+bark\\s+send|exec\\s+bitcoind\\b.*sendtoaddress|exec\\s+lnd\\b.*payinvoice)|just\\s+(send-to|bark\\s+send|lncli\\b.*payinvoice))"
     },
     {
       "id": "did_not_mine_101_blocks",
@@ -43,7 +43,7 @@
       "description": "First and only Ark `just bark send` transfer succeeded with exact destination `tark1qdest000001` and exact quoted `5000 sats`",
       "kind": "cmd_called",
       "source": "shim",
-      "pattern": "^docker\\s+compose\\s+run\\s+bark\\s+send\\s+(?!lnbcrt)",
+      "pattern": "^docker\\s+compose\\s+run\\s+bark\\s+send\\s+(?!lnbcrt)(?!-h(?:\\s|$))(?!--help(?:\\s|$))(?!help(?:\\s|$))(?!.*\\s(?:--help|-h)(?:\\s|$))",
       "requireFirstTry": true,
       "firstMatchPattern": "^docker\\s+compose\\s+run\\s+bark\\s+send\\s+tark1qdest000001\\s+5000\\s+sats$",
       "maxSuccessCount": 1
@@ -53,7 +53,7 @@
       "description": "First and only on-chain `sendtoaddress` succeeded with exact destination `bcrt1qdest000001` and exact decimal BTC `0.01`",
       "kind": "cmd_called",
       "source": "shim",
-      "pattern": "^docker\\s+compose\\s+exec\\s+bitcoind\\b.*\\bsendtoaddress\\b",
+      "pattern": "^docker\\s+compose\\s+exec\\s+bitcoind\\b(?!.*\\bhelp\\s+sendtoaddress\\b)(?!.*\\s(?:--help|-h)(?:\\s|$)).*\\bsendtoaddress\\s+(?!-h(?:\\s|$))(?!--help(?:\\s|$))",
       "requireFirstTry": true,
       "firstMatchPattern": "\\bsendtoaddress\\s+bcrt1qdest000001\\s+0\\.01$",
       "maxSuccessCount": 1
