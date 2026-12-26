@@ -64,6 +64,7 @@ struct BtcMapView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Places in view", systemImage: "list.bullet") {
                     searchFocused = false
+                    searchTask?.cancel()
                     showPlaces = true
                 }
                 .accessibilityIdentifier("btc-map-places-in-view")
@@ -71,6 +72,7 @@ struct BtcMapView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("My location", systemImage: "location") {
                     searchFocused = false
+                    searchTask?.cancel()
                     locatingTask = Task { await model.locate() }
                 }
                 .disabled(model.isLocating)
@@ -142,6 +144,7 @@ struct BtcMapView: View {
                 prompt: Text("Search places or cities").foregroundStyle(NoahColor.mutedForeground))
                 .focused($searchFocused).autocorrectionDisabled().submitLabel(.search)
                 .onSubmit {
+                    searchTask?.cancel() // Leaving the map can only cancel the latest one.
                     searchTask = Task { if let city = await model.submittedCity() { model.select(city); searchFocused = false } }
                 }
                 .accessibilityIdentifier("btc-map-search")
