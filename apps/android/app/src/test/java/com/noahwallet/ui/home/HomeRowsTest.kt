@@ -101,23 +101,21 @@ class HomeRowsTest {
         assertEquals(3, groups.size)
     }
 
-    @Test fun homesDayChangesOnlyAtMidnightOrWithTheTimeZone() {
+    @Test fun aRedrawKeepsItsGroupsUntilMidnightOrATimeZoneChange() {
         val before = TimeZone.getDefault()
         try {
-            TimeZone.setDefault(TimeZone.getTimeZone("Europe/Stockholm"))
-            fun at(day: Int, hour: Int, minute: Int) = Calendar.getInstance().apply { clear(); set(2026, Calendar.OCTOBER, day, hour, minute) }.time
-            val payment = at(22, 0, 30)
-            fun heading(now: Date) = HomeDays.day(payment, HomeDays.start(now).time)
-            assertEquals("a redraw later the same day keeps Home's rows", HomeDays.start(at(22, 0, 0)).time, HomeDays.start(at(22, 23, 59)).time)
-            assertEquals(HomeDays.Day.Today, heading(at(22, 23, 59)))
-            assertEquals(HomeDays.Day.Yesterday, heading(at(23, 0, 0)))
-            assertEquals(HomeDays.Day.On(at(22, 0, 0)), heading(at(24, 0, 0)))
-            // The same moment in New York is still the 21st, when the payment is made.
-            val now = at(22, 1, 0)
-            val stockholm = HomeDays.start(now).time
-            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
-            assertNotEquals(stockholm, HomeDays.start(now).time)
-            assertEquals(HomeDays.Day.Today, heading(now))
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Denver"))
+            fun at(day: Int, hour: Int, minute: Int) = Calendar.getInstance().apply { clear(); set(2026, Calendar.DECEMBER, day, hour, minute) }.time
+            val now = at(26, 23, 59)
+            val denver = HomeDays.key(now)
+            assertEquals(denver, HomeDays.key(at(26, 0, 0)))
+            assertNotEquals(denver, HomeDays.key(at(27, 0, 0)))
+            // Phoenix has the same midnight in winter, but in July these two payments are on different days there.
+            val july = listOf("2026-07-15T06:30:00Z", "2026-07-15T18:00:00Z").map { Date(java.time.Instant.parse(it).toEpochMilli()) }
+            assertEquals(1, HomeDays.grouped(july, { it }, now).size)
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Phoenix"))
+            assertEquals(2, HomeDays.grouped(july, { it }, now).size)
+            assertNotEquals(denver, HomeDays.key(now))
         } finally { TimeZone.setDefault(before) }
     }
 }
