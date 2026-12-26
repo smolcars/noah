@@ -167,6 +167,8 @@ struct BtcMapModelTests {
         defer { settings.removeAll(); try? FileManager.default.removeItem(at: folder) }
         let model = BtcMapModel(settings: settings, repository: try BtcMapRepositoryTests.smallRepository(in: folder))
         await model.load()
+        await model.refresh()
+        #expect(model.revision == 1) // Syncs that changed nothing don't redraw the map.
         model.updateQuery("Atlanta")
         await model.searchCities(focused: true)
         let city = try #require(model.cities.first)

@@ -79,6 +79,7 @@ final class BtcMapModel {
     }
 
     private func setPlaces(_ values: [BtcMapPlace]) {
+        guard values != places else { return } // A new revision makes the map build every marker again.
         places = values
         names = Dictionary(values.map { ($0.id, CitySearch.normalize($0.name)) }, uniquingKeysWith: { _, last in last })
         if let selected { self.selected = places.first { $0.id == selected.id } }
