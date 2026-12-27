@@ -11,9 +11,13 @@ Started 2026-10-24 (TODO backlog: "OS deep links (`bitcoin:`, `lightning:`, `lnu
 
 ## Pay with Noah in the iOS share sheet
 
-On iOS, share an image containing one QR code for a fixed, whole-satoshi Lightning invoice. Review the amount and fee, then hold to send. The extension checks the current wallet permission and notification settings before payment. After setup, Noah can be closed.
+On iOS, share one payment string, payment link or image containing a single QR code. Pay with Noah accepts BOLT11 invoices, BOLT12 offers, Lightning addresses, LNURL-pay (bech32 or `lnurlp://`), Ark addresses and unified `bitcoin:` requests. Select just the request when sharing text. A checkout page URL alone does not identify a payment.
 
-On the first share after upgrading a wallet in private storage, open Noah once and let it finish setup. Resume the wallet if suspended. Noah keeps the latest validated invoice for up to ten minutes or until the invoice expires, whichever comes first. It waits for an unlocked wallet and an empty Send draft. Sharing never authorizes payment.
+- A unified request keeps the Lightning invoice when present, so sharing it again checks the same invoice hash. Otherwise Noah uses its offer or Ark address. A required Ark address takes precedence. No automatic fallback follows a failed payment. Use Send for on-chain payments.
+- Enter whole sats when the amount is open. Lightning addresses and LNURL-pay use the provider's Lightning invoice, amount limits and optional note. The extension shares no saved profile details. Use Send when a provider requires them.
+- Review the recipient, method, amount and fee, then hold to send. The quote binds the invoice, including one returned by a callback. Confirmation checks the same wallet permission, notification settings and fee again. After setup, Noah can be closed.
+
+On the first share after upgrading a wallet in private storage, open Noah once and let it finish setup. Resume the wallet if suspended. Noah keeps the latest validated request for up to ten minutes or until its invoice expires, whichever comes first. It waits for an unlocked wallet and an empty Send draft. Sharing never authorizes payment.
 
 A background wake can service the old wallet. The first foreground setup checks registration and any required backup before moving the closed wallet and its journals together. If a backup fails, the wallet stays usable in its original location. Let the backup complete and reopen Noah to finish setup.
 

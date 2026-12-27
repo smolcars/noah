@@ -22,17 +22,54 @@ final class ShareController: UIViewController {
                                                name: .NSExtensionHostDidEnterBackground, object: nil)
         let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
         let attachments = items.flatMap { $0.attachments ?? [] }
-        guard attachments.count == 1, let item = attachments.first,
-              item.hasItemConformingToTypeIdentifier(UTType.image.identifier) else {
-            model.fail(SharedInvoice.Failure.unsupported)
-            return
+        if attachments.isEmpty, items.count == 1, let text = items.first?.attributedContentText?.string {
+            accept(.text(text))
+        } else if attachments.count == 1, let item = attachments.first {
+            read(item, text: items.count == 1 ? items.first?.attributedContentText?.string : nil)
+        } else {
+            model.fail(SharedPaymentRequest.Failure.unsupported)
         }
-        item.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] data, _ in
-            Task { @MainActor in
-                guard let self, !self.finished else { return }
-                self.loading = Task { await self.model.preview(data) }
+    }
+
+    private func read(_ item: NSItemProvider, text: String?) {
+        if item.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
+            item.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] data, _ in
+                Task { @MainActor in self?.accept(data.map(Input.image)) }
+            }
+        } else if item.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
+            item.loadItem(forTypeIdentifier: UTType.url.identifier) { [weak self] object, _ in
+                let url = (object as? URL)?.absoluteString ?? object as? String
+                Task { @MainActor in self?.accept(url.map(Input.text)) }
+            }
+        } else if item.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
+            // UIActivityViewController can advertise plain text without vending a String through loadObject.
+            item.loadItem(forTypeIdentifier: UTType.plainText.identifier) { [weak self] object, _ in
+                let value = object as? String ?? (object as? Data).flatMap { String(data: $0, encoding: .utf8) } ?? text
+                Task { @MainActor in self?.accept(value.map(Input.text)) }
+            }
+        } else {
+            accept(nil)
+        }
+    }
+
+    enum Input: Sendable {
+        case text(String), image(Data)
+
+        func request() throws -> SharedPaymentRequest {
+            switch self {
+            case .text(let text): try SharedPaymentRequest(text)
+            case .image(let data): try SharedPaymentRequest.read(data)
             }
         }
+    }
+
+    private func accept(_ input: Input?) {
+        guard !finished else { return }
+        guard let input else {
+            model.fail(SharedPaymentRequest.Failure.unsupported)
+            return
+        }
+        loading = Task { await model.preview(input) }
     }
 
     @objc private func background() {
@@ -51,7 +88,15 @@ final class ShareController: UIViewController {
 
 @MainActor @Observable final class ShareReview {
     let clock = SendMotionClock()
+    var draft: SharedPaymentDraft?
+    var amount = ""
+    var unaffordable: UInt64?
+    var note = ""
+    var unit: BitcoinAmountUnit { permit?.unit ?? .bip177 }
+    var preparing = false
     var review: SharePayment?
+    private var permit: WalletHandoff.Permit?
+    private var preparation: Task<Void, Never>?
     var success: SharePayment.Success?
     var sending = false
     var continueInApp = false
@@ -61,15 +106,15 @@ final class ShareController: UIViewController {
     private let authentication = LAContext()
 
     func invalidate() {
+        preparation?.cancel()
         budget.revoke()
         authentication.invalidate()
     }
 
-    func preview(_ data: Data?) async {
+    func preview(_ input: ShareController.Input) async {
         do {
-            guard let data else { throw SharedInvoice.Failure.unsupported }
-            let invoice = try await Task.detached { try SharedInvoice.read(data) }.value
-            guard let root = SharedWallet.container else { throw SharedInvoice.Failure.unavailable }
+            let invoice = try await Task.detached { try input.request() }.value
+            guard let root = SharedWallet.container else { throw SharedPaymentRequest.Failure.unavailable }
             try Task.checkCancellation()
             let location = WalletDataLocation(variant: .current)
             if !FileManager.default.fileExists(atPath: location.directory.path) {
@@ -82,12 +127,36 @@ final class ShareController: UIViewController {
             if permit.authenticate {
                 let reason = L10n.text("Unlock Noah", locale: language)
                 guard (try? await authentication.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true else {
-                    throw SharedInvoice.Failure.authentication
+                    throw SharedPaymentRequest.Failure.authentication
                 }
             }
             try Task.checkCancellation()
-            review = try await SharePayment.review(invoice, permit: permit)
+            let draft = try await SharePayment.draft(invoice, permit: permit)
+            self.permit = permit
+            self.draft = draft
+            if let fixed = draft.fixed { amount = String(fixed) }
+            if !draft.needsInput { prepare() }
         } catch { fail(error) }
+    }
+
+    func edit() {
+        guard let review, !sending, success == nil, problem == nil else { return }
+        if draft?.route != nil { draft?.previousPayment = review.payment }
+        self.review = nil
+    }
+
+    func prepare() {
+        guard !preparing, !sending, budget.isAvailable, review == nil, let draft, let permit, let sats = UInt64(amount) else { return }
+        preparing = true
+        preparation = Task { [note] in
+            defer { preparing = false }
+            do {
+                review = try await SharePayment.review(draft, sats: sats, note: note, permit: permit)
+            } catch SendFailure.insufficient where draft.fixed == nil { unaffordable = sats }
+            catch let error as SharedPaymentRequest.Failure { fail(error) }
+            catch let error as SendFailure { fail(error) }
+            catch { fail(SharedPaymentRequest.Failure.failed("Unable to prepare this payment. Check the destination and available funds.")) }
+        }
     }
 
     func confirm() {
@@ -97,11 +166,11 @@ final class ShareController: UIViewController {
         Task {
             defer { sending = false }
             do { success = try await review.pay(budget: budget) }
-            catch WalletSession.OpenError.busy { fail(SharedInvoice.Failure.unavailable) }
+            catch WalletSession.OpenError.busy { fail(SharedPaymentRequest.Failure.unavailable) }
             catch let error as SendNotSubmitted { fail(error.reason) }
             catch let error as SendFailure { fail(error) }
-            catch let error as SharedInvoice.Failure { fail(error) }
-            catch { fail(SharedInvoice.Failure.pending) }
+            catch let error as SharedPaymentRequest.Failure { fail(error) }
+            catch { fail(SharedPaymentRequest.Failure.pending) }
         }
     }
 
@@ -109,14 +178,14 @@ final class ShareController: UIViewController {
         var title: LocalizedStringKey = "Noah can't pay this request"
         let message: String
         switch error {
-        case SharedInvoice.Failure.unsupported: message = "Unsupported recipient"
-        case SharedInvoice.Failure.expired: message = "This Lightning invoice has expired. Request a new invoice."
-        case SharedInvoice.Failure.paid: message = "Invoice already paid"
-        case SharedInvoice.Failure.failed(let reason): message = reason
-        case SharedInvoice.Failure.pending:
+        case SharedPaymentRequest.Failure.unsupported: message = "Unsupported recipient"
+        case SharedPaymentRequest.Failure.expired: message = "This Lightning invoice has expired. Request a new invoice."
+        case SharedPaymentRequest.Failure.paid: message = "Invoice already paid"
+        case SharedPaymentRequest.Failure.failed(let reason): message = reason
+        case SharedPaymentRequest.Failure.pending:
             title = "Payment may have been sent"
             message = SendReceipt.uncertainMessage
-        case SharedInvoice.Failure.authentication: message = "Authentication failed. Please try again."
+        case SharedPaymentRequest.Failure.authentication: message = "Authentication failed. Please try again."
         case let failure as SendFailure: message = failure.localizedDescription
         default: message = "Noah's wallet isn't ready. Open Noah and try again."
         }

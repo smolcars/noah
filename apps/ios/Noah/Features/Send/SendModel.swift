@@ -18,6 +18,8 @@ import Observation
         didSet {
             guard destination != oldValue else { return }
             recipientRevision += 1
+            sharedRecipient = false
+            sharedInvoice = nil
             keypadAfterNote = false
             if parsed.amount != nil { amount = ""; progress.amountConfirmed = false }
             parsed = SendDestination()
@@ -38,6 +40,9 @@ import Observation
         }
     }
     private var recipientRevision = 0
+    /// A request carried through upgrade keeps the extension's LNURL policy until the recipient changes.
+    private var sharedRecipient = false
+    private var sharedInvoice: (payment: SendPayment, invoice: String)?
     /// Stopped on To for a note after Amount's paste or scan: To's Next then keeps the keypad's turn, as the paste would have.
     private var keypadAfterNote = false
     private var reviewGeneration = 0
@@ -50,7 +55,11 @@ import Observation
     var parsed = SendDestination()
     var route: SendRecipientRoute? {
         // Read once per lookup: To's notice, its error and the payment's payer data all come from this.
-        didSet { payerDataResult = route.map { found in Result { try LnurlPayerData.build(found.payerData, available: payerIdentity().fields) } } }
+        didSet {
+            payerDataResult = route.map { found in
+                Result { try sharedRecipient ? found.sharePayerData() : LnurlPayerData.build(found.payerData, available: payerIdentity().fields) }
+            }
+        }
     }
     /// The LUD-18 payer data this Lightning address will be sent, or why it can't be paid.
     private var payerDataResult: Result<[String: String], any Error>?
@@ -140,6 +149,7 @@ import Observation
     /// What To showed this Lightning address will be sent.
     private var sharedPayerData: [String: String] { (try? payerDataResult?.get()) ?? [:] }
     var rails: [SendRail] {
+        if sharedRecipient, parsed.destinationType == "lnurl" { return [.lightning] }
         if parsed.destinationType == "lnurl", matchingRoute?.arkRail(sats: sats, comment: comment, payerData: sharedPayerData) != nil {
             return [.ark, .lightning]
         }
@@ -147,7 +157,7 @@ import Observation
     }
     /// The note takes Ark away: Ark pays without it, but only an option that reports the payment carries a note.
     var noteSendsOverLightning: Bool {
-        guard !comment.isEmpty, parsed.destinationType == "lnurl", let route = matchingRoute else { return false }
+        guard !sharedRecipient, !comment.isEmpty, parsed.destinationType == "lnurl", let route = matchingRoute else { return false }
         return route.arkRail(sats: sats, comment: "", payerData: sharedPayerData) != nil
             && route.arkRail(sats: sats, comment: comment, payerData: sharedPayerData) == nil
     }
@@ -230,8 +240,9 @@ import Observation
     /// amount fills both and goes on to Method or Review, one without keeps the keypad's turn
     /// (with any amount typed) and shows the recipient, and one that isn't a destination keeps
     /// today's error on Amount.
-    func importRecipient(_ value: String) async {
+    func importRecipient(_ value: String, fromShare: Bool = false) async {
         destination = SendDestination.imported(value)
+        sharedRecipient = fromShare
         let fromAmount = stage == .amount
         if fromAmount { progress.entry = .recipientFirst } else { stage = .recipient }
         await acceptRecipient(keepingKeypad: fromAmount)
@@ -411,7 +422,7 @@ import Observation
     func review() async {
         discardReview()
         busy = true
-        let generation = reviewGeneration
+        let generation = reviewGeneration, revision = recipientRevision
         defer { busy = false }
         do {
             guard let rail = progress.selectedRail else { throw SendFailure.invalid }
@@ -449,7 +460,9 @@ import Observation
                     fiatCurrency: useFiat ? fiatCurrency : nil)
             }
             try SendMaxValidation.available(payment)
-            let reviewed = try await quotePayment(payment)
+            let reviewed = try await quoteForReview(payment)
+            // Back can dismiss Review while a one-use callback is in flight. Keep only its invoice for the same recipient.
+            if sharedRecipient, revision == recipientRevision, let invoice = reviewed.resolvedInvoice { sharedInvoice = (payment, invoice) }
             guard !Task.isCancelled, generation == reviewGeneration else {
                 await discardQuote(reviewed)
                 return
@@ -470,6 +483,22 @@ import Observation
             stage = .recipient
         }
     }
+    /// After Back, re-quote the same invoice without invoking a one-use callback again.
+    /// Only the invoice survives, never a fee, approval, or wallet reservation.
+    private func quoteForReview(_ payment: SendPayment) async throws -> SendQuote {
+        guard sharedRecipient, payment.method == "lnurl", let saved = sharedInvoice,
+              saved.payment.destination == payment.destination, saved.payment.amount == payment.amount, saved.payment.comment == payment.comment,
+              let invoice = PaymentEncoding.invoice(saved.invoice), invoice.expires > .now
+        else { return try await quotePayment(payment) }
+        try SendRecipientService.validateInvoice(saved.invoice, amount: payment.amount)
+        var resolved = payment
+        resolved.method = "lightning"
+        resolved.destination = saved.invoice
+        var fresh = try await quotePayment(resolved)
+        fresh.resolvedInvoice = saved.invoice
+        return fresh
+    }
+
     private struct OutsideLimits: Error {}
     /// Where an LNURL-pay recipient is paid on the Ark rail, else nil to pay its invoice: a note, and payer data a payment
     /// option can't carry, go only through an option that reports the payment. Throws when the amount or note doesn't fit the

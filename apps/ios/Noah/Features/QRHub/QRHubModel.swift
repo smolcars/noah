@@ -47,12 +47,12 @@ final class QRHubModel {
 @MainActor
 enum QRScanRoute {
     /// `sats`: Siri's Pay amount, filled in before the recipient so Send goes on as it would for a request with one.
-    static func apply(_ value: String, to model: SendModel, sats: UInt64? = nil) async -> Bool {
+    static func apply(_ value: String, to model: SendModel, sats: UInt64? = nil, fromShare: Bool = false) async -> Bool {
         guard !model.controller.locked, !model.busy else { return false }
         model.reset()
         model.recipientFirst() // A code that isn't a destination shows on To, as today.
         if let sats { model.amount = String(sats) }
-        await model.importRecipient(value)
+        await model.importRecipient(value, fromShare: fromShare)
         return true
     }
 }
@@ -107,42 +107,7 @@ final class PaymentLinkRoute {
         pendingSats = nil
     }
 
-    /// Extracts the payment request from an OS deep link (`bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:`).
-    /// `noahwallet:` unwraps any payment request a payment processor hands over (with or without `//`, and with
-    /// `bitcoin:` restored when `noahwallet:` replaced it before `?`); an empty one just opens Noah.
-    nonisolated static func destination(for raw: String) -> String? {
-        guard let scheme = urlScheme(of: raw) else { return nil }
-        switch scheme {
-        case "bitcoin", "lightning", "lnurlp": return raw
-        case "noahwallet": return unwrap(raw)
-        default: return nil
-        }
-    }
-
-    private nonisolated static func unwrap(_ raw: String) -> String? {
-        var rest = raw.dropFirst("noahwallet:".count)
-        if rest.hasPrefix("//") { rest = rest.dropFirst(2) }
-        let trimmed = rest.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !trimmed.allSatisfy({ $0 == "/" }) else { return nil }
-        if let inner = urlScheme(of: trimmed) {
-            return ["bitcoin", "lightning", "lnurlp"].contains(inner) ? trimmed : nil
-        }
-        if let query = trimmed.firstIndex(of: "?") {
-            let address = String(trimmed[..<query])
-            if address.isEmpty || PaymentEncoding.bitcoinNetwork(address) != nil { return "bitcoin:\(trimmed)" }
-        }
-        return trimmed
-    }
-
-    /// The lowercased RFC 3986 scheme before `:`, or nil when `value` doesn't start with one.
-    private nonisolated static func urlScheme(of value: String) -> String? {
-        guard let colon = value.firstIndex(of: ":"), colon > value.startIndex else { return nil }
-        let head = value[..<colon]
-        guard let first = head.first, first.isASCII, first.isLetter,
-              head.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) })
-        else { return nil }
-        return head.lowercased()
-    }
+    nonisolated static func destination(for raw: String) -> String? { SendDestination.link(raw) }
 
     /// Siri's Pay, held and handed over exactly like a link.
     func receive(_ pay: Pay, gate: Gate) {
@@ -169,9 +134,9 @@ final class PaymentLinkRoute {
     }
 
     /// Send takes a link as a scan, but never over a review it is preparing or showing.
-    static func apply(_ link: String, to send: SendModel, sats: UInt64? = nil) async -> Bool {
+    static func apply(_ link: String, to send: SendModel, sats: UInt64? = nil, fromShare: Bool = false) async -> Bool {
         guard send.stage != .review, !send.showReview else { return false }
         send.scanning = false // The camera would cover the request.
-        return await QRScanRoute.apply(link, to: send, sats: sats)
+        return await QRScanRoute.apply(link, to: send, sats: sats, fromShare: fromShare)
     }
 }

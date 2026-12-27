@@ -313,6 +313,7 @@ targets:
           - SendPayment.swift
           - SendPreparedTransaction.swift
           - SendDestination.swift
+          - SendRecipientService.swift
           - SendOverrideAudit.swift
           - SendReconciliation.swift
           - SendLightningCheckpoint.swift
@@ -354,6 +355,8 @@ targets:
             NSExtensionActivationRule:
               NSExtensionActivationDictionaryVersion: 2
               NSExtensionActivationSupportsImageWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
 
   NoahTests:
     type: bundle.unit-test

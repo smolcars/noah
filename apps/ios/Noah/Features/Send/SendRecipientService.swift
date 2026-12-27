@@ -143,6 +143,8 @@ struct SendPaymentOptionEntry: Decodable, Sendable {
     }
 }
 
+// swiftformat:options --ifdef no-indent
+#if !NOAH_SHARE
 /// The identity Noah can send as LUD-18 payer data: the profile's display name and the wallet's own Lightning address.
 struct LnurlPayerIdentity: Equatable, Sendable {
     var name: String?
@@ -158,6 +160,8 @@ struct LnurlPayerIdentity: Equatable, Sendable {
         ["name": name, "identifier": identifier].compactMapValues { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.value.isEmpty }
     }
 }
+
+#endif
 
 /// LUD-18 payer data (`apps/fixtures/lnurl-pay-payer-data.json`). Noah sends only the fields a pay request asks for.
 enum LnurlPayerData {
@@ -352,6 +356,11 @@ enum SendRecipientService {
     /// the payment carries (what To showed), as far as this lookup still asks for it.
     static func invoice(_ payment: SendPayment, session: WalletSession = .shared, fetch: Fetch? = nil) async throws -> String {
         let route = try await resolve(payment.destination, session: session, fetch: fetch)
+        return try await invoice(payment, route: route, fetch: fetch)
+    }
+
+    /// A share has already looked up the recipient to show their limits. Use that exact callback once.
+    static func invoice(_ payment: SendPayment, route: SendRecipientRoute, fetch: Fetch? = nil) async throws -> String {
         let (msat, overflow) = payment.amount.multipliedReportingOverflow(by: 1000)
         guard !overflow, msat >= route.minMsat, msat <= route.maxMsat, let callback = route.callback else { throw SendFailure.invalid }
         let url = try callbackURL(callback, msat: msat, comment: payment.comment,
