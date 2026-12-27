@@ -44,6 +44,15 @@ class SettingsFeaturesTest {
         policy.setEnabled(true); assertFalse(policy.locked)
         policy.background(); assertTrue(policy.locked)
     }
+    @Test fun aWindowTakesAppLockAsAnotherWindowSavedIt() {
+        // A payment sheet read App lock while it was off; the main window then turned it on.
+        val policy = BiometricLockPolicy(false)
+        val before = policy.generation
+        policy.reload(saved = true)
+        assertTrue(policy.enabled && policy.locked); assertNotEquals("an unlock begun before it can't count", before, policy.generation)
+        policy.reload(saved = true); assertTrue("unchanged, it stays locked", policy.locked)
+        policy.reload(saved = false); assertFalse(policy.enabled || policy.locked)
+    }
     @Test fun credentialHopKeepsAuthenticationButRealBackgroundRejectsIt() {
         val policy = BiometricLockPolicy(true)
         val started = policy.generation

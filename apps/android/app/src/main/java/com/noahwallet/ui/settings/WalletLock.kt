@@ -23,6 +23,8 @@ class BiometricLockPolicy(enabled: Boolean) {
     fun background() { confirmingCredential = false; generation++; if (enabled || locked) locked = true }
     fun authenticated(generation: Int) { if (this.generation == generation) locked = false }
     fun setEnabled(value: Boolean) { enabled = value; locked = false }
+    /** The saved setting, which another window may have changed: turned on there, this window locks; off, it unlocks. */
+    fun reload(saved: Boolean) { if (saved != enabled) { setEnabled(saved); if (saved) background() } }
 }
 
 class WalletLock(private val settings: SettingsStorage) {
@@ -54,6 +56,15 @@ class WalletLock(private val settings: SettingsStorage) {
         }
     }
     fun resumed() { if (policy.confirmingCredential) background() }
+
+    /** App lock as saved, which another window (each has its own lock) may have changed since: turned on there, this one locks. */
+    fun reloadSetting() {
+        val saved = settings.persistedState<PersistedWalletState>(PersistedWalletState.key)?.isBiometricsEnabled == true
+        if (saved == policy.enabled) return
+        policy.reload(saved)
+        enabled = policy.enabled; locked = policy.locked; generation = policy.generation
+        automaticUnlockPending = locked
+    }
 
     fun stopped() {
         if (!policy.confirmingCredential) background()

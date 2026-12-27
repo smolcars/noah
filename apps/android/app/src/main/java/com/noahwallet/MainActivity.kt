@@ -107,6 +107,8 @@ open class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         model?.refreshLocale()
+        // A payment sheet kept for its payment may come back after App lock was turned on in the main window.
+        model?.walletLock?.reloadSetting()
         model?.walletLock?.resumed()
         super.onResume()
         model?.let { current -> lifecycleScope.launch(Dispatchers.IO) {
