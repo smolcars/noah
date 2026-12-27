@@ -66,5 +66,7 @@ class LnurlPayPushTest {
         // Nobody named: the usual title, and the comment still shows.
         val anonymous = copy(null, null, "From the meetup")
         assertEquals("From the meetup", anonymous.body.lines().last())
+        // A comment over several lines keeps them, under the amount.
+        assertEquals(listOf("Thanks for lunch!", "See you Friday"), copy("Alice", null, "Thanks for lunch!\nSee you Friday").body.lines().drop(1))
     }
 }

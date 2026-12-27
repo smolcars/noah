@@ -1,5 +1,5 @@
 {
-  "description": "The `noah.lnurl_pay` movement metadata both apps write for an LNURL-pay receive (docs/lnurl_pay.md). `patch` cases: a server record's payer_data and comment → the JSON merge patch written with update_history_metadata. `parse` cases: a movement's metadata JSON → what History shows (null when there is no valid entry). Values are trimmed; one that is empty, too long (name 80, identifier 320, comment 280 characters) or holds control or bidirectional control characters is dropped. The label is `Name (⚡ identifier)` when both are present.",
+  "description": "The `noah.lnurl_pay` movement metadata both apps write for an LNURL-pay receive (docs/lnurl_pay.md). `patch` cases: a server record's payer_data and comment → the JSON merge patch written with update_history_metadata. `parse` cases: a movement's metadata JSON → what History shows (null when there is no valid entry). Values are trimmed; one that is empty, too long (name 80, identifier 320, comment 280 characters) or holds control or bidirectional control characters is dropped, except that a comment may hold line breaks (`\\n`). The label is `Name (⚡ identifier)` when both are present.",
   "cases": [
     {
       "name": "patch: name, address and comment",
@@ -15,6 +15,16 @@
       "name": "patch: trimmed, and unsafe or oversized values dropped",
       "input": {"kind": "patch", "payer_data": {"name": " Alice‮ ", "identifier": "  bob@example.com "}, "comment": "  "},
       "expected": {"noah": {"lnurl_pay": {"schema_version": 1, "payer_data": {"identifier": "bob@example.com"}}}}
+    },
+    {
+      "name": "patch: a comment keeps its line breaks",
+      "input": {"kind": "patch", "payer_data": {"name": "Alice Payer"}, "comment": "Thanks for lunch!\nSee you Friday\n"},
+      "expected": {"noah": {"lnurl_pay": {"schema_version": 1, "payer_data": {"name": "Alice Payer"}, "comment": "Thanks for lunch!\nSee you Friday"}}}
+    },
+    {
+      "name": "patch: a comment with any other control character is dropped",
+      "input": {"kind": "patch", "payer_data": {"name": "Alice Payer"}, "comment": "Thanks\tfor lunch"},
+      "expected": {"noah": {"lnurl_pay": {"schema_version": 1, "payer_data": {"name": "Alice Payer"}}}}
     },
     {
       "name": "parse: next to bark's and Noah's other keys",

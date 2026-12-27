@@ -18,7 +18,7 @@ struct LnurlPayReceive: Codable, Hashable, Sendable {
 
     /// From the server's record or a push, with each value checked again.
     static func checked(name: String?, identifier: String?, comment: String?) -> Self {
-        .init(name: safe(name, max: 80), identifier: safe(identifier, max: 320), comment: safe(comment, max: 280))
+        .init(name: safe(name, max: 80), identifier: safe(identifier, max: 320), comment: safe(comment, max: 280, lineBreaks: true))
     }
 
     /// The JSON merge patch that stores this on a movement, next to bark's and Noah's other keys.
@@ -44,10 +44,12 @@ struct LnurlPayReceive: Codable, Hashable, Sendable {
                        comment: entry["comment"] as? String)
     }
 
-    /// Trimmed; nil when empty, longer than `max` characters, or holding control or bidirectional controls.
-    private static func safe(_ value: String?, max: Int) -> String? {
+    /// Trimmed; nil when empty, longer than `max` characters, or holding control or bidirectional controls. A comment
+    /// may break its line (`lineBreaks`); the server stores each break as `\n`.
+    private static func safe(_ value: String?, max: Int, lineBreaks: Bool = false) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty,
-              trimmed.unicodeScalars.count <= max, !trimmed.unicodeScalars.contains(where: unsafe)
+              trimmed.unicodeScalars.count <= max,
+              !trimmed.unicodeScalars.contains(where: { unsafe($0) && !(lineBreaks && $0 == "\n") })
         else { return nil }
         return trimmed
     }

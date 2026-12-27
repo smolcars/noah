@@ -567,7 +567,8 @@ struct LnurlPayPayerDataInput {
 }
 
 /// Payer data and comment from the callback, validated and normalized. An empty comment counts
-/// as none: released Noah apps always send `comment=`.
+/// as none: released Noah apps always send `comment=`. A comment may run over several lines, its
+/// line breaks stored as `\n`.
 fn validate_sensitive_lnurl_pay_query(
     sensitive: &LnurlPaySensitiveQuery,
 ) -> Result<(Option<LnurlPayReceivePayerData>, Option<String>), ApiError> {
@@ -584,7 +585,12 @@ fn validate_sensitive_lnurl_pay_query(
             let name = input
                 .name
                 .map(|value| {
-                    validate_payer_text("name", value.trim().to_string(), MAX_PAYER_NAME_CHARS)
+                    validate_payer_text(
+                        "name",
+                        value.trim().to_string(),
+                        MAX_PAYER_NAME_CHARS,
+                        is_unsafe_payer_character,
+                    )
                 })
                 .transpose()?;
             let identifier = input
@@ -594,6 +600,7 @@ fn validate_sensitive_lnurl_pay_query(
                         "identifier",
                         value.trim().to_lowercase(),
                         MAX_PAYER_IDENTIFIER_CHARS,
+                        is_unsafe_payer_character,
                     )?;
                     normalize_payer_identifier(value)
                 })
@@ -608,8 +615,9 @@ fn validate_sensitive_lnurl_pay_query(
         None | Some("") => None,
         Some(value) => Some(validate_payer_text(
             "comment",
-            value.to_string(),
+            value.replace("\r\n", "\n").replace('\r', "\n"),
             COMMENT_ALLOWED_SIZE as usize,
+            is_unsafe_comment_character,
         )?),
     };
     Ok((payer_data, comment))
@@ -664,6 +672,7 @@ fn validate_payer_text(
     field_name: &str,
     value: String,
     max_chars: usize,
+    is_unsafe: fn(char) -> bool,
 ) -> Result<String, ApiError> {
     let length = value.chars().count();
     if length == 0 || length > max_chars {
@@ -671,7 +680,7 @@ fn validate_payer_text(
             "LNURL-pay payer {field_name} has an invalid length"
         )));
     }
-    if value.chars().any(is_unsafe_payer_character) {
+    if value.chars().any(is_unsafe) {
         return Err(ApiError::InvalidArgument(format!(
             "LNURL-pay payer {field_name} contains unsupported characters"
         )));
@@ -687,6 +696,12 @@ fn is_unsafe_payer_character(character: char) -> bool {
             character as u32,
             0x061c | 0x200e | 0x200f | 0x2028..=0x202e | 0x2066..=0x2069
         )
+}
+
+/// As for a name, except that a comment may break its line: a note can't pass for the payer's
+/// name, which the notification shows as its title.
+fn is_unsafe_comment_character(character: char) -> bool {
+    character != '\n' && is_unsafe_payer_character(character)
 }
 
 /// The store for this recipient's payer data, when the server accepts it and can match a payment
@@ -1621,6 +1636,33 @@ mod lnurl_pay_tests {
         assert_eq!(
             validate_sensitive_lnurl_pay_query(&sensitive(None, Some(""))).unwrap(),
             (None, None)
+        );
+    }
+
+    #[test]
+    fn a_comment_keeps_its_line_breaks() {
+        let comment = |value| {
+            validate_sensitive_lnurl_pay_query(&sensitive(None, Some(value)))
+                .map(|(_, comment)| comment)
+        };
+        assert_eq!(
+            comment("Thanks for lunch!\nSee you Friday")
+                .unwrap()
+                .as_deref(),
+            Some("Thanks for lunch!\nSee you Friday")
+        );
+        assert_eq!(
+            comment("one\r\ntwo\rthree").unwrap().as_deref(),
+            Some("one\ntwo\nthree")
+        );
+        // Line breaks count once each against the limit.
+        let lines = "a\r\n".repeat(COMMENT_ALLOWED_SIZE as usize / 2);
+        assert!(comment(&lines).is_ok());
+        // Other control characters are still refused, and a name stays on one line.
+        assert!(comment("Tab\there").is_err());
+        assert!(
+            validate_sensitive_lnurl_pay_query(&sensitive(Some(r#"{"name":"Alice\nBob"}"#), None))
+                .is_err()
         );
     }
 
