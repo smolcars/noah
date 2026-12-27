@@ -69,6 +69,7 @@ internal fun PaymentSheetPay(app: AppModel, request: PaymentSheetRequest, dismis
     ReviewExpiry(model)
     val refund = rememberSendProgress(presentation, app.session::movements)
     if (!app.walletLock.locked) PaymentSheetSuccess(presentation, dismiss)
+    ClosingClearsOwnResult(presentation)
     SendAutoRefresh(app, presentation)
     ReviewOpen(app.openReviews, model.stage == SendStage.review)
     ReviewOpen(app.sendBusy, model.busy || model.stage == SendStage.review)
@@ -176,6 +177,22 @@ internal fun PaymentSheetSuccess(presentation: SendPresentation, dismiss: SheetD
             // Failed journal clearing keeps the result on screen, just like the normal Done button.
             currentDismiss { controller.acknowledge(expected = attempt); !controller.locked }
         }
+    }
+}
+
+/**
+ * Closing the sheet on its own settled result clears it from the journal, as Done does: left there, it would hold every later
+ * link at "Finish the current payment". Another window's payment, or one not settled (Send's acknowledge rule), stays.
+ */
+@Composable
+internal fun ClosingClearsOwnResult(presentation: SendPresentation) {
+    val sheetClose = LocalSheetClose.current
+    DisposableEffect(sheetClose, presentation) {
+        sheetClose.settle = {
+            val controller = presentation.model.controller
+            controller.attempt?.takeIf { it.startedAt == presentation.submittedAttemptAt }?.let { controller.acknowledge(expected = it) }
+        }
+        onDispose { sheetClose.settle = {} }
     }
 }
 

@@ -4,7 +4,10 @@ import android.app.Application
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.material3.Text
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import com.noahwallet.send.*
 import com.noahwallet.ui.send.SendMilestone
 import com.noahwallet.ui.send.SendMotion
@@ -84,6 +87,29 @@ class PaymentSheetSuccessTest {
         journal.fail = true
         mount(presentation(send, owned = true)) { fail("Journal failure closed the sheet") }
         compose.waitUntil(5_000) { send.message == "Unable to save payment status." }
+        assertNotNull(journal.attempt); assertTrue(send.locked)
+    }
+
+    private fun closeWithoutDone(presentation: SendPresentation) {
+        var closed = false
+        compose.activityRule.scenario.onActivity { it.setContent { NoahTheme {
+            PaymentSheetFrame(canDismiss = true, close = { closed = true }) { ClosingClearsOwnResult(presentation); Text("Result") }
+        } } }
+        compose.onNodeWithTag("payment-sheet-close").performClick()
+        compose.waitUntil(5_000) { closed }
+    }
+
+    @Test fun closingOnItsOwnResultClearsItSoLaterLinksAreNotHeld() = runBlocking {
+        val journal = TestJournal(); val send = controller(FakeSendWallet(), journal, scope)
+        send.submit(arkPayment, FakeSendWallet.quote)!!.await()
+        closeWithoutDone(presentation(send, owned = true))
+        assertNull(journal.attempt); assertFalse(send.locked)
+    }
+
+    @Test fun closingLeavesAnotherWindowsResult() = runBlocking {
+        val journal = TestJournal(); val send = controller(FakeSendWallet(), journal, scope)
+        send.submit(arkPayment, FakeSendWallet.quote)!!.await()
+        closeWithoutDone(presentation(send, owned = false))
         assertNotNull(journal.attempt); assertTrue(send.locked)
     }
 

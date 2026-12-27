@@ -73,7 +73,8 @@ internal fun PaymentSheet(app: AppModel, entered: Boolean, close: () -> Unit, op
     val locked = app.walletLock.locked
     fun unlock() { scope.launch { app.walletLock.unlock(activity) } }
     PaymentSheetFrame(canDismiss, close, entered) { dismiss ->
-        val closeSheet = { dismiss { true } }
+        val sheetClose = LocalSheetClose.current
+        val closeSheet = { dismiss { sheetClose.settle(); true } }
         CompositionLocalProvider(LocalWalletPrivacy provides WalletPrivacy(locked, ::unlock)) {
             // The lock cover takes the content's size; give it room for its message and Unlock.
             Box(Modifier.heightIn(min = if (locked) 320.dp else 0.dp)) {
@@ -147,7 +148,8 @@ internal fun PaymentSheetFrame(canDismiss: Boolean, close: () -> Unit, entered: 
             }
         }
     }
-    val closeSheet = { dismiss { true } }
+    val sheetClose = remember { SheetClose() }
+    val closeSheet = { dismiss { sheetClose.settle(); true } }
     BackHandler { if (canDismiss) closeSheet() }
     PaymentSheetScrim(entered && !closing)
     OnboardingTheme {
@@ -169,7 +171,7 @@ internal fun PaymentSheetFrame(canDismiss: Boolean, close: () -> Unit, entered: 
                     val placeable = measurable.measure(constraints)
                     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                 }.verticalScroll(rememberScrollState())) {
-                    CompositionLocalProvider(LocalSheetFloor provides floor.modifier) { content(dismiss) }
+                    CompositionLocalProvider(LocalSheetFloor provides floor.modifier, LocalSheetClose provides sheetClose) { content(dismiss) }
                 }
             }
         }
@@ -182,6 +184,10 @@ internal fun PaymentSheetFrame(canDismiss: Boolean, close: () -> Unit, entered: 
  * again when it returns false.
  */
 internal typealias SheetDismiss = (settle: suspend () -> Boolean) -> Unit
+
+/** What closing the sheet without Done (its ✕, Back, a swipe or a tap outside) settles first, while nothing shows: the step sets it. */
+internal class SheetClose { var settle: suspend () -> Unit = {} }
+internal val LocalSheetClose = staticCompositionLocalOf { SheetClose() }
 
 /**
  * Keeps the sheet still when it's flicked up from where it rests: M3 would settle it, already there, with the flick's speed,
