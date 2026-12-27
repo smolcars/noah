@@ -43,7 +43,7 @@ data class LnurlPayReceive(val name: String? = null, val identifier: String? = n
 
         /** From the server's record, with each value checked again. */
         fun of(name: String?, identifier: String?, comment: String?) =
-            LnurlPayReceive(safe(name, MAX_NAME), safe(identifier, MAX_IDENTIFIER), safe(comment, MAX_COMMENT))
+            LnurlPayReceive(safe(name, MAX_NAME), safe(identifier, MAX_IDENTIFIER), safe(comment, MAX_COMMENT, lineBreaks = true))
 
         /** The stored entry in a movement's metadata, or null when there is none of this version. */
         fun parse(metadataJson: String?): LnurlPayReceive? = try {
@@ -56,9 +56,14 @@ data class LnurlPayReceive(val name: String? = null, val identifier: String? = n
             }
         } catch (_: Exception) { null }
 
-        /** Trimmed; null when empty, longer than [max] characters, or holding control or bidirectional controls. */
-        private fun safe(value: String?, max: Int): String? = value?.trim()
-            ?.takeIf { it.isNotEmpty() && it.codePointCount(0, it.length) <= max && it.codePoints().noneMatch(::unsafe) }
+        /**
+         * Trimmed; null when empty, longer than [max] characters, or holding control or bidirectional controls. A comment
+         * may break its line ([lineBreaks]); the server stores each break as `\n`.
+         */
+        private fun safe(value: String?, max: Int, lineBreaks: Boolean = false): String? = value?.trim()?.takeIf {
+            it.isNotEmpty() && it.codePointCount(0, it.length) <= max &&
+                it.codePoints().noneMatch { point -> unsafe(point) && !(lineBreaks && point == '\n'.code) }
+        }
 
         private fun unsafe(codePoint: Int) = Character.isISOControl(codePoint) || codePoint == 0x61c ||
             codePoint in 0x200e..0x200f || codePoint in 0x2028..0x202e || codePoint in 0x2066..0x2069

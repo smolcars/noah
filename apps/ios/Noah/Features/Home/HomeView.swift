@@ -285,7 +285,7 @@ struct HomeView: View {
     }
 
     private func topBar(tucked: Bool) -> some View {
-        HomeTopBar(address: address, variant: model.variant,
+        HomeTopBar(address: address, variant: model.variant, avatarBase64: model.server.state.avatarBase64,
                    tucked: tucked && !model.isWalletSuspended ? tuckedBalance : nil, tuckShown: tuck > 0.7,
                    onProfile: { open(.page(.profile)) }, onScan: { open(.codes(.scan)) }, onSettings: { open(.settings) },
                    activity: activity, backedUpAt: backedUpAt)

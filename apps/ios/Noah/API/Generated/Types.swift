@@ -35,6 +35,20 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v0/auth/login`.
     /// - Remark: Generated from `#/paths//v0/auth/login/post(auth_login)`.
     func authLogin(_ input: Operations.AuthLogin.Input) async throws -> Operations.AuthLogin.Output
+    /// Generate an unreserved avatar preview without changing the current profile.
+    ///
+    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.
+    ///
+    /// - Remark: HTTP `POST /v0/avatar/generate`.
+    /// - Remark: Generated from `#/paths//v0/avatar/generate/post(generate_avatar)`.
+    func generateAvatar(_ input: Operations.GenerateAvatar.Input) async throws -> Operations.GenerateAvatar.Output
+    /// Save the chosen avatar without modifying other profile fields.
+    ///
+    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.
+    ///
+    /// - Remark: HTTP `POST /v0/avatar/update`.
+    /// - Remark: Generated from `#/paths//v0/avatar/update/post(update_avatar)`.
+    func updateAvatar(_ input: Operations.UpdateAvatar.Input) async throws -> Operations.UpdateAvatar.Output
     /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.
     ///
     /// - Remark: HTTP `POST /v0/backup/complete_upload`.
@@ -302,6 +316,36 @@ extension APIProtocol {
         body: Operations.AuthLogin.Input.Body
     ) async throws -> Operations.AuthLogin.Output {
         try await authLogin(Operations.AuthLogin.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Generate an unreserved avatar preview without changing the current profile.
+    ///
+    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.
+    ///
+    /// - Remark: HTTP `POST /v0/avatar/generate`.
+    /// - Remark: Generated from `#/paths//v0/avatar/generate/post(generate_avatar)`.
+    internal func generateAvatar(
+        headers: Operations.GenerateAvatar.Input.Headers = .init(),
+        body: Operations.GenerateAvatar.Input.Body
+    ) async throws -> Operations.GenerateAvatar.Output {
+        try await generateAvatar(Operations.GenerateAvatar.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Save the chosen avatar without modifying other profile fields.
+    ///
+    /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.
+    ///
+    /// - Remark: HTTP `POST /v0/avatar/update`.
+    /// - Remark: Generated from `#/paths//v0/avatar/update/post(update_avatar)`.
+    internal func updateAvatar(
+        headers: Operations.UpdateAvatar.Input.Headers = .init(),
+        body: Operations.UpdateAvatar.Input.Body
+    ) async throws -> Operations.UpdateAvatar.Output {
+        try await updateAvatar(Operations.UpdateAvatar.Input(
             headers: headers,
             body: body
         ))

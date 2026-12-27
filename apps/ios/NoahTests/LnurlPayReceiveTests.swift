@@ -17,7 +17,7 @@ struct LnurlPayReceiveTests {
 
     @Test func metadataFixture() throws {
         let cases = try #require(Self.json("lnurl-pay-receive-metadata")["cases"] as? [[String: Any]])
-        #expect(cases.count == 11)
+        #expect(cases.count == 13)
         for fixture in cases {
             let name = try #require(fixture["name"] as? String)
             let input = try #require(fixture["input"] as? [String: Any])
@@ -84,6 +84,12 @@ struct LnurlPayReceiveTests {
                                      defaults: .standard)
         #expect(copy.body.components(separatedBy: "\n").last == "From the meetup")
         #expect(copy.title != "From the meetup")
+    }
+
+    @Test func aCommentOverSeveralLinesKeepsThemUnderTheAmount() {
+        let copy = LnurlPayPush.copy(.init(amountSat: 1000, payerData: .init(name: "Alice", identifier: nil),
+                                           comment: "Thanks for lunch!\nSee you Friday"), unit: .sats, defaults: .standard)
+        #expect(Array(copy.body.components(separatedBy: "\n").dropFirst()) == ["Thanks for lunch!", "See you Friday"])
     }
 
     // MARK: The pass

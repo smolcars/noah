@@ -9,6 +9,8 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 public data class UserInfoResponse(
+  @SerialName("avatar")
+  public val avatar: UserInfoResponseAvatar? = null,
   /**
    * The user's optional display name.
    */

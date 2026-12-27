@@ -19,7 +19,7 @@ enum RNStoreCodec {
         "privacy-storage": .init(fields: ["isHomeBalanceHidden": .bool]),
         "transaction-storage": .init(version: 1, fields: ["isAutoBoardingEnabled": .bool, "hasAttemptedAutoBoarding": .bool]),
         "server-storage": .init(fields: ["isRegisteredWithServer": .bool, "lightningAddress": .string,
-                                         "nostrPubkey": .string, "isBackupEnabled": .bool, "emailAddress": .string,
+                                         "nostrPubkey": .string, "avatarBase64": .string, "isBackupEnabled": .bool, "emailAddress": .string,
                                          "isEmailVerified": .bool, "isEmailPromptDismissed": .bool, "mailboxAuthorizationExpiry": .number,
                                          "isMailboxAuthorizationEnabled": .bool, "lastReportedDeviceFingerprint": .string, "lastDeviceReportAt": .number]),
         "backup-storage": .init(fields: ["backupPending": .bool, "lastBackupAt": .number,

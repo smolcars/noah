@@ -15,8 +15,12 @@ enum LnurlPayImage {
             guard encoded == nil, entry.count >= 2, let base64 = entry[1] as? String else { return nil }
             encoded = base64
         }
+        return encoded.flatMap(decodeBase64)
+    }
+
+    static func decodeBase64(_ encoded: String) -> UIImage? {
         // ZBD labels JPEGs as PNG. Require a supported label and a supported image independently.
-        guard let encoded, encoded.utf8.count <= 136536, let data = Data(base64Encoded: encoded),
+        guard encoded.utf8.count <= 136536, let data = Data(base64Encoded: encoded),
               data.count <= 100 * 1024, let source = CGImageSourceCreateWithData(data as CFData, nil),
               let type = CGImageSourceGetType(source) as String?, type == UTType.png.identifier || type == UTType.jpeg.identifier,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],

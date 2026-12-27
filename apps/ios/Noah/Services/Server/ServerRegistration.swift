@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OpenAPIRuntime
 
 /// Shared by launch, onboarding and Home. Mutations persist the RN zustand state.
 @MainActor
@@ -63,6 +64,7 @@ final class ServerRegistration {
     func apply(_ response: Components.Schemas.RegisterResponse, device: Components.Schemas.DeviceInfo) throws {
         try update {
             $0.isRegisteredWithServer = true
+            $0.avatarBase64 = response.avatar?.imageBase64
             $0.lightningAddress = response.lightningAddress
             $0.nostrPubkey = response.nostrPubkey
             $0.isBackupEnabled = true
@@ -122,6 +124,7 @@ final class ServerRegistration {
     func resetRegistration() throws {
         try update {
             $0.isRegisteredWithServer = false
+            $0.avatarBase64 = nil
             $0.lightningAddress = nil
             $0.nostrPubkey = nil
             $0.isBackupEnabled = false
@@ -230,8 +233,27 @@ final class ServerRegistration {
     }
 
     func refreshProfile() async throws {
+        let previous = state
         let info = try await client.getUserInfo().ok.body.json
-        try update { $0.emailAddress = info.email; $0.nostrPubkey = info.nostrPubkey }
+        try update {
+            // A late refresh must not undo a change saved while the request was in flight.
+            if $0.emailAddress == previous.emailAddress { $0.emailAddress = info.email }
+            if $0.nostrPubkey == previous.nostrPubkey { $0.nostrPubkey = info.nostrPubkey }
+            if $0.avatarBase64 == previous.avatarBase64, let image = info.avatar?.imageBase64 { $0.avatarBase64 = image }
+        }
+    }
+
+    func generateAvatar() async throws -> Components.Schemas.ProfileAvatar {
+        try await client.generateAvatar(body: .json(.init(avatarType: "boat_v1"))).ok.body.json
+    }
+
+    /// A preview can be claimed by another account before Save.
+    func saveAvatar(_ preview: Components.Schemas.ProfileAvatar) async throws -> Bool {
+        do {
+            _ = try await client.updateAvatar(body: .json(.init(avatarSeed: preview.avatarSeed, avatarType: preview.avatarType))).ok
+        } catch let error as ClientError where (error.underlyingError as? ServerFailure)?.statusCode == 409 { return false }
+        try update { $0.avatarBase64 = preview.imageBase64 }
+        return true
     }
 
     private func verifiedEmail(_ email: String) throws {

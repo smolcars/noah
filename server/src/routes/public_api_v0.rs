@@ -567,7 +567,8 @@ struct LnurlPayPayerDataInput {
 }
 
 /// Payer data and comment from the callback, validated and normalized. An empty comment counts
-/// as none: released Noah apps always send `comment=`.
+/// as none: released Noah apps always send `comment=`. A comment may run over several lines, its
+/// line breaks stored as `\n`.
 fn validate_sensitive_lnurl_pay_query(
     sensitive: &LnurlPaySensitiveQuery,
 ) -> Result<(Option<LnurlPayReceivePayerData>, Option<String>), ApiError> {
@@ -584,7 +585,12 @@ fn validate_sensitive_lnurl_pay_query(
             let name = input
                 .name
                 .map(|value| {
-                    validate_payer_text("name", value.trim().to_string(), MAX_PAYER_NAME_CHARS)
+                    validate_payer_text(
+                        "name",
+                        value.trim().to_string(),
+                        MAX_PAYER_NAME_CHARS,
+                        is_unsafe_payer_character,
+                    )
                 })
                 .transpose()?;
             let identifier = input
@@ -594,6 +600,7 @@ fn validate_sensitive_lnurl_pay_query(
                         "identifier",
                         value.trim().to_lowercase(),
                         MAX_PAYER_IDENTIFIER_CHARS,
+                        is_unsafe_payer_character,
                     )?;
                     normalize_payer_identifier(value)
                 })
@@ -608,8 +615,9 @@ fn validate_sensitive_lnurl_pay_query(
         None | Some("") => None,
         Some(value) => Some(validate_payer_text(
             "comment",
-            value.to_string(),
+            value.replace("\r\n", "\n").replace('\r', "\n"),
             COMMENT_ALLOWED_SIZE as usize,
+            is_unsafe_comment_character,
         )?),
     };
     Ok((payer_data, comment))
@@ -664,6 +672,7 @@ fn validate_payer_text(
     field_name: &str,
     value: String,
     max_chars: usize,
+    is_unsafe: fn(char) -> bool,
 ) -> Result<String, ApiError> {
     let length = value.chars().count();
     if length == 0 || length > max_chars {
@@ -671,7 +680,7 @@ fn validate_payer_text(
             "LNURL-pay payer {field_name} has an invalid length"
         )));
     }
-    if value.chars().any(is_unsafe_payer_character) {
+    if value.chars().any(is_unsafe) {
         return Err(ApiError::InvalidArgument(format!(
             "LNURL-pay payer {field_name} contains unsupported characters"
         )));
@@ -687,6 +696,12 @@ fn is_unsafe_payer_character(character: char) -> bool {
             character as u32,
             0x061c | 0x200e | 0x200f | 0x2028..=0x202e | 0x2066..=0x2069
         )
+}
+
+/// As for a name, except that a comment may break its line: a note can't pass for the payer's
+/// name, which the notification shows as its title.
+fn is_unsafe_comment_character(character: char) -> bool {
+    character != '\n' && is_unsafe_payer_character(character)
 }
 
 /// The store for this recipient's payer data, when the server accepts it and can match a payment
@@ -715,6 +730,21 @@ async fn discard_reservation(store: &LnurlPayReceiveStore, id: Uuid, pubkey: &st
         // The reservation expires on its own within minutes, so a failed delete is bounded.
         tracing::warn!(reservation_id = %id, error = %error, "failed to discard an unused LNURL-pay receive reservation");
     }
+}
+
+async fn lnurl_pay_metadata(
+    address: &str,
+    avatar_type: &str,
+    seed: i64,
+) -> Result<String, ApiError> {
+    let mut entries = vec![
+        ("text/identifier", address.to_owned()),
+        ("text/plain", format!("Paying satoshis to {address}")),
+    ];
+    if let Some(avatar) = crate::avatar::profile(avatar_type, seed).await {
+        entries.push(("image/png;base64", avatar.image_base64));
+    }
+    serde_json::to_string(&entries).map_err(|e| ApiError::SerializeErr(e.to_string()))
 }
 
 /// Handles LNURL-pay requests.
@@ -770,14 +800,8 @@ pub async fn lnurlp_request(
     }
 
     if query.amount.is_none() {
-        let metadata = serde_json::json!([
-            ["text/identifier", lightning_address],
-            [
-                "text/plain",
-                format!("Paying satoshis to {}", lightning_address)
-            ]
-        ])
-        .to_string();
+        let metadata =
+            lnurl_pay_metadata(&lightning_address, &user.avatar_type, user.avatar_seed).await?;
 
         // Advertise payer data and comments only while the callback could pass them on.
         let receive_metadata_available = state.config.lnurl_pay_receive_metadata_advertised
@@ -1306,6 +1330,7 @@ pub async fn register(
             lightning_address: user.lightning_address,
             nostr_pubkey: user.nostr_pubkey,
             display_name: user.display_name,
+            avatar: crate::avatar::profile(&user.avatar_type, user.avatar_seed).await,
             email: user.email,
             is_email_verified: user.is_email_verified,
             user_status: user.status,
@@ -1341,31 +1366,34 @@ pub async fn register(
     )
     .await;
 
-    if let Err(e) = result {
-        tx.rollback().await?;
-        // Another first registration of this key got in between the lookup and the insert, so
-        // the user exists now: start over and answer as for a registered user.
-        if user_repo.exists_by_pubkey(&auth_payload.key).await? {
-            return Box::pin(register(
-                State(state),
-                Extension(auth_payload),
-                event,
-                Json(payload),
-            ))
-            .await;
+    let seed = match result {
+        Ok(seed) => seed,
+        Err(e) => {
+            tx.rollback().await?;
+            // Another first registration of this key got in between the lookup and the insert, so
+            // the user exists now: start over and answer as for a registered user.
+            if user_repo.exists_by_pubkey(&auth_payload.key).await? {
+                return Box::pin(register(
+                    State(state),
+                    Extension(auth_payload),
+                    event,
+                    Json(payload),
+                ))
+                .await;
+            }
+            if e.is::<crate::db::user_repo::LightningAddressTakenError>() {
+                return Err(ApiError::InvalidArgument(
+                    "Lightning address already taken".to_string(),
+                ));
+            }
+            if e.is::<crate::db::user_repo::DuplicateArkAddressError>() {
+                return Err(ApiError::InvalidArgument(
+                    "Ark address already taken".to_string(),
+                ));
+            }
+            return Err(e.into());
         }
-        if e.is::<crate::db::user_repo::LightningAddressTakenError>() {
-            return Err(ApiError::InvalidArgument(
-                "Lightning address already taken".to_string(),
-            ));
-        }
-        if e.is::<crate::db::user_repo::DuplicateArkAddressError>() {
-            return Err(ApiError::InvalidArgument(
-                "Ark address already taken".to_string(),
-            ));
-        }
-        return Err(e.into());
-    }
+    };
 
     if let Some(device_info) = payload.device_info {
         DeviceRepository::upsert(&mut tx, &auth_payload.key, &device_info).await?;
@@ -1380,6 +1408,7 @@ pub async fn register(
         lightning_address: Some(ln_address),
         nostr_pubkey: None,
         display_name: None,
+        avatar: crate::avatar::profile(crate::types::BOAT_TYPE, seed).await,
         email: None,
         is_email_verified: false,
         user_status: UserStatus::Active,
@@ -1596,6 +1625,22 @@ pub async fn verify_email(
 mod lnurl_pay_tests {
     use super::*;
 
+    #[tokio::test]
+    async fn discovery_keeps_text_when_the_picture_cannot_be_rendered() {
+        for (kind, seed) in [("future_avatar", 1), (crate::types::BOAT_TYPE, -1)] {
+            let metadata = lnurl_pay_metadata("boat@localhost", kind, seed)
+                .await
+                .unwrap();
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&metadata).unwrap(),
+                serde_json::json!([
+                    ["text/identifier", "boat@localhost"],
+                    ["text/plain", "Paying satoshis to boat@localhost"],
+                ])
+            );
+        }
+    }
+
     fn sensitive(payer_data: Option<&str>, comment: Option<&str>) -> LnurlPaySensitiveQuery {
         LnurlPaySensitiveQuery {
             payer_data: payer_data.map(str::to_string),
@@ -1621,6 +1666,33 @@ mod lnurl_pay_tests {
         assert_eq!(
             validate_sensitive_lnurl_pay_query(&sensitive(None, Some(""))).unwrap(),
             (None, None)
+        );
+    }
+
+    #[test]
+    fn a_comment_keeps_its_line_breaks() {
+        let comment = |value| {
+            validate_sensitive_lnurl_pay_query(&sensitive(None, Some(value)))
+                .map(|(_, comment)| comment)
+        };
+        assert_eq!(
+            comment("Thanks for lunch!\nSee you Friday")
+                .unwrap()
+                .as_deref(),
+            Some("Thanks for lunch!\nSee you Friday")
+        );
+        assert_eq!(
+            comment("one\r\ntwo\rthree").unwrap().as_deref(),
+            Some("one\ntwo\nthree")
+        );
+        // Line breaks count once each against the limit.
+        let lines = "a\r\n".repeat(COMMENT_ALLOWED_SIZE as usize / 2);
+        assert!(comment(&lines).is_ok());
+        // Other control characters are still refused, and a name stays on one line.
+        assert!(comment("Tab\there").is_err());
+        assert!(
+            validate_sensitive_lnurl_pay_query(&sensitive(Some(r#"{"name":"Alice\nBob"}"#), None))
+                .is_err()
         );
     }
 
