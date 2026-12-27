@@ -14,10 +14,11 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
         var btcPrice: Double
         /// Balance updates can carry yesterday's rate forward. Older snapshots have no quote time.
         var fetchedAt: Date?
+        var expiresAt: Date? { fetchedAt?.addingTimeInterval(300) }
 
         func isCurrent(at now: Date) -> Bool {
-            guard let fetchedAt else { return false }
-            return btcPrice.isFinite && btcPrice > 0 && (0..<300).contains(now.timeIntervalSince(fetchedAt))
+            guard let fetchedAt, let expiresAt else { return false }
+            return btcPrice.isFinite && btcPrice > 0 && fetchedAt <= now && now < expiresAt
         }
     }
 

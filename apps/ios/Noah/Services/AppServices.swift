@@ -88,15 +88,24 @@ final class AppServices: Sendable {
     func withBackgroundWallet<T: Sendable>(flushPendingBackup: Bool = false, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
         try await Self.configurationAccess.withLock { [self] in
             try await withBackgroundWalletLocked { [self] in
-                let result = try await operation()
-                // Let the job finish its time-sensitive work first. Flush while it still
-                // owns the session, without changing the result if the upload must retry.
-                if flushPendingBackup, session.location.needsPriorityBackup, !Task.isCancelled {
-                    try? await backupCoordinator.flush(.startup)
+                guard flushPendingBackup else { return try await operation() }
+                return try await Self.runWithPendingBackup(operation) { [self] in
+                    guard session.location.needsPriorityBackup else { return }
+                    try await backupCoordinator.flush(.startup)
                 }
-                return result
             }
         }
+    }
+
+    /// The job gets the budget first. While it still owns the wallet, a pending backup can
+    /// use any time left even after a job failure. Its outcome never replaces the job's.
+    static func runWithPendingBackup<T: Sendable>(_ operation: @Sendable () async throws -> T,
+                                                  flush: @Sendable () async throws -> Void) async throws -> T {
+        let result: Result<T, Error>
+        do { result = .success(try await operation()) }
+        catch { result = .failure(error) }
+        if (try? BackgroundExecution.checkActive()) != nil { try? await flush() }
+        return try result.get()
     }
 
     /// For Siri, which iOS asks as Noah launches: background access would turn away Home's own reads of the wallet the app

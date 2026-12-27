@@ -115,18 +115,23 @@ private struct ShareSummary: View {
     let confirm: () -> Void
     @Environment(\.locale) private var locale
 
+    @State private var fiat: String?
+
     private var quote: SendQuote { review.quote }
     private func format(_ sats: UInt64) -> String {
         BitcoinAmount.format(sats: Int64(clamping: sats), unit: review.permit.unit, locale: locale)
     }
 
-    private var fiat: String? {
+    private func showFiatUntilExpiry() async {
+        fiat = nil
         let variant = AppVariant.current
         guard let defaults = UserDefaults(suiteName: variant.appGroup),
               let snapshot = WidgetSnapshot.read(from: defaults, variant: variant.rawValue),
               snapshot.variant == variant.rawValue, !snapshot.hidden,
-              let rate = snapshot.fiat, rate.isCurrent(at: .now) else { return nil }
-        return FiatCurrency.display(sats: Int64(clamping: quote.amount), btcPrice: rate.btcPrice, currency: rate.currency, locale: locale)
+              let rate = snapshot.fiat, let expiry = rate.expiresAt, rate.isCurrent(at: .now) else { return }
+        fiat = FiatCurrency.display(sats: Int64(clamping: quote.amount), btcPrice: rate.btcPrice, currency: rate.currency, locale: locale)
+        do { try await Task.sleep(for: .seconds(max(0, expiry.timeIntervalSinceNow))) } catch { return }
+        fiat = nil
     }
 
     var body: some View {
@@ -148,6 +153,8 @@ private struct ShareSummary: View {
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier("send-review-title")
             // Reserve the fiat line even when Noah has no price yet.
             Text(verbatim: fiat ?? " ").noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted)
+                .accessibilityHidden(fiat == nil)
+                .task { await showFiatUntilExpiry() }
                 .padding(.top, 6).padding(.bottom, 12)
             SendDetailRow("Via", text: SendOutcomeView.railName(.lightning), glyph: SendOutcomeView.railGlyph(.lightning), wraps: true)
             SendDetailRow(quote.approximate ? "Estimated fee" : "Fee", number: format(quote.fee), wraps: true)

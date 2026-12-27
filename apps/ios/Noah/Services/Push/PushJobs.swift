@@ -32,7 +32,8 @@ struct PushJobs: Sendable {
         var checkLightningSend: @Sendable () async throws -> Bool = { false }
         /// Shows Send's journal outside the app and returns once it is shown.
         var showLightningSend: @Sendable () async -> Void = {}
-        var withWalletAccess: @Sendable (@escaping @Sendable () async throws -> Void) async throws -> Void = { try await $0() }
+        var withWalletAccess: @Sendable (_ flushPendingBackup: Bool, _ operation: @escaping @Sendable () async throws -> Void)
+            async throws -> Void = { try await $1() }
     }
 
     let dependencies: Dependencies
@@ -45,7 +46,9 @@ struct PushJobs: Sendable {
             jobType: BackgroundJobType(notification), trigger: trigger,
             launchMode: launchMode, id: recordID ?? UUID().uuidString)
         do {
-            try await dependencies.withWalletAccess { try await handleAction(notification, recordID: id) }
+            // A backup push already flushes and reports its own attempt, including failures.
+            let flushPendingBackup = if case .backupTrigger = notification { false } else { true }
+            try await dependencies.withWalletAccess(flushPendingBackup) { try await handleAction(notification, recordID: id) }
             if let id {
                 if (try? BackgroundExecution.checkActive()) != nil {
                     history?.markSucceededIfInProgress(id: id)
@@ -247,6 +250,6 @@ extension PushJobs.Dependencies {
             lightningSendPending: { @MainActor in SendPaymentController.shared.lightningSendPending },
             checkLightningSend: { @MainActor in try await SendPendingWatch.checkOnce(controller: .shared) },
             showLightningSend: { await SendActivityCenter.shared.showNow() },
-            withWalletAccess: { try await services.withBackgroundWallet(flushPendingBackup: true, $0) })
+            withWalletAccess: { try await services.withBackgroundWallet(flushPendingBackup: $0, $1) })
     }
 }
