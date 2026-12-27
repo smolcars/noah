@@ -172,7 +172,7 @@ final class AppModel {
     }
 
     func start() async {
-        // `.task` can run again if the root view is rebuilt; launch once.
+        // A rebuilt root view or another foreground activation can request launch again.
         guard !started, !starting else { return }
         starting = true
         previewsLaunch = false

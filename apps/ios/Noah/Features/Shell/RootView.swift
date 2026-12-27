@@ -46,7 +46,7 @@ struct RootView: View {
             Task { await model.walletConfigurationChanged() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
-            Task { await model.retrySecureStorage() }
+            if scenePhase == .active { Task { await model.retrySecureStorage() } }
         }
         .safeAreaInset(edge: .bottom) {
             if model.phase == .blocked(.secureStorageUnavailable) {
@@ -64,14 +64,16 @@ struct RootView: View {
         .environment(\.locale, Locale(identifier: model.localeIdentifier))
         .background(WalletLockOverlay(lock: lock, visible: model.showsWallet && lock.policy.locked,
                                       protectOnBackground: model.showsWallet && lock.policy.enabled))
-        .task { await model.start() }
         // Face ID as soon as the wallet shows, not after launch's server setup and the first sync pass.
         .onChange(of: model.showsWallet) { _, shown in
             if shown && lock.policy.locked && scenePhase == .active { Task { await lock.unlock() } }
         }
         .onChange(of: lock.policy) { Task { await model.prepareShareAfterExit() } }
         .onChange(of: model.activeReceive?.hasActiveRequest == true) { Task { await model.prepareShareAfterExit() } }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase, initial: true) { previous, phase in
+            // A background wake can mount the root view. Leave the legacy wallet in place until the user opens Noah.
+            if phase == .active { Task { await model.start() } }
+            guard previous != phase else { return }
             if phase != .active { model.appBecameInactive() }
             if phase == .background { lock.background(); model.appEnteredBackground() }
             if phase == .active {
