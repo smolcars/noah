@@ -264,6 +264,13 @@ targets:
       - path: NoahShare
         excludes: [NoahShare.entitlements]
       - path: Noah/Features/Onboarding/OnboardingHaptics.swift
+      - path: Noah/Features/Onboarding/OnboardingLayout.swift
+      - path: Noah/Features/Home/HomeText.swift
+      - path: Noah/Features/History/RepeatPayment.swift
+      - path: Noah/DesignSystem/GlassCompat.swift
+      - path: Noah/DesignSystem/NoahColor.swift
+      - path: Noah/DesignSystem/IdentifierText.swift
+      - path: Noah/Formatting/FiatCurrency.swift
       - path: Noah/Formatting/BitcoinAmount.swift
       - path: Noah/Resources/Fonts/SpaceGrotesk-SemiBold.ttf
         buildPhase: resources
@@ -295,6 +302,12 @@ targets:
           - PaymentEncoding.swift
           - SendFlow.swift
           - SendHoldButton.swift
+          - SendKeypad.swift
+          - SendConfirmation.swift
+          - SendOutcomeView.swift
+          - SendMotion.swift
+          - SendStageView.swift
+          - MotionCanvas.swift
           - SendPayment.swift
           - SendPreparedTransaction.swift
           - SendDestination.swift

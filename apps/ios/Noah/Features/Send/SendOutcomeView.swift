@@ -1,5 +1,7 @@
 import SwiftUI
 
+// swiftformat:options --ifdef no-indent
+
 /// Sending and its result (send-receive.md): "Sending ₿X" to them above the motion stage
 /// and its phase line; when the real outcome arrives the title cross-fades to the result,
 /// with its rows and Done. Today's edge states (already paid, may have been sent, status
@@ -8,8 +10,43 @@ struct SendOutcomeView: View {
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    #if NOAH_SHARE
+    // Sharing releases the wallet and acknowledges the journal before showing the
+    // receipt. Rendering the result must never open the wallet or write that journal.
+    let review: SharePayment
+    let receipt: SendReceipt?
+    private var state: SendPaymentController.State { receipt.map(SendPaymentController.State.succeeded) ?? .submitting }
+    private var payment: SendPayment? { review.invoice.payment }
+    private var reviewedQuote: SendQuote? { review.quote }
+    private var tip: UInt32? { nil }
+    private var label: SendRecipientLabel { .lightningInvoice }
+    private var attempt: SendPaymentController.Attempt? { nil }
+    private var checking: Bool { false }
+    private var message: String? { nil }
+    #else
     @Environment(\.sendReceiveFixture) private var fixture
     @Bindable var controller: SendPaymentController
+    @State private var history: [HistoryTransaction] = []
+    @State private var completedAt = Date()
+    @State private var confirmOverride = false
+    private var state: SendPaymentController.State { controller.state }
+    private var checking: Bool { controller.checking }
+    private var message: String? { controller.message }
+    private var reviewedQuote: SendQuote? { attempt?.quote }
+    private var tip: UInt32? { fixture?.tip ?? chainTip }
+    private var attempt: SendPaymentController.Attempt? { controller.attempt }
+    private var payment: SendPayment? { attempt?.payment ?? (state == .submitting ? reviewed : nil) }
+    private var label: SendRecipientLabel {
+        recipient ?? payment.map { .of(destination: $0.destination, ownDomain: LightningIdentity.domain(for: .current), payment: $0) }
+            ?? SendRecipientLabel(name: "", nameIsVerbatim: true, avatar: .lightning)
+    }
+    private var receipt: SendReceipt? {
+        switch state {
+        case .succeeded(let receipt), .alreadyPaid(let receipt): receipt
+        default: attempt?.receipt
+        }
+    }
+    #endif
     var btcPrice: Double?
     var fiatCurrency = "USD"
     let done: () -> Void
@@ -29,10 +66,7 @@ struct SendOutcomeView: View {
     /// Hosted by Send, whose `done` returns to its first step: a not-sent result says "Back to Send".
     var backToSend = false
     @State private var ownClock = SendMotionClock()
-    @State private var history: [HistoryTransaction] = []
     @State private var refund: SendRefund?
-    @State private var completedAt = Date()
-    @State private var confirmOverride = false
     @State private var resultShown = false
     @State private var slow = false
     /// Sending has run past about 8 s: a quiet "Still working" line under the phase.
@@ -40,24 +74,15 @@ struct SendOutcomeView: View {
     @State private var window = OnboardingLayout(size: .zero, insets: EdgeInsets())
     @State private var haptics = OnboardingHaptics()
 
-    private var motion: SendMotionClock { clock ?? ownClock }
-    private var tip: UInt32? { fixture?.tip ?? chainTip }
     private var isWide: Bool { wide ?? window.wide }
-    private var attempt: SendPaymentController.Attempt? { controller.attempt }
-    private var payment: SendPayment? { attempt?.payment ?? (controller.state == .submitting ? reviewed : nil) }
+    private var motion: SendMotionClock { clock ?? ownClock }
     private var rail: SendMotion.Rail { payment.map(SendMotion.Rail.init) ?? .ark }
     private var outcome: SendMotion.Outcome {
-        SendMotion.outcome(state: controller.state, attempt: attempt, checking: controller.checking, refund: refund.map { $0 == .recorded })
+        SendMotion.outcome(state: state, attempt: attempt, checking: checking, refund: refund.map { $0 == .recorded })
     }
     /// A status check never takes a shown result back to "Sending".
     private var shownOutcome: SendMotion.Outcome { outcome == .inFlight && motion.outcome != .inFlight ? motion.outcome : outcome }
-    private var kind: SendResultKind { SendResultKind.of(state: controller.state, outcome: shownOutcome, slow: slow) }
-    private var receipt: SendReceipt? {
-        switch controller.state {
-        case .succeeded(let receipt), .alreadyPaid(let receipt): receipt
-        default: attempt?.receipt
-        }
-    }
+    private var kind: SendResultKind { SendResultKind.of(state: state, outcome: shownOutcome, slow: slow) }
     private var confirmedHeight: UInt32? {
         if case .confirmed(let height) = receipt?.chainStatus { return height }
         return nil
@@ -65,13 +90,9 @@ struct SendOutcomeView: View {
     private var requiredConfirmations: Int {
         rail == .onchainSwap ? Int(WalletConfiguration.base(for: .current).roundTxRequiredConfirmations) : 1
     }
-    private var label: SendRecipientLabel {
-        recipient ?? payment.map { .of(destination: $0.destination, ownDomain: LightningIdentity.domain(for: .current), payment: $0) }
-            ?? SendRecipientLabel(name: "", nameIsVerbatim: true, avatar: .lightning)
-    }
     private var recipientName: String { label.nameIsVerbatim ? label.name : L10n.text(label.identity, locale: locale.identifier) }
     private func format(_ sats: UInt64) -> String { BitcoinAmount.format(sats: Int64(clamping: sats), unit: unit, locale: locale) }
-    private var sendingAmount: UInt64 { attempt?.quote?.amount ?? payment?.amount ?? 0 }
+    private var sendingAmount: UInt64 { reviewedQuote?.amount ?? payment?.amount ?? 0 }
 
     var body: some View {
         Group {
@@ -89,13 +110,6 @@ struct SendOutcomeView: View {
         .onboardingHaptics(haptics)
         .onChange(of: outcome, initial: true) { _, next in motion.observe(next) }
         .onChange(of: confirmedHeight, initial: true) { _, height in motion.confirm(height: height) }
-        .task(id: controller.state) {
-            guard case .succeeded = controller.state else { return }
-            let rows: [HistoryTransaction]
-            if let fixture { rows = fixture.history } else { rows = (try? await WalletSession.shared.transactionHistory()) ?? [] }
-            if !Task.isCancelled { history = rows }
-        }
-        .task(id: refundKey) { await readRefund() }
         .task(id: resultKey) { await revealResult() }
         .task(id: hapticKey) { await playHaptics() }
         .task(id: kind == .sending) {
@@ -104,15 +118,24 @@ struct SendOutcomeView: View {
             do { try await Task.sleep(for: .seconds(8)) } catch { return }
             longWait = true
         }
-        .alert(SendOverrideAudit.titleText, isPresented: $confirmOverride) {
-            Button("Keep checking", role: .cancel) {}
-            Button(LocalizedStringKey(SendOverrideAudit.confirmationText), role: .destructive) {
-                controller.startNewPaymentAfterHistoryCheck(confirmed: true)
-                if !controller.locked { done() }
+        #if !NOAH_SHARE
+        .task(id: state) {
+                guard case .succeeded = state else { return }
+                let rows: [HistoryTransaction]
+                if let fixture { rows = fixture.history } else { rows = (try? await WalletSession.shared.transactionHistory()) ?? [] }
+                if !Task.isCancelled { history = rows }
             }
-        } message: {
-            Text(LocalizedStringKey(controller.overrideWarning))
-        }
+            .task(id: refundKey) { await readRefund() }
+            .alert(SendOverrideAudit.titleText, isPresented: $confirmOverride) {
+                Button("Keep checking", role: .cancel) {}
+                Button(LocalizedStringKey(SendOverrideAudit.confirmationText), role: .destructive) {
+                    controller.startNewPaymentAfterHistoryCheck(confirmed: true)
+                    if !controller.locked { done() }
+                }
+            } message: {
+                Text(LocalizedStringKey(controller.overrideWarning))
+            }
+        #endif
     }
 
     private var panes: some View {
@@ -349,7 +372,7 @@ struct SendOutcomeView: View {
                 SendDetailRow("Via", text: Self.railName(rail), glyph: Self.railGlyph(rail))
                 SendDetailRow(
                     "Fee",
-                    number: L10n.text("up to {amount}", format(attempt?.existingLightning?.fee ?? attempt?.quote?.fee ?? 0), locale: locale.identifier),
+                    number: L10n.text("up to {amount}", format(attempt?.existingLightning?.fee ?? reviewedQuote?.fee ?? 0), locale: locale.identifier),
                     last: true)
             }
             existingLightning
@@ -376,7 +399,7 @@ struct SendOutcomeView: View {
         case .failed:
             if payment != nil { rows { SendDetailRow("Via", text: Self.railName(rail), glyph: Self.railGlyph(rail), last: true) } }
         case .alreadyPaid:
-            if case .alreadyPaid(let receipt) = controller.state {
+            if case .alreadyPaid(let receipt) = state {
                 Text("No new payment was made for the amount you reviewed.").noahText(NoahTokens.Typography.sub)
                     .foregroundStyle(NoahTokens.Colors.muted).padding(.top, 10)
                 if let fee = receipt.fee { rows { SendDetailRow("Fee", number: format(fee), last: true) } }
@@ -396,7 +419,7 @@ struct SendOutcomeView: View {
             }
         }
         // Shown once: a failure's message is often the result line itself.
-        if let message = controller.message, L10n.text(message, locale: locale.identifier) != line {
+        if let message, L10n.text(message, locale: locale.identifier) != line {
             fine(L10n.text(message, locale: locale.identifier))
         }
     }
@@ -415,7 +438,7 @@ extension SendOutcomeView {
             if receipt.amountIsPending == true { return L10n.text("Recipient amount pending", locale: language) }
             switch rail {
             case .ark:
-                return (receipt.fee ?? attempt?.quote?.fee ?? 0) == 0
+                return (receipt.fee ?? reviewedQuote?.fee ?? 0) == 0
                     ? L10n.text("It arrived instantly. Ark sends are free.", locale: language)
                     : L10n.text("It arrived instantly.", locale: language)
             case .lightning:
@@ -436,7 +459,7 @@ extension SendOutcomeView {
                 : "Wallet history confirms this payment failed or was canceled.", locale: language)
         case .alreadyPaid:
             // An amountless invoice's receipt has no amount it can prove (SendReconciliation.alreadyPaid).
-            guard case .alreadyPaid(let receipt) = controller.state, receipt.amount > 0 else { return nil }
+            guard case .alreadyPaid(let receipt) = state, receipt.amount > 0 else { return nil }
             return L10n.text("This invoice was already paid: {amount}", format(receipt.amount), locale: language)
         case .uncertain: return L10n.text(SendReceipt.uncertainMessage, locale: language)
         case .unavailable:
@@ -459,7 +482,7 @@ extension SendOutcomeView {
             if fee == 0 && rail == .ark { SendDetailRow("Fee", text: "Free") } else { SendDetailRow("Fee", number: format(fee)) }
         } else if receipt.amountIsPending == true {
             SendDetailRow("Fee", text: "Actual fee pending")
-        } else if let quote = attempt?.quote {
+        } else if let quote = reviewedQuote {
             if quote.fee == 0 && rail == .ark {
                 SendDetailRow("Fee", text: "Free")
             } else {
@@ -470,11 +493,15 @@ extension SendOutcomeView {
 
     /// The preimage for Lightning (from history) or the transaction ID on-chain.
     private func proof(_ receipt: SendReceipt) -> (label: String, value: String)? {
+        #if NOAH_SHARE
+        return nil
+        #else
         guard let attempt else { return nil }
         let details = SendSuccessDetails(receipt: receipt, payment: attempt.payment, history: history,
                                          completedAt: attempt.startedAt ?? completedAt)
         guard let proof = details.proof else { return nil }
         return (proof.label == "Payment preimage" ? "Proof of payment" : proof.label, proof.value)
+        #endif
     }
 
     @ViewBuilder private func explorerLink(_ receipt: SendReceipt) -> some View {
@@ -539,8 +566,16 @@ extension SendOutcomeView {
 
     private var actions: some View {
         VStack(spacing: 10) {
+            #if NOAH_SHARE
+            if resultShown && kind == .sent {
+                pill("Done", id: "send-success-done") {
+                    haptics.play(.light)
+                    done()
+                }
+            }
+            #else
             // A send bark is still paying offers what a slow payment always has: Done.
-            let unresolved = controller.state == .uncertain && attempt?.isPaying() != true
+            let unresolved = state == .uncertain && attempt?.isPaying() != true
             ForEach(Self.actions(kind: kind, uncertain: unresolved, resultShown: resultShown), id: \.self) { action in
                 switch action {
                 case .check: checkButton
@@ -559,10 +594,12 @@ extension SendOutcomeView {
                 }
             }
             if controller.canOverride { overrideAction }
+            #endif
         }
         .animation(NoahTokens.Motion.travel(reduceMotion), value: resultShown)
     }
 
+    #if !NOAH_SHARE
     /// Paying again, quiet on purpose under its warning: it's the risky path, and it still asks first.
     @ViewBuilder private var overrideAction: some View {
         Label {
@@ -600,6 +637,7 @@ extension SendOutcomeView {
         .accessibilityIdentifier("send-check-status")
     }
 
+    #endif
     /// What a result offers, in order.
     enum Action: Hashable {
         case check, acknowledge, newPayment, retry
@@ -627,12 +665,14 @@ extension SendOutcomeView {
             .transition(.opacity)
     }
 
+    #if !NOAH_SHARE
     private func acknowledge() {
         haptics.play(.light)
         controller.acknowledge()
         if !controller.locked { done() }
     }
 
+    #endif
     private func copied() {
         haptics.play(.success)
         UIAccessibility.post(notification: .announcement, argument: L10n.text("Copied", locale: locale.identifier))
@@ -659,8 +699,9 @@ extension SendOutcomeView {
 
     // MARK: Observation
 
+    #if !NOAH_SHARE
     private var refundKey: String? {
-        guard controller.state == .failed, rail == .lightning, attempt?.failureMessage == nil else { return nil }
+        guard state == .failed, rail == .lightning, attempt?.failureMessage == nil else { return nil }
         return attempt?.paymentHash ?? ""
     }
 
@@ -673,6 +714,7 @@ extension SendOutcomeView {
         if !Task.isCancelled { refund = read }
     }
 
+    #endif
     private var resultKey: String { "\(rail)-\(shownOutcome)-\(motion.submittedAt?.timeIntervalSince1970 ?? 0)-\(motion.outcomeAt?.timeIntervalSince1970 ?? 0)"
     }
 

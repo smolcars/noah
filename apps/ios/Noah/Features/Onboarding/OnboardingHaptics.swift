@@ -33,8 +33,6 @@ extension View {
     }
 }
 
-// swiftformat:options --ifdef no-indent
-#if !NOAH_SHARE
 extension View {
     /// The prototype's `[data-s]` entrance: rise and fade in, staggered.
     /// Runs once per view, so a pose change doesn't replay it. `animated: false` starts shown.
@@ -318,4 +316,3 @@ struct OnboardingPaneSheet<Content: View>: View {
         .onAppear { withAnimation(NoahTokens.Motion.travel(reduceMotion)) { shown = true } }
     }
 }
-#endif

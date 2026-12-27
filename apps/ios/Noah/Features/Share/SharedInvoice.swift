@@ -8,7 +8,6 @@ import Vision
 struct SharedInvoice: Sendable {
     let payment: SendPayment
     let hash: String
-    let memo: String?
     let expires: Date
 
     enum Failure: Error, Equatable {
@@ -50,7 +49,6 @@ struct SharedInvoice: Sendable {
         guard invoice.expires > now else { throw Failure.expired }
         payment = SendPayment(destination: bolt.lowercased(), method: "lightning", amount: sats)
         self.hash = hash
-        memo = invoice.description
         expires = invoice.expires
     }
 

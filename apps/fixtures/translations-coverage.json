@@ -1057,7 +1057,6 @@
         "Sending · still finding a route",
         "Sending · waiting for an Ark round",
         "Sending · waiting for confirmations",
-        "Sending…",
         "Sends the next step of your exit, or raises the fee on a step that’s stuck. Fees come from your on-chain bitcoin. Noah also does this on its own, including in the background when the system lets it.",
         "Sent",
         "Sent by someone else",

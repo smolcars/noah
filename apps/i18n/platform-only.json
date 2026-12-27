@@ -261,6 +261,7 @@
     "Scan or tap to pay": "platform: Receive's NFC tag; iOS lets an app offer one only in the EEA, with Apple's approval",
     "Secure storage unavailable": "diagnostic (can reach the recurring screens, which show e.message); iOS reports these cases with other errors",
     "Select distributor": "platform: UnifiedPush and distributors replace Google Play's push where it's missing",
+    "Sending…": "parity-gap (layout): Android relabels Run due payments now while it runs; iOS shows a spinner",
     "Sent to {address}": "parity-gap (layout): Android's wide progress page has a second line under the status (prototype `sub`); iOS's doesn't",
     "Share place": "platform: Android intents can be refused with a SecurityException, have a chooser title and can find no app to share with",
     "Show payment details": "parity-gap (accessibility): Android labels its QR tap with this action; iOS opens the formats from its labelled Ways to pay control",

@@ -45,6 +45,7 @@ final class ShareController: UIViewController {
 }
 
 @MainActor @Observable final class ShareReview {
+    let clock = SendMotionClock()
     var review: SharePayment?
     var receipt: SendReceipt?
     var sending = false
@@ -78,6 +79,7 @@ final class ShareController: UIViewController {
 
     func confirm() {
         guard let review, !sending, receipt == nil, problem == nil else { return }
+        clock.start()
         sending = true
         Task {
             defer { sending = false }
