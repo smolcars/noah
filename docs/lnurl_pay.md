@@ -90,8 +90,9 @@ option. It is left out until the server knows the key. Noah's apps skip a `bark`
 2. Payer data is at most 2 KiB of JSON. `name` is trimmed and at most 80 characters;
    `identifier` must be a valid Lightning address, at most 320 characters, and is stored
    lowercase with an IDNA domain. A comment is at most 280 characters. Control and bidirectional
-   control characters are refused. An empty `comment=` counts as no comment (released Noah apps
-   always send one).
+   control characters are refused, except that a comment may break its line: `\r\n` and `\r`
+   are stored as `\n`, and each counts as one character. An empty `comment=` counts as no comment
+   (released Noah apps always send one).
 3. On the Lightning rail, payer data or a comment sent where it can't reach the recipient (none of
    the conditions above, or the 128-record quota is full) is refused with an LNURL error, never
    dropped unseen. The one exception is the device-invoice fallback below: when barkd fails, the
