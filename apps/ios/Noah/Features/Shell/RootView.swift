@@ -280,9 +280,11 @@ struct WalletTabs: View {
     }
 
     private func resumeSharedInvoice() async {
-        guard canResumeSharedInvoice, let root = SharedWallet.container else { return }
+        // This task can outlive the active scene phase captured by the view while it waits for the lock.
+        func ready() -> Bool { ForegroundExecution.isActive && canResumeSharedInvoice }
+        guard let root = SharedWallet.container else { return }
         let pending = PendingSharedInvoice(root: root)
-        guard let saved = await pending.load(while: { canResumeSharedInvoice }), canResumeSharedInvoice else { return }
+        guard let saved = await pending.load(while: ready), ready() else { return }
         selection = .send
         if await PaymentLinkRoute.apply(saved.invoice.handoff, to: send, fromShare: true) { pending.acknowledge(saved) }
     }
