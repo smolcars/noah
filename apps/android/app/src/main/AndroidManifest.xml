@@ -135,11 +135,13 @@
                 <data android:scheme="LIGHTNING" tools:ignore="AppLinkUrlError" />
                 <data android:sspPattern=".*" />
             </intent-filter>
-            <!-- Text another app shares with Noah: the payment request in it opens this sheet as a link does (deep-links.md). -->
+            <!-- Text or an image another app shares with Noah: the payment request in it, or in the image's QR code, opens this
+                 sheet as a link does (deep-links.md). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
         <!-- Static shortcuts always clear the task; this passes their route on as a widget tap does, from a task of its own. -->

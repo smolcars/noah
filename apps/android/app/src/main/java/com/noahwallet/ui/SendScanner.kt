@@ -148,3 +148,37 @@ internal object QRFrameDecoder {
         return runCatching { reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text }.getOrNull()
     }
 }
+
+/** The QR code in an image shared with Noah ([PaymentLinks.readImage]). Never log what it reads. */
+internal object SharedImageDecoder {
+    /** Fits a phone screenshot whole; a camera photo is halved until it fits, which a QR code it holds survives. */
+    private const val LONGEST_SIDE = 2400
+
+    /** Null for an image Noah can't open or read, or one with no QR code. Blocks: call it off the main thread. */
+    fun read(context: android.content.Context, uri: android.net.Uri): String? = try {
+        val resolver = context.contentResolver
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > LONGEST_SIDE) sample *= 2
+        val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }?.let { bitmap ->
+            val width = bitmap.width; val height = bitmap.height
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            bitmap.recycle()
+            decode(pixels, width, height)
+        }
+    } catch (@Suppress("TooGenericExceptionCaught") _: Exception) { null } // revoked access, a deleted file, a broken image
+
+    /** [pixels]: ARGB, row by row. A light-on-dark code (a dark-mode screenshot) is read too. */
+    fun decode(pixels: IntArray, width: Int, height: Int): String? {
+        val reader = MultiFormatReader().apply {
+            setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE), DecodeHintType.TRY_HARDER to true))
+        }
+        val source = RGBLuminanceSource(width, height, pixels)
+        return sequenceOf(source, source.invert()).firstNotNullOfOrNull { candidate ->
+            runCatching { reader.decodeWithState(BinaryBitmap(HybridBinarizer(candidate))).text }.getOrNull()
+        }
+    }
+}

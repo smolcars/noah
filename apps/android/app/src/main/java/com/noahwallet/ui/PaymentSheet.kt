@@ -61,8 +61,9 @@ internal fun PaymentSheet(app: AppModel, entered: Boolean, close: () -> Unit, op
     DropIgnoredLinks(links, step)
     LaunchedEffect(Unit) {
         // A restored task must never replay its original intent or show an unrelated saved payment.
-        if (links.pending == null && !request.accepted && !links.blocked) close()
+        if (links.pending == null && !links.readingImage && !request.accepted && !links.blocked) close()
     }
+    LaunchedEffect(links.imageWithoutRequest) { if (links.imageWithoutRequest) openApp() }
     LaunchedEffect(step, links.pending, send.loading) {
         if (step == LinkStep.open) {
             request.deliver(links, send)

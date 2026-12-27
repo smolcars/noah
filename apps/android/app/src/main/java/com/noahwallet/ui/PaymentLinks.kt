@@ -11,8 +11,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.noahwallet.send.SendController
 import com.noahwallet.send.SendDestination
+import kotlinx.coroutines.launch
 
 /**
  * OS deep links (docs/native-rewrite/deep-links.md): a `bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:` link, or the
@@ -29,6 +31,20 @@ class PaymentLinks : ViewModel() {
     var pay by mutableStateOf<PayRoute?>(null); private set
     /** A payment, review or approval was in progress when the last link came. */
     var blocked by mutableStateOf(false)
+    /** A shared image's QR code is being read ([readImage]): the sheet waits for it. */
+    var readingImage by mutableStateOf(false); private set
+    /** The shared image held no payment request: like such text, it just opens Noah. */
+    var imageWithoutRequest by mutableStateOf(false); private set
+
+    /** Reads a shared image's QR code here, not in the activity, so a rotation doesn't lose it. [decode]: its text, if any. */
+    fun readImage(decode: suspend () -> String?) {
+        readingImage = true
+        viewModelScope.launch {
+            val link = decode()?.let(::shared)
+            if (link != null) pending = link else imageWithoutRequest = true
+            readingImage = false
+        }
+    }
 
     /** [savedState]: an activity restored from saved state took its intent when it was first created. */
     fun receive(intent: Intent, savedState: Bundle? = null) {
