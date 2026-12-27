@@ -118,6 +118,37 @@ struct SharedWalletTests {
         #expect(try Data(contentsOf: shared.database) == Data([2]))
     }
 
+    @Test func exitPermitStaysExclusiveUntilClosedAndCanBeRevokedBeforeExit() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: shared.directory, withIntermediateDirectories: true)
+        let app = WalletHandoff(root: group)
+        let share = WalletHandoff(root: group)
+        let prepared = WalletHandoff.Permit(id: UUID(), authenticate: false, language: "en", unit: .bip177)
+        try app.prepareForExit(prepared)
+        defer { app.cancelPreparation() }
+        #expect(try share.read() == prepared)
+        #expect(throws: WalletSession.OpenError.self) { try share.lock() }
+        try shared.requestShareBackup()
+        let request = try #require(shared.pendingShareBackup)
+        shared.acknowledgeShareBackup(request)
+        #expect(shared.pendingShareBackup == nil)
+        #expect(throws: WalletSession.OpenError.self) { try share.lock() }
+
+        #expect(try app.reclaim())
+        #expect(throws: (any Error).self) { try share.read() }
+        try app.prepareForExit(prepared)
+        app.cancelPreparation()
+        #expect(throws: (any Error).self) { try share.read() }
+
+        try app.prepareForExit(prepared)
+        let released = WalletHandoff.Permit(id: UUID(), authenticate: true, language: "en", unit: .bip177)
+        try app.publish(released)
+        app.cancelPreparation()
+        let lock = try share.lock()
+        defer { try? lock.close() }
+        #expect(try share.read() == released)
+    }
+
     @Test func ownershipIsExclusiveAndOldApprovalsAreRevoked() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)

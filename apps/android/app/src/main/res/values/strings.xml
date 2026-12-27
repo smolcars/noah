@@ -270,6 +270,7 @@
   <string name="gt_f8d6b3c8e8b286e3">"Conflicting wallet data"</string>
   <string name="gt_7a766440fe6254ac">"Contactless"</string>
   <string name="gt_31fbef162594de01">"Continue"</string>
+  <string name="gt_cfd8b5a39fc210fc">"Continue in Noah"</string>
   <string name="gt_065277fcb38b2217">"Continue without estimate"</string>
   <string name="gt_aced5f27d837a4e9">"Continue without estimate?"</string>
   <string name="gt_8d525e5f158b9afe">"Copied"</string>
@@ -948,6 +949,7 @@
   <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
   <string name="gt_70fddf8df1a561da">"Open Noah to check"</string>
   <string name="gt_e2abf2ae09785e85">"Open Noah to send %1$s to %2$s."</string>
+  <string name="gt_4de39357aba82503">"Open Noah within 10 minutes to finish setup and review this invoice. No payment has been sent."</string>
   <string name="gt_f9d77f6cb2f252e8">"Open Profile"</string>
   <string name="gt_3f940108cb1ecd9c">"Open Settings"</string>
   <string name="gt_3163b5ddd02cd435">"Open battery settings"</string>

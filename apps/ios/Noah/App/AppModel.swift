@@ -121,11 +121,6 @@ final class AppModel {
     let walletLock: WalletLock
     let paymentLink = PaymentLinkRoute()
     let widgetRoute = WidgetRoute()
-    var paymentLinkGate: PaymentLinkRoute.Gate {
-        .init(phase: phase, onboarding: holdsOnboardingAfterRestore,
-              gated: isWalletSuspended || pushPermission.blocksWallet(initialized: true) || (phase == .launching && customServerUnresponsive),
-              settling: !pushPermission.settled, locked: walletLock.policy.locked)
-    }
     let server: ServerRegistration
     private let log = AppLog("app")
     private let settings: SettingsStorage
@@ -225,6 +220,7 @@ final class AppModel {
                     .flatMap { WidgetSnapshot.read(from: $0, variant: variant.rawValue)?.balance }
                 previewsLaunch = true
                 LaunchTiming.shared.mark(.previewShown)
+                try? await AppServices.shared.prepareSharedWallet()
             }
             await openExistingWallet()
             if phase == .launching && !customServerUnresponsive { phase = resumeOnboarding ? .onboarding : .wallet }
@@ -507,6 +503,7 @@ extension AppModel {
             return false
         }
         if phase == .wallet { await pushPermission.refresh() }
+        await prepareShareAfterExit()
         if canCoordinateBackups, session.location.needsPriorityBackup {
             await AppServices.shared.backupCoordinator.schedule(.startup, immediate: true)
         }
@@ -696,6 +693,7 @@ extension AppModel {
         catchUp.started += 1
     }
 
+    func prepareShareAfterExit() async { await shareHandoff.prepareForExit(self, settings: settings) }
     func appEnteredBackground() { shareHandoff.enterBackground(self, settings: settings) }
 
     func appBecameActive() async {
@@ -726,6 +724,7 @@ extension AppModel {
         if phase == .wallet {
             let wasBlocked = pushPermission.blocksWallet(initialized: true)
             await pushPermission.refresh()
+            await prepareShareAfterExit()
             await reconcileBackupTriggers()
             guard !pushPermission.blocksWallet(initialized: true) else { return }
             if wasBlocked { await startServerServices() }
@@ -748,6 +747,7 @@ extension AppModel {
 
     func resolvePushPermission(request: Bool) async {
         await pushPermission.retry(request: request)
+        await prepareShareAfterExit()
         guard phase == .wallet, !pushPermission.blocksWallet(initialized: true) else { return }
         await startServerServices()
     }

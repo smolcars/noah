@@ -9,6 +9,27 @@ struct SharedInvoiceTests {
         return try #require(fixtures.first { $0.input.destination.hasPrefix(prefix) }?.input.destination)
     }
 
+    @Test func upgradeCarriesOnlyOneFreshInvoiceToTheCorrectNetwork() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let pending = PendingSharedInvoice(root: folder)
+        let invoice = try SharedInvoice(fixture("lnbc15u1"), network: "mainnet", now: .distantPast)
+        let now = invoice.expires.addingTimeInterval(-1200)
+        try pending.save(invoice, now: now)
+        #expect(pending.take(network: "mainnet", now: now)?.hash == invoice.hash)
+        #expect(pending.take(network: "mainnet", now: now) == nil)
+        try pending.save(invoice, now: now)
+        #expect(pending.take(network: "signet", now: now) == nil)
+        try pending.save(invoice, now: now)
+        #expect(pending.take(network: "mainnet", now: now.addingTimeInterval(600)) == nil)
+        try pending.save(invoice, now: invoice.expires.addingTimeInterval(-1))
+        #expect(pending.take(network: "mainnet", now: invoice.expires) == nil)
+        let location = WalletDataLocation(variant: .current, documentsDirectory: folder)
+        try FileManager.default.createDirectory(at: location.directory, withIntermediateDirectories: true)
+        #expect(throws: SharedInvoice.Failure.unavailable) { try pending.save(invoice, now: now) }
+    }
+
     @Test func sameInvoiceInDifferentQRFormats() throws {
         let bolt = try fixture("lnbc15u1")
         let invoice = try #require(PaymentEncoding.invoice(bolt))

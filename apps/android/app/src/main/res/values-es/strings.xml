@@ -272,6 +272,7 @@
   <string name="gt_f8d6b3c8e8b286e3">"Datos de la billetera en conflicto"</string>
   <string name="gt_7a766440fe6254ac">"Sin contacto"</string>
   <string name="gt_31fbef162594de01">"Continuar"</string>
+  <string name="gt_cfd8b5a39fc210fc">"Continuar en Noah"</string>
   <string name="gt_065277fcb38b2217">"Continuar sin estimación"</string>
   <string name="gt_aced5f27d837a4e9">"¿Continuar sin estimación?"</string>
   <string name="gt_8d525e5f158b9afe">"Copiado"</string>
@@ -962,6 +963,7 @@
   <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
   <string name="gt_70fddf8df1a561da">"Abre Noah para comprobarlo"</string>
   <string name="gt_e2abf2ae09785e85">"Abre Noah para enviar %1$s a %2$s."</string>
+  <string name="gt_4de39357aba82503">"Abre Noah en los próximos 10 minutos para terminar la configuración y revisar esta factura. No se ha enviado ningún pago."</string>
   <string name="gt_f9d77f6cb2f252e8">"Abrir perfil"</string>
   <string name="gt_3f940108cb1ecd9c">"Abrir ajustes"</string>
   <string name="gt_3163b5ddd02cd435">"Abrir configuración de la batería"</string>

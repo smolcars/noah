@@ -9589,6 +9589,42 @@
         }
       }
     },
+    "Continue in Noah": {
+      "comment": "GT gt_cfd8b5a39fc210fc; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue in Noah"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar en Noah"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noahで続ける"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah에서 계속하기"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortsätt i Noah"
+          }
+        }
+      }
+    },
     "Continue without estimate": {
       "comment": "GT gt_065277fcb38b2217; arguments: none",
       "extractionState": "manual",
@@ -33417,6 +33453,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Öppna Noah för att skicka %1$@ till %2$@."
+          }
+        }
+      }
+    },
+    "Open Noah within 10 minutes to finish setup and review this invoice. No payment has been sent.": {
+      "comment": "GT gt_4de39357aba82503; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Noah within 10 minutes to finish setup and review this invoice. No payment has been sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Noah en los próximos 10 minutos para terminar la configuración y revisar esta factura. No se ha enviado ningún pago."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10分以内にNoahを開いて設定を完了し、この請求書を確認してください。まだ支払いは行われていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "10분 이내에 Noah를 열어 설정을 마치고 이 인보이스를 확인하세요. 아직 결제되지 않았습니다."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öppna Noah inom 10 minuter för att slutföra inställningarna och granska fakturan. Ingen betalning har skickats."
           }
         }
       }

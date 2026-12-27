@@ -596,16 +596,17 @@ struct SendLightningProgress: Codable, Equatable, Sendable {
 extension SendPaymentController.Dependencies {
     static func live(session: WalletSession = .shared, variant: AppVariant = .current, location: WalletDataLocation? = nil) -> Self {
         let location = location ?? WalletDataLocation(variant: variant)
-        let file = location.directory.appending(path: "noah-send-attempt.json")
         var dependencies = Self(
             prepare: { try await session.prepareSend($0, quote: $1) },
             pay: { try await session.submitSend($0, quote: $1, snapshot: $2) },
             reconcile: { try await session.reconcileSend($0) },
             read: {
+                let file = location.directory.appending(path: "noah-send-attempt.json")
                 guard FileManager.default.fileExists(atPath: file.path) else { return nil }
                 return try JSONDecoder().decode(SendPaymentController.Attempt.self, from: Data(contentsOf: file))
             },
             write: { attempt in
+                let file = location.directory.appending(path: "noah-send-attempt.json")
                 if let attempt {
                     try JSONEncoder().encode(attempt).write(
                         to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

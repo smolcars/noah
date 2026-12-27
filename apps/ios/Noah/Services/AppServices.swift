@@ -85,6 +85,31 @@ final class AppServices: Sendable {
         try Task.checkCancellation()
     }
 
+    /// A legacy wallet whose last upload was stale needs one pass in Documents.
+    /// Close that session before the rename. Failure leaves the original wallet usable.
+    func prepareSharedWallet() async throws {
+        guard session.location.awaitingMigration, !session.location.storageConflict,
+              !EsploraSettings(storage: .shared).mayUseCustom(for: variant) else { return }
+        try await Self.configurationAccess.withLock { [self] in
+            if !SharedWallet.backupAllowsMove(.shared) {
+                guard let server = SettingsStorage.shared.persistedState(PersistedServerState.self, key: PersistedServerState.key),
+                      server.isRegisteredWithServer == true, server.isBackupEnabled == true else { return }
+                try await withBackgroundWalletLocked { [self] in
+                    try await ensureWalletOpen()
+                    try await backupCoordinator.flush(.startup)
+                }
+            }
+            let reservation = try await session.reserve()
+            do {
+                try SharedWallet.finishMigration()
+                await session.release(reservation)
+            } catch {
+                await session.release(reservation)
+                throw error
+            }
+        }
+    }
+
     func withBackgroundWallet<T: Sendable>(flushPendingBackup: Bool = false, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
         try await Self.configurationAccess.withLock { [self] in
             try await withBackgroundWalletLocked { [self] in
@@ -334,6 +359,6 @@ extension BackupCoordinator.Dependencies {
             },
             loadState: { settings.persistedState(PersistedBackupState.self, key: PersistedBackupState.key) ?? .init() },
             saveState: { try? settings.setPersistedState($0, key: PersistedBackupState.key, version: PersistedBackupState.version) },
-            awaitingMigration: session.location.awaitingMigration)
+            awaitingMigration: { session.location.awaitingMigration })
     }
 }

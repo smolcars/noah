@@ -80,3 +80,49 @@ struct SharedInvoice: Sendable {
         return text
     }
 }
+
+/// The extension cannot open a pre-upgrade wallet in the app's private Documents.
+/// Keep just the validated invoice until the user opens Noah, never a payment approval.
+struct PendingSharedInvoice {
+    let root: URL
+    private var file: URL { root.appending(path: ".noah-share-invoice") }
+    private struct Request: Codable {
+        let invoice: String
+        let created: Date
+    }
+
+    func save(_ invoice: SharedInvoice, now: Date = Date()) throws {
+        let handle = try WalletHandoff(root: root).lock()
+        defer { try? handle.close() }
+        let location = WalletDataLocation(variant: .current, documentsDirectory: root)
+        guard !FileManager.default.fileExists(atPath: location.directory.path), !location.restorePending,
+              !FileManager.default.fileExists(atPath: location.deletionMarker.path),
+              !FileManager.default.fileExists(atPath: location.deletionDirectory.path) else { throw SharedInvoice.Failure.unavailable }
+        guard invoice.expires > now else { throw SharedInvoice.Failure.expired }
+        let request = Request(invoice: invoice.payment.destination, created: now)
+        try JSONEncoder().encode(request).write(to: file, options: [.atomic, .completeFileProtection])
+        do {
+            var item = file
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try item.setResourceValues(values)
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+    }
+
+    #if !NOAH_SHARE
+        func take(network: String = AppVariant.current.rawValue, now: Date = Date()) -> SharedInvoice? {
+            var result: SharedInvoice?
+            try? WalletHandoff(root: root).withOwnership {
+                let data = try Data(contentsOf: file)
+                try FileManager.default.removeItem(at: file)
+                let request = try JSONDecoder().decode(Request.self, from: data)
+                guard (0..<600).contains(now.timeIntervalSince(request.created)) else { return }
+                result = try SharedInvoice(request.invoice, network: network, now: now)
+            }
+            return result
+        }
+    #endif
+}

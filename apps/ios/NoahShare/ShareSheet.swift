@@ -84,7 +84,16 @@ struct ShareSheet: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let problem = model.problem {
+        if model.continueInApp {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Continue in Noah").noahText(SendText.navTitle).padding(.top, 4).accessibilityAddTraits(.isHeader)
+                Text("Open Noah within 10 minutes to finish setup and review this invoice. No payment has been sent.")
+                    .noahText(NoahTokens.Typography.sub).padding(.top, 10)
+                Spacer(minLength: 12)
+                Button(action: dismiss) { Text("Close").frame(maxWidth: .infinity) }
+                    .buttonStyle(HomePillStyle(prominent: false, height: 52, font: NoahTokens.Typography.button))
+            }
+        } else if let problem = model.problem {
             VStack(alignment: .leading, spacing: 0) {
                 Text(problem.title).noahText(SendText.navTitle).padding(.top, 4).accessibilityAddTraits(.isHeader)
                 Text(verbatim: problem.message).noahText(NoahTokens.Typography.sub)

@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1672,
-  "sourceKeys": 1716,
+  "catalogEntries": 1674,
+  "sourceKeys": 1718,
   "coverage": {
     "ios": {
       "used": [
@@ -253,6 +253,7 @@
         "Conflicting wallet data",
         "Contactless",
         "Continue",
+        "Continue in Noah",
         "Continue without estimate",
         "Continue without estimate?",
         "Copied",
@@ -825,6 +826,7 @@
         "Only {amount} available",
         "Open Noah to check",
         "Open Noah to send {amount} to {recipient}.",
+        "Open Noah within 10 minutes to finish setup and review this invoice. No payment has been sent.",
         "Open Profile",
         "Open Settings",
         "Open settings",

@@ -31,6 +31,7 @@ struct RootView: View {
         }
         // Launch ending in onboarding or a gate drops a link held through it. Initial: the phase swaps this Group's child.
         .onChange(of: model.paymentLinkGate, initial: true) { _, gate in
+            if scenePhase == .active { receiveSharedInvoice(gate) }
             if gate == .ignore { _ = model.paymentLink.take(gate); _ = model.widgetRoute.take(gate); paymentTap.drop() }
         }
         // Siri's Pay takes the payment-link route, with the gate a link would meet.
@@ -68,10 +69,12 @@ struct RootView: View {
         .onChange(of: model.showsWallet) { _, shown in
             if shown && lock.policy.locked && scenePhase == .active { Task { await lock.unlock() } }
         }
+        .onChange(of: lock.policy.enabled) { Task { await model.prepareShareAfterExit() } }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.appBecameInactive() }
             if phase == .background { lock.background(); model.appEnteredBackground() }
             if phase == .active {
+                receiveSharedInvoice(model.paymentLinkGate)
                 model.localeIdentifier = LegacyLocale.resolved()
                 Task { await lock.refresh() } // Face ID enrolment or permission may have changed in Settings.
                 Task {
@@ -80,6 +83,13 @@ struct RootView: View {
                 }
             }
         }
+    }
+
+    private func receiveSharedInvoice(_ gate: PaymentLinkRoute.Gate) {
+        guard gate != .hold, let root = SharedWallet.container,
+              let invoice = PendingSharedInvoice(root: root).take(),
+              gate == .open, model.paymentLink.pending == nil else { return }
+        model.paymentLink.receive(.init(recipient: invoice.payment.destination, sats: nil), gate: gate)
     }
 
     @ViewBuilder private var phaseView: some View {

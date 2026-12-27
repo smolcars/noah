@@ -270,6 +270,7 @@
   <string name="gt_f8d6b3c8e8b286e3">"ウォレットデータの不整合"</string>
   <string name="gt_7a766440fe6254ac">"非接触"</string>
   <string name="gt_31fbef162594de01">"続ける"</string>
+  <string name="gt_cfd8b5a39fc210fc">"Noahで続ける"</string>
   <string name="gt_065277fcb38b2217">"見積もりなしで続行"</string>
   <string name="gt_aced5f27d837a4e9">"見積もりなしで続行しますか？"</string>
   <string name="gt_8d525e5f158b9afe">"コピーしました"</string>
@@ -948,6 +949,7 @@
   <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
   <string name="gt_70fddf8df1a561da">"Noahを開いて確認"</string>
   <string name="gt_e2abf2ae09785e85">"Noahを開いて%2$sに%1$sを送金してください。"</string>
+  <string name="gt_4de39357aba82503">"10分以内にNoahを開いて設定を完了し、この請求書を確認してください。まだ支払いは行われていません。"</string>
   <string name="gt_f9d77f6cb2f252e8">"プロフィールを開く"</string>
   <string name="gt_3f940108cb1ecd9c">"設定を開く"</string>
   <string name="gt_3163b5ddd02cd435">"バッテリー設定を開く"</string>

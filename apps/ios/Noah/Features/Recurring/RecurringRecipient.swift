@@ -13,7 +13,7 @@ extension RecurringExecutor.Dependencies {
         let location = location ?? WalletDataLocation(variant: services.variant)
         let store = RecurringStore(settings: settings)
         return .init(store: store,
-                     journal: .init(file: location.directory.appending(path: "noah-recurring-journal.json")),
+                     journal: .init(location: location),
                      controller: controller,
                      ensureOpen: { try await services.ensureWalletOpen() },
                      binding: {

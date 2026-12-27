@@ -270,6 +270,7 @@
   <string name="gt_f8d6b3c8e8b286e3">"Motstridiga plånboksdata"</string>
   <string name="gt_7a766440fe6254ac">"Kontaktlöst"</string>
   <string name="gt_31fbef162594de01">"Fortsätt"</string>
+  <string name="gt_cfd8b5a39fc210fc">"Fortsätt i Noah"</string>
   <string name="gt_065277fcb38b2217">"Fortsätt utan beräkning"</string>
   <string name="gt_aced5f27d837a4e9">"Fortsätt utan beräkning?"</string>
   <string name="gt_8d525e5f158b9afe">"Kopierat"</string>
@@ -948,6 +949,7 @@
   <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
   <string name="gt_70fddf8df1a561da">"Öppna Noah för att se efter"</string>
   <string name="gt_e2abf2ae09785e85">"Öppna Noah för att skicka %1$s till %2$s."</string>
+  <string name="gt_4de39357aba82503">"Öppna Noah inom 10 minuter för att slutföra inställningarna och granska fakturan. Ingen betalning har skickats."</string>
   <string name="gt_f9d77f6cb2f252e8">"Öppna profil"</string>
   <string name="gt_3f940108cb1ecd9c">"Öppna inställningar"</string>
   <string name="gt_3163b5ddd02cd435">"Öppna batteriinställningar"</string>

@@ -57,6 +57,14 @@ enum QRScanRoute {
     }
 }
 
+extension AppModel {
+    var paymentLinkGate: PaymentLinkRoute.Gate {
+        .init(phase: phase, onboarding: holdsOnboardingAfterRestore,
+              gated: isWalletSuspended || pushPermission.blocksWallet(initialized: true) || (phase == .launching && customServerUnresponsive),
+              settling: !pushPermission.settled, locked: walletLock.policy.locked)
+    }
+}
+
 /// `bitcoin:`, `lightning:`, `lnurlp:` and `noahwallet:` links from the OS, and Siri's Pay, take `QRScanRoute`. A link lives
 /// in memory only: held through launch and the app lock, ignored behind onboarding or a launch gate, and handed over once.
 @MainActor

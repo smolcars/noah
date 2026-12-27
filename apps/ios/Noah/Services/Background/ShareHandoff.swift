@@ -13,18 +13,37 @@ import UIKit
 
     private var identifier = UIBackgroundTaskIdentifier.invalid
 
+    func prepareForExit(_ app: AppModel, settings: SettingsStorage) async {
+        guard await app.session.isOpen, UIApplication.shared.applicationState == .active, work == nil,
+              let root = SharedWallet.container, SharedWallet.root == root else { return }
+        let handoff = WalletHandoff(root: root)
+        guard canShare(app, settings), !app.walletLock.policy.locked else {
+            handoff.cancelPreparation()
+            return
+        }
+        try? handoff.prepareForExit(.init(id: UUID(), authenticate: app.walletLock.policy.enabled,
+                                          language: app.localeIdentifier, unit: app.amountUnit))
+    }
+
+    private func cancelPreparation() {
+        if let root = SharedWallet.container { WalletHandoff(root: root).cancelPreparation() }
+    }
+
     func enterBackground(_ app: AppModel, settings: SettingsStorage) {
         SendBackgroundWindow.shared.open()
         SendActivityCenter.shared.appEnteredBackground()
         let mailbox = Task { await app.session.reconcileMailboxProcessor() }
-        guard work == nil, canShare(app, settings) else { return }
+        guard work == nil else { return }
+        guard canShare(app, settings) else { cancelPreparation(); return }
         identifier = UIApplication.shared.beginBackgroundTask(withName: "Close wallet for sharing") { [weak self] in
+            self?.cancelPreparation()
             self?.work?.cancel()
             self?.end()
         }
-        guard identifier != .invalid else { return }
+        guard identifier != .invalid else { cancelPreparation(); return }
         work = Task {
             defer {
+                cancelPreparation()
                 end()
                 work = nil
             }

@@ -249,8 +249,12 @@ struct WalletLifecycle: Sendable {
         let settings = dependencies.settings
         var wallet = settings.persistedState(PersistedWalletState.self, key: PersistedWalletState.key) ?? .init()
         wallet.isWalletSuspended = suspended
-        do { try settings.setPersistedState(wallet, key: PersistedWalletState.key, version: PersistedWalletState.version) }
-        catch { try? authority()?.stop(); throw error }
+        func persist() throws { try settings.setPersistedState(wallet, key: PersistedWalletState.key, version: PersistedWalletState.version) }
+        do {
+            if suspended, dependencies.session === WalletSession.shared, let root = SharedWallet.container, root == SharedWallet.root {
+                try WalletHandoff(root: root).reclaim(whileHeld: persist)
+            } else { try persist() }
+        } catch { try? authority()?.stop(); throw error }
     }
 }
 
