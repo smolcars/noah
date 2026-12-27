@@ -33,14 +33,30 @@ class PaymentActivity : MainActivity() {
 
     /** Text's payment request opens the sheet ([PaymentLinks.receive] has it); else an image's QR code is read for one. */
     private fun share(intent: Intent) {
-        if (intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let(PaymentLinks::shared) != null) return
-        val image = if (intent.type?.startsWith("image/") == true) {
-            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-        } else null
+        if (sharedTextHasRequest(intent)) return
         // Nothing for the sheet: it just opens Noah, as shared text without a request always has.
-        if (image == null) return openApp()
+        val image = sharedImage(intent) ?: return openApp()
+        read(image, openAppWithoutRequest = true)
+    }
+
+    /**
+     * A share reaching this sheet while it's kept alive (its unlock prompt was up, or it holds a payment): text already
+     * reaches [PaymentLinks.receive], and an image's request is read too. Like a link, it waits until the sheet can take
+     * it (after unlocking). One without a request leaves the sheet as it is: opening Noah would close it.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_SEND && !sharedTextHasRequest(intent)) sharedImage(intent)?.let { read(it, openAppWithoutRequest = false) }
+    }
+
+    private fun sharedTextHasRequest(intent: Intent) = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let(PaymentLinks::shared) != null
+
+    private fun sharedImage(intent: Intent): Uri? =
+        if (intent.type?.startsWith("image/") == true) IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) else null
+
+    private fun read(image: Uri, openAppWithoutRequest: Boolean) {
         val context = applicationContext
-        links.readImage { withContext(Dispatchers.IO) { SharedImageDecoder.read(context, image) } }
+        links.readImage(openAppWithoutRequest) { withContext(Dispatchers.IO) { SharedImageDecoder.read(context, image) } }
     }
 
     override fun onEnterAnimationComplete() {

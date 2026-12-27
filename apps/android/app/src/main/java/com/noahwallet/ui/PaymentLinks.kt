@@ -38,12 +38,15 @@ class PaymentLinks : ViewModel() {
     /** A link is held, or a shared image is still being read for one. */
     val linkComing get() = pending != null || readingImage
 
-    /** Reads a shared image's QR code here, not in the activity, so a rotation doesn't lose it. [decode]: its text, if any. */
-    fun readImage(decode: suspend () -> String?) {
+    /**
+     * Reads a shared image's QR code here, not in the activity, so a rotation doesn't lose it. [decode]: its text, if any.
+     * [openAppWithoutRequest]: an image without a request sets [imageWithoutRequest]; otherwise it's just dropped.
+     */
+    fun readImage(openAppWithoutRequest: Boolean, decode: suspend () -> String?) {
         readingImage = true
         viewModelScope.launch {
             val link = decode()?.let(::shared)
-            if (link != null) pending = link else imageWithoutRequest = true
+            if (link != null) pending = link else if (openAppWithoutRequest) imageWithoutRequest = true
             readingImage = false
         }
     }

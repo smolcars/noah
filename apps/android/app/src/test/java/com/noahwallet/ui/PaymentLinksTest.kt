@@ -46,6 +46,22 @@ class PaymentLinksTest {
     }
     private val wallet = LaunchState.existingWallet
 
+    @Test fun aSharedImagesRequestIsHeldAndOnlyAFreshSheetOpensNoahWithoutOne() {
+        val links = PaymentLinks()
+        fun idle() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        // Reaching a sheet kept alive (its unlock prompt, or its payment): no request leaves it as it is.
+        links.readImage(openAppWithoutRequest = false) { "a photo of a cat" }
+        idle(); assertNull(links.pending); assertFalse(links.imageWithoutRequest); assertFalse(links.readingImage)
+        // A fresh sheet opens Noah instead, as shared text without a request does.
+        links.readImage(openAppWithoutRequest = true) { null }
+        idle(); assertTrue(links.imageWithoutRequest)
+        // A request is held like a link, to be taken once the sheet can (after unlocking).
+        val request = "bitcoin:bcrt1qe3aalczxgnag2uchzavrvku3as28p85ep6ty0s"
+        links.readImage(openAppWithoutRequest = false) { request }
+        assertTrue("the sheet waits while it's read", links.linkComing)
+        idle(); assertEquals(request, links.pending)
+    }
+
     @Test fun everySchemeAndItsUppercaseReachTheScanRouteVerbatim() {
         val ready = send()
         // Today's parser vectors, lnurlp:// included (HTTPS, so the regtest stack can't serve one live).
