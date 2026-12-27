@@ -29,7 +29,12 @@ struct SharePayment: Sendable {
         }
     }
 
-    func pay(budget: RecurringSubmissionBudget) async throws -> SendReceipt {
+    struct Success: Sendable {
+        let receipt: SendReceipt
+        let acknowledged: Bool
+    }
+
+    func pay(budget: RecurringSubmissionBudget) async throws -> Success {
         try await Self.withWallet(permit) { session in
             do {
                 try await session.withOpenWallet { try await $0.wallet.sync() }
@@ -41,7 +46,7 @@ struct SharePayment: Sendable {
         }
     }
 
-    @MainActor private func submit(budget: RecurringSubmissionBudget) async throws -> SendReceipt {
+    @MainActor private func submit(budget: RecurringSubmissionBudget) async throws -> Success {
         let controller = SendPaymentController(dependencies: .live())
         guard !controller.locked else { throw SharedInvoice.Failure.pending }
         await controller.submitAndWait(invoice.payment, quote: quote, recurringKey: nil) {
@@ -54,7 +59,7 @@ struct SharePayment: Sendable {
         switch controller.state {
         case .succeeded(let receipt) where receipt.isProven(for: invoice.payment, knownHash: invoice.hash):
             controller.acknowledge()
-            return receipt
+            return Success(receipt: receipt, acknowledged: !controller.locked)
         case .alreadyPaid:
             controller.acknowledge()
             throw SharedInvoice.Failure.paid

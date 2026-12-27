@@ -275,6 +275,8 @@ targets:
       - path: Noah/Resources/Fonts/SpaceGrotesk-SemiBold.ttf
         buildPhase: resources
       - path: Noah/Features/Share
+      - path: Noah/Widget/WidgetSnapshot.swift
+      - path: Noah/Widget/WidgetWave.swift
       - path: Noah/App/AppVariant.swift
       - path: Noah/App/String+JSON.swift
       - path: Noah/App/URL+Literal.swift
@@ -348,6 +350,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareController
           NSExtensionAttributes:
+            NSExtensionShareWantsFullScreenPresentation: true
             NSExtensionActivationRule:
               NSExtensionActivationDictionaryVersion: 2
               NSExtensionActivationSupportsImageWithMaxCount: 1

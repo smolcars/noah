@@ -5,12 +5,15 @@ import UniformTypeIdentifiers
 final class ShareController: UIViewController {
     private let model = ShareReview()
     private var loading: Task<Void, Never>?
+    private var finished = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
         isModalInPresentation = true
+        view.backgroundColor = .clear
         let host = UIHostingController(rootView: ShareSheet(model: model) { [weak self] in self?.finish() })
         addChild(host)
+        host.view.backgroundColor = .clear
         host.view.frame = view.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(host.view)
@@ -26,7 +29,7 @@ final class ShareController: UIViewController {
         }
         item.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { [weak self] data, _ in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, !self.finished else { return }
                 self.loading = Task { await self.model.preview(data) }
             }
         }
@@ -38,6 +41,8 @@ final class ShareController: UIViewController {
     }
 
     private func finish() {
+        guard !finished, !model.sending else { return }
+        finished = true
         loading?.cancel()
         model.invalidate()
         extensionContext?.completeRequest(returningItems: [])
@@ -47,9 +52,9 @@ final class ShareController: UIViewController {
 @MainActor @Observable final class ShareReview {
     let clock = SendMotionClock()
     var review: SharePayment?
-    var receipt: SendReceipt?
+    var success: SharePayment.Success?
     var sending = false
-    var problem: String?
+    var problem: (title: LocalizedStringKey, message: String)?
     var language = LegacyLocale.resolved()
     private let budget = RecurringSubmissionBudget()
     private let authentication = LAContext()
@@ -78,12 +83,12 @@ final class ShareController: UIViewController {
     }
 
     func confirm() {
-        guard let review, !sending, receipt == nil, problem == nil else { return }
+        guard let review, budget.isAvailable, !sending, success == nil, problem == nil else { return }
         clock.start()
         sending = true
         Task {
             defer { sending = false }
-            do { receipt = try await review.pay(budget: budget) }
+            do { success = try await review.pay(budget: budget) }
             catch WalletSession.OpenError.busy { fail(SharedInvoice.Failure.unavailable) }
             catch let error as SendNotSubmitted { fail(error.reason) }
             catch let error as SendFailure { fail(error) }
@@ -93,17 +98,20 @@ final class ShareController: UIViewController {
     }
 
     func fail(_ error: Error) {
+        var title: LocalizedStringKey = "Noah can't pay this request"
         let message: String
         switch error {
         case SharedInvoice.Failure.unsupported: message = "Unsupported recipient"
         case SharedInvoice.Failure.expired: message = "This Lightning invoice has expired. Request a new invoice."
         case SharedInvoice.Failure.paid: message = "Invoice already paid"
         case SharedInvoice.Failure.failed(let reason): message = reason
-        case SharedInvoice.Failure.pending: message = SendReceipt.uncertainMessage
+        case SharedInvoice.Failure.pending:
+            title = "Payment may have been sent"
+            message = SendReceipt.uncertainMessage
         case SharedInvoice.Failure.authentication: message = "Authentication failed. Please try again."
         case let failure as SendFailure: message = failure.localizedDescription
         default: message = "Noah's wallet isn't ready. Open Noah and try again."
         }
-        problem = L10n.text(message, locale: language)
+        problem = (title, L10n.text(message, locale: language))
     }
 }

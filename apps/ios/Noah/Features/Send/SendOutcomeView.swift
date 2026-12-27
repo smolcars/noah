@@ -14,7 +14,8 @@ struct SendOutcomeView: View {
     // Sharing releases the wallet and acknowledges the journal before showing the
     // receipt. Rendering the result must never open the wallet or write that journal.
     let review: SharePayment
-    let receipt: SendReceipt?
+    let success: SharePayment.Success?
+    private var receipt: SendReceipt? { success?.receipt }
     private var state: SendPaymentController.State { receipt.map(SendPaymentController.State.succeeded) ?? .submitting }
     private var payment: SendPayment? { review.invoice.payment }
     private var reviewedQuote: SendQuote? { review.quote }
@@ -94,7 +95,22 @@ struct SendOutcomeView: View {
     private func format(_ sats: UInt64) -> String { BitcoinAmount.format(sats: Int64(clamping: sats), unit: unit, locale: locale) }
     private var sendingAmount: UInt64 { reviewedQuote?.amount ?? payment?.amount ?? 0 }
 
-    var body: some View {
+    @ViewBuilder private var layout: some View {
+        #if NOAH_SHARE
+        // Match Android's compact stage. Reserve Done's space from the first frame.
+        VStack(spacing: 0) {
+            Text(verbatim: title).noahText(SendText.navTitle)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
+                .contentTransition(.opacity)
+                .accessibilityIdentifier(resultShown && kind == .sent ? "send-success" : "send-outcome-title")
+            Spacer(minLength: 0)
+            SendStageView(rail: rail, clock: motion, recipient: label, tip: tip, nextLabel: L10n.text("next", locale: locale.identifier))
+                .frame(height: 190).padding(.top, 4)
+            phaseLine
+            Spacer(minLength: 0)
+            actions.padding(.bottom, 6).frame(minHeight: 58).padding(.top, 20)
+        }
+        #else
         Group {
             if isWide {
                 // The stage leads; the result and Done trail. Nothing crosses the fold.
@@ -107,19 +123,24 @@ struct SendOutcomeView: View {
         .background(NoahTokens.Colors.background.ignoresSafeArea())
         // Measured even inside Send, which decides wide: short windows size the stage and header.
         .background { Color.clear.onboardingWindow($window) }
-        .onboardingHaptics(haptics)
-        .onChange(of: outcome, initial: true) { _, next in motion.observe(next) }
-        .onChange(of: confirmedHeight, initial: true) { _, height in motion.confirm(height: height) }
-        .task(id: resultKey) { await revealResult() }
-        .task(id: hapticKey) { await playHaptics() }
-        .task(id: kind == .sending) {
-            longWait = false
-            guard kind == .sending else { return }
-            do { try await Task.sleep(for: .seconds(8)) } catch { return }
-            longWait = true
-        }
+        #endif
+    }
+
+    var body: some View {
+        layout
+            .onboardingHaptics(haptics)
+            .onChange(of: outcome, initial: true) { _, next in motion.observe(next) }
+            .onChange(of: confirmedHeight, initial: true) { _, height in motion.confirm(height: height) }
+            .task(id: resultKey) { await revealResult() }
+            .task(id: hapticKey) { await playHaptics() }
+            .task(id: kind == .sending) {
+                longWait = false
+                guard kind == .sending else { return }
+                do { try await Task.sleep(for: .seconds(8)) } catch { return }
+                longWait = true
+            }
         #if !NOAH_SHARE
-        .task(id: state) {
+            .task(id: state) {
                 guard case .succeeded = state else { return }
                 let rows: [HistoryTransaction]
                 if let fixture { rows = fixture.history } else { rows = (try? await WalletSession.shared.transactionHistory()) ?? [] }
@@ -743,6 +764,13 @@ extension SendOutcomeView {
             if outcome == .inFlight { slow = true }
             resultShown = true
         }
+        #if NOAH_SHARE
+        // Start the countdown at the finale, never at the earlier SDK callback.
+        if outcome == .succeeded, success?.acknowledged == true {
+            do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+            if !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning { done() }
+        }
+        #endif
     }
 
     private var hapticKey: String {
