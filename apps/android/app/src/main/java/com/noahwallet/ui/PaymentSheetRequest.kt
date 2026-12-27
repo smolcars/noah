@@ -17,8 +17,9 @@ internal class PaymentSheetRequest : ViewModel() {
 
     fun deliver(links: PaymentLinks, send: SendController) {
         if (links.pending == null || send.loading) return
+        // Taking this link ends any earlier refusal (another review was open then); only a second link is refused here.
         if (accepted) {
             links.drop(); links.blocked = true
-        } else links.deliver(send, PaymentReviews.count) { accepted = true; destination = it; link = it }
+        } else links.deliver(send, PaymentReviews.count) { links.blocked = false; accepted = true; destination = it; link = it }
     }
 }

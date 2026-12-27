@@ -57,6 +57,10 @@ class PaymentSheetTest {
         PaymentReviews.count.intValue = 1
         links.receive(link()); request.deliver(links, send())
         assertFalse(request.accepted); assertNull(request.destination); assertTrue(links.blocked)
+        // Once that review closes, the next link is taken, and the refusal no longer covers it as "Payment in progress".
+        PaymentReviews.count.intValue = 0
+        links.receive(link()); request.deliver(links, send())
+        assertTrue(request.accepted); assertFalse(links.blocked)
     }
 
     @Test fun journalLoadingWaitsAndAnUnresolvedPaymentRejectsTheRequest() = runBlocking {
