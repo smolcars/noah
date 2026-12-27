@@ -8,6 +8,43 @@ struct SendDestination: Equatable, Sendable {
     // swiftlint:disable:next discouraged_optional_collection - nil: not a BIP-321 request
     var bip321: [String: String]?
 
+    /// Extracts the payment request from an OS deep link (`bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:`).
+    /// `noahwallet:` unwraps any payment request a payment processor hands over (with or without `//`, and with
+    /// `bitcoin:` restored when `noahwallet:` replaced it before `?`); an empty one just opens Noah.
+    static func link(_ raw: String) -> String? {
+        guard let scheme = urlScheme(of: raw) else { return nil }
+        switch scheme {
+        case "bitcoin", "lightning", "lnurlp": return raw
+        case "noahwallet": return unwrap(raw)
+        default: return nil
+        }
+    }
+
+    private static func unwrap(_ raw: String) -> String? {
+        var rest = raw.dropFirst("noahwallet:".count)
+        if rest.hasPrefix("//") { rest = rest.dropFirst(2) }
+        let trimmed = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.allSatisfy({ $0 == "/" }) else { return nil }
+        if let inner = urlScheme(of: trimmed) {
+            return ["bitcoin", "lightning", "lnurlp"].contains(inner) ? trimmed : nil
+        }
+        if let query = trimmed.firstIndex(of: "?") {
+            let address = String(trimmed[..<query])
+            if address.isEmpty || PaymentEncoding.bitcoinNetwork(address) != nil { return "bitcoin:\(trimmed)" }
+        }
+        return trimmed
+    }
+
+    /// The lowercased RFC 3986 scheme before `:`, or nil when `value` doesn't start with one.
+    private static func urlScheme(of value: String) -> String? {
+        guard let colon = value.firstIndex(of: ":"), colon > value.startIndex else { return nil }
+        let head = value[..<colon]
+        guard let first = head.first, first.isASCII, first.isLetter,
+              head.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "+-.".contains($0)) })
+        else { return nil }
+        return head.lowercased()
+    }
+
     /// A scanned, pasted or linked recipient as To shows it: a `lightning:` URI as `cleaned` reads it, without the prefix
     /// and query. One wrapping `lnurlp://`, refused either way, and anything else stay as given.
     static func imported(_ value: String) -> String {

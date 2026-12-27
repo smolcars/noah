@@ -284,7 +284,7 @@ struct WalletTabs: View {
         let pending = PendingSharedInvoice(root: root)
         guard let saved = pending.load() else { return }
         selection = .send
-        if await PaymentLinkRoute.apply(saved.invoice.payment.destination, to: send) { pending.acknowledge(saved) }
+        if await PaymentLinkRoute.apply(saved.invoice.handoff, to: send) { pending.acknowledge(saved) }
     }
 
     private func open(_ value: String, link: Bool, sats: UInt64? = nil) {

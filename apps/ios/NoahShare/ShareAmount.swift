@@ -1,0 +1,91 @@
+import SwiftUI
+
+extension SharedPaymentRequest {
+    var label: SendRecipientLabel {
+        if method == "lnurl", let encoded = PaymentEncoding.bech32(destination), let bytes = PaymentEncoding.bytes(encoded.words),
+           let text = String(bytes: bytes, encoding: .utf8), let url = SendDestination.urlText(text),
+           let host = URLComponents(string: url)?.encodedHost {
+            return .init(name: host, nameIsVerbatim: true, avatar: .lightning)
+        }
+        return .of(destination: destination, ownDomain: "")
+    }
+}
+
+struct ShareRecipient: View {
+    let request: SharedPaymentRequest
+    var detail: String?
+
+    var body: some View {
+        let label = request.label
+        HStack(spacing: 12) {
+            SendAvatar(label: label, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                if label.nameIsVerbatim {
+                    Text(verbatim: label.name).noahText(SendText.navTitle).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(LocalizedStringKey(label.name)).noahText(SendText.navTitle)
+                        .accessibilityLabel(Text(LocalizedStringKey(label.identity)))
+                }
+                if let detail {
+                    Text(verbatim: detail).noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted).lineLimit(2)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+        .accessibilityIdentifier("send-review-recipient")
+    }
+}
+
+struct ShareAmount: View {
+    @Bindable var model: ShareReview
+    let draft: SharedPaymentDraft
+    @Environment(\.locale) private var locale
+    @FocusState private var editingNote: Bool
+    private var sats: UInt64 { UInt64(model.amount) ?? 0 }
+    private var valid: Bool { draft.limits.contains(sats) && sats <= draft.available && model.note.utf16.count <= draft.noteLimit }
+
+    private func format(_ sats: UInt64) -> String {
+        BitcoinAmount.format(sats: Int64(clamping: sats), unit: model.unit, locale: locale)
+    }
+
+    private var hint: String? {
+        if sats > draft.available { return L10n.text("The selected balance cannot cover this payment and its fee.", locale: model.language) }
+        if draft.fixed != nil { return L10n.text("Amount set by payment request", locale: model.language) }
+        guard let limits = draft.route?.shownLimits(available: draft.available) else { return nil }
+        switch (limits.min, limits.max) {
+        case (let min?, let max?): return L10n.text("Between {min} and {max}", format(min), format(max), locale: model.language)
+        case (let min?, nil): return L10n.text("Minimum {amount}", format(min), locale: model.language)
+        case (nil, let max?): return L10n.text("Maximum {amount}", format(max), locale: model.language)
+        default: return nil
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ShareRecipient(request: draft.request, detail: PaymentEncoding.offerDescription(draft.request.destination))
+            Text(verbatim: format(sats)).noahText(SendText.summary).lineLimit(1).minimumScaleFactor(0.5)
+                .accessibilityIdentifier("send-amount").padding(.top, 4)
+            if let hint {
+                Text(verbatim: hint).noahText(HomeText.footnote)
+                    .foregroundStyle(sats > draft.available ? NoahTokens.Colors.failure : NoahTokens.Colors.muted)
+            }
+            if draft.noteLimit > 0 {
+                HStack {
+                    TextField("Add a note", text: $model.note).noahText(NoahTokens.Typography.body)
+                        .focused($editingNote).submitLabel(.done).onSubmit { editingNote = false }
+                    Text(verbatim: "\(model.note.utf16.count)/\(draft.noteLimit)").noahText(HomeText.footnote)
+                        .foregroundStyle(model.note.utf16.count > draft.noteLimit ? NoahTokens.Colors.failure : NoahTokens.Colors.muted)
+                }
+                .padding(.horizontal, 18).frame(minHeight: 48).glassCompat(in: Capsule())
+            }
+            if draft.fixed == nil, !editingNote {
+                SendKeypad(amount: $model.amount, keyHeight: 46)
+            }
+            Spacer(minLength: 0)
+            SendDetailRow("Available", number: format(draft.available), last: true, wraps: true)
+            Button(action: model.prepare) { Text("Review").frame(maxWidth: .infinity) }
+                .buttonStyle(HomePillStyle(height: 52, font: NoahTokens.Typography.button))
+                .disabled(!valid).accessibilityIdentifier("payment-sheet-review")
+        }
+    }
+}

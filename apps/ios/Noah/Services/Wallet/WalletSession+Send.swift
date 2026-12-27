@@ -4,7 +4,8 @@ import Foundation
 extension WalletSession {
     func quoteSend(_ payment: SendPayment) async throws -> SendQuote {
         #if NOAH_SHARE
-            guard payment.method == "lightning" else { throw SendFailure.invalid }
+            // Sharing binds LNURL to its resolved invoice before review. A re-quote never contacts the recipient.
+            guard ["lightning", "offer", "ark"].contains(payment.method) else { throw SendFailure.invalid }
             let invoice: String? = nil
         #else
             let invoice = payment.method == "lnurl" ? try await SendRecipientService.invoice(payment, session: self) : nil

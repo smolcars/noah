@@ -52,6 +52,12 @@ struct ShareSheet: View {
             Capsule().fill(NoahTokens.Colors.muted.opacity(0.6)).frame(width: 32, height: 4)
                 .frame(height: 48).accessibilityHidden(true)
             HStack(spacing: 0) {
+                if model.draft?.needsInput == true, model.review != nil, !model.sending, model.success == nil, model.problem == nil {
+                    Button { model.review = nil } label: {
+                        Image(systemName: "chevron.left").frame(width: 44, height: 48)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(Text("Back"))
+                }
                 Text("Pay with Noah").noahText(NoahTokens.Typography.caption)
                     .foregroundStyle(NoahTokens.Colors.muted).accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -109,6 +115,8 @@ struct ShareSheet: View {
             } else {
                 ShareSummary(review: review, confirm: model.confirm)
             }
+        } else if let draft = model.draft, draft.needsInput, !model.preparing {
+            ShareAmount(model: model, draft: draft)
         } else {
             HStack(spacing: 12) {
                 ProgressView().tint(NoahTokens.Colors.foreground)
@@ -145,18 +153,7 @@ private struct ShareSummary: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                SendAvatar(label: .lightningInvoice, size: 40)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Lightning invoice").noahText(SendText.navTitle).lineLimit(1)
-                        .accessibilityLabel(Text("Lightning invoice · recipient not named"))
-                    if let detail = SendReview.invoiceDescription(review.invoice.payment) {
-                        Text(verbatim: detail).noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted).lineLimit(2)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
-            .accessibilityIdentifier("send-review-recipient")
+            ShareRecipient(request: review.recipient, detail: SendReview.invoiceDescription(review.payment))
             Text(verbatim: format(quote.amount)).noahText(SendText.summary)
                 .lineLimit(1).minimumScaleFactor(0.5).padding(.top, 20)
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier("send-review-title")
@@ -165,7 +162,9 @@ private struct ShareSummary: View {
                 .accessibilityHidden(fiat == nil)
                 .task { await showFiatUntilExpiry() }
                 .padding(.top, 6).padding(.bottom, 12)
-            SendDetailRow("Via", text: SendOutcomeView.railName(.lightning), glyph: SendOutcomeView.railGlyph(.lightning), wraps: true)
+            let rail = SendMotion.Rail(review.payment)
+            SendDetailRow("Via", text: SendOutcomeView.railName(rail), glyph: SendOutcomeView.railGlyph(rail), wraps: true)
+            if !review.payment.comment.isEmpty { SendDetailRow("Note", text: review.payment.comment, verbatim: true, wraps: true) }
             SendDetailRow(quote.approximate ? "Estimated fee" : "Fee", number: format(quote.fee), wraps: true)
             SendDetailRow(quote.approximate ? "Estimated total" : "Total", number: format(quote.total), last: true, wraps: true)
             if let note = SendReview.fine(invoiceNote: nil, quote: quote, locale: locale.identifier) {

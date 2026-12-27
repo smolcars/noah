@@ -18,10 +18,10 @@ struct SendOutcomeView: View {
     @Environment(\.scenePhase) private var phase
     private var receipt: SendReceipt? { success?.receipt }
     private var state: SendPaymentController.State { receipt.map(SendPaymentController.State.succeeded) ?? .submitting }
-    private var payment: SendPayment? { review.invoice.payment }
+    private var payment: SendPayment? { review.payment }
     private var reviewedQuote: SendQuote? { review.quote }
     private var tip: UInt32? { nil }
-    private var label: SendRecipientLabel { .lightningInvoice }
+    private var label: SendRecipientLabel { review.recipient.label }
     private var attempt: SendPaymentController.Attempt? { nil }
     private var checking: Bool { false }
     private var message: String? { nil }

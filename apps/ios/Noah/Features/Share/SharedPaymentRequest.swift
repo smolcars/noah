@@ -3,12 +3,15 @@ import Foundation
 import ImageIO
 import Vision
 
-/// A share can only pay one fixed, whole-satoshi Lightning invoice. The full Send flow
-/// handles requests that require a choice of destination, amount or payment method.
-struct SharedInvoice: Sendable {
-    let payment: SendPayment
-    let hash: String
+/// One off-chain payment destination. Both text and QR shares take this path before
+/// opening a wallet, saving an upgrade handoff or contacting a recipient.
+struct SharedPaymentRequest: Sendable {
+    let destination: String
+    let method: String
+    let amount: UInt64?
+    let hash: String?
     let expires: Date
+    static let amounts: ClosedRange<UInt64> = 1...2_100_000_000_000_000
 
     enum Failure: Error, Equatable {
         case unsupported, expired, paid, pending, unavailable, authentication
@@ -25,31 +28,63 @@ struct SharedInvoice: Sendable {
     }
 
     init(_ input: String, network: String = AppVariant.current.rawValue, now: Date = Date()) throws {
-        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard text.utf8.count <= 8192 else { throw Failure.unsupported }
-        let parsed = SendDestination.parse(text, network: network)
-        guard parsed.error == nil else { throw Failure.unsupported }
-        let bolt: String
-        switch parsed.destinationType {
-        case "lightning":
-            bolt = SendDestination.cleaned(text)
-        case "bip321":
-            guard let value = parsed.bip321?["lightningInvoice"],
-                  let fields = URLComponents(string: text)?.queryItems,
-                  !fields.contains(where: { $0.name.lowercased() == "req-ark" }),
-                  parsed.amount != nil || !fields.contains(where: { ["amount", "req-amount"].contains($0.name.lowercased()) }),
-                  fields.count(where: { $0.name.lowercased() == "lightning" }) == 1 else { throw Failure.unsupported }
-            bolt = SendDestination.cleaned(value)
-        default: throw Failure.unsupported
+        guard input.utf8.count <= 8192 else { throw Failure.unsupported }
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let original = SendDestination.link(trimmed) ?? trimmed
+        let parsed = SendDestination.parse(original, network: network)
+        guard parsed.error == nil, let type = parsed.destinationType else { throw Failure.unsupported }
+        let target = try Self.target(original, type: type, parsed: parsed)
+        method = target.method
+        let value = SendDestination.cleaned(target.value)
+        destination = method == "offer" ? value : value.lowercased()
+        let invoice = PaymentEncoding.invoice(destination)
+        if method == "lightning", invoice?.hash == nil { throw Failure.unsupported }
+        if let fixed = invoice?.sats, let requested = parsed.amount, fixed != requested { throw Failure.unsupported }
+        if let fixed = invoice?.sats ?? parsed.amount {
+            guard let sats = UInt64(fixed.description), Decimal(sats) == fixed, Self.amounts.contains(sats) else { throw Failure.unsupported }
+            amount = sats
+        } else {
+            amount = nil
         }
-        guard let invoice = PaymentEncoding.invoice(bolt), let hash = invoice.hash,
-              let amount = invoice.sats, amount > 0, amount <= 2100000000000000,
-              parsed.amount == nil || parsed.amount == amount,
-              let sats = UInt64(amount.description), Decimal(sats) == amount else { throw Failure.unsupported }
-        guard invoice.expires > now else { throw Failure.expired }
-        payment = SendPayment(destination: bolt.lowercased(), method: "lightning", amount: sats)
-        self.hash = hash
-        expires = invoice.expires
+        hash = invoice?.hash
+        expires = invoice?.expires ?? .distantFuture
+        guard expires > now else { throw Failure.expired }
+    }
+
+    /// Preserve a URI's fixed amount even for destinations without one of their own.
+    /// Send must not treat that constraint as an editable keypad prefill.
+    var handoff: String {
+        guard let amount, PaymentEncoding.invoice(destination)?.sats == nil else { return destination }
+        let key = method == "offer" ? "lno" : method
+        return "bitcoin:?amount=\(Decimal(amount) / 100_000_000)&\(key)=\(destination)"
+    }
+
+    /// Prefer the invoice as before, so sharing the same unified request twice still
+    /// checks the same payment hash. Never switch rails after a refusal or a failed quote.
+    private static func target(_ text: String, type: String, parsed: SendDestination) throws -> (method: String, value: String) {
+        guard let methods = parsed.bip321 else {
+            guard ["ark", "lightning", "offer", "lnurl"].contains(type) else { throw Failure.unsupported }
+            return (type, text)
+        }
+        guard let fields = URLComponents(string: text)?.queryItems else { throw Failure.unsupported }
+        let names = fields.map { $0.name.lowercased() }
+        let keys = names.filter { ["lightning", "lno", "ark", "req-ark"].contains($0) }.map { $0 == "req-ark" ? "ark" : $0 }
+        guard Set(keys).count == keys.count,
+              parsed.amount != nil || !names.contains(where: { ["amount", "req-amount"].contains($0) }) else { throw Failure.unsupported }
+        if names.contains("req-ark") {
+            guard let ark = methods["arkAddress"] else { throw Failure.unsupported }
+            return ("ark", ark)
+        }
+        if names.contains("lightning") {
+            guard let bolt = methods["lightningInvoice"] else { throw Failure.unsupported }
+            return ("lightning", bolt)
+        }
+        if names.contains("lno") {
+            guard let offer = methods["offer"] else { throw Failure.unsupported }
+            return ("offer", offer)
+        }
+        guard let ark = methods["arkAddress"] else { throw Failure.unsupported }
+        return ("ark", ark)
     }
 
     static func read(_ data: Data) throws -> Self {
@@ -82,7 +117,7 @@ struct SharedInvoice: Sendable {
 }
 
 /// The extension cannot open a pre-upgrade wallet in the app's private Documents.
-/// Keep just the validated invoice until the user opens Noah, never a payment approval.
+/// Keep just the validated request until the user opens Noah, never a payment approval.
 struct PendingSharedInvoice {
     let root: URL
     private var file: URL { root.appending(path: ".noah-share-invoice") }
@@ -91,19 +126,19 @@ struct PendingSharedInvoice {
         let created: Date
     }
 
-    func save(_ invoice: SharedInvoice, now: Date = Date()) throws {
+    func save(_ invoice: SharedPaymentRequest, now: Date = Date()) throws {
         let handle = try WalletHandoff(root: root).lock()
         defer { try? handle.close() }
         #if NOAH_SHARE
             // Wallet deletion clears both the seed and any saved invoice. Don't recreate it after deletion.
-            guard KeychainPassword.mnemonic(for: .current).exists else { throw SharedInvoice.Failure.unavailable }
+            guard KeychainPassword.mnemonic(for: .current).exists else { throw SharedPaymentRequest.Failure.unavailable }
         #endif
         let location = WalletDataLocation(variant: .current, documentsDirectory: root)
         guard !FileManager.default.fileExists(atPath: location.directory.path), !location.restorePending,
               !FileManager.default.fileExists(atPath: location.deletionMarker.path),
-              !FileManager.default.fileExists(atPath: location.deletionDirectory.path) else { throw SharedInvoice.Failure.unavailable }
-        guard invoice.expires > now else { throw SharedInvoice.Failure.expired }
-        let request = Request(invoice: invoice.payment.destination, created: now)
+              !FileManager.default.fileExists(atPath: location.deletionDirectory.path) else { throw SharedPaymentRequest.Failure.unavailable }
+        guard invoice.expires > now else { throw SharedPaymentRequest.Failure.expired }
+        let request = Request(invoice: invoice.handoff, created: now)
         try JSONEncoder().encode(request).write(to: file, options: [.atomic, .completeFileProtection])
         do {
             var item = file
@@ -118,7 +153,7 @@ struct PendingSharedInvoice {
 
     #if !NOAH_SHARE
         struct Saved {
-            let invoice: SharedInvoice
+            let invoice: SharedPaymentRequest
             let data: Data
         }
 
@@ -128,7 +163,7 @@ struct PendingSharedInvoice {
                 let data = try Data(contentsOf: file)
                 guard let request = try? JSONDecoder().decode(Request.self, from: data),
                       (0..<600).contains(now.timeIntervalSince(request.created)),
-                      let invoice = try? SharedInvoice(request.invoice, network: network, now: now) else {
+                      let invoice = try? SharedPaymentRequest(request.invoice, network: network, now: now) else {
                     try FileManager.default.removeItem(at: file)
                     return
                 }
