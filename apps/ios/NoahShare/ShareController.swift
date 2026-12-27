@@ -154,12 +154,13 @@ final class ShareController: UIViewController {
             review = previousReview
             return
         }
-        previousReview = nil
         preparing = true
         preparation = Task { [note] in
             defer { preparing = false }
-            do { review = try await SharePayment.review(draft, sats: sats, note: note, permit: permit) }
-            catch SendFailure.insufficient where draft.fixed == nil { unaffordable = sats }
+            do {
+                review = try await SharePayment.review(draft, sats: sats, note: note, permit: permit)
+                previousReview = nil
+            } catch SendFailure.insufficient where draft.fixed == nil { unaffordable = sats }
             catch let error as SharedPaymentRequest.Failure { fail(error) }
             catch let error as SendFailure { fail(error) }
             catch { fail(SharedPaymentRequest.Failure.failed("Unable to prepare this payment. Check the destination and available funds.")) }

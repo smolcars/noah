@@ -173,6 +173,31 @@ struct SharedInvoiceTests {
         #expect(model.payerShare == .nameOnly && model.rails == [.ark, .lightning])
     }
 
+    @MainActor @Test func upgradeRequotesTheSameInvoiceUntilTheSharedPaymentChanges() async throws {
+        let invoice = try SendLnurlSafetyTests().invoice()
+        var quoted: [SendPayment] = []
+        let model = SendModel(controller: SendPaymentTests().make(SendPaymentTests.Backend(), SendPaymentTests.Storage()),
+                              resolveRecipient: {
+                                  SendRecipientRoute(destination: $0, minMsat: 1000, maxMsat: 2_000_000, commentAllowed: 0)
+                              }, quotePayment: {
+                                  quoted.append($0)
+                                  let fee = UInt64(quoted.count)
+                                  return .init(amount: $0.amount, fee: fee, total: $0.amount + fee, resolvedInvoice: $0.method == "lnurl" ? invoice : nil)
+                              })
+        model.arkBalance = 3000
+        _ = await PaymentLinkRoute.apply("merchant@example.com", to: model, fromShare: true)
+        model.amount = "1000"
+        await model.continueStage()
+        model.cancelReview()
+        await model.continueStage()
+        #expect(quoted.map(\.destination) == ["merchant@example.com", invoice])
+        #expect(model.quote?.resolvedInvoice == invoice && model.quote?.fee == 2 && model.payment?.method == "lnurl")
+        model.cancelReview()
+        model.amount = "1500"
+        await model.continueStage()
+        #expect(quoted.last?.method == "lnurl" && quoted.last?.amount == 1500)
+    }
+
     @Test func lnurlRoundTripPreservesCaseAndRejectsLogin() throws {
         let url = "https://pay.example.com/Pay/CaseSensitive?Invoice=Xi"
         let encoded = PaymentEncoding.encodeBech32("lnurl", Array(url.utf8))
