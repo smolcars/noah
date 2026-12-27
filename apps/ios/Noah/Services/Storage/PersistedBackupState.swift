@@ -23,12 +23,13 @@ struct PersistedBackupState: Codable, Equatable, Sendable {
     var lastBackupId: String?
     var lastUploadedSnapshotSha256: String?
 
-    /// An unchanged pass becomes idle but keeps the last confirmed upload's receipt.
+    /// Restore also sets lastBackupAt. Require a recent upload attempt followed by
+    /// completion. Unchanged passes keep both timestamps even when the status goes idle.
     func hasRecentUpload(at now: Double = Date().timeIntervalSince1970 * 1000) -> Bool {
-        guard let lastBackupAt, let lastBackupId, !lastBackupId.isEmpty,
+        guard let lastBackupAttemptAt, let lastBackupAt, lastBackupAttemptAt <= lastBackupAt, lastBackupAt <= now,
+              let lastBackupId, !lastBackupId.isEmpty,
               let hash = lastUploadedSnapshotSha256, hash.utf8.count == 64, hash.allSatisfy(\.isHexDigit) else { return false }
-        let age = now - lastBackupAt
-        return age >= 0 && age < 24 * 60 * 60 * 1000
+        return now - lastBackupAttemptAt < 24 * 60 * 60 * 1000
     }
 
     init() { /* Every field starts unset. */ }
@@ -93,6 +94,7 @@ struct PersistedBackupState: Codable, Equatable, Sendable {
     /// After a restore: the restored snapshot is what the server already has.
     mutating func seedRestored(snapshotSha256: String, backupId: String?, now: Double) {
         backupPending = false
+        lastBackupAttemptAt = nil
         lastBackupAt = now
         lastBackupStatus = .success
         lastBackupError = nil

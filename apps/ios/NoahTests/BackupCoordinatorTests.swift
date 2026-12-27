@@ -99,7 +99,8 @@ struct BackupCoordinatorTests {
         Issue.record("condition never became true")
     }
 
-    @Test func refreshesAnUnchangedStaleBackupOnceBeforeMigration() async throws {
+    @Test(arguments: [false, true])
+    func refreshesStaleOrRestoredBackupsOnceBeforeMigration(restored: Bool) async throws {
         let world = World()
         let hash = String(repeating: "e", count: 64)
         world.snapshot(hash)
@@ -107,7 +108,13 @@ struct BackupCoordinatorTests {
         dependencies.awaitingMigration = true
         dependencies.now = { 100_000_000 }
         var previous = PersistedBackupState()
-        previous.markSuccess(snapshotSha256: hash, backupId: "old", uploaded: true, stillPending: false, now: 1_000)
+        if restored {
+            previous.markInProgress(now: 99_999_998)
+            previous.seedRestored(snapshotSha256: hash, backupId: "restored", now: 99_999_999)
+        } else {
+            previous.markInProgress(now: 500)
+            previous.markSuccess(snapshotSha256: hash, backupId: "old", uploaded: true, stillPending: false, now: 1_000)
+        }
         dependencies.saveState(previous)
         let coordinator = BackupCoordinator(dependencies: dependencies)
         try await coordinator.flush(.startup)

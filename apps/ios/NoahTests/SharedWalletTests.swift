@@ -15,8 +15,9 @@ struct SharedWalletTests {
         try setBackups(enabled: false)
     }
 
-    private func setBackups(enabled: Bool) throws {
+    private func setBackups(enabled: Bool, registered: Bool = true) throws {
         var server = PersistedServerState()
+        server.isRegisteredWithServer = registered
         server.isBackupEnabled = enabled
         try settings.setPersistedState(server, key: PersistedServerState.key, version: PersistedServerState.version)
     }
@@ -25,10 +26,12 @@ struct SharedWalletTests {
 
     @Test func waitsForRecentSettledBackupBeforeMovingEnabledWallet() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
-        try setBackups(enabled: true)
         try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: legacy.directory, withIntermediateDirectories: true)
         try Data([1]).write(to: legacy.database)
+        try setBackups(enabled: false, registered: false)
+        #expect(migrate() == documents)
+        try setBackups(enabled: true)
         #expect(migrate() == documents)
 
         let now = Date().timeIntervalSince1970 * 1000
@@ -37,9 +40,11 @@ struct SharedWalletTests {
         func save() throws {
             try settings.setPersistedState(state, key: PersistedBackupState.key, version: PersistedBackupState.version)
         }
+        state.markInProgress(now: now - 86_400_001)
         state.markSuccess(snapshotSha256: hash, backupId: "old", uploaded: true, stillPending: false, now: now - 86_400_000)
         try save()
         #expect(migrate() == documents)
+        state.markInProgress(now: now - 1)
         state.markSuccess(snapshotSha256: hash, backupId: "new", uploaded: true, stillPending: true, now: now)
         try save()
         #expect(migrate() == documents)

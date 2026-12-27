@@ -27,9 +27,10 @@ enum SharedWallet {
         /// The root is fixed for the process. When a backup is due, open in Documents
         /// and let the coordinator catch up there. Only a subsequent launch may move it.
         private static func backupAllowsMove(_ settings: SettingsStorage) -> Bool {
+            // Resetting a registration temporarily writes both flags as false.
             guard (try? settings.requireHealthy()) != nil,
-                  let enabled = settings.persistedState(PersistedServerState.self, key: PersistedServerState.key)?.isBackupEnabled
-            else { return false }
+                  let server = settings.persistedState(PersistedServerState.self, key: PersistedServerState.key),
+                  server.isRegisteredWithServer == true, let enabled = server.isBackupEnabled else { return false }
             guard enabled else { return true }
             guard let state = settings.persistedState(PersistedBackupState.self, key: PersistedBackupState.key),
                   !state.backupPending, state.lastBackupStatus == .success || state.lastBackupStatus == .idle else { return false }
