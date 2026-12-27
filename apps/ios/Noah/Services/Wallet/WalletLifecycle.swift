@@ -234,6 +234,9 @@ struct WalletLifecycle: Sendable {
         try RestoreTransaction.fullSync(location.directory.deletingLastPathComponent())
         RecurringAutomationAuthority.deleted(directory: location.directory)
         try dependencies.seed.deleteWalletSeed()
+        if dependencies.session === WalletSession.shared, let root = SharedWallet.container {
+            try PendingSharedInvoice(root: root).discard()
+        }
         dependencies.authToken.remove()
         try dependencies.settings.removeAllDurably()
         if let appGroup = dependencies.appGroup { WidgetDataWriter.clear(appGroup: appGroup) }

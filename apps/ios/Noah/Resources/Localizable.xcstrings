@@ -33385,6 +33385,42 @@
         }
       }
     },
+    "Open Noah and resume your wallet if needed. Review within 10 minutes and before the invoice expires. No payment has been sent.": {
+      "comment": "GT gt_57ab1984b9e8105a; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Noah and resume your wallet if needed. Review within 10 minutes and before the invoice expires. No payment has been sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Noah y reactiva tu cartera si es necesario. Revisa la factura en los próximos 10 minutos y antes de que caduque. No se ha enviado ningún pago."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noahを開き、必要に応じてウォレットを再開してください。10分以内かつ請求書の有効期限が切れる前に内容を確認してください。まだ支払いは行われていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah를 열고 필요한 경우 지갑을 다시 활성화하세요. 10분 이내에 인보이스가 만료되기 전에 확인하세요. 아직 결제되지 않았습니다."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öppna Noah och återaktivera din plånbok om det behövs. Granska fakturan inom 10 minuter och innan den löper ut. Ingen betalning har skickats."
+          }
+        }
+      }
+    },
     "Open Noah to check": {
       "comment": "GT gt_70fddf8df1a561da; arguments: none",
       "extractionState": "manual",
@@ -33453,42 +33489,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Öppna Noah för att skicka %1$@ till %2$@."
-          }
-        }
-      }
-    },
-    "Open Noah within 10 minutes to finish setup and review this invoice. No payment has been sent.": {
-      "comment": "GT gt_4de39357aba82503; arguments: none",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open Noah within 10 minutes to finish setup and review this invoice. No payment has been sent."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Abre Noah en los próximos 10 minutos para terminar la configuración y revisar esta factura. No se ha enviado ningún pago."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "10分以内にNoahを開いて設定を完了し、この請求書を確認してください。まだ支払いは行われていません。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "10분 이내에 Noah를 열어 설정을 마치고 이 인보이스를 확인하세요. 아직 결제되지 않았습니다."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öppna Noah inom 10 minuter för att slutföra inställningarna och granska fakturan. Ingen betalning har skickats."
           }
         }
       }

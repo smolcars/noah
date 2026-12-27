@@ -94,6 +94,10 @@ struct PendingSharedInvoice {
     func save(_ invoice: SharedInvoice, now: Date = Date()) throws {
         let handle = try WalletHandoff(root: root).lock()
         defer { try? handle.close() }
+        #if NOAH_SHARE
+            // Wallet deletion clears both the seed and any saved invoice. Don't recreate it after deletion.
+            guard KeychainPassword.mnemonic(for: .current).exists else { throw SharedInvoice.Failure.unavailable }
+        #endif
         let location = WalletDataLocation(variant: .current, documentsDirectory: root)
         guard !FileManager.default.fileExists(atPath: location.directory.path), !location.restorePending,
               !FileManager.default.fileExists(atPath: location.deletionMarker.path),
@@ -113,16 +117,38 @@ struct PendingSharedInvoice {
     }
 
     #if !NOAH_SHARE
-        func take(network: String = AppVariant.current.rawValue, now: Date = Date()) -> SharedInvoice? {
-            var result: SharedInvoice?
+        struct Saved {
+            let invoice: SharedInvoice
+            let data: Data
+        }
+
+        func load(network: String = AppVariant.current.rawValue, now: Date = Date()) -> Saved? {
+            var result: Saved?
             try? WalletHandoff(root: root).withOwnership {
                 let data = try Data(contentsOf: file)
-                try FileManager.default.removeItem(at: file)
-                let request = try JSONDecoder().decode(Request.self, from: data)
-                guard (0..<600).contains(now.timeIntervalSince(request.created)) else { return }
-                result = try SharedInvoice(request.invoice, network: network, now: now)
+                guard let request = try? JSONDecoder().decode(Request.self, from: data),
+                      (0..<600).contains(now.timeIntervalSince(request.created)),
+                      let invoice = try? SharedInvoice(request.invoice, network: network, now: now) else {
+                    try FileManager.default.removeItem(at: file)
+                    return
+                }
+                result = Saved(invoice: invoice, data: data)
             }
             return result
+        }
+
+        /// Send can finish importing after a newer share replaced the request.
+        func acknowledge(_ saved: Saved) {
+            try? WalletHandoff(root: root).withOwnership {
+                guard try Data(contentsOf: file) == saved.data else { return }
+                try FileManager.default.removeItem(at: file)
+            }
+        }
+
+        func discard() throws {
+            try WalletHandoff(root: root).withOwnership {
+                if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+            }
         }
     #endif
 }

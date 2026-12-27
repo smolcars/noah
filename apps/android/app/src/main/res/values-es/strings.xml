@@ -961,9 +961,9 @@
   <string name="gt_1c307fc3ba1249c9">"De estas monedas solo se descuenta la comisión de reclamación."</string>
   <string name="gt_4de503f8d4f0bcbc">"Solo %1$s disponible"</string>
   <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
+  <string name="gt_57ab1984b9e8105a">"Abre Noah y reactiva tu cartera si es necesario. Revisa la factura en los próximos 10 minutos y antes de que caduque. No se ha enviado ningún pago."</string>
   <string name="gt_70fddf8df1a561da">"Abre Noah para comprobarlo"</string>
   <string name="gt_e2abf2ae09785e85">"Abre Noah para enviar %1$s a %2$s."</string>
-  <string name="gt_4de39357aba82503">"Abre Noah en los próximos 10 minutos para terminar la configuración y revisar esta factura. No se ha enviado ningún pago."</string>
   <string name="gt_f9d77f6cb2f252e8">"Abrir perfil"</string>
   <string name="gt_3f940108cb1ecd9c">"Abrir ajustes"</string>
   <string name="gt_3163b5ddd02cd435">"Abrir configuración de la batería"</string>

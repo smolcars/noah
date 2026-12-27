@@ -83,7 +83,8 @@ struct SharePayment: Sendable {
         defer { try? lock.close() }
         let session = WalletSession.shared
         let location = session.location
-        guard (try? handoff.read()) == permit, !location.restorePending, location.databaseExists,
+        guard (try? handoff.read()) == permit, await WalletHandoff.notificationsAllowed(),
+              !location.restorePending, location.databaseExists,
               !FileManager.default.fileExists(atPath: location.restoreSettings.path),
               !FileManager.default.fileExists(atPath: location.deletionMarker.path),
               case .found(let mnemonic) = KeychainPassword.mnemonic(for: .current).read() else { throw SharedInvoice.Failure.unavailable }

@@ -163,6 +163,11 @@ final class PaymentLinkRoute {
         return (pending, pendingSats)
     }
 
+    func canResumeShare(in send: SendModel) -> Bool {
+        pending == nil && !approvalOpen && !send.controller.locked && !send.busy && !send.showReview
+            && !send.scanning && send.tap == nil && send.stage == .amount && send.amount.isEmpty && send.destination.isEmpty
+    }
+
     /// Send takes a link as a scan, but never over a review it is preparing or showing.
     static func apply(_ link: String, to send: SendModel, sats: UInt64? = nil) async -> Bool {
         guard send.stage != .review, !send.showReview else { return false }

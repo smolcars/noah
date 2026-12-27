@@ -87,7 +87,7 @@ struct ShareSheet: View {
         if model.continueInApp {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Continue in Noah").noahText(SendText.navTitle).padding(.top, 4).accessibilityAddTraits(.isHeader)
-                Text("Open Noah within 10 minutes to finish setup and review this invoice. No payment has been sent.")
+                Text("Open Noah and resume your wallet if needed. Review within 10 minutes and before the invoice expires. No payment has been sent.")
                     .noahText(NoahTokens.Typography.sub).padding(.top, 10)
                 Spacer(minLength: 12)
                 Button(action: dismiss) { Text("Close").frame(maxWidth: .infinity) }

@@ -947,9 +947,9 @@
   <string name="gt_1c307fc3ba1249c9">"이 코인에서는 청구 수수료만 차감됩니다."</string>
   <string name="gt_4de503f8d4f0bcbc">"%1$s만 사용 가능"</string>
   <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
+  <string name="gt_57ab1984b9e8105a">"Noah를 열고 필요한 경우 지갑을 다시 활성화하세요. 10분 이내에 인보이스가 만료되기 전에 확인하세요. 아직 결제되지 않았습니다."</string>
   <string name="gt_70fddf8df1a561da">"Noah를 열어 확인하세요"</string>
   <string name="gt_e2abf2ae09785e85">"Noah를 열어 %2$s에게 %1$s 보내세요."</string>
-  <string name="gt_4de39357aba82503">"10분 이내에 Noah를 열어 설정을 마치고 이 인보이스를 확인하세요. 아직 결제되지 않았습니다."</string>
   <string name="gt_f9d77f6cb2f252e8">"프로필 열기"</string>
   <string name="gt_3f940108cb1ecd9c">"설정 열기"</string>
   <string name="gt_3163b5ddd02cd435">"배터리 설정 열기"</string>

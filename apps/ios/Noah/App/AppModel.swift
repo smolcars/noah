@@ -573,9 +573,10 @@ extension AppModel {
         await reconcileBackupTriggers()
     }
 
-    /// RN `useSuspendWallet(false)`.
+    /// Suspended wallets skipped foreground preparation during the upgrade.
     func resumeWallet() async throws {
         try lifecycle.resume()
+        try? await AppServices.shared.prepareSharedWallet(server: server, push: pushPermission)
         isWalletSuspended = false
         await openExistingWallet()
     }

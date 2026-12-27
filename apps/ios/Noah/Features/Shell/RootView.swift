@@ -31,7 +31,6 @@ struct RootView: View {
         }
         // Launch ending in onboarding or a gate drops a link held through it. Initial: the phase swaps this Group's child.
         .onChange(of: model.paymentLinkGate, initial: true) { _, gate in
-            if scenePhase == .active { receiveSharedInvoice(gate) }
             if gate == .ignore { _ = model.paymentLink.take(gate); _ = model.widgetRoute.take(gate); paymentTap.drop() }
         }
         // Siri's Pay takes the payment-link route, with the gate a link would meet.
@@ -77,7 +76,6 @@ struct RootView: View {
             if phase != .active { model.appBecameInactive() }
             if phase == .background { lock.background(); model.appEnteredBackground() }
             if phase == .active {
-                receiveSharedInvoice(model.paymentLinkGate)
                 model.localeIdentifier = LegacyLocale.resolved()
                 Task { await lock.refresh() } // Face ID enrolment or permission may have changed in Settings.
                 Task {
@@ -86,13 +84,6 @@ struct RootView: View {
                 }
             }
         }
-    }
-
-    private func receiveSharedInvoice(_ gate: PaymentLinkRoute.Gate) {
-        guard gate != .hold, let root = SharedWallet.container,
-              let invoice = PendingSharedInvoice(root: root).take(),
-              gate == .open, model.paymentLink.pending == nil else { return }
-        model.paymentLink.receive(.init(recipient: invoice.payment.destination, sats: nil), gate: gate)
     }
 
     @ViewBuilder private var phaseView: some View {
@@ -171,6 +162,7 @@ struct WalletTabs: View {
     @State private var scanBlocked = false
     /// The blocked request was an OS link, not a scan.
     @State private var linkBlocked = false
+    @State private var openingRequest = false
     @State private var selection: Tab
     @State private var settingsRoute = SettingsRoute.shared
     @State private var paymentTap = PaymentTapRoute.shared
@@ -238,6 +230,9 @@ struct WalletTabs: View {
         .onChange(of: app.paymentLink.pending != nil && app.paymentLinkGate == .open, initial: true) { _, ready in
             if ready, let request = app.paymentLink.takeRequest(.open) { open(request.link, link: true, sats: request.sats) }
         }
+        .onChange(of: canResumeSharedInvoice, initial: true) { _, ready in
+            if ready { Task { await resumeSharedInvoice() } }
+        }
         .onChange(of: app.widgetRoute.pending != nil && app.paymentLinkGate == .open, initial: true) { _, ready in
             if ready, let destination = app.widgetRoute.take(.open) { open(destination) }
         }
@@ -278,9 +273,25 @@ struct WalletTabs: View {
 
     private func scanned(_ value: String) { open(value, link: false) }
 
+    // A saved request can wait for an unlock, a resumed wallet or another payment to finish.
+    private var canResumeSharedInvoice: Bool {
+        scenePhase == .active && app.paymentLinkGate == .open && !openingRequest && pendingRepeatPayment == nil
+            && app.paymentLink.canResumeShare(in: send)
+    }
+
+    private func resumeSharedInvoice() async {
+        guard canResumeSharedInvoice, let root = SharedWallet.container else { return }
+        let pending = PendingSharedInvoice(root: root)
+        guard let saved = pending.load() else { return }
+        selection = .send
+        if await PaymentLinkRoute.apply(saved.invoice.payment.destination, to: send) { pending.acknowledge(saved) }
+    }
+
     private func open(_ value: String, link: Bool, sats: UInt64? = nil) {
         selection = .send
+        openingRequest = true
         Task {
+            defer { openingRequest = false }
             let applied = link ? await PaymentLinkRoute.apply(value, to: send, sats: sats) : await QRScanRoute.apply(value, to: send)
             if !applied { linkBlocked = link; scanBlocked = true }
         }

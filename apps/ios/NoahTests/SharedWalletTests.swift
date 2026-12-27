@@ -166,6 +166,21 @@ struct SharedWalletTests {
         #expect(try share.read() == released)
     }
 
+    @Test func endpointCommitRevokesAPermitStagedDuringReopen() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
+        let handoff = WalletHandoff(root: group)
+        try handoff.prepareForExit(.init(id: UUID(), authenticate: false, language: "en", unit: .bip177))
+        defer { handoff.cancelPreparation() }
+        try handoff.reclaim {
+            #expect(throws: WalletSession.OpenError.self) { try handoff.lock() }
+            #expect(throws: (any Error).self) { try handoff.read() }
+        }
+        let handle = try handoff.lock()
+        defer { try? handle.close() }
+        #expect(throws: (any Error).self) { try handoff.read() }
+    }
+
     @Test func changingPolicyCannotConsumeTheSessionsJournalCheck() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)

@@ -153,6 +153,9 @@ extension WalletSession {
         @Sendable func checkSubmission() async throws {
             do { try await ForegroundExecution.checkActive() }
             catch { throw SendNotSubmitted(reason: .recurringStopped) }
+            #if NOAH_SHARE
+                guard await WalletHandoff.notificationsAllowed() else { throw SendNotSubmitted(reason: .shareStopped) }
+            #endif
             try beforeSubmit()
         }
         return try await withOpenWallet { handles in

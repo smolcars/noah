@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import Synchronization
+import UserNotifications
 
 /// A single datadir, including its journals, for both processes. Never copy or merge wallets.
 enum SharedWallet {
@@ -90,6 +91,15 @@ struct WalletHandoff: Sendable {
     }
 
     func read() throws -> Permit { try JSONDecoder().decode(Permit.self, from: Data(contentsOf: file)) }
+
+    // A permit can outlive a change in Settings. Match the app's physical-device notification gate.
+    static func notificationsAllowed() async -> Bool {
+        #if targetEnvironment(simulator)
+            true
+        #else
+            await UNUserNotificationCenter.current().notificationSettings().authorizationStatus != .denied
+        #endif
+    }
 
     #if !NOAH_SHARE
         // Keep the descriptor until a clean close or process exit. The kernel releases
