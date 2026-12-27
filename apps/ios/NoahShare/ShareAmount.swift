@@ -58,14 +58,15 @@ struct ShareAmount: View {
     @Environment(\.locale) private var locale
     @FocusState private var editingNote: Bool
     private var sats: UInt64 { UInt64(model.amount) ?? 0 }
-    private var valid: Bool { draft.limits.contains(sats) && sats <= draft.available && model.note.utf16.count <= draft.noteLimit }
+    private var insufficient: Bool { sats > draft.available || model.unaffordable == sats }
+    private var valid: Bool { draft.limits.contains(sats) && !insufficient && model.note.utf16.count <= draft.noteLimit }
 
     private func format(_ sats: UInt64) -> String {
         BitcoinAmount.format(sats: Int64(clamping: sats), unit: model.unit, locale: locale)
     }
 
     private var hint: String? {
-        if sats > draft.available { return L10n.text("The selected balance cannot cover this payment and its fee.", locale: model.language) }
+        if insufficient { return L10n.text("The selected balance cannot cover this payment and its fee.", locale: model.language) }
         if draft.fixed != nil { return L10n.text("Amount set by payment request", locale: model.language) }
         guard let limits = draft.route?.shownLimits(available: draft.available) else { return nil }
         switch (limits.min, limits.max) {
@@ -83,7 +84,7 @@ struct ShareAmount: View {
                 .accessibilityIdentifier("send-amount").padding(.top, 4)
             if let hint {
                 Text(verbatim: hint).noahText(HomeText.footnote)
-                    .foregroundStyle(sats > draft.available ? NoahTokens.Colors.failure : NoahTokens.Colors.muted)
+                    .foregroundStyle(insufficient ? NoahTokens.Colors.failure : NoahTokens.Colors.muted)
             }
             if draft.noteLimit > 0 {
                 HStack {

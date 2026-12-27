@@ -36,29 +36,39 @@ struct SharePayment: Sendable {
     static func review(_ draft: SharedPaymentDraft, sats: UInt64, note: String, permit: WalletHandoff.Permit) async throws -> Self {
         try await withWallet(permit) { session in
             try Task.checkCancellation()
+            if draft.route != nil {
+                // Don't consume an LNURL callback for an amount the balance can't cover with fees.
+                try await session.withOpenWallet { handles in
+                    let estimate = try await handles.wallet.estimateLightningSendFee(amountSats: sats)
+                    guard estimate.grossAmountSats <= draft.available else { throw SendFailure.insufficient }
+                }
+                try Task.checkCancellation()
+            }
             let payment = try await draft.payment(sats: sats, note: note)
             try Task.checkCancellation()
             let target = try SharedPaymentRequest(payment.destination)
             guard payment.method == target.method else { throw SendFailure.invalid }
-            if let hash = target.hash {
-                try await session.withOpenWallet { handles in
-                    let request = try await handles.wallet.parsePaymentRequest(input: payment.destination)
-                    guard request.amountSats == target.amount, request.options.contains(where: \.errors.isEmpty) else {
-                        throw SharedPaymentRequest.Failure.unsupported
-                    }
-                    guard !(try await handles.wallet.isInvoicePaid(paymentHash: hash)) else { throw SharedPaymentRequest.Failure.paid }
-                    switch try await handles.wallet.lightningSendState(paymentHash: hash) {
-                    case .paid: throw SharedPaymentRequest.Failure.paid
-                    case .inProgress: throw SharedPaymentRequest.Failure.pending
-                    case .unknown: break
-                    }
-                }
-            }
+            if let hash = target.hash { try await checkInvoice(target, hash: hash, session: session) }
             let quote = try await session.quoteSend(payment)
             guard quote.checkpoint == nil, quote.amount == payment.amount,
                   quote.total >= quote.amount, quote.total - quote.amount == quote.fee else { throw SendFailure.invalid }
             return Self(recipient: draft.request, target: target, payment: payment, quote: quote,
                         permit: permit, deadline: .now + .seconds(120))
+        }
+    }
+
+    private static func checkInvoice(_ target: SharedPaymentRequest, hash: String, session: WalletSession) async throws {
+        try await session.withOpenWallet { handles in
+            let request = try await handles.wallet.parsePaymentRequest(input: target.destination)
+            guard request.amountSats == target.amount, request.options.contains(where: \.errors.isEmpty) else {
+                throw SharedPaymentRequest.Failure.unsupported
+            }
+            guard !(try await handles.wallet.isInvoicePaid(paymentHash: hash)) else { throw SharedPaymentRequest.Failure.paid }
+            switch try await handles.wallet.lightningSendState(paymentHash: hash) {
+            case .paid: throw SharedPaymentRequest.Failure.paid
+            case .inProgress: throw SharedPaymentRequest.Failure.pending
+            case .unknown: break
+            }
         }
     }
 

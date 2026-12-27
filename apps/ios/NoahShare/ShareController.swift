@@ -90,6 +90,7 @@ final class ShareController: UIViewController {
     let clock = SendMotionClock()
     var draft: SharedPaymentDraft?
     var amount = ""
+    var unaffordable: UInt64?
     var note = ""
     var unit: BitcoinAmountUnit { permit?.unit ?? .bip177 }
     var preparing = false
@@ -158,6 +159,7 @@ final class ShareController: UIViewController {
         preparation = Task { [note] in
             defer { preparing = false }
             do { review = try await SharePayment.review(draft, sats: sats, note: note, permit: permit) }
+            catch SendFailure.insufficient where draft.fixed == nil { unaffordable = sats }
             catch let error as SharedPaymentRequest.Failure { fail(error) }
             catch let error as SendFailure { fail(error) }
             catch { fail(SharedPaymentRequest.Failure.failed("Unable to prepare this payment. Check the destination and available funds.")) }
