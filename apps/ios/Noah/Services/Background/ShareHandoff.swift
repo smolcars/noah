@@ -17,7 +17,10 @@ import UIKit
     func retryMigrationAfterEndpointChange(_ app: AppModel) async -> Bool {
         guard app.session.location.awaitingMigration, ForegroundExecution.isActive, !app.isWalletSuspended,
               app.activeReceive?.hasActiveRequest != true, !SendPaymentController.shared.locked, await app.session.isOpen else { return false }
-        return (try? await AppServices.shared.prepareSharedWallet(server: app.server, push: app.pushPermission, afterEndpointChange: true)) == true
+        let closed = try? await AppServices.shared.prepareSharedWallet(server: app.server, push: app.pushPermission, afterEndpointChange: true)
+        // A migration closes the session. Restart its streams at the next successful open, even after an interruption.
+        if closed == true { needsObservers = true }
+        return closed == true
     }
 
     func prepareForExit(_ app: AppModel, settings: SettingsStorage) async {

@@ -104,7 +104,7 @@ final class AppModel {
         await backupTriggers?.task.value
         backupTriggers = nil
         let reopen = await shareHandoff.retryMigrationAfterEndpointChange(self)
-        walletSessionRevision += 1
+        if !reopen { walletSessionRevision += 1 }
         if finishingLaunch || reopen { await openExistingWallet() }
         else if await session.isOpen {
             await refresh(); await reconcileBackupTriggers()
