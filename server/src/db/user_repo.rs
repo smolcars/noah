@@ -1,7 +1,10 @@
 use anyhow::Result;
+use rand::RngExt;
 use sqlx::{PgPool, Postgres, Row, Transaction, postgres::PgRow};
 
-use crate::types::UserStatus;
+use crate::types::{BOAT_SEEDS, BOAT_TYPE, UserStatus};
+
+const MAX_SEED_ATTEMPTS: usize = 8;
 
 #[derive(Debug, Clone)]
 pub struct LightningAddressTakenError;
@@ -34,6 +37,8 @@ pub struct User {
     pub nostr_pubkey: Option<String>,
     pub ark_address: Option<String>,
     pub display_name: Option<String>,
+    pub avatar_type: String,
+    pub avatar_seed: i64,
     pub email: Option<String>,
     pub is_email_verified: bool,
     pub status: UserStatus,
@@ -55,6 +60,8 @@ impl<'r> sqlx::FromRow<'r, PgRow> for User {
             nostr_pubkey: row.try_get("nostr_pubkey")?,
             ark_address: row.try_get("ark_address")?,
             display_name: row.try_get("display_name")?,
+            avatar_type: row.try_get("avatar_type")?,
+            avatar_seed: row.try_get("avatar_seed")?,
             email: row.try_get("email")?,
             is_email_verified: row.try_get("is_email_verified")?,
             status,
@@ -77,7 +84,7 @@ impl<'a> UserRepository<'a> {
     /// Finds a user by their public key.
     pub async fn find_by_pubkey(&self, pubkey: &str) -> Result<Option<User>> {
         let user = sqlx::query_as::<_, User>(
-            "SELECT pubkey, lightning_address, nostr_pubkey, ark_address, display_name, email, is_email_verified, status FROM users WHERE pubkey = $1",
+            "SELECT pubkey, lightning_address, nostr_pubkey, ark_address, display_name, avatar_type, avatar_seed, email, is_email_verified, status FROM users WHERE pubkey = $1",
         )
         .bind(pubkey)
         .fetch_optional(self.pool)
@@ -104,7 +111,7 @@ impl<'a> UserRepository<'a> {
     /// Finds a user by their lightning address.
     pub async fn find_by_lightning_address(&self, ln_address: &str) -> Result<Option<User>> {
         let user = sqlx::query_as::<_, User>(
-            "SELECT pubkey, lightning_address, nostr_pubkey, ark_address, display_name, email, is_email_verified, status FROM users WHERE lightning_address = $1",
+            "SELECT pubkey, lightning_address, nostr_pubkey, ark_address, display_name, avatar_type, avatar_seed, email, is_email_verified, status FROM users WHERE lightning_address = $1",
         )
         .bind(ln_address)
         .fetch_optional(self.pool)
@@ -211,26 +218,70 @@ impl<'a> UserRepository<'a> {
         pubkey: &str,
         ln_address: &str,
         ark_address: Option<&str>,
-    ) -> Result<()> {
-        match sqlx::query(
-            "INSERT INTO users (pubkey, lightning_address, ark_address) VALUES ($1, $2, $3)",
-        )
-        .bind(pubkey)
-        .bind(ln_address)
-        .bind(ark_address)
-        .execute(&mut **tx)
-        .await
-        {
-            Ok(_) => Ok(()),
-            Err(e) => {
-                if is_lightning_address_conflict(&e) {
+    ) -> Result<i64> {
+        // Conflict handling targets only the random seed. Address errors retain
+        // their existing meanings and a retry leaves the transaction usable.
+        for _ in 0..MAX_SEED_ATTEMPTS {
+            let seed = rand::rng().random_range(0..BOAT_SEEDS);
+            let result = sqlx::query_scalar(
+                "INSERT INTO users (pubkey, lightning_address, ark_address, avatar_seed)
+                 VALUES ($1, $2, $3, $4) ON CONFLICT (avatar_seed) DO NOTHING
+                 RETURNING avatar_seed",
+            )
+            .bind(pubkey)
+            .bind(ln_address)
+            .bind(ark_address)
+            .bind(seed)
+            .fetch_optional(&mut **tx)
+            .await;
+            match result {
+                Ok(Some(seed)) => return Ok(seed),
+                Ok(None) => continue,
+                Err(e) if is_lightning_address_conflict(&e) => {
                     return Err(LightningAddressTakenError.into());
                 }
-                if is_ark_address_conflict(&e) {
+                Err(e) if is_ark_address_conflict(&e) => {
                     return Err(DuplicateArkAddressError.into());
                 }
-                Err(e.into())
+                Err(e) => return Err(e.into()),
             }
+        }
+        anyhow::bail!("No available avatar seed found")
+    }
+
+    /// Previews never reserve a seed. A concurrent save can still claim it.
+    pub async fn available_avatar_seed(&self) -> Result<i64> {
+        for _ in 0..MAX_SEED_ATTEMPTS {
+            let seed = rand::rng().random_range(0..BOAT_SEEDS);
+            let used: bool =
+                sqlx::query_scalar("SELECT EXISTS(SELECT FROM users WHERE avatar_seed = $1)")
+                    .bind(seed)
+                    .fetch_one(self.pool)
+                    .await?;
+            if !used {
+                return Ok(seed);
+            }
+        }
+        anyhow::bail!("No available avatar seed found")
+    }
+
+    /// False means another user already owns this avatar.
+    pub async fn update_avatar(&self, pubkey: &str, seed: i64) -> Result<bool> {
+        let result = sqlx::query_scalar::<_, i64>(
+            "UPDATE users SET avatar_seed = $2, avatar_type = $3, updated_at = NOW()
+             WHERE pubkey = $1 RETURNING avatar_seed",
+        )
+        .bind(pubkey)
+        .bind(seed)
+        .bind(BOAT_TYPE)
+        .fetch_one(self.pool)
+        .await;
+        match result {
+            Ok(_) => Ok(true),
+            Err(sqlx::Error::Database(e)) if e.constraint() == Some("users_avatar_seed_key") => {
+                Ok(false)
+            }
+            Err(e) => Err(e.into()),
         }
     }
 

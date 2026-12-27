@@ -564,6 +564,21 @@ extension Components {
                 case time
             }
         }
+        /// - Remark: Generated from `#/components/schemas/GenerateAvatarPayload`.
+        internal struct GenerateAvatarPayload: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/GenerateAvatarPayload/avatar_type`.
+            internal var avatarType: Swift.String
+            /// Creates a new `GenerateAvatarPayload`.
+            ///
+            /// - Parameters:
+            ///   - avatarType:
+            internal init(avatarType: Swift.String) {
+                self.avatarType = avatarType
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case avatarType = "avatar_type"
+            }
+        }
         /// - Remark: Generated from `#/components/schemas/GetBackupObjectDownloadPayload`.
         internal struct GetBackupObjectDownloadPayload: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/GetBackupObjectDownloadPayload/backup_id`.
@@ -1936,6 +1951,37 @@ extension Components {
                 case notificationType = "notification_type"
             }
         }
+        /// - Remark: Generated from `#/components/schemas/ProfileAvatar`.
+        internal struct ProfileAvatar: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ProfileAvatar/avatar_seed`.
+            internal var avatarSeed: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/ProfileAvatar/avatar_type`.
+            internal var avatarType: Swift.String
+            /// A square 128 px PNG in standard base64.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ProfileAvatar/image_base64`.
+            internal var imageBase64: Swift.String
+            /// Creates a new `ProfileAvatar`.
+            ///
+            /// - Parameters:
+            ///   - avatarSeed:
+            ///   - avatarType:
+            ///   - imageBase64: A square 128 px PNG in standard base64.
+            internal init(
+                avatarSeed: Swift.Int64,
+                avatarType: Swift.String,
+                imageBase64: Swift.String
+            ) {
+                self.avatarSeed = avatarSeed
+                self.avatarType = avatarType
+                self.imageBase64 = imageBase64
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case avatarSeed = "avatar_seed"
+                case avatarType = "avatar_type"
+                case imageBase64 = "image_base64"
+            }
+        }
         /// The service that delivers to a raw device token.
         ///
         /// - Remark: Generated from `#/components/schemas/PushProvider`.
@@ -2127,6 +2173,39 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/RegisterResponse`.
         internal struct RegisterResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/RegisterResponse/avatar`.
+            internal struct AvatarPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/RegisterResponse/avatar/avatar_seed`.
+                internal var avatarSeed: Swift.Int64
+                /// - Remark: Generated from `#/components/schemas/RegisterResponse/avatar/avatar_type`.
+                internal var avatarType: Swift.String
+                /// A square 128 px PNG in standard base64.
+                ///
+                /// - Remark: Generated from `#/components/schemas/RegisterResponse/avatar/image_base64`.
+                internal var imageBase64: Swift.String
+                /// Creates a new `AvatarPayload`.
+                ///
+                /// - Parameters:
+                ///   - avatarSeed:
+                ///   - avatarType:
+                ///   - imageBase64: A square 128 px PNG in standard base64.
+                internal init(
+                    avatarSeed: Swift.Int64,
+                    avatarType: Swift.String,
+                    imageBase64: Swift.String
+                ) {
+                    self.avatarSeed = avatarSeed
+                    self.avatarType = avatarType
+                    self.imageBase64 = imageBase64
+                }
+                internal enum CodingKeys: String, CodingKey {
+                    case avatarSeed = "avatar_seed"
+                    case avatarType = "avatar_type"
+                    case imageBase64 = "image_base64"
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/RegisterResponse/avatar`.
+            internal var avatar: Components.Schemas.RegisterResponse.AvatarPayload?
             /// The user's optional display name.
             ///
             /// - Remark: Generated from `#/components/schemas/RegisterResponse/display_name`.
@@ -2173,6 +2252,7 @@ extension Components {
             /// Creates a new `RegisterResponse`.
             ///
             /// - Parameters:
+            ///   - avatar:
             ///   - displayName: The user's optional display name.
             ///   - email: The user's optional emergency email address.
             ///   - event: Represents events that can occur during LNURL-auth.
@@ -2183,6 +2263,7 @@ extension Components {
             ///   - status: The status of the request, either "OK" or "ERROR".
             ///   - userStatus: The user's current operational lifecycle status.
             internal init(
+                avatar: Components.Schemas.RegisterResponse.AvatarPayload? = nil,
                 displayName: Swift.String? = nil,
                 email: Swift.String? = nil,
                 event: Components.Schemas.RegisterResponse.EventPayload? = nil,
@@ -2193,6 +2274,7 @@ extension Components {
                 status: Swift.String,
                 userStatus: Components.Schemas.UserStatus
             ) {
+                self.avatar = avatar
                 self.displayName = displayName
                 self.email = email
                 self.event = event
@@ -2204,6 +2286,7 @@ extension Components {
                 self.userStatus = userStatus
             }
             internal enum CodingKeys: String, CodingKey {
+                case avatar
                 case displayName = "display_name"
                 case email
                 case event
@@ -2570,6 +2653,29 @@ extension Components {
                 case schedules
             }
         }
+        /// - Remark: Generated from `#/components/schemas/UpdateAvatarPayload`.
+        internal struct UpdateAvatarPayload: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UpdateAvatarPayload/avatar_seed`.
+            internal var avatarSeed: Swift.Int64
+            /// - Remark: Generated from `#/components/schemas/UpdateAvatarPayload/avatar_type`.
+            internal var avatarType: Swift.String
+            /// Creates a new `UpdateAvatarPayload`.
+            ///
+            /// - Parameters:
+            ///   - avatarSeed:
+            ///   - avatarType:
+            internal init(
+                avatarSeed: Swift.Int64,
+                avatarType: Swift.String
+            ) {
+                self.avatarSeed = avatarSeed
+                self.avatarType = avatarType
+            }
+            internal enum CodingKeys: String, CodingKey {
+                case avatarSeed = "avatar_seed"
+                case avatarType = "avatar_type"
+            }
+        }
         /// Defines the payload for atomically configuring a hosted Lightning identity.
         ///
         /// - Remark: Generated from `#/components/schemas/UpdateLightningIdentityPayload`.
@@ -2645,6 +2751,39 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/schemas/UserInfoResponse`.
         internal struct UserInfoResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/UserInfoResponse/avatar`.
+            internal struct AvatarPayload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/UserInfoResponse/avatar/avatar_seed`.
+                internal var avatarSeed: Swift.Int64
+                /// - Remark: Generated from `#/components/schemas/UserInfoResponse/avatar/avatar_type`.
+                internal var avatarType: Swift.String
+                /// A square 128 px PNG in standard base64.
+                ///
+                /// - Remark: Generated from `#/components/schemas/UserInfoResponse/avatar/image_base64`.
+                internal var imageBase64: Swift.String
+                /// Creates a new `AvatarPayload`.
+                ///
+                /// - Parameters:
+                ///   - avatarSeed:
+                ///   - avatarType:
+                ///   - imageBase64: A square 128 px PNG in standard base64.
+                internal init(
+                    avatarSeed: Swift.Int64,
+                    avatarType: Swift.String,
+                    imageBase64: Swift.String
+                ) {
+                    self.avatarSeed = avatarSeed
+                    self.avatarType = avatarType
+                    self.imageBase64 = imageBase64
+                }
+                internal enum CodingKeys: String, CodingKey {
+                    case avatarSeed = "avatar_seed"
+                    case avatarType = "avatar_type"
+                    case imageBase64 = "image_base64"
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/UserInfoResponse/avatar`.
+            internal var avatar: Components.Schemas.UserInfoResponse.AvatarPayload?
             /// The user's optional display name.
             ///
             /// - Remark: Generated from `#/components/schemas/UserInfoResponse/display_name`.
@@ -2668,18 +2807,21 @@ extension Components {
             /// Creates a new `UserInfoResponse`.
             ///
             /// - Parameters:
+            ///   - avatar:
             ///   - displayName: The user's optional display name.
             ///   - email: The user's optional emergency email address.
             ///   - lightningAddress: The user's lightning address.
             ///   - nostrPubkey: The user's Nostr public key in canonical lowercase hex format.
             ///   - userStatus: The user's current operational lifecycle status.
             internal init(
+                avatar: Components.Schemas.UserInfoResponse.AvatarPayload? = nil,
                 displayName: Swift.String? = nil,
                 email: Swift.String? = nil,
                 lightningAddress: Swift.String,
                 nostrPubkey: Swift.String? = nil,
                 userStatus: Components.Schemas.UserStatus
             ) {
+                self.avatar = avatar
                 self.displayName = displayName
                 self.email = email
                 self.lightningAddress = lightningAddress
@@ -2687,6 +2829,7 @@ extension Components {
                 self.userStatus = userStatus
             }
             internal enum CodingKeys: String, CodingKey {
+                case avatar
                 case displayName = "display_name"
                 case email
                 case lightningAddress = "lightning_address"

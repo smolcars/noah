@@ -199,7 +199,7 @@ struct SettingsList: View {
     private var me: some View {
         Button { open(.profile) } label: {
             HStack(spacing: 16) {
-                SettingsInitial(name: username, size: 52)
+                SettingsInitial(name: username, size: 52, avatarBase64: app.server.state.avatarBase64)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 8) {
                         Text(verbatim: summary.displayName.isEmpty ? (username ?? L10n.text("Profile", locale: language)) : summary.displayName)
@@ -401,24 +401,36 @@ struct SettingsList: View {
     }
 }
 
-/// Your initial in an orange ring (Home's name chip, larger).
+/// The saved picture or the original initial while offline or waiting for the first picture.
 struct SettingsInitial: View {
     let name: String?
     var size: CGFloat = 52
+    var avatarBase64: String?
+    @State private var picture: (source: String, image: UIImage)?
 
     var body: some View {
         ZStack {
-            Circle().strokeBorder(NoahTokens.Colors.orange, lineWidth: size > 60 ? 2.5 : 2)
-            if let initial = name?.first {
-                Text(verbatim: String(initial).lowercased())
-                    .font(NoahTokens.Typography.amount.font(size: size * 0.42))
+            if let picture, picture.source == avatarBase64 {
+                Image(uiImage: picture.image).resizable().scaledToFill().clipShape(Circle())
+            } else if let initial = name?.first {
+                if size == 30 {
+                    Text(verbatim: String(initial).lowercased()).noahText(HomeText.chipInitial)
+                } else {
+                    Text(verbatim: String(initial).lowercased()).font(NoahTokens.Typography.amount.font(size: size * 0.42))
+                }
             } else {
-                Image(systemName: "person").font(.system(size: size * 0.38, weight: .medium))
+                Image(systemName: "person").font(.system(size: size == 30 ? 14 : size * 0.38, weight: .medium))
             }
+            Circle().strokeBorder(NoahTokens.Colors.orange, lineWidth: size == 30 ? 1.5 : (size > 60 ? 2.5 : 2))
         }
         .foregroundStyle(NoahTokens.Colors.foreground)
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+        .task(id: avatarBase64) {
+            guard let avatarBase64 else { picture = nil; return }
+            let image = await Task.detached(priority: .utility) { LnurlPayImage.decodeBase64(avatarBase64) }.value
+            if let image, !Task.isCancelled { picture = (avatarBase64, image) }
+        }
     }
 }
 

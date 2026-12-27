@@ -16,6 +16,43 @@ class ServerRegistrationTest {
             """"user_status":"active"}"""
     private val device = DevicePayload(appVersion = "0.2.0", appBuild = "100")
 
+    @Test fun onlySuccessfulAvatarSavesReplaceTheOfflinePicture() = runBlocking {
+        val values = mutableMapOf<String, String>()
+        val storage = ServerStateStorage(values::get, { key, value -> values[key] = value })
+        storage.update { it.copy(isRegisteredWithServer = true, avatarBase64 = "b2xk") }
+        val headers = headersOf(HttpHeaders.ContentType, "application/json")
+        var taken = true
+        val engine = MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/v0/avatar/generate" -> respond("""{"avatar_type":"boat_v1","avatar_seed":4500000000,"image_base64":"bmV3"}""", headers = headers)
+                "/v0/avatar/update" -> {
+                    val body = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
+                    assertEquals(4_500_000_000L, body.getValue("avatar_seed").jsonPrimitive.long)
+                    assertFalse("image_base64" in body)
+                    if (taken) respond("""{"status":"ERROR","code":"CONFLICT","message":"Taken","reason":"Taken"}""", HttpStatusCode.Conflict, headers)
+                    else respond("""{"success":true}""", headers = headers)
+                }
+                "/v0/user_info" -> respond("""{"lightning_address":"me@localhost","user_status":"active"}""", headers = headers)
+                else -> error("Unexpected request")
+            }
+        }
+        ServerClient.make("https://example.test", engine = engine).use { client ->
+            val service = ServerRegistration(client, storage, { "ark-test" }, { device }, warn = {})
+            val picture = service.avatarChanges
+            val preview = service.generateAvatar()
+            assertEquals("b2xk", picture.value)
+            assertFalse(service.saveAvatar(preview))
+            assertEquals("b2xk", storage.state.avatarBase64)
+            taken = false
+            assertTrue(service.saveAvatar(preview))
+            assertEquals("bmV3", picture.value)
+            service.refreshProfile() // An old server can omit the optional picture.
+            assertEquals("bmV3", ServerStateStorage(values::get, { _, _ -> }).state.avatarBase64)
+            service.resetRegistration()
+            assertNull(picture.value)
+        }
+    }
+
     @Test fun resetRegistrationCommitsOnlyAfterLoadPushAndImmediateMailboxRenewal() = runBlocking {
         for (stop in listOf("load", "push", "mailbox", "disabled", "success")) {
             val values = mutableMapOf<String, String>()

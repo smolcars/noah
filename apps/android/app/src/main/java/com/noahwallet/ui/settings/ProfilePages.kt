@@ -3,17 +3,22 @@ package com.noahwallet.ui.settings
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -24,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.noahwallet.BuildConfig
+import com.noahwallet.api.generated.models.ProfileAvatar
 import com.noahwallet.localization.tr
 import com.noahwallet.services.server.LightningIdentity
 import com.noahwallet.services.server.Nostr
@@ -35,6 +41,7 @@ import com.noahwallet.ui.activity.short
 import com.noahwallet.ui.home.HomeType
 import com.noahwallet.ui.onboarding.*
 import com.noahwallet.ui.send.SendPill
+import com.noahwallet.ui.send.rememberAvatar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -59,6 +66,7 @@ internal fun ProfilePage(model: AppModel, nav: SettingsNav) {
     var server by rememberServerState(model)
     var key by remember { mutableStateOf("") }
     var naming by rememberSaveable { mutableStateOf(false) }
+    var editingPicture by rememberSaveable { mutableStateOf(false) }
     var name by remember { mutableStateOf(profileName(model)) }
     val failed = tr("Couldn't refresh your profile. Please try again.")
     LaunchedEffect(Unit) {
@@ -71,7 +79,7 @@ internal fun ProfilePage(model: AppModel, nav: SettingsNav) {
     val address = server.lightningAddress?.takeIf { it.isNotEmpty() }
     SettingsFrame(tr("Profile"), nav.back, hero = true) {
         Column(Modifier.padding(top = 6.dp)) {
-            SettingsAvatar(84.dp, Modifier.meAvatar(), you = true, initial = address?.take(1) ?: name?.take(1), icon = SettingsIcons.person)
+            ProfilePictureButton(address?.take(1) ?: name?.take(1)) { editingPicture = true }
             Text(name ?: address?.substringBefore('@') ?: tr("Profile"), Modifier.padding(top = 16.dp), style = SettingsType.hero, color = palette.foreground,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
             address?.let { Text(it, Modifier.padding(top = 2.dp), style = HomeType.line, color = palette.muted) }
@@ -79,7 +87,21 @@ internal fun ProfilePage(model: AppModel, nav: SettingsNav) {
         ProfileRows(server, name, key, nav) { naming = true }
         FinePrint(tr("Your email is only for urgent alerts about your wallet."))
     }
+    if (editingPicture) PictureSheet(model, address?.take(1) ?: name?.take(1)) { editingPicture = false }
     if (naming) NameSheet(model, name.orEmpty(), { name = profileName(model) }) { naming = false }
+}
+
+@Composable
+internal fun ProfilePictureButton(initial: String?, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    val size = 84.dp
+    // Keep the badge in the same shared layer and scale it with the avatar's live bounds.
+    Box(Modifier.meAvatar().size(size).testTag("profile-picture").clickable(role = Role.Button, onClick = onClick)) {
+        SettingsAvatar(size, Modifier.matchParentSize(), you = true, initial = initial, icon = SettingsIcons.person)
+        Box(Modifier.align(Alignment.BottomEnd).fillMaxSize(1f / 3f).background(palette.foreground, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(SettingsIcons.refresh), tr("Profile picture"), Modifier.fillMaxSize(16f / 28f), tint = palette.background)
+        }
+    }
 }
 
 /** Your name, address, email, keys and My code, each opening where it's changed (the wallet key copies). */
@@ -98,6 +120,49 @@ private fun ProfileRows(server: com.noahwallet.services.storage.PersistedServerS
         if (npub.isNotEmpty()) DetailRow(tr("Nostr key"), short(npub, 9, 4), ValueKind.mono, toasts = toasts) { nav.open(SettingsDestination.Lightning) }
         if (key.isNotEmpty()) DetailRow(tr("Wallet key"), short(key, 8, 4), ValueKind.mono, copy = key, toasts = toasts)
         DetailRow(tr("My code"), "", glyph = SettingsIcons.qr, toasts = toasts, last = true) { nav.myCode() }
+    }
+}
+
+private val previewSaver = Saver<ProfileAvatar?, String>(
+    save = { it?.let { avatar -> kotlinx.serialization.json.Json.encodeToString(ProfileAvatar.serializer(), avatar) } },
+    restore = { kotlinx.serialization.json.Json.decodeFromString(ProfileAvatar.serializer(), it) },
+)
+
+@Composable
+private fun PictureSheet(model: AppModel, initial: String?, dismiss: () -> Unit) {
+    val toasts = LocalSettingsToasts.current
+    val haptics = rememberHaptics()
+    val done = tr("Saved")
+    var preview by rememberSaveable(stateSaver = previewSaver) { mutableStateOf<ProfileAvatar?>(null) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    SettingsSheet(dismiss, tr("Profile picture"), tr("Anyone with your Lightning address can see this picture."), locked = model.busy) { close ->
+        SettingsAvatar(168.dp, Modifier.align(Alignment.CenterHorizontally).padding(top = 20.dp), you = true, initial = initial,
+            icon = SettingsIcons.person, picture = rememberAvatar(preview?.imageBase64) ?: LocalAccountAvatar.current)
+        SendPill(tr("Shuffle"), Modifier.fillMaxWidth().padding(top = 16.dp).testTag("profile-picture-shuffle"), outlined = true,
+            enabled = !model.busy, loading = model.busy && !saving, icon = SettingsIcons.refresh) {
+            saving = false
+            model.action("Couldn't generate a picture. Try again.", inline = { error = it }) {
+                preview = model.server.generateAvatar()
+            }
+        }
+        error?.let { FinePrint(tr(it), failed = true) }
+        Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SendPill(tr("Cancel"), Modifier.weight(1f), outlined = true, enabled = !model.busy, onClick = close)
+            SendPill(tr("Save"), Modifier.weight(1f).testTag("profile-picture-save"), enabled = !model.busy && preview != null,
+                loading = model.busy && saving) {
+                val selected = preview ?: return@SendPill
+                saving = true
+                model.action("Couldn't save your picture. Try again.", inline = { error = it }) {
+                    if (model.server.saveAvatar(selected)) {
+                        haptics.success(); toasts.show(done); close()
+                    } else {
+                        preview = null
+                        error = "This picture is already taken. Shuffle again."
+                    }
+                }
+            }
+        }
     }
 }
 

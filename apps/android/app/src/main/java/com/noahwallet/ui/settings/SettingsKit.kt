@@ -3,6 +3,7 @@ package com.noahwallet.ui.settings
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -116,6 +118,7 @@ internal enum class SettingsPane { compact, leading, trailing }
 internal val LocalSettingsPane = staticCompositionLocalOf { SettingsPane.compact }
 /** Settings' toasts, shared by every page and sheet. */
 internal val LocalSettingsToasts = staticCompositionLocalOf { HomeToasts() }
+internal val LocalAccountAvatar = compositionLocalOf<ImageBitmap?> { null }
 
 private val navHeight = 56.dp
 
@@ -295,7 +298,7 @@ internal fun SettingsRow(title: String, icon: Int? = null, glyph: String? = null
     }
 }
 
-/** The avatar's circle (ringed in orange for you) with an initial or an icon. */
+/** Fallback when there is no picture to display. */
 @Composable
 private fun AvatarCore(size: Dp, you: Boolean, initial: String?, icon: Int?) {
     if (you) { YouAvatarCore(size, initial, icon); return }
@@ -309,7 +312,7 @@ private fun AvatarCore(size: Dp, you: Boolean, initial: String?, icon: Int?) {
     }
 }
 
-/** Your orange-ringed avatar: draws a crisp 1.5–2 dp ring and scales the glyph from its live bounds during flight. */
+/** Scale the fallback glyph from its live bounds during the shared transition. */
 @Composable
 private fun YouAvatarCore(size: Dp, initial: String?, icon: Int?) {
     val palette = LocalPalette.current
@@ -317,11 +320,9 @@ private fun YouAvatarCore(size: Dp, initial: String?, icon: Int?) {
     val restIcon = avatarIconDp(size.value)
     Box(Modifier.fillMaxSize().drawWithContent {
         val w = this.size.minDimension / density
-        val strokePx = (1.5f + 0.5f * ((w - 30f) / 30f).coerceIn(0f, 1f)).dp.toPx()
         val liveScale = if (initial != null) avatarInitialSp(w) / restSp else avatarIconDp(w) / restIcon
         drawCircle(palette.background)
         scale(liveScale) { this@drawWithContent.drawContent() }
-        drawCircle(palette.orange, radius = (this.size.minDimension - strokePx) / 2f, style = Stroke(strokePx))
     }, contentAlignment = Alignment.Center) {
         if (initial != null) Text(initial.lowercase(), style = TextStyle(fontFamily = NoahTokens.Display, fontWeight = FontWeight.SemiBold,
             fontSize = restSp.sp, lineHeight = restSp.sp), color = palette.foreground)
@@ -609,16 +610,22 @@ internal fun PickerRow(text: String, modifier: Modifier = Modifier, icon: Int? =
 }
 
 /**
- * A round avatar (prototype `.av`): [you] is the orange-ringed initial; otherwise a soft circle with an initial or icon.
+ * [you] keeps the same orange ring while the picture loads and the avatar changes size.
  * [badge] is a red "!", [due] an orange dot, [pending] a dashed ring that turns.
  */
 @Composable
 internal fun SettingsAvatar(size: Dp, modifier: Modifier = Modifier, you: Boolean = false, initial: String? = null, icon: Int? = null,
-    badge: Boolean = false, due: Boolean = false, pending: Boolean = false) {
+    badge: Boolean = false, due: Boolean = false, pending: Boolean = false, picture: ImageBitmap? = if (you) LocalAccountAvatar.current else null) {
     val palette = LocalPalette.current
     val large = size >= 60.dp
     Box(modifier.size(size)) {
-        AvatarCore(size, you, initial, icon)
+        if (picture == null) AvatarCore(size, you, initial, icon)
+        else Image(picture, null, Modifier.fillMaxSize().clip(CircleShape), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        if (you) Canvas(Modifier.matchParentSize()) {
+            val diameter = this.size.minDimension
+            val strokePx = (1.5f + 0.5f * ((diameter / density - 30f) / 30f).coerceIn(0f, 1f)).dp.toPx()
+            drawCircle(palette.orange, radius = (diameter - strokePx) / 2f, style = Stroke(strokePx))
+        }
         if (pending) AvatarRing(size, Modifier.align(Alignment.Center))
         if (badge) Box(Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp).size(if (large) 26.dp else 21.dp).background(palette.background, CircleShape)
             .padding(2.dp).background(palette.failure, CircleShape), contentAlignment = Alignment.Center) {
