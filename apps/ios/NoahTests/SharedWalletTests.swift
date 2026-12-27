@@ -8,7 +8,69 @@ struct SharedWalletTests {
     private var group: URL { folder.appending(path: "Group", directoryHint: .isDirectory) }
     private var legacy: WalletDataLocation { .init(variant: .regtest, documentsDirectory: documents) }
     private var shared: WalletDataLocation { .init(variant: .regtest, documentsDirectory: group) }
-    private func migrate() -> URL? { SharedWallet.migrate(variant: .regtest, documents: documents, group: group) }
+    private let settings: SettingsStorage
+
+    init() throws {
+        settings = try SettingsStorage(rootPath: folder.appending(path: "settings").path)
+        try setBackups(enabled: false)
+    }
+
+    private func setBackups(enabled: Bool) throws {
+        var server = PersistedServerState()
+        server.isBackupEnabled = enabled
+        try settings.setPersistedState(server, key: PersistedServerState.key, version: PersistedServerState.version)
+    }
+
+    private func migrate() -> URL? { SharedWallet.migrate(variant: .regtest, documents: documents, group: group, settings: settings) }
+
+    @Test func waitsForRecentSettledBackupBeforeMovingEnabledWallet() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try setBackups(enabled: true)
+        try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: legacy.directory, withIntermediateDirectories: true)
+        try Data([1]).write(to: legacy.database)
+        #expect(migrate() == documents)
+
+        let now = Date().timeIntervalSince1970 * 1000
+        let hash = String(repeating: "a", count: 64)
+        var state = PersistedBackupState()
+        func save() throws {
+            try settings.setPersistedState(state, key: PersistedBackupState.key, version: PersistedBackupState.version)
+        }
+        state.markSuccess(snapshotSha256: hash, backupId: "old", uploaded: true, stillPending: false, now: now - 86_400_000)
+        try save()
+        #expect(migrate() == documents)
+        state.markSuccess(snapshotSha256: hash, backupId: "new", uploaded: true, stillPending: true, now: now)
+        try save()
+        #expect(migrate() == documents)
+        state.markFailed("offline")
+        try save()
+        #expect(migrate() == documents)
+        #expect(!shared.databaseExists)
+        #expect(try Data(contentsOf: legacy.database) == Data([1]))
+
+        state.markSuccess(snapshotSha256: hash, backupId: nil, uploaded: false, stillPending: false, now: now)
+        try save()
+        #expect(migrate() == group)
+        #expect(try Data(contentsOf: shared.database) == Data([1]))
+    }
+
+    @Test func uploadCannotClearALaterShareOrAnActiveSubmission() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: shared.directory, withIntermediateDirectories: true)
+        try shared.requestShareBackup()
+        let first = try #require(shared.pendingShareBackup)
+        try shared.requestShareBackup()
+        let second = try #require(shared.pendingShareBackup)
+        shared.acknowledgeShareBackup(first)
+        #expect(shared.pendingShareBackup == second)
+        let lock = try WalletHandoff(root: group).lock()
+        shared.acknowledgeShareBackup(second)
+        #expect(shared.needsPriorityBackup)
+        try lock.close()
+        shared.acknowledgeShareBackup(second)
+        #expect(!shared.needsPriorityBackup)
+    }
 
     @Test func migratesWalletAndJournalsTogetherOnlyAfterRecovery() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -30,7 +92,8 @@ struct SharedWalletTests {
     }
 
     @Test func missingAppGroupCannotAuthorizeAnotherWallet() {
-        let root = SharedWallet.migrate(variant: .regtest, documents: documents, group: nil)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let root = SharedWallet.migrate(variant: .regtest, documents: documents, group: nil, settings: settings)
         #expect(root == nil)
         let location = WalletDataLocation(variant: .regtest, documentsDirectory: documents, storageConflict: root == nil)
         let inspection = LaunchState.inspect(sources: [.notFound], walletDatabaseExists: location.hasAnyData,

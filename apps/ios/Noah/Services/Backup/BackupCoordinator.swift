@@ -29,6 +29,7 @@ actor BackupCoordinator {
         var canBackup: @Sendable (_ requireEnabled: Bool) async -> Bool
         var loadState: @Sendable () -> PersistedBackupState
         var saveState: @Sendable (PersistedBackupState) -> Void
+        var awaitingMigration = false
         var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
         var jitter: @Sendable () -> Double = { Double.random(in: 0.8...1.2) }
         var now: @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 }
@@ -184,7 +185,10 @@ actor BackupCoordinator {
         }
         let generation = requestedGeneration
         pendingRequireEnabled = true
-        let lastUploaded = dependencies.loadState().lastUploadedSnapshotSha256
+        // An unchanged but stale backup would otherwise defer the migration forever.
+        let state = dependencies.loadState()
+        let refresh = dependencies.awaitingMigration && !state.hasRecentUpload(at: dependencies.now())
+        let lastUploaded = refresh ? nil : state.lastUploadedSnapshotSha256
         do {
             let clock = dependencies.now
             let outcome = try await dependencies.perform(lastUploaded) { [self] in

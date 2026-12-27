@@ -247,6 +247,6 @@ extension PushJobs.Dependencies {
             lightningSendPending: { @MainActor in SendPaymentController.shared.lightningSendPending },
             checkLightningSend: { @MainActor in try await SendPendingWatch.checkOnce(controller: .shared) },
             showLightningSend: { await SendActivityCenter.shared.showNow() },
-            withWalletAccess: { try await services.withBackgroundWallet($0) })
+            withWalletAccess: { try await services.withBackgroundWallet(flushPendingBackup: true, $0) })
     }
 }

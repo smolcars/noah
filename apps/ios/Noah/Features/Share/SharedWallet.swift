@@ -9,7 +9,7 @@ enum SharedWallet {
         /// Resolve once, before any component opens the default wallet. An interrupted legacy restore
         /// or deletion must finish in Documents first. A failed rename leaves the old location intact.
         static let root: URL? = {
-            let selected = migrate(variant: .current, documents: .documentsDirectory, group: container)
+            let selected = migrate(variant: .current, documents: .documentsDirectory, group: container, settings: .shared)
             if let container, selected != container { _ = try? WalletHandoff(root: container).reclaim() }
             return selected
         }()
@@ -24,8 +24,20 @@ enum SharedWallet {
             return (try? files.contentsOfDirectory(atPath: restore).isEmpty) != true
         }
 
-        /// nil indicates two possible owners. Never select one by age or create a replacement.
-        static func migrate(variant: AppVariant, documents: URL, group: URL?) -> URL? {
+        /// The root is fixed for the process. When a backup is due, open in Documents
+        /// and let the coordinator catch up there. Only a subsequent launch may move it.
+        private static func backupAllowsMove(_ settings: SettingsStorage) -> Bool {
+            guard (try? settings.requireHealthy()) != nil,
+                  let enabled = settings.persistedState(PersistedServerState.self, key: PersistedServerState.key)?.isBackupEnabled
+            else { return false }
+            guard enabled else { return true }
+            guard let state = settings.persistedState(PersistedBackupState.self, key: PersistedBackupState.key),
+                  !state.backupPending, state.lastBackupStatus == .success || state.lastBackupStatus == .idle else { return false }
+            return state.hasRecentUpload()
+        }
+
+        /// nil indicates uncertain ownership. Never select one by age or create a replacement.
+        static func migrate(variant: AppVariant, documents: URL, group: URL?, settings: SettingsStorage) -> URL? {
             // An unavailable group may already hold the only database. Never authorize a
             // replacement or a seed deletion on the strength of an empty Documents folder.
             guard let group else { return nil }
@@ -35,7 +47,7 @@ enum SharedWallet {
             let recovering = needsRecovery(legacy)
             guard recovering || files.fileExists(atPath: legacy.directory.path) else { return group }
             guard !files.fileExists(atPath: shared.directory.path), !needsRecovery(shared) else { return nil }
-            guard !recovering, legacy.databaseExists, !legacy.hasMultipleDatabases else { return documents }
+            guard !recovering, legacy.databaseExists, !legacy.hasMultipleDatabases, backupAllowsMove(settings) else { return documents }
             guard renamex_np(legacy.directory.path, shared.directory.path, UInt32(RENAME_EXCL)) == 0 else {
                 return files.fileExists(atPath: shared.directory.path) ? nil : documents
             }

@@ -45,6 +45,10 @@ struct SharePayment: Sendable {
         let controller = SendPaymentController(dependencies: .live())
         guard !controller.locked else { throw SharedInvoice.Failure.pending }
         await controller.submitAndWait(invoice.payment, quote: quote, recurringKey: nil) {
+            // iOS can dismiss us after the SDK accepts payment but before it returns.
+            // Persist the request under the handoff lock, then recheck the approval.
+            do { try WalletSession.shared.location.requestShareBackup() }
+            catch { throw SendNotSubmitted(reason: .shareStopped) }
             try invoice.checkApproval(budget: budget, deadline: deadline)
         }
         switch controller.state {

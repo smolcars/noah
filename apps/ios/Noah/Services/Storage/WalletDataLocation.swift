@@ -32,8 +32,29 @@ struct WalletDataLocation: Sendable {
     /// Local instance identity: intentionally excluded from backup snapshots.
     var instanceIdentity: URL { directory.appending(path: ".noah-wallet-instance") }
 
+    private var shareBackupFile: URL { directory.appending(path: ".noah-share-backup") }
+
+    /// A unique request per submission. This travels with the wallet and contains no payment details.
+    func requestShareBackup() throws {
+        try Data(UUID().uuidString.utf8).write(to: shareBackupFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
     // swiftformat:options --ifdef no-indent
     #if !NOAH_SHARE
+    var pendingShareBackup: Data? { try? Data(contentsOf: shareBackupFile) }
+
+    var awaitingMigration: Bool { directory.deletingLastPathComponent().path == URL.documentsDirectory.path }
+    var needsPriorityBackup: Bool { awaitingMigration || pendingShareBackup != nil }
+
+    /// A previous upload can finish after the next handoff. Compare and unlink under
+    /// the extension's lock so that an older snapshot never consumes a newer request.
+    func acknowledgeShareBackup(_ request: Data) {
+        guard let lock = try? WalletHandoff(root: directory.deletingLastPathComponent()).lock() else { return }
+        defer { try? lock.close() }
+        guard pendingShareBackup == request else { return }
+        try? FileManager.default.removeItem(at: shareBackupFile)
+    }
+
     /// Lives outside the removed datadir, so ownership survives every deletion boundary.
     private struct DeletionIdentity: Codable {
         var version = 1

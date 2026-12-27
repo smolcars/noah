@@ -507,6 +507,9 @@ extension AppModel {
             return false
         }
         if phase == .wallet { await pushPermission.refresh() }
+        if canCoordinateBackups, session.location.needsPriorityBackup {
+            await AppServices.shared.backupCoordinator.schedule(.startup, immediate: true)
+        }
         syncOpenedWallet(historyReadsBefore: historyReads)
         await reconcileBackupTriggers()
         await startServerServices()
@@ -632,9 +635,6 @@ extension AppModel {
         return wallet?.isInitialized != false && wallet?.isWalletSuspended != true
     }
 
-    /// Starts or stops automatic backups whenever eligibility may have
-    /// changed (wallet opened, onboarding finished, registration switched
-    /// backups on, foreground), like RN's reactive effect.
     private func reconcileBackupTriggers() async {
         if canCoordinateBackups {
             startBackupTriggers()

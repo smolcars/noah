@@ -99,6 +99,23 @@ struct BackupCoordinatorTests {
         Issue.record("condition never became true")
     }
 
+    @Test func refreshesAnUnchangedStaleBackupOnceBeforeMigration() async throws {
+        let world = World()
+        let hash = String(repeating: "e", count: 64)
+        world.snapshot(hash)
+        var dependencies = world.dependencies(clock: ManualClock())
+        dependencies.awaitingMigration = true
+        dependencies.now = { 100_000_000 }
+        var previous = PersistedBackupState()
+        previous.markSuccess(snapshotSha256: hash, backupId: "old", uploaded: true, stillPending: false, now: 1_000)
+        dependencies.saveState(previous)
+        let coordinator = BackupCoordinator(dependencies: dependencies)
+        try await coordinator.flush(.startup)
+        try await coordinator.flush(.appForeground)
+        #expect(world.calls == [nil, hash])
+        #expect(world.state.lastBackupAt == 100_000_000)
+    }
+
     @MainActor @Test(arguments: [false, true])
     func automaticBackupAfterReentryOutlivesActivation(immediate: Bool) async {
         let world = World(), clock = ManualClock()

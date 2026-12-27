@@ -85,9 +85,17 @@ final class AppServices: Sendable {
         try Task.checkCancellation()
     }
 
-    func withBackgroundWallet<T: Sendable>(_ operation: @escaping @Sendable () async throws -> T) async throws -> T {
+    func withBackgroundWallet<T: Sendable>(flushPendingBackup: Bool = false, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
         try await Self.configurationAccess.withLock { [self] in
-            try await withBackgroundWalletLocked(operation)
+            try await withBackgroundWalletLocked { [self] in
+                let result = try await operation()
+                // Let the job finish its time-sensitive work first. Flush while it still
+                // owns the session, without changing the result if the upload must retry.
+                if flushPendingBackup, session.location.needsPriorityBackup, !Task.isCancelled {
+                    try? await backupCoordinator.flush(.startup)
+                }
+                return result
+            }
         }
     }
 
@@ -316,6 +324,7 @@ extension BackupCoordinator.Dependencies {
                 return settings.persistedState(PersistedServerState.self, key: PersistedServerState.key)?.isBackupEnabled == true
             },
             loadState: { settings.persistedState(PersistedBackupState.self, key: PersistedBackupState.key) ?? .init() },
-            saveState: { try? settings.setPersistedState($0, key: PersistedBackupState.key, version: PersistedBackupState.version) })
+            saveState: { try? settings.setPersistedState($0, key: PersistedBackupState.key, version: PersistedBackupState.version) },
+            awaitingMigration: session.location.awaitingMigration)
     }
 }
