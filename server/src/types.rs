@@ -102,7 +102,7 @@ pub enum AuthEvent {
 }
 
 pub const BOAT_TYPE: &str = "boat_v1";
-pub const BOAT_SEEDS: i64 = 4_529_848_320;
+pub const BOAT_SEEDS: i64 = 6_606_028_800;
 
 #[derive(Serialize, Deserialize, utoipa::ToSchema)]
 pub struct ProfileAvatar {

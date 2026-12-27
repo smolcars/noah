@@ -7,7 +7,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 
 // The order defines which hull, sail, pattern, palette, flag, sky, waves,
 // eyes, mouth, emblem, trim and theme a saved boat_v1 seed selects.
-const RADICES: [u32; 12] = [6, 6, 8, 16, 5, 8, 4, 8, 6, 8, 4, 4];
+const RADICES: [u32; 12] = [6, 6, 8, 16, 5, 8, 4, 10, 7, 8, 4, 4];
 
 fn render(mut seed: i64) -> Option<Vec<u8>> {
     if !(0..BOAT_SEEDS).contains(&seed) {

@@ -2,14 +2,14 @@
 -- can continue to insert a user without knowing about the new columns.
 ALTER TABLE users
     ADD COLUMN avatar_type TEXT NOT NULL DEFAULT 'boat_v1',
-    ADD COLUMN avatar_seed BIGINT UNIQUE CHECK (avatar_seed >= 0 AND avatar_seed < 4529848320);
+    ADD COLUMN avatar_seed BIGINT UNIQUE CHECK (avatar_seed >= 0 AND avatar_seed < 6606028800);
 
 CREATE FUNCTION available_avatar_seed() RETURNS BIGINT LANGUAGE plpgsql VOLATILE AS $$
 DECLARE
     candidate BIGINT;
 BEGIN
     LOOP
-        candidate := floor(random() * 4529848320)::bigint;
+        candidate := floor(random() * 6606028800)::bigint;
         IF NOT EXISTS (SELECT FROM users WHERE avatar_seed = candidate) THEN
             RETURN candidate;
         END IF;

@@ -5,7 +5,41 @@ fn eye(c: &mut Canvas, x: f32, y: f32) {
     c.dot(x - 1.15, y - 1.9, 1.35, FOAM);
 }
 
+fn grin(c: &mut Canvas, wide: bool) {
+    let (left, right, depth, tongue_y, tip) = if wide {
+        (56., 72., 99., 92.5, 97.5)
+    } else {
+        (56.5, 71.5, 97.5, 91.5, 96.)
+    };
+    c.shape(
+        &at(left, 86.)
+            .q(64., 87., right, 86.)
+            .c(right - 1., depth, left + 1., depth, left, 86.)
+            .close(),
+        INK,
+        1.8,
+    );
+    c.fill(
+        &at(59.5, tongue_y)
+            .q(64., tongue_y - 3.5, 68.5, tongue_y)
+            .q(64., tip, 59.5, tongue_y)
+            .close(),
+        0xff8387,
+    );
+}
+
 pub(super) fn draw(c: &mut Canvas, eyes: u32, mouth: u32, theme: u32) {
+    // The original super-happy face uses wider eyes and rosy cheeks.
+    if (eyes, mouth) == (0, 6) {
+        for x in [36., 92.] {
+            c.fill(&oval(x, 90., 5.3, 2.55), 0xf46866);
+        }
+        for x in [46., 82.] {
+            c.fill(&oval(x, 82.5, 5.7, 7.3), INK);
+            c.dot(x - 1.5, 79.9, 1.9, FOAM);
+        }
+        return grin(c, true);
+    }
     let offset = if matches!(eyes, 3 | 5) { 18.5 } else { 16. };
     for x in [64. - offset, 64. + offset] {
         let d = if x < 64. { 1. } else { -1. };
@@ -58,7 +92,7 @@ pub(super) fn draw(c: &mut Canvas, eyes: u32, mouth: u32, theme: u32) {
                 c.line(&at(x - 6., 81.).q(x, 86., x + 6., 81.).end(), INK, 3.25);
                 c.line(&at(x - 4., 75.5).q(x, 74., x + 4., 75.5).end(), INK, 1.95);
             }
-            _ => {
+            7 => {
                 c.dot(x, 82., 6.25, INK);
                 if theme == LIGHTNING {
                     c.symbol(x, 82., 0.41, 0., |c| symbols::bolt(c, GOLD, INK, 0.5));
@@ -66,6 +100,19 @@ pub(super) fn draw(c: &mut Canvas, eyes: u32, mouth: u32, theme: u32) {
                     c.shine(x - 0.5, 81., 3.9, 0xffdb83);
                 }
             }
+            8 if x < 64. => eye(c, x, 82.),
+            8 => c.line(
+                &at(x + 5., 78.).l(x - 5., 82.).l(x + 5., 85.).end(),
+                INK,
+                3.4,
+            ),
+            _ => c.line(
+                &at(x - 5.5, 84.)
+                    .c(x - 3.5, 76.5, x + 3.5, 76.5, x + 5.5, 84.)
+                    .end(),
+                INK,
+                3.6,
+            ),
         }
     }
     if matches!(eyes, 3 | 5) {
@@ -86,7 +133,8 @@ pub(super) fn draw(c: &mut Canvas, eyes: u32, mouth: u32, theme: u32) {
         2 => at(57.5, 87.4).q(60., 89.5, 63., 89.5).l(69., 89.5),
         3 => at(58., 89.).q(65., 90., 70.5, 86.),
         4 => at(60., 88.5).q(64., 91., 68., 88.5),
-        _ => at(59., 90.).l(65., 89.75).l(69., 87.6),
+        5 => at(59., 90.).l(65., 89.75).l(69., 87.6),
+        _ => return grin(c, false),
     };
     c.line(&lip.end(), INK, 3.15);
 }

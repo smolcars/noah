@@ -1668,6 +1668,13 @@ async fn avatar_preview_save_rename_and_lightning_metadata() {
         &post("/v0/user_info", json!({}), ok).await["avatar"],
         original
     );
+    // Exercise the database upper bound even when Shuffle picked a low seed.
+    post(
+        "/v0/avatar/update",
+        json!({"avatar_type": BOAT_TYPE, "avatar_seed": BOAT_SEEDS - 1}),
+        ok,
+    )
+    .await;
     post(
         "/v0/avatar/update",
         json!({"avatar_type": BOAT_TYPE, "avatar_seed": preview["avatar_seed"]}),
