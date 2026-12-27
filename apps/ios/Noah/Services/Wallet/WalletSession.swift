@@ -432,6 +432,12 @@ actor WalletSession {
     }
 
     #if !NOAH_SHARE
+    /// The switch has committed and reopened the wallet. Never interrupt a new review or receive to move it.
+    func reserveForShareMigration() async throws -> Reservation {
+        guard canReleaseForSharing else { throw OpenError.busy }
+        return try await reserveForConfigurationChange()
+    }
+
     /// Refuse all counted work (including send, board, exit and recurring settlement).
     /// close changes state before its first await, so no new operation can enter.
     func reserveForConfigurationChange() async throws -> Reservation {

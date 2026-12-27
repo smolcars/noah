@@ -99,14 +99,14 @@ final class AppModel {
     }
 
     /// Closing a session ends its streams, even when its wallet identity stays the same.
-    func walletConfigurationChanged() async {
-        if let running = backupTriggers {
-            running.task.cancel()
-            await running.task.value
-            backupTriggers = nil
-        }
+    func walletConfigurationChanged(finishingLaunch: Bool = false) async {
+        backupTriggers?.task.cancel()
+        await backupTriggers?.task.value
+        backupTriggers = nil
+        let reopen = await shareHandoff.retryMigrationAfterEndpointChange(self)
         walletSessionRevision += 1
-        if await session.isOpen {
+        if finishingLaunch || reopen { await openExistingWallet() }
+        else if await session.isOpen {
             await refresh(); await reconcileBackupTriggers()
             syncOpenedWallet(historyReadsBefore: nil)
         }
@@ -220,7 +220,7 @@ final class AppModel {
                     .flatMap { WidgetSnapshot.read(from: $0, variant: variant.rawValue)?.balance }
                 previewsLaunch = true
                 LaunchTiming.shared.mark(.previewShown)
-                try? await AppServices.shared.prepareSharedWallet(server: server, push: pushPermission)
+                _ = try? await AppServices.shared.prepareSharedWallet(server: server, push: pushPermission)
             }
             await openExistingWallet()
             if phase == .launching && !customServerUnresponsive { phase = resumeOnboarding ? .onboarding : .wallet }
@@ -423,7 +423,7 @@ extension AppModel {
 
     private func customOpenFinished(_ success: Bool) async {
         customServerUnresponsive = false; switchingToDefaultServer = false; customOpenWait = nil
-        if success { await openExistingWallet(); await walletConfigurationChanged() }
+        if success { await walletConfigurationChanged(finishingLaunch: true) }
         else { walletError = L10n.text("Couldn't open your wallet. Please try again."); phase = .wallet; retryOpen() }
     }
 
@@ -576,7 +576,7 @@ extension AppModel {
     /// Suspended wallets skipped foreground preparation during the upgrade.
     func resumeWallet() async throws {
         try lifecycle.resume()
-        try? await AppServices.shared.prepareSharedWallet(server: server, push: pushPermission)
+        _ = try? await AppServices.shared.prepareSharedWallet(server: server, push: pushPermission)
         isWalletSuspended = false
         await openExistingWallet()
     }

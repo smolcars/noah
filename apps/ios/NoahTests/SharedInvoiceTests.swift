@@ -9,7 +9,7 @@ struct SharedInvoiceTests {
         return try #require(fixtures.first { $0.input.destination.hasPrefix(prefix) }?.input.destination)
     }
 
-    @Test func upgradeCarriesOnlyOneFreshInvoiceToTheCorrectNetwork() throws {
+    @MainActor @Test func upgradeCarriesOnlyOneFreshInvoiceToTheCorrectNetwork() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -17,24 +17,46 @@ struct SharedInvoiceTests {
         let invoice = try SharedPaymentRequest(fixture("lnbc15u1"), network: "mainnet", now: .distantPast)
         let now = invoice.expires.addingTimeInterval(-1200)
         try pending.save(invoice, now: now)
-        let first = try #require(pending.load(network: "mainnet", now: now))
+        let first = try #require(await pending.load(network: "mainnet", now: now))
         #expect(first.invoice.hash == invoice.hash)
         // Interruption before Send accepts the import leaves the saved request available.
-        #expect(pending.load(network: "mainnet", now: now)?.invoice.hash == invoice.hash)
+        #expect(await pending.load(network: "mainnet", now: now)?.invoice.hash == invoice.hash)
         try pending.save(invoice, now: now.addingTimeInterval(1))
         pending.acknowledge(first)
-        let second = try #require(pending.load(network: "mainnet", now: now.addingTimeInterval(2)))
+        let second = try #require(await pending.load(network: "mainnet", now: now.addingTimeInterval(2)))
         pending.acknowledge(second)
-        #expect(pending.load(network: "mainnet", now: now.addingTimeInterval(2)) == nil)
+        #expect(await pending.load(network: "mainnet", now: now.addingTimeInterval(2)) == nil)
         try pending.save(invoice, now: now)
-        #expect(pending.load(network: "signet", now: now) == nil)
+        #expect(await pending.load(network: "signet", now: now) == nil)
         try pending.save(invoice, now: now)
-        #expect(pending.load(network: "mainnet", now: now.addingTimeInterval(600)) == nil)
+        #expect(await pending.load(network: "mainnet", now: now.addingTimeInterval(600)) == nil)
         try pending.save(invoice, now: invoice.expires.addingTimeInterval(-1))
-        #expect(pending.load(network: "mainnet", now: invoice.expires) == nil)
+        #expect(await pending.load(network: "mainnet", now: invoice.expires) == nil)
         let location = WalletDataLocation(variant: .current, documentsDirectory: folder)
         try FileManager.default.createDirectory(at: location.directory, withIntermediateDirectories: true)
         #expect(throws: SharedPaymentRequest.Failure.unavailable) { try pending.save(invoice, now: now) }
+    }
+
+    @MainActor @Test(arguments: [true, false])
+    func savedInvoiceRetriesLockContentionOnlyWhileReady(stillReady: Bool) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let pending = PendingSharedInvoice(root: folder)
+        let invoice = try SharedPaymentRequest(fixture("lnbc15u1"), network: "mainnet", now: .distantPast)
+        let now = invoice.expires.addingTimeInterval(-1200)
+        try pending.save(invoice, now: now)
+        let lock = try WalletHandoff(root: folder).lock()
+        var attempts = 0
+        let saved = await pending.load(network: "mainnet", now: now) {
+            attempts += 1
+            if attempts == 1 { return true }
+            try? lock.close()
+            return stillReady
+        }
+        #expect(attempts == 2)
+        #expect((saved != nil) == stillReady)
+        #expect(await pending.load(network: "mainnet", now: now)?.data != nil)
     }
 
     @Test func sameInvoiceInDifferentQRFormats() throws {
