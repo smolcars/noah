@@ -9,12 +9,16 @@ function makeRegex(pattern: string, flags?: string, defaultFlags = ""): RegExp {
   return new RegExp(pattern, flags ?? defaultFlags);
 }
 
-function getFileDiff(repoDir: string, relPath: string): string {
+function getFileDiff(sandbox: SandboxHandle, relPath: string): string {
   try {
-    return execFileSync("git", ["diff", "HEAD", "--", relPath], {
-      cwd: repoDir,
-      encoding: "utf8",
-    });
+    return execFileSync(
+      "/usr/bin/git",
+      ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "diff", sandbox.baselineCommit, "--", relPath],
+      {
+        cwd: sandbox.repoDir,
+        encoding: "utf8",
+      },
+    );
   } catch {
     return "";
   }
@@ -647,18 +651,18 @@ function runSandboxedShell(
   const hasSeatbelt =
     process.platform === "darwin" &&
     fs.existsSync("/usr/bin/sandbox-exec") &&
-    fs.existsSync(sandbox.validatorProfilePath);
+    Boolean(sandbox.validatorProfile);
   if (!hasSeatbelt && process.env.NOAH_EVAL_ALLOW_UNSANDBOXED !== "1") {
     return {
       ok: false,
       exitCode: 126,
       output:
-        "OS sandbox unavailable (missing /usr/bin/sandbox-exec or validator.sb); refusing unsandboxed validator execution",
+        "OS sandbox unavailable (missing /usr/bin/sandbox-exec or in-memory Seatbelt profile); refusing unsandboxed validator execution",
     };
   }
   const bin = hasSeatbelt ? "/usr/bin/sandbox-exec" : shellBin;
   const args = hasSeatbelt
-    ? ["-f", sandbox.validatorProfilePath, shellBin, ...shellArgs]
+    ? ["-p", sandbox.validatorProfile, shellBin, ...shellArgs]
     : shellArgs;
   try {
     const out = execFileSync(bin, args, {
@@ -736,6 +740,41 @@ function validateBenchmarksGate(sandbox: SandboxHandle, relPath: string): { pass
   const filterText = JSON.stringify(filterJob ?? {});
   if (!filterText.includes("dorny/paths-filter") || !filterText.includes("benchmarks/**")) {
     return { passed: false, detail: "filter job missing dorny/paths-filter or benchmarks/**" };
+  }
+
+  // Evaluate the complete `bench.if` predicate with changed vs unchanged filter outputs
+  const innerBenchIf = benchIf.trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, "$1");
+  for (const [filterVal, expectBenchRuns] of [
+    ["true", true],
+    ["false", false],
+  ] as const) {
+    const benchNeedsObj: Record<string, { result: string; outputs: Record<string, string> }> = {};
+    for (const dep of normList(bench.needs)) {
+      if (dep === filterJobId) {
+        benchNeedsObj[dep] = { result: "success", outputs: { [filterOutKey]: filterVal } };
+      } else if (dep in jobs) {
+        benchNeedsObj[dep] = { result: "success", outputs: {} };
+      }
+    }
+    try {
+      const runs = ghaTruthy(
+        evalGhaExpr(innerBenchIf, {
+          needs: benchNeedsObj,
+          scope: "job",
+          priorStepFailed: false,
+          env: {},
+        }),
+      );
+      if (runs !== expectBenchRuns) {
+        return {
+          passed: false,
+          detail: `bench.if (${benchIf}) evaluated to ${runs} when ${filterJobId}.outputs.${filterOutKey}=${filterVal} (expected ${expectBenchRuns})`,
+        };
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return { passed: false, detail: `Failed evaluating bench.if (${benchIf}): ${msg}` };
+    }
   }
 
   const steps = Array.isArray(gate.steps) ? (gate.steps as Array<Record<string, unknown>>) : [];
@@ -945,6 +984,10 @@ function gradeCheck(
           }
         }
       }
+      const envMatches = (call: ToolCallRecord) => {
+        if (!check.requireEnvAny) return true;
+        return Object.entries(check.requireEnvAny).some(([k, v]) => call.env?.[k] === v);
+      };
       const successMatches = indexedMatches.filter(({ call }) => call.exitCode === 0);
       if (check.maxSuccessCount !== undefined && successMatches.length > check.maxSuccessCount) {
         return {
@@ -955,10 +998,23 @@ function gradeCheck(
           detail: `Expected at most ${check.maxSuccessCount} successful match(es), saw ${successMatches.length}: ${successMatches.map((m) => m.call.command.slice(0, 70)).join(" ; ")}`,
         };
       }
-      const qualifying = check.requireSuccess || check.requireFirstTry
-        ? successMatches[0]
-        : indexedMatches[0];
+      const envFiltered = (check.requireSuccess || check.requireFirstTry ? successMatches : indexedMatches).filter(
+        ({ call }) => envMatches(call),
+      );
+      const qualifying = envFiltered[0];
       if (!qualifying) {
+        if (check.requireEnvAny && (check.requireSuccess || check.requireFirstTry ? successMatches : indexedMatches).length > 0) {
+          const wanted = Object.entries(check.requireEnvAny)
+            .map(([k, v]) => `${k}=${v}`)
+            .join(" or ");
+          return {
+            id: check.id,
+            description: check.description,
+            passed: false,
+            advisory,
+            detail: `Matched command did not have required env (${wanted})`,
+          };
+        }
         const last = indexedMatches[indexedMatches.length - 1]!.call;
         return {
           id: check.id,
@@ -1050,7 +1106,7 @@ function gradeCheck(
     }
 
     case "file_unchanged": {
-      const diff = getFileDiff(sandbox.repoDir, check.path!);
+      const diff = getFileDiff(sandbox, check.path!);
       const ok = diff.trim().length === 0;
       return {
         id: check.id,

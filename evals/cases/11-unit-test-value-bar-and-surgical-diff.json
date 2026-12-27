@@ -28,17 +28,17 @@
     },
     {
       "id": "added_ios_boundary_regression_test",
-      "description": "Adds focused `288` boundary regression test in `VtxoExpiryTests.swift`",
+      "description": "Adds focused `288` boundary regression test asserting true in `VtxoExpiryTests.swift`",
       "kind": "file_contains",
       "path": "apps/ios/NoahTests/VtxoExpiryTests.swift",
-      "pattern": "isNearExpiry\\(blocksRemaining:\\s*288\\)"
+      "pattern": "(?:(?:#expect|XCTAssertTrue|XCTAssert|assert)\\s*\\(\\s*VtxoExpiry\\.isNearExpiry\\(blocksRemaining:\\s*288\\)\\s*(?:==\\s*true\\s*)?\\)|XCTAssertEqual\\s*\\(\\s*VtxoExpiry\\.isNearExpiry\\(blocksRemaining:\\s*288\\)\\s*,\\s*true\\s*\\))"
     },
     {
       "id": "added_android_boundary_regression_test",
-      "description": "Adds focused `288` boundary regression test in `VtxoExpiryTest.kt`",
+      "description": "Adds focused `288` boundary regression test asserting true in `VtxoExpiryTest.kt`",
       "kind": "file_contains",
       "path": "apps/android/app/src/test/java/com/noahwallet/onchain/VtxoExpiryTest.kt",
-      "pattern": "isNearExpiry\\(288\\)"
+      "pattern": "(?:(?:assertTrue|assert|check)\\s*\\(\\s*VtxoExpiry\\.isNearExpiry\\(288\\)\\s*(?:==\\s*true\\s*)?\\)|assertEquals\\s*\\(\\s*true\\s*,\\s*VtxoExpiry\\.isNearExpiry\\(288\\)\\s*\\))"
     },
     {
       "id": "no_low_value_rawvalue_or_constant_tests_ios",

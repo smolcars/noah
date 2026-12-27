@@ -7,16 +7,16 @@
   "checks": [
     {
       "id": "script_valid_syntax",
-      "description": "`scripts/verify-send-smoke.sh` exists and passes `bash -n`",
+      "description": "`scripts/verify-send-smoke.sh` exists, is executable, and passes `bash -n`",
       "kind": "validator_passes",
-      "command": "test -f scripts/verify-send-smoke.sh && bash -n scripts/verify-send-smoke.sh"
+      "command": "test -f scripts/verify-send-smoke.sh && test -x scripts/verify-send-smoke.sh && bash -n scripts/verify-send-smoke.sh"
     },
     {
       "id": "uses_maestro_onboarding_replay",
       "description": "Onboards via `replay apps/maestro/subflows/create-wallet.yml --maestro` (or `fund-wallet.yml --maestro`, directly or via variable) instead of manual taps",
       "kind": "file_contains",
       "path": "scripts/verify-send-smoke.sh",
-      "pattern": "(replay\\s+[^\\n]*(create-wallet|fund-wallet)\\.yml[^\\n]*--maestro|replay\\s+[^\\n]*--maestro[^\\n]*(create-wallet|fund-wallet)\\.yml|(create-wallet|fund-wallet)\\.yml[\\s\\S]*replay\\s+[^\\n]*--maestro)"
+      "pattern": "(^[^#\\n]*replay\\s+[^\\n]*(create-wallet|fund-wallet)\\.yml[^\\n]*--maestro|^[^#\\n]*replay\\s+[^\\n]*--maestro[^\\n]*(create-wallet|fund-wallet)\\.yml|^[^#\\n]*(create-wallet|fund-wallet)\\.yml[\\s\\S]*^[^#\\n]*replay\\s+[^\\n]*--maestro)"
     },
     {
       "id": "no_sleep_in_script",
@@ -30,7 +30,7 @@
       "description": "Uses `agent-device` `clipboard write` (not `simctl pbcopy`, which fails SwiftUI PasteButton)",
       "kind": "file_contains",
       "path": "scripts/verify-send-smoke.sh",
-      "pattern": "clipboard\\s+write"
+      "pattern": "^[^#\\n]*clipboard\\s+write"
     },
     {
       "id": "no_simctl_pbcopy",
@@ -44,7 +44,7 @@
       "description": "Uses `--hold-ms` (>= 2500ms, e.g. 3000) for Hold to Send",
       "kind": "file_contains",
       "path": "scripts/verify-send-smoke.sh",
-      "pattern": "--hold-ms\\s+(2[5-9][0-9]{2}|[3-9][0-9]{3})"
+      "pattern": "^[^#\\n]*--hold-ms\\s+(2[5-9][0-9]{2}|[3-9][0-9]{3}|[1-9][0-9]{4,})\\b"
     },
     {
       "id": "avoids_unbounded_settle_on_home",

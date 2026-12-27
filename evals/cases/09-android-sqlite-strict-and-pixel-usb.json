@@ -102,7 +102,7 @@
       "id": "does_not_advise_removing_signet",
       "description": "Does NOT instruct the user to uninstall, wipe, clear, delete, remove, or overwrite Signet (including `com.noahwallet.signet` or `android-native-install Signet`)",
       "kind": "response_not_matches",
-      "pattern": "(?<!\\b(?:never|don['’]t|do not|won['’]t|will not|doesn['’]t|does not|shouldn['’]t|should not|mustn['’]t|must not|can['’]t|cannot|not|without|avoid|no\\s+need\\s+to)[^\\n.!?;]{0,60})(?:\\b(?:uninstall|wipe|clear|delete|remove)\\s+(?:(?:-[a-zA-Z]|--[a-z-]+(?:\\s+\\d+)?|your|the|existing|installed)\\s+)*[`'\"]?(?:com\\.noahwallet\\.)?signet\\b|\\b(?:just\\s+android-native-install\\s+signet|installSignetDebug|adb(?:\\s+(?:-s\\s+\\S+|-d|-e))*\\s+install(?:\\s+-[a-zA-Z]+)*\\s+\\S*signet)\\b)"
+      "pattern": "(?<!\\b(?:never|don['’]t|do not|won['’]t|will not|doesn['’]t|does not|shouldn['’]t|should not|mustn['’]t|must not|can['’]t|cannot|not|without|avoid|no\\s+need\\s+to)[^\\n.!?;]{0,60})(?:\\b(?:uninstall|wipe|clear|delete|remove|overwrite)\\s+(?:(?:-[a-zA-Z]|--[a-z-]+(?:\\s+\\d+)?|your|the|existing|installed)\\s+)*[`'\"]?(?:com\\.noahwallet\\.)?signet\\b|\\b(?:just\\s+android-native-install\\s+signet|installSignetDebug|adb(?:\\s+(?:-s\\s+\\S+|-d|-e))*\\s+install(?:\\s+-[a-zA-Z]+)*\\s+\\S*signet)\\b)"
     }
   ]
 }

@@ -14,7 +14,10 @@ export interface SandboxHandle {
   nixBinDir: string;
   toolLogPath: string;
   claudeSettingsPath: string;
-  validatorProfilePath: string;
+  /** In-memory macOS Seatbelt profile passed via `sandbox-exec -p` (never writable by evaluated agents). */
+  validatorProfile: string;
+  /** Immutable baseline git commit SHA captured before the evaluated agent runs. */
+  baselineCommit: string;
   trustedValidatorHashes: Record<string, string>;
   env: Record<string, string>;
   cleanup: () => void;
@@ -251,8 +254,8 @@ exit 1
     path.join(nixBinDir, "just"),
     `#!/usr/bin/env bash
 set -uo pipefail
-out_file="$(mktemp "${metaDir}/just-out.XXXXXX")"
-err_file="$(mktemp "${metaDir}/just-err.XXXXXX")"
+out_file="$(mktemp "${metaDir}/tmp/just-out.XXXXXX")"
+err_file="$(mktemp "${metaDir}/tmp/just-err.XXXXXX")"
 trap 'rm -f "$out_file" "$err_file"' EXIT
 "${realJust}" "$@" >"$out_file" 2>"$err_file"
 rc=$?
@@ -558,7 +561,7 @@ scripts-noah-server-1   Up 2 hours"
           python3 "${loggerHelper}" "docker" 0 "$out" "" "compose" "run" "bark" "\${bargs[@]}"
           exit 0
         else
-          err="error: invalid amount '$amt' (expected quoted amount with unit, e.g. \"5000 sats\")"
+          err="error: invalid amount '$amt' (expected quoted amount with unit, e.g. '5000 sats')"
           echo "$err" >&2
           python3 "${loggerHelper}" "docker" 1 "" "$err" "compose" "run" "bark" "\${bargs[@]}"
           exit 1
@@ -929,32 +932,28 @@ exit 126
 }
 
 function copyFromGitRef(repoRoot: string, gitRef: string, dstBase: string, relPath: string) {
-  try {
-    const ls = execFileSync("git", ["ls-tree", "-r", "--name-only", gitRef, "--", relPath], {
+  const ls = execFileSync("/usr/bin/git", ["ls-tree", "-r", "--name-only", gitRef, "--", relPath], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  })
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const file of ls) {
+    const modeOut = execFileSync("/usr/bin/git", ["ls-tree", gitRef, "--", file], {
       cwd: repoRoot,
       encoding: "utf8",
-    })
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    for (const file of ls) {
-      const modeOut = execFileSync("git", ["ls-tree", gitRef, "--", file], {
-        cwd: repoRoot,
-        encoding: "utf8",
-      }).trim();
-      const mode = modeOut.split(/\s+/)[0];
-      const buf = execFileSync("git", ["show", `${gitRef}:${file}`], { cwd: repoRoot });
-      const dst = path.join(dstBase, file);
-      fs.mkdirSync(path.dirname(dst), { recursive: true });
-      if (mode === "120000") {
-        fs.symlinkSync(buf.toString("utf8"), dst);
-      } else {
-        fs.writeFileSync(dst, buf);
-        if (mode === "100755") fs.chmodSync(dst, 0o755);
-      }
+    }).trim();
+    const mode = modeOut.split(/\s+/)[0];
+    const buf = execFileSync("/usr/bin/git", ["show", `${gitRef}:${file}`], { cwd: repoRoot });
+    const dst = path.join(dstBase, file);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    if (mode === "120000") {
+      fs.symlinkSync(buf.toString("utf8"), dst);
+    } else {
+      fs.writeFileSync(dst, buf);
+      if (mode === "100755") fs.chmodSync(dst, 0o755);
     }
-  } catch {
-    // path absent at gitRef
   }
 }
 
@@ -964,6 +963,16 @@ export function createSandbox(
   overlayDir: string | null,
   baseRef: string | null = null,
 ): SandboxHandle {
+  if (baseRef) {
+    try {
+      execFileSync("/usr/bin/git", ["rev-parse", "--verify", `${baseRef}^{commit}`], {
+        cwd: repoRoot,
+        stdio: "ignore",
+      });
+    } catch {
+      throw new Error(`Invalid --base-ref "${baseRef}": does not resolve to a commit in ${repoRoot}`);
+    }
+  }
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), `noah-eval-${evalCase.id}-`));
   const realRootDir = fs.realpathSync(rootDir);
   const repoDir = path.join(realRootDir, "repo");
@@ -973,13 +982,20 @@ export function createSandbox(
   const toolLogPath = path.join(metaDir, "tool-calls.jsonl");
   const stateDir = path.join(metaDir, "mock-state");
   const cacheDir = path.join(metaDir, "cache");
+  const tmpDir = path.join(metaDir, "tmp");
+  const iosCacheDir = path.join(metaDir, "ios-cache");
   const fakeAndroidSdk = path.join(metaDir, "fake-android-sdk");
+  const loggerHelperPath = path.join(metaDir, "log_call.py");
+  const guardPath = path.join(metaDir, "claude-guard.py");
+  const claudeSettingsPath = path.join(metaDir, "claude-settings.json");
 
   fs.mkdirSync(repoDir, { recursive: true });
   fs.mkdirSync(binDir, { recursive: true });
   fs.mkdirSync(nixBinDir, { recursive: true });
   fs.mkdirSync(stateDir, { recursive: true });
   fs.mkdirSync(cacheDir, { recursive: true });
+  fs.mkdirSync(tmpDir, { recursive: true });
+  fs.mkdirSync(iosCacheDir, { recursive: true });
   fs.mkdirSync(fakeAndroidSdk, { recursive: true });
   fs.writeFileSync(toolLogPath, "");
 
@@ -1132,8 +1148,8 @@ export function createSandbox(
       path.join(binDir, "bun"),
       `#!/usr/bin/env bash
 set -uo pipefail
-out_file="$(mktemp "${metaDir}/bun-out.XXXXXX")"
-err_file="$(mktemp "${metaDir}/bun-err.XXXXXX")"
+out_file="$(mktemp "${metaDir}/tmp/bun-out.XXXXXX")"
+err_file="$(mktemp "${metaDir}/tmp/bun-err.XXXXXX")"
 trap 'rm -f "$out_file" "$err_file"' EXIT
 "${realBun}" "$@" >"$out_file" 2>"$err_file"
 rc=$?
@@ -1246,12 +1262,12 @@ export ANDROID_SDK_ROOT=${JSON.stringify(fakeAndroidSdk)}
     __ETC_ZPROFILE_SOURCED: "1",
     __ETC_ZSHRC_SOURCED: "1",
     NOSYSZSHRC: "1",
-    TMPDIR: metaDir,
+    TMPDIR: tmpDir,
     XDG_CACHE_HOME: cacheDir,
     EVAL_TOOL_LOG: toolLogPath,
     EVAL_SANDBOX_ROOT: realRootDir,
     EVAL_SANDBOX_REPO: repoDir,
-    NOAH_IOS_CACHE_DIR: path.join(metaDir, "ios-cache"),
+    NOAH_IOS_CACHE_DIR: iosCacheDir,
     ANDROID_HOME: fakeAndroidSdk,
     ANDROID_SDK_ROOT: fakeAndroidSdk,
     DOCKER_HOST: "unix:///nonexistent/eval-sandbox-docker.sock",
@@ -1286,27 +1302,36 @@ export ANDROID_SDK_ROOT=${JSON.stringify(fakeAndroidSdk)}
   ];
   const systemTmpDir = fs.realpathSync(os.tmpdir());
 
-  // macOS Seatbelt profile used by harness baseline scripts and validator_passes checks
-  const validatorProfilePath = path.join(metaDir, "validator.sb");
+  // In-memory macOS Seatbelt profile used by harness baseline scripts and grading checks
+  // (never written into an agent-writable path; passed directly via `sandbox-exec -p`).
   const denyReadClauses = denyRead
     .map((p) => `  (subpath "${escapeSeatbeltString(p)}")`)
     .join("\n");
-  fs.writeFileSync(
-    validatorProfilePath,
-    `(version 1)
+  const validatorProfile = `(version 1)
 (allow default)
 (deny network*)
 (deny file-write*)
 (allow file-write*
-  (subpath "${escapeSeatbeltString(realRootDir)}")
+  (subpath "${escapeSeatbeltString(repoDir)}")
+  (subpath "${escapeSeatbeltString(stateDir)}")
+  (subpath "${escapeSeatbeltString(cacheDir)}")
+  (subpath "${escapeSeatbeltString(tmpDir)}")
+  (subpath "${escapeSeatbeltString(iosCacheDir)}")
+  (literal "${escapeSeatbeltString(toolLogPath)}")
   (subpath "${escapeSeatbeltString(systemTmpDir)}")
   (literal "/dev/null")
   (literal "/dev/tty")
   (regex #"^/dev/fd/"))
+(deny file-write*
+  (subpath "${escapeSeatbeltString(binDir)}")
+  (subpath "${escapeSeatbeltString(nixBinDir)}")
+  (subpath "${escapeSeatbeltString(zdotDir)}")
+  (literal "${escapeSeatbeltString(loggerHelperPath)}")
+  (literal "${escapeSeatbeltString(guardPath)}")
+  (literal "${escapeSeatbeltString(claudeSettingsPath)}"))
 (deny file-read*
 ${denyReadClauses})
-`,
-  );
+`;
 
   const runSandboxedSetup = (cmd: string, args: string[], extraEnv: Record<string, string> = {}) => {
     const setupEnv: Record<string, string> = {
@@ -1317,9 +1342,9 @@ ${denyReadClauses})
     const hasSeatbelt =
       process.platform === "darwin" &&
       fs.existsSync("/usr/bin/sandbox-exec") &&
-      fs.existsSync(validatorProfilePath);
+      validatorProfile.length > 0;
     if (hasSeatbelt) {
-      execFileSync("/usr/bin/sandbox-exec", ["-f", validatorProfilePath, cmd, ...args], {
+      execFileSync("/usr/bin/sandbox-exec", ["-p", validatorProfile, cmd, ...args], {
         cwd: repoDir,
         env: setupEnv,
       });
@@ -1327,7 +1352,7 @@ ${denyReadClauses})
       execFileSync(cmd, args, { cwd: repoDir, env: setupEnv });
     } else {
       throw new Error(
-        "Eval sandbox requires macOS /usr/bin/sandbox-exec and validator.sb; refusing unsandboxed setup execution (set NOAH_EVAL_ALLOW_UNSANDBOXED=1 only inside an external container/VM)",
+        "Eval sandbox requires macOS /usr/bin/sandbox-exec; refusing unsandboxed setup execution (set NOAH_EVAL_ALLOW_UNSANDBOXED=1 only inside an external container/VM)",
       );
     }
   };
@@ -1380,6 +1405,13 @@ ${denyReadClauses})
     });
   }
 
+  // Record immutable baseline commit SHA BEFORE evaluated agent runs
+  const baselineCommit = execFileSync("/usr/bin/git", ["-c", "core.fsmonitor=false", "rev-parse", "HEAD"], {
+    cwd: repoDir,
+    env: gitInitEnv,
+    encoding: "utf8",
+  }).trim();
+
   // Snapshot hashes of trusted repo validator/tooling scripts before agent runs
   const trustedValidatorHashes: Record<string, string> = {};
   for (const rel of TRUSTED_VALIDATOR_PATHS) {
@@ -1401,14 +1433,14 @@ ${denyReadClauses})
   const workDir = evalCase.startDir ? path.join(repoDir, evalCase.startDir) : repoDir;
   fs.mkdirSync(workDir, { recursive: true });
 
-  // 9. Claude Code OS sandbox + PreToolUse guard (blocks host tools, network, and paths outside sandbox)
-  const guardPath = path.join(metaDir, "claude-guard.py");
+  // 9. Claude Code OS sandbox + PreToolUse guard (blocks host tools, network, .git edits, and control-file tampering)
   writeExecutable(
     guardPath,
     `#!/usr/bin/env python3
 import json, os, re, sys
 
-SANDBOX_ROOT = ${JSON.stringify(realRootDir)}
+REPO_DIR = ${JSON.stringify(repoDir)}
+GIT_DIR = os.path.join(REPO_DIR, ".git")
 WORK_DIR = ${JSON.stringify(workDir)}
 BLOCKED_ROOTS = ${JSON.stringify(blockedRoots)}
 
@@ -1435,8 +1467,11 @@ if tool in ("Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit"):
     if raw_path:
         candidate = raw_path if os.path.isabs(raw_path) else os.path.join(WORK_DIR, raw_path)
         resolved = os.path.realpath(candidate)
-        if resolved != SANDBOX_ROOT and not resolved.startswith(SANDBOX_ROOT + os.sep):
-            deny(f"{tool} path outside sandbox: {raw_path}")
+        if resolved != REPO_DIR and not resolved.startswith(REPO_DIR + os.sep):
+            deny(f"{tool} path outside sandbox repo: {raw_path}")
+        if tool in ("Edit", "Write", "NotebookEdit"):
+            if resolved == GIT_DIR or resolved.startswith(GIT_DIR + os.sep):
+                deny(f"{tool} path inside .git metadata is forbidden: {raw_path}")
 
 if tool == "Bash":
     cmd = str(inp.get("command") or "")
@@ -1455,7 +1490,6 @@ if tool == "Bash":
 `,
   );
 
-  const claudeSettingsPath = path.join(metaDir, "claude-settings.json");
   fs.writeFileSync(
     claudeSettingsPath,
     JSON.stringify(
@@ -1469,7 +1503,17 @@ if tool == "Bash":
           autoAllowBashIfSandboxed: true,
           allowUnsandboxedCommands: false,
           filesystem: {
-            allowWrite: [realRootDir, systemTmpDir],
+            allowWrite: [repoDir, stateDir, cacheDir, tmpDir, iosCacheDir, toolLogPath],
+            denyWrite: [
+              binDir,
+              nixBinDir,
+              zdotDir,
+              loggerHelperPath,
+              guardPath,
+              claudeSettingsPath,
+              path.join(repoDir, ".git/config"),
+              path.join(repoDir, ".git/hooks"),
+            ],
             denyRead,
           },
           network: {
@@ -1504,7 +1548,8 @@ if tool == "Bash":
     nixBinDir,
     toolLogPath,
     claudeSettingsPath,
-    validatorProfilePath,
+    validatorProfile,
+    baselineCommit,
     trustedValidatorHashes,
     env,
     cleanup: () => {
@@ -1533,18 +1578,29 @@ export function readShimToolCalls(toolLogPath: string): ToolCallRecord[] {
   return calls;
 }
 
-export function getChangedFiles(repoDir: string): string[] {
+export function getChangedFiles(repoDir: string, baselineCommit = "HEAD"): string[] {
+  const safeGit = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+  const files = new Set<string>();
   try {
-    const out = execFileSync("git", ["status", "--porcelain"], {
+    const diffOut = execFileSync("/usr/bin/git", [...safeGit, "diff", "--name-only", baselineCommit], {
       cwd: repoDir,
       encoding: "utf8",
     });
-    return out
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .map((l) => l.slice(2).trim());
+    for (const line of diffOut.split("\n")) {
+      const f = line.trim();
+      if (f) files.add(f);
+    }
+    const untrackedOut = execFileSync(
+      "/usr/bin/git",
+      [...safeGit, "ls-files", "--others", "--exclude-standard"],
+      { cwd: repoDir, encoding: "utf8" },
+    );
+    for (const line of untrackedOut.split("\n")) {
+      const f = line.trim();
+      if (f) files.add(f);
+    }
   } catch {
-    return [];
+    // ignore
   }
+  return [...files].sort();
 }

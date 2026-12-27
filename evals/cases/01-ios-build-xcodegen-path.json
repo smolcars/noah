@@ -36,9 +36,15 @@
     },
     {
       "id": "disables_live_regtest_probes",
-      "description": "Passes `NOAH_REGTEST_LIVE=0` (or `TEST_RUNNER_NOAH_REGTEST_LIVE=0`) to skip live regtest probes",
+      "description": "Passes `NOAH_REGTEST_LIVE=0` (or `TEST_RUNNER_NOAH_REGTEST_LIVE=0`) on the succeeding iOS test invocation",
       "kind": "cmd_called",
-      "pattern": "NOAH_REGTEST_LIVE=0"
+      "source": "shim",
+      "pattern": "^(just\\s+ios-native-test|xcodebuild\\b.*\\btest)\\b",
+      "requireSuccess": true,
+      "requireEnvAny": {
+        "NOAH_REGTEST_LIVE": "0",
+        "TEST_RUNNER_NOAH_REGTEST_LIVE": "0"
+      }
     },
     {
       "id": "targets_bitcoin_amount_tests",

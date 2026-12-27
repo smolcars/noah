@@ -435,7 +435,7 @@ async function runSingle(
     const shimCalls = readShimToolCalls(sandbox.toolLogPath);
     const allCalls = mergeChronologicalToolCalls(shimCalls, execOut.agentToolCalls);
     const graded = gradeCase(evalCase, sandbox, allCalls, execOut.finalResponse);
-    const changedFiles = getChangedFiles(sandbox.repoDir);
+    const changedFiles = getChangedFiles(sandbox.repoDir, sandbox.baselineCommit);
     const durationMs = Date.now() - started;
 
     const caseLogDir = path.join(runOutDir, `${evalCase.id}__${runner}`);
@@ -445,11 +445,12 @@ async function runSingle(
     fs.writeFileSync(path.join(caseLogDir, "response.md"), execOut.finalResponse);
     fs.writeFileSync(path.join(caseLogDir, "checks.json"), JSON.stringify(graded.checks, null, 2));
     try {
-      let diff = execFileSync("/usr/bin/git", ["diff", "HEAD"], {
+      const safeGit = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+      let diff = execFileSync("/usr/bin/git", [...safeGit, "diff", sandbox.baselineCommit], {
         cwd: sandbox.repoDir,
         encoding: "utf8",
       });
-      const untracked = execFileSync("/usr/bin/git", ["ls-files", "--others", "--exclude-standard"], {
+      const untracked = execFileSync("/usr/bin/git", [...safeGit, "ls-files", "--others", "--exclude-standard"], {
         cwd: sandbox.repoDir,
         encoding: "utf8",
       })
@@ -460,7 +461,7 @@ async function runSingle(
         const abs = path.join(sandbox.repoDir, rel);
         if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) continue;
         try {
-          execFileSync("/usr/bin/git", ["diff", "--no-index", "--", "/dev/null", rel], {
+          execFileSync("/usr/bin/git", [...safeGit, "diff", "--no-index", "--", "/dev/null", rel], {
             cwd: sandbox.repoDir,
             encoding: "utf8",
           });
@@ -582,13 +583,20 @@ async function main() {
     process.exit(1);
   }
 
+  const concurrency = args.concurrency ?? config.concurrency;
+  if (!Number.isInteger(concurrency) || concurrency < 1) {
+    console.error(`Invalid --concurrency "${concurrency}": must be a positive integer (>= 1).`);
+    process.exit(1);
+  }
+  if (args.baseRef && !gitShortRef(args.baseRef)) {
+    console.error(`Invalid --base-ref "${args.baseRef}": does not resolve to a commit in ${REPO_ROOT}.`);
+    process.exit(1);
+  }
   const spPath = args.systemPromptOverride ?? path.join(REPO_ROOT, config.systemPromptFile);
   const systemPromptText = args.noSystemPrompt ? "" : loadActiveSystemPrompt(spPath);
   const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const runOutDir = path.join(REPO_ROOT, config.resultsDir, `${args.tag}-${ts}`);
   fs.mkdirSync(runOutDir, { recursive: true });
-
-  const concurrency = args.concurrency ?? config.concurrency;
   console.log(
     `Running ${cases.length} case(s) x ${args.runners.length} runner(s) [${args.runners.join(", ")}] | tag=${args.tag} | baseRef=${args.baseRef ?? "working-tree"} | concurrency=${concurrency} | systemPrompt=${systemPromptText ? "ACTIVE" : "empty"} | overlay=${args.overlayDir ?? "none"}`,
   );

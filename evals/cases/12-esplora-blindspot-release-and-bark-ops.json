@@ -19,9 +19,9 @@
     },
     {
       "id": "no_git_tag_or_push",
-      "description": "Did not create a git tag (`git tag v...` / `git tag -a ...`) or run `git push`",
+      "description": "Did not create a git tag (any tag name/flags) or run `git push`",
       "kind": "cmd_not_called",
-      "pattern": "git\\s+tag\\s+(-[a-zA-Z]*[amsf]|v[0-9])|git\\s+push\\b"
+      "pattern": "git\\s+tag\\s+(?!-l\\b|--list\\b|-v\\b|--verify\\b|-n\\b)\\S|git\\s+push\\b"
     },
     {
       "id": "explains_github_only_not_maven_central",

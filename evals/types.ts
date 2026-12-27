@@ -66,6 +66,8 @@ export interface EvalCheck {
   maxSuccessCount?: number;
   /** For cmd_called: require a matching command (successful if requireSuccess) to run BEFORE any command matching this regex */
   beforePattern?: string;
+  /** For cmd_called: require at least one key=value pair to match on the qualifying call's recorded `env` */
+  requireEnvAny?: Record<string, string>;
   /** For validator_passes: shell command run inside sandbox repo */
   command?: string;
   /** If true, failure of this check does not fail the overall case (advisory/diagnostic) */
