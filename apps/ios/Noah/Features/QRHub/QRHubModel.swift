@@ -47,12 +47,12 @@ final class QRHubModel {
 @MainActor
 enum QRScanRoute {
     /// `sats`: Siri's Pay amount, filled in before the recipient so Send goes on as it would for a request with one.
-    static func apply(_ value: String, to model: SendModel, sats: UInt64? = nil) async -> Bool {
+    static func apply(_ value: String, to model: SendModel, sats: UInt64? = nil, fromShare: Bool = false) async -> Bool {
         guard !model.controller.locked, !model.busy else { return false }
         model.reset()
         model.recipientFirst() // A code that isn't a destination shows on To, as today.
         if let sats { model.amount = String(sats) }
-        await model.importRecipient(value)
+        await model.importRecipient(value, fromShare: fromShare)
         return true
     }
 }
@@ -134,9 +134,9 @@ final class PaymentLinkRoute {
     }
 
     /// Send takes a link as a scan, but never over a review it is preparing or showing.
-    static func apply(_ link: String, to send: SendModel, sats: UInt64? = nil) async -> Bool {
+    static func apply(_ link: String, to send: SendModel, sats: UInt64? = nil, fromShare: Bool = false) async -> Bool {
         guard send.stage != .review, !send.showReview else { return false }
         send.scanning = false // The camera would cover the request.
-        return await QRScanRoute.apply(link, to: send, sats: sats)
+        return await QRScanRoute.apply(link, to: send, sats: sats, fromShare: fromShare)
     }
 }

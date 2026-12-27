@@ -1,12 +1,14 @@
 import SwiftUI
 
 extension SharedPaymentRequest {
+    var endpoint: URLComponents? {
+        guard method == "lnurl", let encoded = PaymentEncoding.bech32(destination), let bytes = PaymentEncoding.bytes(encoded.words),
+              let text = String(bytes: bytes, encoding: .utf8), let url = SendDestination.urlText(text) else { return nil }
+        return URLComponents(string: url)
+    }
+
     var label: SendRecipientLabel {
-        if method == "lnurl", let encoded = PaymentEncoding.bech32(destination), let bytes = PaymentEncoding.bytes(encoded.words),
-           let text = String(bytes: bytes, encoding: .utf8), let url = SendDestination.urlText(text),
-           let host = URLComponents(string: url)?.encodedHost {
-            return .init(name: host, nameIsVerbatim: true, avatar: .lightning)
-        }
+        if let host = endpoint?.encodedHost { return .init(name: host, nameIsVerbatim: true, avatar: .lightning) }
         return .of(destination: destination, ownDomain: "")
     }
 }
@@ -14,6 +16,7 @@ extension SharedPaymentRequest {
 struct ShareRecipient: View {
     let request: SharedPaymentRequest
     var detail: String?
+    @State private var expanded = false
 
     var body: some View {
         let label = request.label
@@ -28,6 +31,19 @@ struct ShareRecipient: View {
                 }
                 if let detail {
                     Text(verbatim: detail).noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted).lineLimit(2)
+                }
+                if request.method != "lightning", let full = SendReview.fullDestination(request.destination, shown: label.name) {
+                    let value = request.endpoint?.string ?? full
+                    Button { expanded.toggle() } label: {
+                        HStack {
+                            Text(verbatim: value).lineLimit(expanded ? nil : 1).truncationMode(.middle)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        }
+                        .noahText(SendText.mono).foregroundStyle(NoahTokens.Colors.muted)
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(Text(verbatim: value))
                 }
             }
         }

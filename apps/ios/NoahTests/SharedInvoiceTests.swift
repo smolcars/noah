@@ -155,6 +155,24 @@ struct SharedInvoiceTests {
         #expect(throws: SendFailure.payerDataUnsupported) { try SharedPaymentDraft(request, available: 2000, route: route) }
     }
 
+    @MainActor @Test func upgradeKeepsSharedLnurlOnLightningWithoutDisclosingTheProfile() async {
+        let model = SendModel(controller: SendPaymentTests().make(SendPaymentTests.Backend(), SendPaymentTests.Storage()),
+                              resolveRecipient: { address in
+                                  SendRecipientRoute(destination: address, minMsat: 1000, maxMsat: 1000, commentAllowed: 0,
+                                                     arkAddress: Fixtures.sampleArk, payerData: ["name": .init(mandatory: address.hasPrefix("required"))])
+                              }, quotePayment: { .init(amount: $0.amount, fee: 0, total: $0.amount) },
+                              payerIdentity: { .init(name: "Stored", identifier: nil) })
+        model.arkBalance = 1000
+        _ = await PaymentLinkRoute.apply("required@example.com", to: model, fromShare: true)
+        #expect(model.error == SendFailure.payerDataUnsupported.errorDescription && !model.showReview)
+        _ = await PaymentLinkRoute.apply("optional@example.com", to: model, fromShare: true)
+        #expect(model.rails == [.lightning] && model.showReview)
+        #expect(model.payment?.method == "lnurl" && model.payment?.payerData == nil)
+        model.reset()
+        await model.importRecipient("normal@example.com")
+        #expect(model.payerShare == .nameOnly && model.rails == [.ark, .lightning])
+    }
+
     @Test func lnurlRoundTripPreservesCaseAndRejectsLogin() throws {
         let url = "https://pay.example.com/Pay/CaseSensitive?Invoice=Xi"
         let encoded = PaymentEncoding.encodeBech32("lnurl", Array(url.utf8))

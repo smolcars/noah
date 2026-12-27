@@ -53,7 +53,7 @@ struct ShareSheet: View {
                 .frame(height: 48).accessibilityHidden(true)
             HStack(spacing: 0) {
                 if model.draft?.needsInput == true, model.review != nil, !model.sending, model.success == nil, model.problem == nil {
-                    Button { model.review = nil } label: {
+                    Button(action: model.edit) {
                         Image(systemName: "chevron.left").frame(width: 44, height: 48)
                     }
                     .buttonStyle(.plain).accessibilityLabel(Text("Back"))

@@ -19,8 +19,7 @@ struct SharedPaymentDraft: Sendable {
         if request.method == "lnurl" {
             guard let route, route.destination == request.destination,
                   let accepted = route.acceptedSats, accepted.overlaps(SharedPaymentRequest.amounts) else { throw SendFailure.invalid }
-            // The extension has no profile. Don't silently share identity or promise fields it can't send.
-            guard !route.payerData.values.contains(where: \.mandatory) else { throw SendFailure.payerDataUnsupported }
+            _ = try route.sharePayerData()
             limits = accepted.clamped(to: SharedPaymentRequest.amounts)
         } else if let amount = offerAmount ?? request.amount {
             guard SharedPaymentRequest.amounts.contains(amount),
@@ -44,5 +43,13 @@ struct SharedPaymentDraft: Sendable {
             payment.method = "lightning"
         }
         return payment
+    }
+}
+
+extension SendRecipientRoute {
+    /// The extension has no profile. An upgrade handoff must not disclose one either.
+    func sharePayerData() throws -> [String: String] {
+        guard !payerData.values.contains(where: \.mandatory) else { throw SendFailure.payerDataUnsupported }
+        return [:]
     }
 }
