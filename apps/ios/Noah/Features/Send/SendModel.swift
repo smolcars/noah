@@ -422,7 +422,7 @@ import Observation
     func review() async {
         discardReview()
         busy = true
-        let generation = reviewGeneration
+        let generation = reviewGeneration, revision = recipientRevision
         defer { busy = false }
         do {
             guard let rail = progress.selectedRail else { throw SendFailure.invalid }
@@ -461,11 +461,12 @@ import Observation
             }
             try SendMaxValidation.available(payment)
             let reviewed = try await quoteForReview(payment)
+            // Back can dismiss Review while a one-use callback is in flight. Keep only its invoice for the same recipient.
+            if sharedRecipient, revision == recipientRevision, let invoice = reviewed.resolvedInvoice { sharedInvoice = (payment, invoice) }
             guard !Task.isCancelled, generation == reviewGeneration else {
                 await discardQuote(reviewed)
                 return
             }
-            if sharedRecipient, let invoice = reviewed.resolvedInvoice { sharedInvoice = (payment, invoice) }
             quote = reviewed
             self.payment = payment
             showReview = true

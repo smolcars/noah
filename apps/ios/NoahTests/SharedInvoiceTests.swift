@@ -173,22 +173,36 @@ struct SharedInvoiceTests {
         #expect(model.payerShare == .nameOnly && model.rails == [.ark, .lightning])
     }
 
-    @MainActor @Test func upgradeRequotesTheSameInvoiceUntilTheSharedPaymentChanges() async throws {
+    @MainActor @Test(arguments: [false, true])
+    func upgradeRequotesTheSameInvoiceUntilTheSharedPaymentChanges(cancelWhilePreparing: Bool) async throws {
         let invoice = try SendLnurlSafetyTests().invoice()
+        var pending: CheckedContinuation<Void, Never>?
         var quoted: [SendPayment] = []
         let model = SendModel(controller: SendPaymentTests().make(SendPaymentTests.Backend(), SendPaymentTests.Storage()),
                               resolveRecipient: {
                                   SendRecipientRoute(destination: $0, minMsat: 1000, maxMsat: 2_000_000, commentAllowed: 0)
                               }, quotePayment: {
                                   quoted.append($0)
+                                  if cancelWhilePreparing, quoted.count == 1 {
+                                      await withCheckedContinuation { pending = $0 }
+                                  }
                                   let fee = UInt64(quoted.count)
                                   return .init(amount: $0.amount, fee: fee, total: $0.amount + fee, resolvedInvoice: $0.method == "lnurl" ? invoice : nil)
                               })
         model.arkBalance = 3000
         _ = await PaymentLinkRoute.apply("merchant@example.com", to: model, fromShare: true)
         model.amount = "1000"
-        await model.continueStage()
-        model.cancelReview()
+        if cancelWhilePreparing {
+            let preparing = Task { await model.continueStage() }
+            try await SendPaymentTests.waitUntil { pending != nil }
+            model.cancelReview()
+            pending?.resume()
+            await preparing.value
+            #expect(!model.showReview && model.quote == nil && model.payment == nil)
+        } else {
+            await model.continueStage()
+            model.cancelReview()
+        }
         await model.continueStage()
         #expect(quoted.map(\.destination) == ["merchant@example.com", invoice])
         #expect(model.quote?.resolvedInvoice == invoice && model.quote?.fee == 2 && model.payment?.method == "lnurl")
