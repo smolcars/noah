@@ -11,11 +11,11 @@ Every PR that touches the native Android paths (see `.github/workflows/native-an
 | Flow | Group | Covers | Time |
 | --- | --- | --- | --- |
 | `smoke/onboard-and-receive.yml` | `smoke` | Create → Beta → skip Name and Email → Notifications → Android's battery step → Done → Home; Receive, Ways to pay you, copy the Ark address | 18–24 s |
-| `smoke/amountless-request.yml` | `smoke` | A `bitcoin:` link without an amount opens Send on the keypad with the recipient set | 1 s |
+| `smoke/amountless-request.yml` | `smoke` | A `bitcoin:` link without an amount opens the payment sheet on its amount field; the same request through `noahwallet:` opens Send on the keypad with the recipient set | 1 s |
 | `smoke/delete-wallet.yml` | `smoke` | Settings → Delete wallet, typed confirmation, back to Welcome | 8–12 s |
 | `smoke/restore-validation.yml` | `smoke` | Restore: twelve valid words with a bad checksum are rejected | 7–12 s |
 | `subflows/fund-wallet.yml` (setup, run by the script) | — | Create the wallet as above; Receive → Add amount 10,000 → copy the payment request | 27 s, or 9–13 s on an existing wallet |
-| `funded/ark-send.yml` | `funded` | A `bitcoin:?ark=…&amount=` link opens the review at ₿5,000 via Ark; hold to send; success; the payment in Activity | 13–15 s |
+| `funded/ark-send.yml` | `funded` | A `noahwallet:bitcoin:?ark=…&amount=` link opens the review at ₿5,000 via Ark; hold to send; success; the payment in Activity | 13–15 s |
 
 Times are from the local runs below. The whole suite, with the APK install, takes 62–81 s.
 
@@ -26,7 +26,7 @@ The funded group is three steps in `scripts/test-maestro-native.sh`: `fund-walle
 ## Speed
 
 - **One wallet per run** and onboarding once; no `clearState` after the first flow.
-- **Deep links** (`openLink: bitcoin:…`) start Send at the state a flow needs.
+- **Deep links** (`openLink: noahwallet:bitcoin:…`) start Send at the state a flow needs. A bare `bitcoin:` link opens the payment sheet instead.
 - **No sleeps.** Only element waits, at most 30 s (a Lightning or Ark round trip).
 - **No animations.** The script sets the emulator's animation scales to 0, which also gives the app's reduced-motion path. It turns Wi-Fi off too: the emulator's Wi-Fi reconnected mid-send once locally, which left the payment's outcome uncertain; mobile data reaches the stack the same way.
 - Flows move faster than Android's "copied" overlay, which covers the tab bar for about 6 s after a copy. Dismiss it before tapping there.

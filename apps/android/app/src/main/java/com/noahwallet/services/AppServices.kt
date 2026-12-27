@@ -548,5 +548,8 @@ class AppServices private constructor(private val context: Context) {
         fun shared(context: Context): AppServices = instance ?: synchronized(this) {
             instance ?: AppServices(context.applicationContext).also { instance = it }
         }
+
+        /** The instance if something has made it, without making one: nothing has started its mailbox processor otherwise. */
+        fun existing(): AppServices? = instance
     }
 }

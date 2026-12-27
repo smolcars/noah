@@ -11,8 +11,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.noahwallet.send.SendController
 import com.noahwallet.send.SendDestination
+import kotlinx.coroutines.launch
 
 /**
  * OS deep links (docs/native-rewrite/deep-links.md): a `bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:` link, or the
@@ -29,6 +31,25 @@ class PaymentLinks : ViewModel() {
     var pay by mutableStateOf<PayRoute?>(null); private set
     /** A payment, review or approval was in progress when the last link came. */
     var blocked by mutableStateOf(false)
+    /** A shared image's QR code is being read ([readImage]): the sheet waits for it. */
+    var readingImage by mutableStateOf(false); private set
+    /** The shared image held no payment request: like such text, it just opens Noah. */
+    var imageWithoutRequest by mutableStateOf(false); private set
+    /** A link is held, or a shared image is still being read for one. */
+    val linkComing get() = pending != null || readingImage
+
+    /**
+     * Reads a shared image's QR code here, not in the activity, so a rotation doesn't lose it. [decode]: its text, if any.
+     * [openAppWithoutRequest]: an image without a request sets [imageWithoutRequest]; otherwise it's just dropped.
+     */
+    fun readImage(openAppWithoutRequest: Boolean, decode: suspend () -> String?) {
+        readingImage = true
+        viewModelScope.launch {
+            val link = decode()?.let(::shared)
+            if (link != null) pending = link else if (openAppWithoutRequest) imageWithoutRequest = true
+            readingImage = false
+        }
+    }
 
     /** [savedState]: an activity restored from saved state took its intent when it was first created. */
     fun receive(intent: Intent, savedState: Bundle? = null) {
@@ -96,12 +117,15 @@ class PaymentLinks : ViewModel() {
         private val schemeRegex = Regex("^[A-Za-z][A-Za-z0-9+.-]*$")
         const val blockedMessage = "Finish the current payment before opening another payment request."
 
+        /** Settings' probe for Android's Always choice ([com.noahwallet.ui.settings.LightningLinks]): never a payment. */
+        const val defaultCheck = "lightning:noah-default-check"
+
         /**
          * Extracts the payment request from an OS deep link (`bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:`).
          * `noahwallet:` unwraps any payment request a payment processor hands over (with or without `//`, and with
          * `bitcoin:` restored when `noahwallet:` replaced it before `?`); an empty one just opens Noah.
          */
-        fun destination(raw: String): String? = when (schemeOf(raw)) {
+        fun destination(raw: String): String? = if (raw.equals(defaultCheck, ignoreCase = true)) null else when (schemeOf(raw)) {
             in paymentSchemes -> raw
             "noahwallet" -> unwrap(raw)
             else -> null
@@ -216,6 +240,12 @@ class PaymentLinks : ViewModel() {
             return if (schemeRegex.matches(head)) head.lowercase() else null
         }
     }
+}
+
+/** Reviews in either activity prevent a new payment link from replacing the current approval. */
+internal object PaymentReviews {
+    // Shared by the main window and the browser's payment sheet, just like SendRuntime's controller.
+    val count = androidx.compose.runtime.mutableIntStateOf(0)
 }
 
 /** Holds [count] up while [open]: a Send review or recurring approval that an OS link mustn't replace. */

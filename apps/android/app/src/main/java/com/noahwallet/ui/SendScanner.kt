@@ -148,3 +148,50 @@ internal object QRFrameDecoder {
         return runCatching { reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text }.getOrNull()
     }
 }
+
+/** The QR code in an image shared with Noah ([PaymentLinks.readImage]). Never log what it reads. */
+internal object SharedImageDecoder {
+    /** Fits a phone screenshot whole; a camera photo is halved until it fits, which a QR code it holds survives. */
+    private const val LONGEST_SIDE = 2400
+
+    /** Null for an image Noah can't open or read, or one with no QR code. Blocks: call it off the main thread. */
+    fun read(context: android.content.Context, uri: android.net.Uri): String? = try {
+        val resolver = context.contentResolver
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > LONGEST_SIDE) sample *= 2
+        val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        resolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }?.let { bitmap ->
+            val width = bitmap.width; val height = bitmap.height
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            bitmap.recycle()
+            decode(pixels, width, height)
+        }
+    } catch (@Suppress("TooGenericExceptionCaught") _: Exception) { null } // revoked access, a deleted file, a broken image
+
+    /**
+     * [pixels]: ARGB, row by row. A light-on-dark code (a dark-mode screenshot) is read too, and so is one drawn on a
+     * transparent background, which ZXing (reading colour only) would otherwise see as whatever colour those pixels store.
+     */
+    fun decode(pixels: IntArray, width: Int, height: Int): String? {
+        val reader = MultiFormatReader().apply {
+            setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE), DecodeHintType.TRY_HARDER to true))
+        }
+        val opaque = pixels.all { it ushr 24 == 0xFF }
+        val backgrounds = if (opaque) listOf(pixels) else listOf(WHITE, BLACK).map { under -> IntArray(pixels.size) { over(pixels[it], under) } }
+        return backgrounds.asSequence().map { RGBLuminanceSource(width, height, it) }.flatMap { sequenceOf(it, it.invert()) }
+            .firstNotNullOfOrNull { candidate -> runCatching { reader.decodeWithState(BinaryBitmap(HybridBinarizer(candidate))).text }.getOrNull() }
+    }
+
+    private const val WHITE = 0xFFFFFFFF.toInt()
+    private const val BLACK = 0xFF000000.toInt()
+
+    /** [pixel] drawn over the opaque colour [under]. */
+    private fun over(pixel: Int, under: Int): Int {
+        val alpha = pixel ushr 24
+        fun channel(shift: Int) = ((pixel shr shift and 0xFF) * alpha + (under shr shift and 0xFF) * (255 - alpha)) / 255
+        return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
+    }
+}

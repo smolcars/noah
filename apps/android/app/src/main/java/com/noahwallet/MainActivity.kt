@@ -28,7 +28,17 @@ import kotlinx.coroutines.*
 @Suppress("DEPRECATION")
 private val closeSystemDialogs = Intent.ACTION_CLOSE_SYSTEM_DIALOGS
 
-class MainActivity : FragmentActivity() {
+open class MainActivity : FragmentActivity() {
+    companion object {
+        // The payment sheet can overlap the main activity. Only the last stopped window backgrounds the wallet.
+        private val startedActivities = mutableSetOf<MainActivity>()
+    }
+
+    @androidx.compose.runtime.Composable
+    protected open fun AppContent(current: AppModel) {
+        WindowFollowsTheme()
+        LaunchGateView(current)
+    }
     private var credentialRequestCode: Int? = null
     private var model: AppModel? = null
     private val links: com.noahwallet.ui.PaymentLinks by viewModels()
@@ -73,14 +83,19 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onStart() {
+        startedActivities.add(this)
         com.noahwallet.services.background.PeriodicExecution.foreground(true)
         com.noahwallet.services.background.SendPendingNotifications.clear(this)
         super.onStart()
     }
 
     override fun onStop() {
-        com.noahwallet.services.background.PeriodicExecution.foreground(false)
-        model?.services?.stopMailboxProcessor()
+        startedActivities.remove(this)
+        if (startedActivities.isEmpty()) {
+            com.noahwallet.services.background.PeriodicExecution.foreground(false)
+            // Not through this window's model: the last window to stop may not have loaded one.
+            com.noahwallet.services.AppServices.existing()?.stopMailboxProcessor()
+        }
         if (model == null && !isChangingConfigurations) invalidatedBeforeReady = true
         super.onStop()
     }
@@ -92,6 +107,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         model?.refreshLocale()
+        // A payment sheet kept for its payment may come back after App lock was turned on in the main window.
+        model?.walletLock?.reloadSetting()
         model?.walletLock?.resumed()
         super.onResume()
         model?.let { current -> lifecycleScope.launch(Dispatchers.IO) {
@@ -126,8 +143,7 @@ class MainActivity : FragmentActivity() {
             setContent {
                 com.noahwallet.localization.LocalizedContent(current.localeIdentifier) {
                     NoahTheme(current.appearance) {
-                        WindowFollowsTheme()
-                        Box(Modifier.semantics { testTagsAsResourceId = true }) { LaunchGateView(current) }
+                        Box(Modifier.semantics { testTagsAsResourceId = true }) { AppContent(current) }
                     }
                 }
             }

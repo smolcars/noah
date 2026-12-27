@@ -208,7 +208,7 @@ private fun currentPlatformGate(context: android.content.Context, model: AppMode
 
 /** Each time the app is in front: open the wallet if it isn't, and refresh it and sync it (with delegated maintenance) if it is. */
 @Composable
-private fun ForegroundStart(model: AppModel) {
+internal fun ForegroundStart(model: AppModel) {
     val context = LocalContext.current.applicationContext
     val lifecycleOwner = LocalLifecycleOwner.current
     // Arm the maintenance hold synchronously on ON_START (before HomeBanners' STARTED collector reads VTXOs).
