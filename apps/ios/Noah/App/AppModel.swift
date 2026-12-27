@@ -220,7 +220,7 @@ final class AppModel {
                     .flatMap { WidgetSnapshot.read(from: $0, variant: variant.rawValue)?.balance }
                 previewsLaunch = true
                 LaunchTiming.shared.mark(.previewShown)
-                try? await AppServices.shared.prepareSharedWallet()
+                try? await AppServices.shared.prepareSharedWallet(server: server, push: pushPermission)
             }
             await openExistingWallet()
             if phase == .launching && !customServerUnresponsive { phase = resumeOnboarding ? .onboarding : .wallet }

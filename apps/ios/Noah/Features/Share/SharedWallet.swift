@@ -94,39 +94,49 @@ struct WalletHandoff: Sendable {
     #if !NOAH_SHARE
         // Keep the descriptor until a clean close or process exit. The kernel releases
         // it even if iOS kills Noah before its background task can run.
-        private static let owners = Mutex<[URL: FileHandle]>([:])
+        private struct Ownership {
+            var handles: [URL: FileHandle] = [:]
+            var journalChecks: Set<URL> = []
+        }
+        private static let ownership = Mutex(Ownership())
+
+        /// Policy changes can revoke a released permit before the session reopens.
+        /// Keep the obligation to read the extension's final send journal until open.
+        func takeJournalCheck() -> Bool {
+            Self.ownership.withLock { $0.journalChecks.remove(root) != nil }
+        }
 
         func prepareForExit(_ permit: Permit) throws {
-            try Self.owners.withLock { owners in
-                let handle = try owners[root] ?? lock()
+            try Self.ownership.withLock { owner in
+                let handle = try owner.handles[root] ?? lock()
                 try write(permit)
-                owners[root] = handle
+                owner.handles[root] = handle
             }
         }
 
         /// Expiry, interrupted closes and ineligible wallets must fail closed.
         func cancelPreparation() {
-            Self.owners.withLock { owners in
-                guard let handle = owners[root] else { return }
+            Self.ownership.withLock { owner in
+                guard let handle = owner.handles[root] else { return }
                 guard unlink(file.path) == 0 || errno == ENOENT else { return }
-                owners[root] = nil
+                owner.handles[root] = nil
                 try? handle.close()
             }
         }
 
         func withOwnership(_ operation: () throws -> Void) throws {
-            try Self.owners.withLock { owners in
-                let handle = try owners[root] == nil ? lock() : nil
+            try Self.ownership.withLock { owner in
+                let handle = try owner.handles[root] == nil ? lock() : nil
                 defer { try? handle?.close() }
                 try operation()
             }
         }
 
         func publish(_ permit: Permit) throws {
-            try Self.owners.withLock { owners in
-                let handle = try owners[root] ?? lock()
+            try Self.ownership.withLock { owner in
+                let handle = try owner.handles[root] ?? lock()
                 try write(permit)
-                owners[root] = nil
+                owner.handles[root] = nil
                 try? handle.close()
             }
         }
@@ -149,11 +159,12 @@ struct WalletHandoff: Sendable {
         /// Unlink even if a protected file isn't readable. The extension checks the permit under
         /// this same lock, so a review cannot outlive a return to Noah or a wallet replacement.
         @discardableResult func reclaim(whileHeld operation: () throws -> Void = {}) throws -> Bool {
-            try Self.owners.withLock { owners in
-                let handle = try owners[root] ?? lock()
+            try Self.ownership.withLock { owner in
+                let handle = try owner.handles[root] ?? lock()
                 let removed = unlink(file.path) == 0
                 guard removed || errno == ENOENT else { throw WalletSession.OpenError.busy }
-                owners[root] = nil
+                if removed, owner.handles[root] == nil { owner.journalChecks.insert(root) }
+                owner.handles[root] = nil
                 defer { try? handle.close() }
                 try operation()
                 return removed

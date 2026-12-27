@@ -87,15 +87,20 @@ final class AppServices: Sendable {
 
     /// A legacy wallet whose last upload was stale needs one pass in Documents.
     /// Close that session before the rename. Failure leaves the original wallet usable.
-    func prepareSharedWallet() async throws {
+    func prepareSharedWallet(server: ServerRegistration, push: PushPermissionModel) async throws {
         guard session.location.awaitingMigration, !session.location.storageConflict,
               !EsploraSettings(storage: .shared).mayUseCustom(for: variant) else { return }
         try await Self.configurationAccess.withLock { [self] in
             if !SharedWallet.backupAllowsMove(.shared) {
-                guard let server = SettingsStorage.shared.persistedState(PersistedServerState.self, key: PersistedServerState.key),
-                      server.isRegisteredWithServer == true, server.isBackupEnabled == true else { return }
+                try SettingsStorage.shared.requireHealthy()
+                let needsRegistration = await server.state.isRegisteredWithServer != true
+                if needsRegistration {
+                    await push.refresh()
+                    guard await push.settled, !(await push.blocksWallet(initialized: true)) else { return }
+                }
                 try await withBackgroundWalletLocked { [self] in
                     try await ensureWalletOpen()
+                    if needsRegistration { try await server.ensureRegistered() }
                     try await backupCoordinator.flush(.startup)
                 }
             }

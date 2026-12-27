@@ -149,6 +149,18 @@ struct SharedWalletTests {
         #expect(try share.read() == released)
     }
 
+    @Test func changingPolicyCannotConsumeTheSessionsJournalCheck() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
+        let host = WalletHandoff(root: group)
+        let session = WalletHandoff(root: group)
+        try host.publish(.init(id: UUID(), authenticate: false, language: "en", unit: .bip177))
+        #expect(throws: CocoaError.self) { try host.reclaim { throw CocoaError(.fileWriteUnknown) } }
+        #expect(try !session.reclaim())
+        #expect(session.takeJournalCheck())
+        #expect(!session.takeJournalCheck())
+    }
+
     @Test func ownershipIsExclusiveAndOldApprovalsAreRevoked() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)

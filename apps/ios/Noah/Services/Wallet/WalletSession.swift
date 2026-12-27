@@ -313,10 +313,8 @@ actor WalletSession {
 
     private func reclaimWallet() throws {
         guard !location.storageConflict else { throw StoredSeed.Failure.conflict }
-        if try handoff?.reclaim() == true { checkSharedJournal = true }
+        try handoff?.reclaim()
     }
-
-    private var checkSharedJournal = false
     #endif
 
     /// Opens the wallet the React Native app (or a previous native run)
@@ -344,9 +342,8 @@ actor WalletSession {
                     throw CancellationError()
                 }
                 #if !NOAH_SHARE
-                if checkSharedJournal {
+                if handoff?.takeJournalCheck() == true {
                     await SendPaymentController.shared.reloadAfterSharing()
-                    checkSharedJournal = false
                 }
                 #endif
                 let foreground = Self.backgroundOwner == nil

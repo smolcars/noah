@@ -69,7 +69,7 @@ struct RootView: View {
         .onChange(of: model.showsWallet) { _, shown in
             if shown && lock.policy.locked && scenePhase == .active { Task { await lock.unlock() } }
         }
-        .onChange(of: lock.policy.enabled) { Task { await model.prepareShareAfterExit() } }
+        .onChange(of: lock.policy) { Task { await model.prepareShareAfterExit() } }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.appBecameInactive() }
             if phase == .background { lock.background(); model.appEnteredBackground() }
@@ -224,7 +224,10 @@ struct WalletTabs: View {
         .allowsHitTesting(!app.showsLaunchPreview)
         .onboardingWindow($window)
         .onChange(of: pendingRepeatPayment) { _, _ in consumeRepeatPayment() }
-        .onChange(of: send.controller.locked) { _, _ in consumeRepeatPayment() }
+        .onChange(of: send.controller.locked) { _, _ in
+            consumeRepeatPayment()
+            Task { await app.prepareShareAfterExit() }
+        }
         .onChange(of: send.busy) { _, _ in consumeRepeatPayment() }
         .alert("Payment in progress", isPresented: $scanBlocked) {
             Button("OK", role: .cancel) {}
