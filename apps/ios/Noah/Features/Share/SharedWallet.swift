@@ -108,9 +108,9 @@ struct WalletHandoff: Sendable {
 
         func prepareForExit(_ permit: Permit) throws {
             try Self.ownership.withLock { owner in
-                let handle = try owner.handles[root] ?? lock()
+                // Keep ownership even if a metadata write fails after the atomic rename.
+                if owner.handles[root] == nil { owner.handles[root] = try lock() }
                 try write(permit)
-                owner.handles[root] = handle
             }
         }
 
@@ -153,7 +153,8 @@ struct WalletHandoff: Sendable {
             var item = file
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
-            try item.setResourceValues(values)
+            do { try item.setResourceValues(values) }
+            catch { _ = unlink(file.path); throw error }
         }
 
         /// Unlink even if a protected file isn't readable. The extension checks the permit under

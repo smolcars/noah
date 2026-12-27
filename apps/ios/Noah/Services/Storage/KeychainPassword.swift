@@ -23,6 +23,9 @@ struct KeychainPassword: Sendable {
     let service: String
     let account: String
 
+    /// Presence only. An upgrade prompt must not request the seed bytes before authentication.
+    var exists: Bool { SecItemCopyMatching(baseQuery as CFDictionary, nil) == errSecSuccess }
+
     func read() -> ReadResult {
         if service.hasPrefix("com.noah.mnemonic.") { return readSeedCandidates() }
         var query = baseQuery

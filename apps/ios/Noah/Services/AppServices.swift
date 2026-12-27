@@ -104,13 +104,11 @@ final class AppServices: Sendable {
                     try await backupCoordinator.flush(.startup)
                 }
             }
-            let reservation = try await session.reserve()
-            do {
-                try SharedWallet.finishMigration()
+            try await WalletMutationGate.shared.withLock { [self] in
+                let reservation = try await session.reserve()
+                let result = Result { try SharedWallet.finishMigration() }
                 await session.release(reservation)
-            } catch {
-                await session.release(reservation)
-                throw error
+                try result.get()
             }
         }
     }

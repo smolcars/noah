@@ -73,6 +73,7 @@ final class ShareController: UIViewController {
             try Task.checkCancellation()
             let location = WalletDataLocation(variant: .current)
             if !FileManager.default.fileExists(atPath: location.directory.path) {
+                guard KeychainPassword.mnemonic(for: .current).exists else { throw SharedInvoice.Failure.unavailable }
                 try PendingSharedInvoice(root: root).save(invoice)
                 continueInApp = true
                 return

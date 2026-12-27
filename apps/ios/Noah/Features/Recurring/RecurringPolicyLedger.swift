@@ -28,11 +28,19 @@ final class RecurringPolicyLedger: @unchecked Sendable {
         var generation: UInt64
         var entries: [String: Entry]
     }
-    let file: URL
+    // A push can create the executor before the first foreground launch moves the wallet.
+    private let resolve: @Sendable () -> URL
+    var file: URL { resolve() }
+    var automation: RecurringAutomationAuthority {
+        RecurringAutomationAuthority(directory: file.deletingLastPathComponent(), sync: sync)
+    }
     var marker: URL { file.appendingPathExtension("initialized") }
     private var failed = false
     private let sync: @Sendable (URL) throws -> Void
-    init(file: URL, sync: @escaping @Sendable (URL) throws -> Void = RestoreTransaction.fullSync) { self.file = file; self.sync = sync }
+    init(resolve: @escaping @Sendable () -> URL, sync: @escaping @Sendable (URL) throws -> Void) {
+        self.resolve = resolve
+        self.sync = sync
+    }
     private func key(_ binding: RecurringStore.Binding, _ id: String) throws -> String {
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
         let data = try encoder.encode(binding)

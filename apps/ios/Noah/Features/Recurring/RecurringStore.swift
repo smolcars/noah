@@ -22,17 +22,22 @@ final class RecurringStore: @unchecked Sendable {
     private let lock = NSRecursiveLock()
     private var writeFailed = false
     private var policyLedger: RecurringPolicyLedger?
-    private var automation: RecurringAutomationAuthority?
     private var policyBinding: (@Sendable () throws -> Binding)?
     func protectPolicies(
         file: URL,
         sync: @escaping @Sendable (URL) throws -> Void = RestoreTransaction.fullSync,
         binding: @escaping @Sendable () throws -> Binding) {
+        protectPolicies(resolve: { file }, sync: sync, binding: binding)
+    }
+
+    func protectPolicies(
+        resolve: @escaping @Sendable () -> URL,
+        sync: @escaping @Sendable (URL) throws -> Void = RestoreTransaction.fullSync,
+        binding: @escaping @Sendable () throws -> Binding) {
         lock.withLock {
-            if policyLedger ==
-                nil { policyLedger = RecurringPolicyLedger(file: file, sync: sync); policyBinding = binding; automation = RecurringAutomationAuthority(
-                directory: file.deletingLastPathComponent(),
-                sync: sync) }
+            guard policyLedger == nil else { return }
+            policyLedger = RecurringPolicyLedger(resolve: resolve, sync: sync)
+            policyBinding = binding
         }
     }
     private func protected(_ state: State, automationOverlay: Bool = true) -> State {
@@ -45,7 +50,7 @@ final class RecurringStore: @unchecked Sendable {
             guard FileManager.default.fileExists(atPath: ledger.file.deletingLastPathComponent().path),
                   try policyBinding() == owner else { throw RecurringExecutor.NoWallet() }
             stopped = ledger.stopped(binding: state.binding ?? owner, schedules: state.schedules)
-            automationStopped = automationOverlay && automation?.allowed() == false
+            automationStopped = automationOverlay && !ledger.automation.allowed()
         } catch is RecurringExecutor.NoWallet {
             stopped = Set(state.schedules.keys); automationStopped = false
         } catch {
@@ -65,7 +70,7 @@ final class RecurringStore: @unchecked Sendable {
         self.settings = settings
         self.write = write ?? { try settings.setDurably($0, forKey: Self.key) }
     }
-    func automationGeneration() throws -> UUID? { try lock.withLock { try automation?.generation() } }
+    func automationGeneration() throws -> UUID? { try lock.withLock { try policyLedger?.automation.generation() } }
     func checkAutomationAllowed() throws {
         _ = try automationGeneration()
         try settings.requireHealthy()
