@@ -6,8 +6,8 @@ use crate::types::{BOAT_SEEDS, BOAT_TYPE, ProfileAvatar};
 use base64::{Engine, engine::general_purpose::STANDARD};
 
 // The order defines which hull, sail, pattern, palette, flag, sky, waves,
-// eyes, mouth, emblem, trim and theme a saved boat_v1 seed selects.
-const RADICES: [u32; 12] = [6, 6, 8, 16, 5, 8, 4, 10, 7, 8, 4, 4];
+// eyes, mouth, themed emblem and trim a saved boat_v1 seed selects.
+const RADICES: [u32; 11] = [7, 6, 8, 16, 5, 8, 4, 10, 7, 31, 4];
 
 fn render(mut seed: i64) -> Option<Vec<u8>> {
     if !(0..BOAT_SEEDS).contains(&seed) {
@@ -59,6 +59,15 @@ pub async fn profile(kind: &str, seed: i64) -> Option<ProfileAvatar> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_emblem_draws_a_distinct_boat() {
+        let step = RADICES[..9].iter().copied().map(i64::from).product::<i64>();
+        let mut boats = std::collections::HashSet::new();
+        for emblem in 0..RADICES[9] {
+            assert!(boats.insert(render(i64::from(emblem) * step).unwrap()));
+        }
+    }
 
     #[test]
     fn boat_indices_are_bounded_and_reproducible() {

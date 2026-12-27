@@ -7,6 +7,7 @@ mod symbols;
 const BITCOIN: u32 = 1;
 const LIGHTNING: u32 = 2;
 const ARK: u32 = 3;
+const VIKING: u32 = 6;
 const ORANGE: Ink = 0xfc821a;
 const GOLD: Ink = 0xffce45;
 const VIOLET: Ink = 0x6351c4;
@@ -43,7 +44,7 @@ const PALETTES: [[Ink; 5]; 16] = [
     [0xf9d1e2, 0x624cab, 0x7ee1d3, 0x7e54cd, 0xff9651],
 ];
 
-pub(super) fn paint(c: &mut Canvas, digits: [u32; 12]) {
+pub(super) fn paint(c: &mut Canvas, digits: [u32; 11]) {
     let [
         hull,
         sail,
@@ -56,8 +57,15 @@ pub(super) fn paint(c: &mut Canvas, digits: [u32; 12]) {
         mouth,
         emblem,
         trim,
-        theme,
     ] = digits;
+    // Each emblem belongs to one theme. Give each design one slot in the draw.
+    let (theme, emblem) = match emblem {
+        0..=5 => (0, emblem),
+        6..=14 => (BITCOIN, emblem - 6),
+        15..=22 => (LIGHTNING, emblem - 15),
+        23..=30 => (ARK, emblem - 23),
+        _ => unreachable!(),
+    };
     let [sky_color, water, body, cloth, accent] = PALETTES[palette as usize];
     let mut p = Palette {
         theme,
@@ -86,7 +94,7 @@ pub(super) fn paint(c: &mut Canvas, digits: [u32; 12]) {
         }
         _ => {}
     }
-    weather(c, p, sky);
+    weather(c, p, sky, hull == VIKING);
     rig::draw(c, p, sail, pattern, flag, emblem);
     ship(c, p, hull, trim);
     face::draw(c, eyes, mouth, theme);
@@ -147,7 +155,8 @@ fn moon(c: &mut Canvas, x: f32, y: f32, r: f32, ink: Ink) {
     );
 }
 
-fn weather(c: &mut Canvas, p: Palette, kind: u32) {
+fn weather(c: &mut Canvas, p: Palette, kind: u32, tall_prow: bool) {
+    let lift = if tall_prow { 7. } else { 0. };
     let sky = match kind {
         3 => mix(p.sky, 0xff9976, 70),
         4 => mix(p.sail, 0x495082, 86),
@@ -166,7 +175,7 @@ fn weather(c: &mut Canvas, p: Palette, kind: u32) {
             c.dot(21., 40., 11., 0xffde66);
             c.dot(21., 40., 8., FOAM);
             cloud(c, 12., 51., 0.72);
-            bird(c, 100., 26., 5.2);
+            bird(c, 100., 26. - lift, 5.2);
         }
         1 if p.theme == LIGHTNING => {
             cloud(c, 16., 33., 0.81);
@@ -238,7 +247,7 @@ fn weather(c: &mut Canvas, p: Palette, kind: u32) {
             c.line(&wind, FOAM, 2.6);
             c.line(&at(5., 48.).l(17., 45.).end(), FOAM, 2.4);
             cloud(c, 108., 38., 0.7);
-            bird(c, 98., 24., 4.);
+            bird(c, 98., 24. - lift, 4.);
         }
         _ => {
             c.fill(
@@ -269,8 +278,12 @@ fn weather(c: &mut Canvas, p: Palette, kind: u32) {
         }
     }
     if p.theme == LIGHTNING && matches!(kind, 1 | 5) {
-        c.symbol(18., 34., 0.66, 0., |c| symbols::bolt(c, GOLD, INK, 1.8));
-        c.symbol(106., 27., 0.57, 0., |c| symbols::bolt(c, GOLD, INK, 1.8));
+        c.symbol(18., 34. - lift, 0.66, 0., |c| {
+            symbols::bolt(c, GOLD, INK, 1.8)
+        });
+        c.symbol(106., 27. - lift, 0.57, 0., |c| {
+            symbols::bolt(c, GOLD, INK, 1.8)
+        });
     }
     c.fill(
         &at(-2., 90.)
@@ -342,6 +355,19 @@ fn ship(c: &mut Canvas, p: Palette, hull: u32, trim: u32) {
             .l(45., 110.)
             .q(16., 108., 13., 56.)
             .close(),
+        VIKING => at(23., 52.)
+            .c(32., 39., 10., 34., 9., 49.)
+            .c(7., 75., 21., 103., 47., 110.)
+            .l(81., 110.)
+            .c(107., 103., 119., 76., 111., 47.)
+            .l(119., 50.)
+            .l(123., 42.)
+            .l(113., 35.)
+            .q(106., 32., 99., 38.)
+            .c(103., 55., 97., 65., 65., 65.)
+            .q(26., 65., 18., 52.)
+            .q(15., 45., 23., 52.)
+            .close(),
         _ => at(11., 49.)
             .q(16., 44., 22., 53.)
             .q(28., 67., 45., 66.)
@@ -374,6 +400,11 @@ fn ship(c: &mut Canvas, p: Palette, hull: u32, trim: u32) {
             1 => {
                 c.line(&rail, INK, 5.5);
                 c.line(&rail, FOAM, 2.4);
+            }
+            2 if hull == VIKING => {
+                for x in [34., 41., 87., 94.] {
+                    c.dot(x, 70., 2., INK);
+                }
             }
             2 => {
                 for x in [28., 35., 93., 100.] {
@@ -417,6 +448,34 @@ fn ship(c: &mut Canvas, p: Palette, hull: u32, trim: u32) {
             for x in [18., 110.] {
                 c.shape(&oval(x, 73., 6., 7.), FOAM, 2.5);
                 c.dot(x, 73., 2.9, INK);
+            }
+        }
+        VIKING => {
+            // Carved dragon prow and a pair of quartered shields.
+            c.shape(
+                &at(100., 40.)
+                    .q(94., 33., 96., 25.)
+                    .q(100., 32., 109., 34.)
+                    .close(),
+                GOLD,
+                2.5,
+            );
+            c.dot(108., 40., 2., INK);
+            c.line(&at(117., 44.).l(121., 45.).end(), INK, 1.8);
+            for x in [20., 108.] {
+                c.symbol(x, 76., 1., 12., |c| {
+                    c.shape(&oval(0., 0., 10., 10.), FOAM, 2.8);
+                    for d in [-1., 1.] {
+                        c.fill(
+                            &at(0., 0.)
+                                .l(9. * d, 0.)
+                                .c(9. * d, 5. * d, 5. * d, 9. * d, 0., 9. * d)
+                                .close(),
+                            0xd94437,
+                        );
+                    }
+                    c.shape(&oval(0., 0., 3.3, 3.3), GOLD, 1.8);
+                });
             }
         }
         _ => {

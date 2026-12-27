@@ -58,8 +58,42 @@ fn bitcoin_b(c: &mut Canvas, ink: Ink, outline: bool) {
     c.line(&b, ink, 3.1);
 }
 
+// Anonymous Satoshi. The question mark takes the place of the head.
+fn satoshi(c: &mut Canvas) {
+    let question = at(-5., -8.7)
+        .c(-4., -14.5, 5.8, -14., 5., -8.6)
+        .c(4.5, -5.7, 0., -6.2, 0., -3.9)
+        .end();
+    let jacket = at(-12., 12.)
+        .q(-11.5, 5., -8., 4.)
+        .l(-4.5, 2.5)
+        .l(4.5, 2.5)
+        .l(8., 4.)
+        .q(11.5, 5., 12., 12.)
+        .close();
+    c.line(&question, FOAM, 6.7);
+    c.dot(0., 0.7, 3.6, FOAM);
+    c.line(&jacket, FOAM, 3.6);
+    c.line(&question, INK, 3.6);
+    c.dot(0., 0.7, 1.9, INK);
+    c.fill(&jacket, INK);
+    c.fill(&at(-5., 2.5).l(5., 2.5).l(0., 12.).close(), FOAM);
+    c.fill(
+        &at(-2., 4.)
+            .l(2., 4.)
+            .l(1., 6.)
+            .l(2., 9.)
+            .l(0., 12.)
+            .l(-2., 9.)
+            .l(-1., 6.)
+            .close(),
+        ORANGE,
+    );
+}
+
 fn bitcoin(c: &mut Canvas, style: u32) {
     match style {
+        8 => satoshi(c),
         0 | 1 | 3 | 7 => {
             let (color, scale) = match style {
                 0 => (INK, 1.16),

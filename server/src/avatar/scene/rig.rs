@@ -77,19 +77,25 @@ pub(super) fn draw(c: &mut Canvas, p: Palette, shape: u32, pattern: u32, flag: u
             .q(40., 41., 34., 20.)
             .close(),
     };
-    c.fill(&sail, FOAM);
-    c.inside(&sail, |c| {
-        fabric(c, p, pattern);
-        // The tucked lower edge and a narrow shadow on the leeward side.
-        c.fill(
-            &at(86., 15.)
-                .q(98., 43., 80., 63.)
-                .l(103., 63.)
-                .l(103., 15.)
-                .close(),
-            mix(p.sail, INK, 25),
-        );
-    });
+    match pattern {
+        2 => c.fill(&sail, 0xffffff),
+        5 => c.fill(&sail, p.sail),
+        _ => {
+            c.fill(&sail, FOAM);
+            c.inside(&sail, |c| {
+                fabric(c, p, pattern);
+                // The tucked lower edge and a narrow shadow on the leeward side.
+                c.fill(
+                    &at(86., 15.)
+                        .q(98., 43., 80., 63.)
+                        .l(103., 63.)
+                        .l(103., 15.)
+                        .close(),
+                    mix(p.sail, INK, 25),
+                );
+            });
+        }
+    }
     c.line(&sail, INK, 3.05);
     let (x, y) = match shape {
         0 => (65., 40.),
@@ -132,11 +138,6 @@ fn fabric(c: &mut Canvas, p: Palette, style: u32) {
                 FOAM,
             );
         }
-        2 => {
-            c.fill(&cloth, p.sail);
-            c.line(&at(22., 54.).q(61., 48., 100., 50.).end(), FOAM, 4.3);
-            c.line(&at(22., 61.).q(61., 55., 100., 57.).end(), mid, 2.6);
-        }
         3 => {
             c.fill(&cloth, p.sail);
             for x in [9., 43., 77.] {
@@ -159,17 +160,6 @@ fn fabric(c: &mut Canvas, p: Palette, style: u32) {
                     }
                 }
             }
-        }
-        5 => {
-            c.fill(
-                &at(21., 11.)
-                    .l(60., 11.)
-                    .q(71., 45., 60., 68.)
-                    .l(21., 68.)
-                    .close(),
-                p.sail,
-            );
-            c.line(&at(83., 11.).q(96., 41., 83., 66.).end(), p.sail, 9.);
         }
         6 => {
             c.fill(&cloth, p.sail);
@@ -256,23 +246,6 @@ fn badge(c: &mut Canvas, x: f32, y: f32, kind: u32) {
             moon(c, x - 0.5, y, 7.1, gold);
             c.shine(x + 3.5, y - 3., 3.2, FOAM);
         }
-        6 => {
-            c.dot(x, y, 10., INK);
-            c.shine(x - 1.7, y + 0.5, 8., FOAM);
-            c.shine(x + 4., y - 3., 3.2, gold);
-        }
-        _ => {
-            c.shape(&oval(x, y, 9.5, 9.5), FOAM, 2.);
-            c.fill(
-                &at(x - 8., y + 1.)
-                    .q(x - 5., y - 6., x + 5., y - 5.)
-                    .q(x, y - 4., x + 1., y)
-                    .q(x + 5., y + 3., x + 8., y - 1.)
-                    .q(x + 6., y + 8., x, y + 8.)
-                    .q(x - 7., y + 8., x - 8., y + 1.)
-                    .close(),
-                0x2869b7,
-            )
-        }
+        _ => unreachable!(),
     }
 }
