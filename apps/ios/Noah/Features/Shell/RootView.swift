@@ -70,6 +70,7 @@ struct RootView: View {
             if shown && lock.policy.locked && scenePhase == .active { Task { await lock.unlock() } }
         }
         .onChange(of: lock.policy) { Task { await model.prepareShareAfterExit() } }
+        .onChange(of: model.activeReceive?.hasActiveRequest == true) { Task { await model.prepareShareAfterExit() } }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.appBecameInactive() }
             if phase == .background { lock.background(); model.appEnteredBackground() }

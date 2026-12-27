@@ -18,6 +18,7 @@ final class ReceiveModel {
 
     private(set) var request: ReceiveRequest?
     private(set) var isGenerating = false
+    var hasActiveRequest: Bool { isGenerating || request != nil }
     private(set) var isSaving = false
     private(set) var receivedSats: Int64?
     /// The rail of the payment in `receivedSats`.

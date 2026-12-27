@@ -22,7 +22,21 @@ struct SharedWalletTests {
         try settings.setPersistedState(server, key: PersistedServerState.key, version: PersistedServerState.version)
     }
 
-    private func migrate() -> URL? { SharedWallet.migrate(variant: .regtest, documents: documents, group: group, settings: settings) }
+    private func migrate() -> URL? { SharedWallet.resolve(variant: .regtest, documents: documents, group: group, migrateUsing: settings) }
+
+    @Test func backgroundWakeBeforeFirstShareLeavesAnEligibleWalletInDocuments() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: legacy.directory, withIntermediateDirectories: true)
+        try Data([1]).write(to: legacy.database)
+
+        #expect(SharedWallet.resolve(variant: .regtest, documents: documents, group: group) == documents)
+        #expect(legacy.databaseExists)
+        #expect(!FileManager.default.fileExists(atPath: shared.directory.path))
+        #expect(migrate() == group)
+        #expect(try Data(contentsOf: shared.database) == Data([1]))
+        #expect(SharedWallet.resolve(variant: .regtest, documents: documents, group: group) == group)
+    }
 
     @Test func waitsForRecentSettledBackupBeforeMovingEnabledWallet() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -98,7 +112,7 @@ struct SharedWalletTests {
 
     @Test func missingAppGroupCannotAuthorizeAnotherWallet() {
         defer { try? FileManager.default.removeItem(at: folder) }
-        let root = SharedWallet.migrate(variant: .regtest, documents: documents, group: nil, settings: settings)
+        let root = SharedWallet.resolve(variant: .regtest, documents: documents, group: nil, migrateUsing: settings)
         #expect(root == nil)
         let location = WalletDataLocation(variant: .regtest, documentsDirectory: documents, storageConflict: root == nil)
         let inspection = LaunchState.inspect(sources: [.notFound], walletDatabaseExists: location.hasAnyData,

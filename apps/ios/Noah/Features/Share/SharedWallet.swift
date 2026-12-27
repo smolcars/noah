@@ -7,11 +7,11 @@ enum SharedWallet {
     static let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppVariant.current.appGroup)
 
     #if !NOAH_SHARE
-        /// First resolve before opening the wallet. A launch backup can promote Documents
-        /// to the group once, under the session reservation, before foreground work starts.
+        /// A push can be the first launch after an update. Leave legacy data in Documents
+        /// until foreground setup so a first share can still offer to continue in Noah.
         static var root: URL? { selectedRoot.withLock { $0 } }
         private static let selectedRoot = Mutex<URL?>({
-            let selected = migrate(variant: .current, documents: .documentsDirectory, group: container, settings: .shared)
+            let selected = resolve(variant: .current, documents: .documentsDirectory, group: container)
             if let container, selected != container { _ = try? WalletHandoff(root: container).reclaim() }
             return selected
         }())
@@ -20,7 +20,7 @@ enum SharedWallet {
             guard let container, root == URL.documentsDirectory else { return }
             try WalletHandoff(root: container).reclaim {
                 selectedRoot.withLock { root in
-                    root = migrate(variant: .current, documents: .documentsDirectory, group: container, settings: .shared)
+                    root = resolve(variant: .current, documents: .documentsDirectory, group: container, migrateUsing: .shared)
                 }
             }
         }
@@ -47,7 +47,7 @@ enum SharedWallet {
         }
 
         /// nil indicates uncertain ownership. Never select one by age or create a replacement.
-        static func migrate(variant: AppVariant, documents: URL, group: URL?, settings: SettingsStorage) -> URL? {
+        static func resolve(variant: AppVariant, documents: URL, group: URL?, migrateUsing settings: SettingsStorage? = nil) -> URL? {
             // An unavailable group may already hold the only database. Never authorize a
             // replacement or a seed deletion on the strength of an empty Documents folder.
             guard let group else { return nil }
@@ -57,7 +57,7 @@ enum SharedWallet {
             let recovering = needsRecovery(legacy)
             guard recovering || files.fileExists(atPath: legacy.directory.path) else { return group }
             guard !files.fileExists(atPath: shared.directory.path), !needsRecovery(shared) else { return nil }
-            guard !recovering, legacy.databaseExists, !legacy.hasMultipleDatabases, backupAllowsMove(settings) else { return documents }
+            guard let settings, !recovering, legacy.databaseExists, !legacy.hasMultipleDatabases, backupAllowsMove(settings) else { return documents }
             guard renamex_np(legacy.directory.path, shared.directory.path, UInt32(RENAME_EXCL)) == 0 else {
                 return files.fileExists(atPath: shared.directory.path) ? nil : documents
             }

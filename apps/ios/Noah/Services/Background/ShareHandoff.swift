@@ -63,7 +63,7 @@ import UIKit
 
     private func canShare(_ app: AppModel, _ settings: SettingsStorage) -> Bool {
         // The request remains live between observer retries and during invoice creation.
-        app.activeReceive?.request == nil && app.activeReceive?.isGenerating != true
+        app.activeReceive?.hasActiveRequest != true
             && app.phase == .wallet && !app.isWalletSuspended && !app.holdsOnboardingAfterRestore
             && !app.pushPermission.blocksWallet(initialized: true) && !SendBackgroundWindow.shared.isOpen
             && !SendPaymentController.shared.locked && !EsploraSettings(storage: settings).mayUseCustom(for: app.variant)

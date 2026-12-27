@@ -129,7 +129,7 @@ final class AppModel {
     @ObservationIgnored private let creator: WalletCreator
     @ObservationIgnored private var recurringForeground: RecurringForegroundRunner?
     @ObservationIgnored private let shareHandoff = ShareHandoff()
-    @ObservationIgnored weak var activeReceive: ReceiveModel?
+    weak var activeReceive: ReceiveModel?
     @ObservationIgnored private var foregroundActivation: RecurringSubmissionBudget?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var starting = false
