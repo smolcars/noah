@@ -93,7 +93,8 @@ open class MainActivity : FragmentActivity() {
         startedActivities.remove(this)
         if (startedActivities.isEmpty()) {
             com.noahwallet.services.background.PeriodicExecution.foreground(false)
-            model?.services?.stopMailboxProcessor()
+            // Not through this window's model: the last window to stop may not have loaded one.
+            com.noahwallet.services.AppServices.existing()?.stopMailboxProcessor()
         }
         if (model == null && !isChangingConfigurations) invalidatedBeforeReady = true
         super.onStop()
