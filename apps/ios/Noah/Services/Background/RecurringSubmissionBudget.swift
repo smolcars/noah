@@ -6,6 +6,6 @@ final class RecurringSubmissionBudget: @unchecked Sendable {
     static var available: Bool { current?.isAvailable ?? true }
     private let lock = NSLock()
     private var revoked = false
-    private var isAvailable: Bool { lock.withLock { !revoked } }
+    var isAvailable: Bool { lock.withLock { !revoked } }
     func revoke() { lock.withLock { revoked = true } }
 }

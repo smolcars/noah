@@ -464,6 +464,7 @@ extension AppModel {
                 await self?.customOpenFinished(success)
             }
             customOpenWait = nil
+            if shareHandoff.resumeObserversAfterOpen() { walletSessionRevision += 1 }
             LaunchTiming.shared.mark(.walletOpened)
             await checkRestoredVtxos()
             if let latest = try await session.summary() {

@@ -26,6 +26,29 @@ struct SharedInvoiceTests {
         }
     }
 
+    @MainActor @Test func revocationAtTheLastCheckDoesNotLeaveAnUncertainSend() async throws {
+        let invoice = try SharedInvoice(fixture("lnbc15u1"), network: "mainnet", now: .distantPast)
+        let storage = SendPaymentTests.Storage()
+        let budget = RecurringSubmissionBudget()
+        let controller = SendPaymentController(dependencies: .init(
+            prepare: { _, _ in .init(movementIDs: []) },
+            pay: { _, _, _ in throw SendFailure.unresolved },
+            reconcile: { _ in .uncertain }, read: { storage.attempt }, write: { try storage.write($0) },
+            guardedPay: { _, _, _, check in
+                budget.revoke()
+                try check()
+                Issue.record("Revocation must prevent the SDK call")
+                throw SendFailure.unresolved
+            }))
+        await controller.submitAndWait(invoice.payment, quote: .init(amount: 1500, fee: 83, total: 1583), recurringKey: nil) {
+            try invoice.checkApproval(budget: budget, deadline: .now + .seconds(60), now: .distantPast)
+        }
+        #expect(controller.state == .failed)
+        #expect(storage.attempt?.failed == true)
+        controller.acknowledge()
+        #expect(storage.attempt == nil)
+    }
+
     @Test func requiresOneUnambiguousWholeSatoshiAmount() throws {
         let bolt = try fixture("lnbc15u1")
         for input in [try fixture("lnbc1p"), try fixture("lnbc15n1"),

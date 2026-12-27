@@ -9,9 +9,8 @@ enum SharedWallet {
         /// Resolve once, before any component opens the default wallet. An interrupted legacy restore
         /// or deletion must finish in Documents first. A failed rename leaves the old location intact.
         static let root: URL? = {
-            guard let container else { return .documentsDirectory }
             let selected = migrate(variant: .current, documents: .documentsDirectory, group: container)
-            if selected != container { _ = try? WalletHandoff(root: container).reclaim() }
+            if let container, selected != container { _ = try? WalletHandoff(root: container).reclaim() }
             return selected
         }()
 
@@ -26,7 +25,10 @@ enum SharedWallet {
         }
 
         /// nil indicates two possible owners. Never select one by age or create a replacement.
-        static func migrate(variant: AppVariant, documents: URL, group: URL) -> URL? {
+        static func migrate(variant: AppVariant, documents: URL, group: URL?) -> URL? {
+            // An unavailable group may already hold the only database. Never authorize a
+            // replacement or a seed deletion on the strength of an empty Documents folder.
+            guard let group else { return nil }
             let legacy = WalletDataLocation(variant: variant, documentsDirectory: documents)
             let shared = WalletDataLocation(variant: variant, documentsDirectory: group)
             let files = FileManager.default

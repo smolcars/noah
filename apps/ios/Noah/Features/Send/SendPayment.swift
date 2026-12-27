@@ -127,12 +127,13 @@ enum SendFailure: LocalizedError, Equatable {
     /// An LNURL service's LUD-06 error: its own words, prefixed by its host (`SendRecipientService.refusal`), or nil when it
     /// gave none.
     case refused(String?)
-    case payerDataUnsupported, payerDataMissing
+    case payerDataUnsupported, payerDataMissing, shareStopped
     var errorDescription: String? {
         switch self {
         case .refused(let message): message ?? "The recipient's service refused this payment."
         case .payerDataUnsupported: "This recipient requires details Noah can't share."
         case .payerDataMissing: "This recipient requires your name or Lightning address. Add it in Settings, then try again."
+        case .shareStopped: "Payment not sent"
         case .recurringStopped: "Recurring payment stopped before submission. No payment was sent."
         case .lightningInProgress: "Another Lightning payment is still in progress. Try again once it completes."
         case .constructionFailed: "The transaction could not be built. No payment was submitted. Review the amount and fee."
@@ -249,7 +250,9 @@ struct SendLightningProgress: Codable, Equatable, Sendable {
         reloadForWalletChange()
     }
     func reloadAfterSharing() {
-        if !locked { reloadForWalletChange() }
+        // A cold host may have read the extension's inspection journal mid-send.
+        // Reclaim grants exclusive access to the final state, including a removed journal.
+        if state != .submitting { reloadForWalletChange() }
     }
     func reloadForWalletChange() {
         loadAttempt(nil)

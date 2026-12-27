@@ -11,7 +11,19 @@ struct SharedInvoice: Sendable {
     let memo: String?
     let expires: Date
 
-    enum Failure: Error { case unsupported, expired, paid, pending, unavailable, authentication }
+    enum Failure: Error, Equatable {
+        case unsupported, expired, paid, pending, unavailable, authentication
+        case failed(String)
+    }
+
+    /// Called just before the SDK can submit. At this point a revoked approval proves
+    /// nothing was sent, unlike a cancellation reported by an in-flight payment.
+    func checkApproval(budget: RecurringSubmissionBudget, deadline: ContinuousClock.Instant, now: Date = Date()) throws {
+        guard now < expires else { throw SendNotSubmitted(reason: .expired) }
+        guard !Task.isCancelled, budget.isAvailable, ContinuousClock.now < deadline else {
+            throw SendNotSubmitted(reason: .shareStopped)
+        }
+    }
 
     init(_ input: String, network: String = AppVariant.current.rawValue, now: Date = Date()) throws {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)

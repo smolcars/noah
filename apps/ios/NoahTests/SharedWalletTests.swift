@@ -29,6 +29,15 @@ struct SharedWalletTests {
         #expect(migrate() == group)
     }
 
+    @Test func missingAppGroupCannotAuthorizeAnotherWallet() {
+        let root = SharedWallet.migrate(variant: .regtest, documents: documents, group: nil)
+        #expect(root == nil)
+        let location = WalletDataLocation(variant: .regtest, documentsDirectory: documents, storageConflict: root == nil)
+        let inspection = LaunchState.inspect(sources: [.notFound], walletDatabaseExists: location.hasAnyData,
+                                             multipleDatabases: location.hasMultipleDatabases)
+        #expect(inspection.state == .seedConflict)
+    }
+
     @Test func neverOverwritesAnotherWallet() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         for location in [shared, legacy] {

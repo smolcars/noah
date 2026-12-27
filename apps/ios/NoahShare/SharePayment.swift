@@ -31,23 +31,21 @@ struct SharePayment: Sendable {
 
     func pay(budget: RecurringSubmissionBudget) async throws -> SendReceipt {
         try await Self.withWallet(permit) { session in
-            try await session.withOpenWallet { try await $0.wallet.sync() }
-            try checkApproval(budget)
-            guard try await session.quoteSend(invoice.payment) == quote else { throw SendFailure.feeChanged }
+            do {
+                try await session.withOpenWallet { try await $0.wallet.sync() }
+                guard try await session.quoteSend(invoice.payment) == quote else { throw SendFailure.feeChanged }
+            } catch let failure as SendFailure { throw failure }
+            catch { throw SendNotSubmitted(reason: .shareStopped) }
+            try invoice.checkApproval(budget: budget, deadline: deadline)
             return try await submit(budget: budget)
         }
-    }
-
-    private func checkApproval(_ budget: RecurringSubmissionBudget) throws {
-        guard ContinuousClock.now < deadline, Date() < invoice.expires else { throw SendNotSubmitted(reason: .expired) }
-        try RecurringSubmissionBudget.$current.withValue(budget) { try BackgroundExecution.checkActive() }
     }
 
     @MainActor private func submit(budget: RecurringSubmissionBudget) async throws -> SendReceipt {
         let controller = SendPaymentController(dependencies: .live())
         guard !controller.locked else { throw SharedInvoice.Failure.pending }
         await controller.submitAndWait(invoice.payment, quote: quote, recurringKey: nil) {
-            try checkApproval(budget)
+            try invoice.checkApproval(budget: budget, deadline: deadline)
         }
         switch controller.state {
         case .succeeded(let receipt) where receipt.isProven(for: invoice.payment, knownHash: invoice.hash):
@@ -56,9 +54,12 @@ struct SharePayment: Sendable {
         case .alreadyPaid:
             controller.acknowledge()
             throw SharedInvoice.Failure.paid
+        case .ready:
+            throw SendNotSubmitted(reason: .shareStopped)
         case .failed:
+            let message = controller.attempt?.failureMessage ?? "Payment failed"
             controller.acknowledge()
-            throw SendFailure.constructionFailed
+            throw SharedInvoice.Failure.failed(message)
         default:
             // Leave uncertain submissions in the normal journal for Send to reconcile.
             throw SharedInvoice.Failure.pending
@@ -69,18 +70,19 @@ struct SharePayment: Sendable {
                                                 work: @escaping @Sendable (WalletSession) async throws -> T) async throws -> T {
         guard let root = SharedWallet.container else { throw SharedInvoice.Failure.unavailable }
         let handoff = WalletHandoff(root: root)
-        let lock = try handoff.lock()
+        guard let lock = try? handoff.lock() else { throw SharedInvoice.Failure.unavailable }
         defer { try? lock.close() }
         let session = WalletSession.shared
         let location = session.location
-        guard try handoff.read() == permit, !location.restorePending, location.databaseExists,
+        guard (try? handoff.read()) == permit, !location.restorePending, location.databaseExists,
               !FileManager.default.fileExists(atPath: location.restoreSettings.path),
               !FileManager.default.fileExists(atPath: location.deletionMarker.path),
               case .found(let mnemonic) = KeychainPassword.mnemonic(for: .current).read() else { throw SharedInvoice.Failure.unavailable }
         guard try SendPaymentController.Dependencies.live().read() == nil else { throw SharedInvoice.Failure.pending }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
         return try await session.withBackgroundAccess {
-            try await session.openExisting(mnemonic: mnemonic, appVersion: version)
+            do { try await session.openExisting(mnemonic: mnemonic, appVersion: version) }
+            catch { throw SharedInvoice.Failure.unavailable }
             return try await work(session)
         }
     }

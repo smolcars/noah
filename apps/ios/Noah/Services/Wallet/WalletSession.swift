@@ -197,6 +197,7 @@ actor WalletSession {
     private struct Observer {
         let task: Task<Void, Never>
         let stop: WalletObserverStop
+        var receiving = false
     }
 
     #endif
@@ -281,11 +282,13 @@ actor WalletSession {
     /// The actor remains closed until the permit is published. Never invalidate an in-flight
     /// send, a reserved transaction or another background job to make sharing available.
     func yieldToShare(_ permit: WalletHandoff.Permit) async throws -> Bool {
-        guard let handoff, isOpen, backgroundOwner == nil, !sendReserved,
+        guard let handoff, isOpen, backgroundOwner == nil, !sendReserved, runningCalls == 0,
+              !observers.values.contains(where: \.receiving),
               sendPreparations.isEmpty, boardPreparations.isEmpty, unsubmittedBoardReviews.isEmpty else { return false }
         try await closeSettled()
-        guard case .closed = state, !Task.isCancelled else { return false }
-        try handoff.publish(permit)
+        // Once closed, observers need restarting even if the OS expires our time or
+        // publishing fails. In either case the extension has no permission to open.
+        if case .closed = state, !Task.isCancelled { try? handoff.publish(permit) }
         return true
     }
 
@@ -767,7 +770,7 @@ extension WalletSession {
             stop.finish()
             await self?.observerEnded(id)
         }
-        observers[id] = Observer(task: task, stop: stop)
+        observers[id] = Observer(task: task, stop: stop, receiving: true)
         continuation.onTermination = { _ in
             stop.requestStop()
             Task.detached { await stop.stop() }

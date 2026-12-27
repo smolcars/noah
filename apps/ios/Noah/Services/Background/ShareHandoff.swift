@@ -4,12 +4,19 @@ import UIKit
 /// Foreground activation waits for this close before reopening the session.
 @MainActor final class ShareHandoff {
     private(set) var work: Task<Void, Never>?
+    private var needsObservers = false
+
+    func resumeObserversAfterOpen() -> Bool {
+        defer { needsObservers = false }
+        return needsObservers
+    }
+
     private var identifier = UIBackgroundTaskIdentifier.invalid
 
     func enterBackground(_ app: AppModel, settings: SettingsStorage) {
         SendBackgroundWindow.shared.open()
         SendActivityCenter.shared.appEnteredBackground()
-        Task { await app.session.reconcileMailboxProcessor() }
+        let mailbox = Task { await app.session.reconcileMailboxProcessor() }
         guard app.phase == .wallet, !app.isWalletSuspended, !app.holdsOnboardingAfterRestore,
               !app.pushPermission.blocksWallet(initialized: true), !SendBackgroundWindow.shared.isOpen,
               !SendPaymentController.shared.locked, !EsploraSettings(storage: settings).mayUseCustom(for: app.variant),
@@ -26,9 +33,10 @@ import UIKit
                 end()
                 work = nil
             }
+            await mailbox.value
             guard UIApplication.shared.applicationState == .background, !Task.isCancelled else { return }
             if (try? await app.session.yieldToShare(permit)) == true {
-                await app.walletConfigurationChanged()
+                needsObservers = true
             }
         }
     }

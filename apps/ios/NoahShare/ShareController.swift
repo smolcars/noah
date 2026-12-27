@@ -82,6 +82,7 @@ final class ShareController: UIViewController {
         Task {
             defer { sending = false }
             do { receipt = try await review.pay(budget: budget) }
+            catch WalletSession.OpenError.busy { fail(SharedInvoice.Failure.unavailable) }
             catch let error as SendNotSubmitted { fail(error.reason) }
             catch let error as SendFailure { fail(error) }
             catch let error as SharedInvoice.Failure { fail(error) }
@@ -95,6 +96,7 @@ final class ShareController: UIViewController {
         case SharedInvoice.Failure.unsupported: message = "Unsupported recipient"
         case SharedInvoice.Failure.expired: message = "This Lightning invoice has expired. Request a new invoice."
         case SharedInvoice.Failure.paid: message = "Invoice already paid"
+        case SharedInvoice.Failure.failed(let reason): message = reason
         case SharedInvoice.Failure.pending: message = SendReceipt.uncertainMessage
         case SharedInvoice.Failure.authentication: message = "Authentication failed. Please try again."
         case let failure as SendFailure: message = failure.localizedDescription
