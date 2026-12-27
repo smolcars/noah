@@ -1,0 +1,72 @@
+import CoreImage
+import Foundation
+import ImageIO
+import Vision
+
+/// A share can only pay one fixed, whole-satoshi Lightning invoice. The full Send flow
+/// handles requests that require a choice of destination, amount or payment method.
+struct SharedInvoice: Sendable {
+    let payment: SendPayment
+    let hash: String
+    let memo: String?
+    let expires: Date
+
+    enum Failure: Error { case unsupported, expired, paid, pending, unavailable, authentication }
+
+    init(_ input: String, network: String = AppVariant.current.rawValue, now: Date = Date()) throws {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.utf8.count <= 8192 else { throw Failure.unsupported }
+        let parsed = SendDestination.parse(text, network: network)
+        guard parsed.error == nil else { throw Failure.unsupported }
+        let bolt: String
+        switch parsed.destinationType {
+        case "lightning":
+            bolt = SendDestination.cleaned(text)
+        case "bip321":
+            guard let value = parsed.bip321?["lightningInvoice"],
+                  let fields = URLComponents(string: text)?.queryItems,
+                  !fields.contains(where: { $0.name.lowercased() == "req-ark" }),
+                  parsed.amount != nil || !fields.contains(where: { ["amount", "req-amount"].contains($0.name.lowercased()) }),
+                  fields.count(where: { $0.name.lowercased() == "lightning" }) == 1 else { throw Failure.unsupported }
+            bolt = SendDestination.cleaned(value)
+        default: throw Failure.unsupported
+        }
+        guard let invoice = PaymentEncoding.invoice(bolt), let hash = invoice.hash,
+              let amount = invoice.sats, amount > 0, amount <= 2100000000000000,
+              parsed.amount == nil || parsed.amount == amount,
+              let sats = UInt64(amount.description), Decimal(sats) == amount else { throw Failure.unsupported }
+        guard invoice.expires > now else { throw Failure.expired }
+        payment = SendPayment(destination: bolt.lowercased(), method: "lightning", amount: sats)
+        self.hash = hash
+        memo = invoice.description
+        expires = invoice.expires
+    }
+
+    static func read(_ data: Data) throws -> Self {
+        guard data.count <= 12 * 1024 * 1024,
+              let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) == 1,
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 2048,
+              ] as CFDictionary) else { throw Failure.unsupported }
+        return try Self(payload(in: image))
+    }
+
+    private static func payload(in image: CGImage) throws -> String {
+        let request = VNDetectBarcodesRequest()
+        request.symbologies = [.qr]
+        do {
+            try VNImageRequestHandler(cgImage: image).perform([request])
+        } catch {
+            // Vision can fail to initialize on the simulator. Core Image also works in software.
+            let context = CIContext(options: [.useSoftwareRenderer: true])
+            guard let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: context, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]),
+                  let codes = detector.features(in: CIImage(cgImage: image)) as? [CIQRCodeFeature],
+                  codes.count == 1, let text = codes.first?.messageString else { throw Failure.unsupported }
+            return text
+        }
+        guard let codes = request.results, codes.count == 1, let text = codes.first?.payloadStringValue else { throw Failure.unsupported }
+        return text
+    }
+}

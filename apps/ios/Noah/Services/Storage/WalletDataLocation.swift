@@ -1,13 +1,22 @@
 import Foundation
 import Security
 
-/// Bark wallet datadir. Same path the React Native app used
-/// (`ARK_DATA_PATH` = `Documents/noah-data-<variant>`), so the native app
-/// reopens the existing database instead of recreating Ark state.
+/// The original datadir name is also the archive and restore identifier.
 struct WalletDataLocation: Sendable {
     let directory: URL
+    let storageConflict: Bool
 
-    init(variant: AppVariant, documentsDirectory: URL = .documentsDirectory) {
+    init(variant: AppVariant) {
+        #if NOAH_SHARE
+        let root = SharedWallet.container
+        #else
+        let root = variant == .current ? SharedWallet.root : URL.documentsDirectory
+        #endif
+        self.init(variant: variant, documentsDirectory: root ?? .documentsDirectory, storageConflict: root == nil)
+    }
+
+    init(variant: AppVariant, documentsDirectory: URL, storageConflict: Bool = false) {
+        self.storageConflict = storageConflict
         directory = documentsDirectory.appending(
             path: "noah-data-\(variant.rawValue)", directoryHint: .isDirectory)
     }
@@ -23,6 +32,8 @@ struct WalletDataLocation: Sendable {
     /// Local instance identity: intentionally excluded from backup snapshots.
     var instanceIdentity: URL { directory.appending(path: ".noah-wallet-instance") }
 
+    // swiftformat:options --ifdef no-indent
+    #if !NOAH_SHARE
     /// Lives outside the removed datadir, so ownership survives every deletion boundary.
     private struct DeletionIdentity: Codable {
         var version = 1
@@ -85,10 +96,11 @@ struct WalletDataLocation: Sendable {
         if FileManager.default.fileExists(atPath: parent.path) { try sync(parent) }
     }
 
+    #endif
     var database: URL { directory.appending(path: "db.sqlite", directoryHint: .notDirectory) }
 
     var hasMultipleDatabases: Bool {
-        databaseExists && FileManager.default.fileExists(atPath: directory.appending(path: "bark.sqlite").path)
+        storageConflict || (databaseExists && FileManager.default.fileExists(atPath: directory.appending(path: "bark.sqlite").path))
     }
 
     /// Restore workspace (`RestoreTransaction`): next to the datadir, so on
@@ -100,8 +112,10 @@ struct WalletDataLocation: Sendable {
 
     /// A restore was interrupted and is not settled yet. Nothing may open or
     /// create the wallet until `RestoreTransaction.recover` has run.
+    static let restoreJournalName = "journal.json"
+    var restoreSettings: URL { restoreDirectory.appending(path: "settings-pending") }
     var restorePending: Bool {
-        FileManager.default.fileExists(atPath: restoreDirectory.appending(path: RestoreTransaction.journalName).path)
+        FileManager.default.fileExists(atPath: restoreDirectory.appending(path: Self.restoreJournalName).path)
     }
 
     var databaseExists: Bool {
@@ -112,6 +126,7 @@ struct WalletDataLocation: Sendable {
     /// (`walletDataExists`). A datadir with other files but no `db.sqlite`
     /// is still someone's data and must never be treated as empty.
     var hasAnyData: Bool {
+        if storageConflict { return true }
         let contents = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         return !contents.isEmpty
     }

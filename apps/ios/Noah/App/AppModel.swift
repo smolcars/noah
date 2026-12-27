@@ -133,6 +133,7 @@ final class AppModel {
     private let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
     @ObservationIgnored private let creator: WalletCreator
     @ObservationIgnored private var recurringForeground: RecurringForegroundRunner?
+    @ObservationIgnored private let shareHandoff = ShareHandoff()
     @ObservationIgnored private var foregroundActivation: RecurringSubmissionBudget?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var starting = false
@@ -693,13 +694,10 @@ extension AppModel {
         catchUp.started += 1
     }
 
-    func appEnteredBackground() {
-        SendBackgroundWindow.shared.open()
-        SendActivityCenter.shared.appEnteredBackground()
-        Task { await session.reconcileMailboxProcessor() }
-    }
+    func appEnteredBackground() { shareHandoff.enterBackground(self, settings: settings) }
 
     func appBecameActive() async {
+        await shareHandoff.work?.value
         SendBackgroundWindow.shared.close()
         if UIApplication.shared.applicationState == .active { SendActivityCenter.shared.start() }
         await session.appBecameActive()

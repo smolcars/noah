@@ -31,7 +31,11 @@ extension View {
     func onboardingHaptics(_ haptics: OnboardingHaptics) -> some View {
         sensoryFeedback(trigger: haptics.tick) { _, _ in haptics.feedback }
     }
+}
 
+// swiftformat:options --ifdef no-indent
+#if !NOAH_SHARE
+extension View {
     /// The prototype's `[data-s]` entrance: rise and fade in, staggered.
     /// Runs once per view, so a pose change doesn't replay it. `animated: false` starts shown.
     func onboardingAppear(_ order: Int, base: Double = 0.09, step: Double = 0.06, distance: CGFloat = 14,
@@ -314,3 +318,4 @@ struct OnboardingPaneSheet<Content: View>: View {
         .onAppear { withAnimation(NoahTokens.Motion.travel(reduceMotion)) { shown = true } }
     }
 }
+#endif
