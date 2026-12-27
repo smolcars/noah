@@ -5,6 +5,7 @@ on:
     paths:
       - "apps/ios/Noah/**"
       - "apps/ios/NoahWidget/**"
+      - "apps/ios/NoahShare/**"
       - "apps/ios/Tools/OpenAPIGenerator/**"
       - "apps/android/app/src/**"
       - "apps/android/appfunctions/src/**"
@@ -64,6 +65,7 @@ jobs:
             native_copy:
               - 'apps/ios/Noah/**'
               - 'apps/ios/NoahWidget/**'
+              - 'apps/ios/NoahShare/**'
               - 'apps/android/app/src/**'
               - 'apps/android/appfunctions/src/**'
               - 'apps/fixtures/translations-coverage.json'
