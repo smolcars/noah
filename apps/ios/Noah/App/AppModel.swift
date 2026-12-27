@@ -134,6 +134,7 @@ final class AppModel {
     @ObservationIgnored private let creator: WalletCreator
     @ObservationIgnored private var recurringForeground: RecurringForegroundRunner?
     @ObservationIgnored private let shareHandoff = ShareHandoff()
+    @ObservationIgnored weak var activeReceive: ReceiveModel?
     @ObservationIgnored private var foregroundActivation: RecurringSubmissionBudget?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var starting = false
@@ -698,7 +699,7 @@ extension AppModel {
     func appEnteredBackground() { shareHandoff.enterBackground(self, settings: settings) }
 
     func appBecameActive() async {
-        await shareHandoff.work?.value
+        await shareHandoff.resume()
         SendBackgroundWindow.shared.close()
         if UIApplication.shared.applicationState == .active { SendActivityCenter.shared.start() }
         await session.appBecameActive()

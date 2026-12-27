@@ -114,6 +114,7 @@ struct ReceiveView: View {
         .onboardingHaptics(haptics)
         .task(id: "\(isActive):\(app.walletSessionRevision)") {
             if isActive {
+                app.activeReceive = model
                 async let rate: Void = loadRate()
                 await model.start()
                 await rate

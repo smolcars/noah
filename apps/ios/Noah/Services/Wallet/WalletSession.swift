@@ -281,15 +281,34 @@ actor WalletSession {
 
     /// The actor remains closed until the permit is published. Never invalidate an in-flight
     /// send, a reserved transaction or another background job to make sharing available.
-    func yieldToShare(_ permit: WalletHandoff.Permit) async throws -> Bool {
-        guard let handoff, isOpen, backgroundOwner == nil, !sendReserved, runningCalls == 0,
-              !observers.values.contains(where: \.receiving),
-              sendPreparations.isEmpty, boardPreparations.isEmpty, unsubmittedBoardReviews.isEmpty else { return false }
-        try await closeSettled()
+    func yieldToShare(_ authorize: @MainActor @Sendable () -> WalletHandoff.Permit?) async throws -> Bool {
+        guard let handoff, let permit = try await closeForSharing(authorize) else { return false }
         // Once closed, observers need restarting even if the OS expires our time or
         // publishing fails. In either case the extension has no permission to open.
         if case .closed = state, !Task.isCancelled { try? handoff.publish(permit) }
         return true
+    }
+
+    /// A normal sync can still be draining when the app leaves the foreground. The
+    /// background task is cancelled on expiry or reactivation, including during this wait.
+    func closeForSharing(_ authorize: @MainActor @Sendable () -> WalletHandoff.Permit?) async throws -> WalletHandoff.Permit? {
+        while canReleaseForSharing {
+            if runningCalls == 0 {
+                guard let permit = await authorize(), canReleaseForSharing else { return nil }
+                // A call can start during the hop to the main actor.
+                if runningCalls == 0 {
+                    try await closeSettled()
+                    return permit
+                }
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return nil
+    }
+
+    private var canReleaseForSharing: Bool {
+        !Task.isCancelled && isOpen && backgroundOwner == nil && !sendReserved && !observers.values.contains(where: \.receiving)
+            && sendPreparations.isEmpty && boardPreparations.isEmpty && unsubmittedBoardReviews.isEmpty
     }
 
     private func reclaimWallet() throws {
