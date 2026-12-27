@@ -71,7 +71,9 @@ internal fun PaymentSheet(app: AppModel, entered: Boolean, close: () -> Unit, op
         CompositionLocalProvider(LocalWalletPrivacy provides WalletPrivacy(locked, ::unlock)) {
             // The lock cover takes the content's size; give it room for its message and Unlock.
             Box(Modifier.heightIn(min = if (locked) 320.dp else 0.dp)) {
-                WalletModalContent(cover = { com.noahwallet.ui.settings.LockCover(app.walletLock.error, app.walletLock.authenticating, ::unlock) }) {
+                WalletModalContent(cover = {
+                    com.noahwallet.ui.settings.LockCover(app.walletLock.error, app.walletLock.authenticating, ::unlock, onSheet = true)
+                }, coverColor = MaterialTheme.colorScheme.surfaceContainerLow) { // the sheet's own colour
                     PaymentSheetBody(app, links, request, step, dismiss, closeSheet, openApp)
                 }
             }

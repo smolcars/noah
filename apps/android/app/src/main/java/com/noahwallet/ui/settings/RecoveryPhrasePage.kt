@@ -245,13 +245,17 @@ private fun PhraseGrid(words: List<String>, shownAt: Long, authenticating: Boole
     }
 }
 
-/** The lock cover (prototype `SCR.locked`): the lock, "Noah is locked" and Unlock, which asks for the biometric prompt. */
+/**
+ * The lock cover (prototype `SCR.locked`): the lock, "Noah is locked" and Unlock, which asks for the biometric prompt.
+ * [onSheet]: on a sheet, whose dark colour is the lock's own circle, so the circle is lifted the way cards on sheets are.
+ */
 @Composable
-internal fun LockCover(error: String?, authenticating: Boolean, unlock: () -> Unit) = com.noahwallet.ui.onboarding.OnboardingTheme {
+internal fun LockCover(error: String?, authenticating: Boolean, unlock: () -> Unit, onSheet: Boolean = false) = com.noahwallet.ui.onboarding.OnboardingTheme {
     val palette = LocalPalette.current
+    val circle = if (onSheet && palette === NoahTokens.Dark) androidx.compose.ui.graphics.Color(0xFF2A2A2C) else palette.soft
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
         Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Box(Modifier.size(64.dp).background(palette.soft, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(64.dp).background(circle, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
                 androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(SettingsIcons.lock), null, Modifier.size(28.dp),
                     tint = palette.foreground)
             }

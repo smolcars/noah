@@ -20,9 +20,10 @@ import com.noahwallet.localization.tr
 internal data class WalletPrivacy(val covered: Boolean = false, val unlock: (() -> Unit)? = null)
 internal val LocalWalletPrivacy = compositionLocalOf { WalletPrivacy() }
 
-/** Dialogs have their own windows; every slot stays mounted and shields itself, even if added late. */
+/** Dialogs have their own windows; every slot stays mounted and shields itself, even if added late. [coverColor]: what it sits on. */
 @Composable
-internal fun WalletModalContent(cover: @Composable () -> Unit, content: @Composable () -> Unit) {
+internal fun WalletModalContent(cover: @Composable () -> Unit, coverColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surface,
+    content: @Composable () -> Unit) {
     val covered = LocalWalletPrivacy.current.covered
     Box {
         Box(Modifier.walletContentProtection(covered).onPreviewKeyEvent { covered }.pointerInput(covered) {
@@ -30,7 +31,7 @@ internal fun WalletModalContent(cover: @Composable () -> Unit, content: @Composa
                 while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
             }
         }) { content() }
-        if (covered) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) { cover() }
+        if (covered) Box(Modifier.matchParentSize().background(coverColor), contentAlignment = Alignment.Center) { cover() }
     }
 }
 
