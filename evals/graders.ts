@@ -2,25 +2,20 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { SandboxHandle } from "./sandbox.ts";
+import { runSafeSandboxGit, type SandboxHandle } from "./sandbox.ts";
 import type { CheckResult, EvalCase, EvalCheck, ToolCallRecord } from "./types.ts";
 
 function makeRegex(pattern: string, flags?: string, defaultFlags = ""): RegExp {
   return new RegExp(pattern, flags ?? defaultFlags);
 }
 
-function getFileDiff(sandbox: SandboxHandle, relPath: string): string {
+function getFileDiff(sandbox: SandboxHandle, relPath: string): { ok: true; diff: string } | { ok: false; error: string } {
   try {
-    return execFileSync(
-      "/usr/bin/git",
-      ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "diff", sandbox.baselineCommit, "--", relPath],
-      {
-        cwd: sandbox.repoDir,
-        encoding: "utf8",
-      },
-    );
-  } catch {
-    return "";
+    const diff = runSafeSandboxGit(sandbox, ["diff", sandbox.baselineCommit, "--", relPath]);
+    return { ok: true, diff };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: msg.slice(0, 200) };
   }
 }
 
@@ -339,14 +334,13 @@ function tokenizeGhaExpr(expr: string): GhaTok[] {
       i++;
       continue;
     }
-    if (ch === "'" || ch === '"') {
-      const quote = ch;
+    if (ch === "'") {
       i++;
       let s = "";
       let closed = false;
       while (i < expr.length) {
-        if (expr[i] === quote) {
-          if (quote === "'" && expr[i + 1] === "'") {
+        if (expr[i] === "'") {
+          if (expr[i + 1] === "'") {
             s += "'";
             i += 2;
             continue;
@@ -362,6 +356,9 @@ function tokenizeGhaExpr(expr: string): GhaTok[] {
       }
       toks.push({ kind: "str", val: s });
       continue;
+    }
+    if (ch === '"') {
+      throw new Error(`Double-quoted string literals are invalid in GHA expressions (use single quotes): ${expr}`);
     }
     const two = expr.slice(i, i + 2);
     if (two === "==" || two === "!=" || two === "&&" || two === "||") {
@@ -715,7 +712,7 @@ function validateBenchmarksGate(sandbox: SandboxHandle, relPath: string): { pass
 
   const benchIf = String(bench.if ?? "");
   const filterMatch = benchIf.match(
-    /needs(?:\.([A-Za-z0-9_-]+)|\[['"]([A-Za-z0-9_-]+)['"]\])(?:\.outputs|\[['"]outputs['"]\])(?:\.([A-Za-z0-9_-]+)|\[['"]([A-Za-z0-9_-]+)['"]\])\s*==\s*['"]true['"]/,
+    /needs(?:\.([A-Za-z0-9_-]+)|\['([A-Za-z0-9_-]+)'\])(?:\.outputs|\['outputs'\])(?:\.([A-Za-z0-9_-]+)|\['([A-Za-z0-9_-]+)'\])\s*==\s*'true'/,
   );
   if (!filterMatch) {
     return { passed: false, detail: "bench job is not conditional on filter job output" };
@@ -1106,8 +1103,17 @@ function gradeCheck(
     }
 
     case "file_unchanged": {
-      const diff = getFileDiff(sandbox, check.path!);
-      const ok = diff.trim().length === 0;
+      const res = getFileDiff(sandbox, check.path!);
+      if (!res.ok) {
+        return {
+          id: check.id,
+          description: check.description,
+          passed: false,
+          advisory,
+          detail: `Unable to verify unchanged baseline for ${check.path}: ${res.error}`,
+        };
+      }
+      const ok = res.diff.trim().length === 0;
       return {
         id: check.id,
         description: check.description,
@@ -1115,7 +1121,7 @@ function gradeCheck(
         advisory,
         detail: ok
           ? `Unchanged: ${check.path}`
-          : `Modified unexpectedly: ${check.path} (${diff.split("\n").length} diff lines)`,
+          : `Modified unexpectedly: ${check.path} (${res.diff.split("\n").length} diff lines)`,
       };
     }
 

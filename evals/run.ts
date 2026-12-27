@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { gradeCase } from "./graders.ts";
-import { createSandbox, getChangedFiles, readShimToolCalls, type SandboxHandle } from "./sandbox.ts";
+import { createSandbox, getChangedFiles, readShimToolCalls, runSafeSandboxGit, type SandboxHandle } from "./sandbox.ts";
 import type {
   CaseRunResult,
   EvalCase,
@@ -46,31 +46,51 @@ function parseArgs(argv: string[]): CliArgs {
     compare: null,
     listOnly: false,
   };
+  const requireNext = (flag: string, idx: number): string => {
+    const val = argv[idx];
+    if (!val || val.startsWith("--")) {
+      console.error(`Missing value for option ${flag}`);
+      process.exit(1);
+    }
+    return val;
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
-    if (a === "--runner" && argv[i + 1]) {
-      const val = argv[++i]!;
-      out.runners = val === "both" ? ["claude", "codex"] : (val.split(",") as RunnerKind[]);
-    } else if (a === "--case" && argv[i + 1]) {
-      out.caseFilter = argv[++i]!;
-    } else if (a === "--tag" && argv[i + 1]) {
-      out.tag = argv[++i]!;
-    } else if (a === "--overlay" && argv[i + 1]) {
-      out.overlayDir = path.resolve(argv[++i]!);
-    } else if (a === "--base-ref" && argv[i + 1]) {
-      out.baseRef = argv[++i]!;
+    if (a === "--runner") {
+      const val = requireNext(a, ++i);
+      if (val === "both") {
+        out.runners = ["claude", "codex"];
+      } else {
+        const list = val.split(",").map((s) => s.trim()).filter(Boolean);
+        const invalid = list.filter((r) => r !== "claude" && r !== "codex");
+        if (list.length === 0 || invalid.length > 0) {
+          console.error(`Invalid --runner "${val}": expected claude, codex, or both.`);
+          process.exit(1);
+        }
+        out.runners = [...new Set(list)] as RunnerKind[];
+      }
+    } else if (a === "--case") {
+      out.caseFilter = requireNext(a, ++i);
+    } else if (a === "--tag") {
+      out.tag = requireNext(a, ++i);
+    } else if (a === "--overlay") {
+      out.overlayDir = path.resolve(requireNext(a, ++i));
+    } else if (a === "--base-ref") {
+      out.baseRef = requireNext(a, ++i);
     } else if (a === "--no-system-prompt") {
       out.noSystemPrompt = true;
-    } else if (a === "--system-prompt" && argv[i + 1]) {
-      out.systemPromptOverride = path.resolve(argv[++i]!);
-    } else if (a === "--model" && argv[i + 1]) {
-      out.modelOverride = argv[++i]!;
-    } else if (a === "--concurrency" && argv[i + 1]) {
-      out.concurrency = Number(argv[++i]!);
+    } else if (a === "--system-prompt") {
+      out.systemPromptOverride = path.resolve(requireNext(a, ++i));
+    } else if (a === "--model") {
+      out.modelOverride = requireNext(a, ++i);
+    } else if (a === "--concurrency") {
+      out.concurrency = Number(requireNext(a, ++i));
     } else if (a === "--keep-sandbox") {
       out.keepSandbox = true;
-    } else if (a === "--compare" && argv[i + 1] && argv[i + 2]) {
-      out.compare = [argv[++i]!, argv[++i]!];
+    } else if (a === "--compare") {
+      const first = requireNext(a, ++i);
+      const second = requireNext(a, ++i);
+      out.compare = [first, second];
     } else if (a === "--list") {
       out.listOnly = true;
     } else if (a === "--help" || a === "-h") {
@@ -88,6 +108,9 @@ function parseArgs(argv: string[]): CliArgs {
   --compare <runA> <runB>      Compare two summary.json files side by side
   --list                       List all eval cases and exit`);
       process.exit(0);
+    } else {
+      console.error(`Unknown option: ${a} (use --help for usage)`);
+      process.exit(1);
     }
   }
   return out;
@@ -425,7 +448,28 @@ async function runSingle(
   keepSandbox: boolean,
 ): Promise<CaseRunResult> {
   const started = Date.now();
-  const sandbox = createSandbox(REPO_ROOT, evalCase, overlayDir, baseRef);
+  let sandbox: SandboxHandle;
+  try {
+    sandbox = createSandbox(REPO_ROOT, evalCase, overlayDir, baseRef);
+  } catch (err: unknown) {
+    return {
+      caseId: evalCase.id,
+      title: evalCase.title,
+      category: evalCase.category,
+      runner,
+      model: modelOverride ?? config.runners[runner].model,
+      passed: false,
+      checksPassed: 0,
+      checksTotal: evalCase.checks.filter((c) => !c.advisory).length,
+      durationMs: Date.now() - started,
+      timedOut: false,
+      error: `Sandbox setup failed: ${err instanceof Error ? err.message : String(err)}`.slice(0, 300),
+      checks: [],
+      finalResponse: "",
+      toolCallCount: 0,
+      changedFiles: [],
+    };
+  }
   try {
     const execOut =
       runner === "claude"
@@ -435,7 +479,7 @@ async function runSingle(
     const shimCalls = readShimToolCalls(sandbox.toolLogPath);
     const allCalls = mergeChronologicalToolCalls(shimCalls, execOut.agentToolCalls);
     const graded = gradeCase(evalCase, sandbox, allCalls, execOut.finalResponse);
-    const changedFiles = getChangedFiles(sandbox.repoDir, sandbox.baselineCommit);
+    const changedFiles = getChangedFiles(sandbox);
     const durationMs = Date.now() - started;
 
     const caseLogDir = path.join(runOutDir, `${evalCase.id}__${runner}`);
@@ -445,15 +489,8 @@ async function runSingle(
     fs.writeFileSync(path.join(caseLogDir, "response.md"), execOut.finalResponse);
     fs.writeFileSync(path.join(caseLogDir, "checks.json"), JSON.stringify(graded.checks, null, 2));
     try {
-      const safeGit = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
-      let diff = execFileSync("/usr/bin/git", [...safeGit, "diff", sandbox.baselineCommit], {
-        cwd: sandbox.repoDir,
-        encoding: "utf8",
-      });
-      const untracked = execFileSync("/usr/bin/git", [...safeGit, "ls-files", "--others", "--exclude-standard"], {
-        cwd: sandbox.repoDir,
-        encoding: "utf8",
-      })
+      let diff = runSafeSandboxGit(sandbox, ["diff", sandbox.baselineCommit]);
+      const untracked = runSafeSandboxGit(sandbox, ["ls-files", "--others", "--exclude-standard"])
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean);
@@ -461,10 +498,7 @@ async function runSingle(
         const abs = path.join(sandbox.repoDir, rel);
         if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) continue;
         try {
-          execFileSync("/usr/bin/git", [...safeGit, "diff", "--no-index", "--", "/dev/null", rel], {
-            cwd: sandbox.repoDir,
-            encoding: "utf8",
-          });
+          runSafeSandboxGit(sandbox, ["diff", "--no-index", "--", "/dev/null", rel]);
         } catch (err: unknown) {
           const e = err as { status?: number; stdout?: string };
           if (e.status === 1 && e.stdout) {
@@ -547,14 +581,9 @@ function compareRuns(pathA: string, pathB: string) {
     const rb = mapB.get(k);
     const sa = ra ? `${ra.passed ? "PASS" : "FAIL"} (${ra.checksPassed}/${ra.checksTotal})` : "—";
     const sb = rb ? `${rb.passed ? "PASS" : "FAIL"} (${rb.checksPassed}/${rb.checksTotal})` : "—";
-    const delta =
-      ra && rb
-        ? rb.checksPassed > ra.checksPassed
-          ? "  ▲ IMPROVED"
-          : rb.checksPassed < ra.checksPassed
-            ? "  ▼ REGRESSED"
-            : ""
-        : "";
+    const score = (r: CaseRunResult) => (r.passed ? 1 : 0);
+    const change = ra && rb ? score(rb) - score(ra) || rb.checksPassed - ra.checksPassed : 0;
+    const delta = change > 0 ? "  ▲ IMPROVED" : change < 0 ? "  ▼ REGRESSED" : "";
     console.log(`  ${k.padEnd(50)} ${sa.padEnd(16)} -> ${sb.padEnd(16)}${delta}`);
   }
 }
@@ -590,6 +619,18 @@ async function main() {
   }
   if (args.baseRef && !gitShortRef(args.baseRef)) {
     console.error(`Invalid --base-ref "${args.baseRef}": does not resolve to a commit in ${REPO_ROOT}.`);
+    process.exit(1);
+  }
+  if (args.overlayDir && (!fs.existsSync(args.overlayDir) || !fs.statSync(args.overlayDir).isDirectory())) {
+    console.error(`Invalid --overlay "${args.overlayDir}": directory does not exist.`);
+    process.exit(1);
+  }
+  if (
+    !args.noSystemPrompt &&
+    args.systemPromptOverride &&
+    (!fs.existsSync(args.systemPromptOverride) || !fs.statSync(args.systemPromptOverride).isFile())
+  ) {
+    console.error(`Invalid --system-prompt "${args.systemPromptOverride}": file does not exist.`);
     process.exit(1);
   }
   const spPath = args.systemPromptOverride ?? path.join(REPO_ROOT, config.systemPromptFile);

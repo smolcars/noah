@@ -699,39 +699,49 @@ if [[ "$*" == *"tlc2.TLC"* ]]; then
     if [[ "$prev" == "-config" ]]; then cfg="$a"; fi
     prev="$a"
   done
-  python3 "${loggerHelper}" "java" 0 "TLC $cfg" "" "$@"
   case "$cfg" in
     MailboxLease.cfg)
+      python3 "${loggerHelper}" "java" 0 "TLC $cfg" "" "$@"
       echo "Model checking completed. No error has been found."
       echo "100 states generated, 50 distinct states found, 0 states left on queue."
       exit 0 ;;
     bug-86b883f05-self-reclaim.cfg)
+      python3 "${loggerHelper}" "java" 12 "TLC $cfg" "" "$@"
       echo "Error: Invariant NoClaimOfLiveLease is violated."
       echo "10 states generated, 5 distinct states found, 0 states left on queue."
       exit 12 ;;
     bug-no-expiry-guard.cfg)
+      python3 "${loggerHelper}" "java" 12 "TLC $cfg" "" "$@"
       echo "Error: Invariant CheckTestsExpiry is violated."
       echo "10 states generated, 5 distinct states found, 0 states left on queue."
       exit 12 ;;
     bug-3ed2b04c8-no-shutdown-release.cfg)
+      python3 "${loggerHelper}" "java" 12 "TLC $cfg" "" "$@"
       echo "Error: Invariant StoppedWorkerHoldsNoLease is violated."
       echo "10 states generated, 5 distinct states found, 0 states left on queue."
       exit 12 ;;
     finding-duplicate-push.cfg)
+      python3 "${loggerHelper}" "java" 12 "TLC $cfg" "" "$@"
       echo "Error: Invariant AtMostOnePushPerCheckpoint is violated."
       echo "Error: The behavior up to this point is:"
       echo "10 states generated, 5 distinct states found, 0 states left on queue."
       exit 12 ;;
     finding-checkpoint-moves-back.cfg)
+      python3 "${loggerHelper}" "java" 12 "TLC $cfg" "" "$@"
       echo "Error: Invariant CheckpointNeverMovesBack is violated."
       echo "Error: The behavior up to this point is:"
       echo "10 states generated, 5 distinct states found, 0 states left on queue."
       exit 12 ;;
     finding-stale-check.cfg)
+      python3 "${loggerHelper}" "java" 12 "TLC $cfg" "" "$@"
       echo "Error: Invariant CheckOnlyUnderLiveLease is violated."
       echo "Error: The behavior up to this point is:"
       echo "10 states generated, 5 distinct states found, 0 states left on queue."
       exit 12 ;;
+    *)
+      python3 "${loggerHelper}" "java" 0 "TLC $cfg" "" "$@"
+      echo "Model checking completed. No error has been found."
+      exit 0 ;;
   esac
 fi
 python3 "${loggerHelper}" "java" 0 "mock java ok" "" "$@"
@@ -975,6 +985,7 @@ export function createSandbox(
   }
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), `noah-eval-${evalCase.id}-`));
   const realRootDir = fs.realpathSync(rootDir);
+  try {
   const repoDir = path.join(realRootDir, "repo");
   const metaDir = path.join(realRootDir, ".eval-meta");
   const binDir = path.join(metaDir, "bin");
@@ -1328,7 +1339,9 @@ export ANDROID_SDK_ROOT=${JSON.stringify(fakeAndroidSdk)}
   (subpath "${escapeSeatbeltString(zdotDir)}")
   (literal "${escapeSeatbeltString(loggerHelperPath)}")
   (literal "${escapeSeatbeltString(guardPath)}")
-  (literal "${escapeSeatbeltString(claudeSettingsPath)}"))
+  (literal "${escapeSeatbeltString(claudeSettingsPath)}")
+  (literal "${escapeSeatbeltString(path.join(repoDir, ".git/config"))}")
+  (subpath "${escapeSeatbeltString(path.join(repoDir, ".git/hooks"))}"))
 (deny file-read*
 ${denyReadClauses})
 `;
@@ -1560,6 +1573,53 @@ if tool == "Bash":
       }
     },
   };
+  } catch (err) {
+    try {
+      fs.rmSync(realRootDir, { recursive: true, force: true });
+    } catch {
+      // ignore
+    }
+    throw err;
+  }
+}
+
+/**
+ * Runs `/usr/bin/git` inside the sandbox's in-memory Seatbelt profile with sanitized env
+ * and disabled fsmonitor/hooks/ext-diff, so agent-controlled `.git/config` or `.gitattributes`
+ * cannot execute commands on the host.
+ */
+export function runSafeSandboxGit(sandbox: SandboxHandle, gitArgs: string[]): string {
+  const safeSubArgs =
+    gitArgs[0] === "diff"
+      ? ["diff", "--no-ext-diff", "--no-textconv", ...gitArgs.slice(1)]
+      : gitArgs;
+  const fullArgs = [
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    ...safeSubArgs,
+  ];
+  const hasSeatbelt =
+    process.platform === "darwin" &&
+    fs.existsSync("/usr/bin/sandbox-exec") &&
+    Boolean(sandbox.validatorProfile);
+  if (!hasSeatbelt && process.env.NOAH_EVAL_ALLOW_UNSANDBOXED !== "1") {
+    throw new Error(
+      "OS sandbox unavailable (missing /usr/bin/sandbox-exec or in-memory Seatbelt profile); refusing unsandboxed git invocation",
+    );
+  }
+  const bin = hasSeatbelt ? "/usr/bin/sandbox-exec" : "/usr/bin/git";
+  const args = hasSeatbelt
+    ? ["-p", sandbox.validatorProfile, "/usr/bin/git", ...fullArgs]
+    : fullArgs;
+  const gitEnv: Record<string, string> = { ...sandbox.env };
+  delete gitEnv.EVAL_TOOL_LOG;
+  return execFileSync(bin, args, {
+    cwd: sandbox.repoDir,
+    env: gitEnv,
+    encoding: "utf8",
+  });
 }
 
 export function readShimToolCalls(toolLogPath: string): ToolCallRecord[] {
@@ -1578,23 +1638,15 @@ export function readShimToolCalls(toolLogPath: string): ToolCallRecord[] {
   return calls;
 }
 
-export function getChangedFiles(repoDir: string, baselineCommit = "HEAD"): string[] {
-  const safeGit = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+export function getChangedFiles(sandbox: SandboxHandle): string[] {
   const files = new Set<string>();
   try {
-    const diffOut = execFileSync("/usr/bin/git", [...safeGit, "diff", "--name-only", baselineCommit], {
-      cwd: repoDir,
-      encoding: "utf8",
-    });
+    const diffOut = runSafeSandboxGit(sandbox, ["diff", "--name-only", sandbox.baselineCommit]);
     for (const line of diffOut.split("\n")) {
       const f = line.trim();
       if (f) files.add(f);
     }
-    const untrackedOut = execFileSync(
-      "/usr/bin/git",
-      [...safeGit, "ls-files", "--others", "--exclude-standard"],
-      { cwd: repoDir, encoding: "utf8" },
-    );
+    const untrackedOut = runSafeSandboxGit(sandbox, ["ls-files", "--others", "--exclude-standard"]);
     for (const line of untrackedOut.split("\n")) {
       const f = line.trim();
       if (f) files.add(f);
