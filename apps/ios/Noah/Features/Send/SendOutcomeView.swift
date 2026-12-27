@@ -432,7 +432,13 @@ extension SendOutcomeView {
         switch kind {
         case .sending: return nil
         case .stillSending:
+            #if NOAH_SHARE
+            // The phase already says "Still paying". Leaving the extension can revoke
+            // approval before submission, so only the app offers background completion.
+            return nil
+            #else
             return L10n.text("Lightning is still finding a route. You can leave this screen; Noah finishes it in the background.", locale: language)
+            #endif
         case .sent:
             guard let receipt else { return nil }
             if receipt.amountIsPending == true { return L10n.text("Recipient amount pending", locale: language) }
