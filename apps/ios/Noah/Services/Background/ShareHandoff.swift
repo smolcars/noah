@@ -13,6 +13,13 @@ import UIKit
 
     private var identifier = UIBackgroundTaskIdentifier.invalid
 
+    /// Returning to the default server can make an existing wallet eligible for its first move.
+    func retryMigrationAfterEndpointChange(_ app: AppModel) async -> Bool {
+        guard app.session.location.awaitingMigration, ForegroundExecution.isActive, !app.isWalletSuspended,
+              app.activeReceive?.hasActiveRequest != true, !SendPaymentController.shared.locked, await app.session.isOpen else { return false }
+        return (try? await AppServices.shared.prepareSharedWallet(server: app.server, push: app.pushPermission, afterEndpointChange: true)) == true
+    }
+
     func prepareForExit(_ app: AppModel, settings: SettingsStorage) async {
         guard await app.session.isOpen, UIApplication.shared.applicationState == .active, work == nil,
               let root = SharedWallet.container, SharedWallet.root == root else { return }

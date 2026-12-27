@@ -282,7 +282,7 @@ struct WalletTabs: View {
     private func resumeSharedInvoice() async {
         guard canResumeSharedInvoice, let root = SharedWallet.container else { return }
         let pending = PendingSharedInvoice(root: root)
-        guard let saved = pending.load() else { return }
+        guard let saved = await pending.load(while: { canResumeSharedInvoice }), canResumeSharedInvoice else { return }
         selection = .send
         if await PaymentLinkRoute.apply(saved.invoice.payment.destination, to: send) { pending.acknowledge(saved) }
     }

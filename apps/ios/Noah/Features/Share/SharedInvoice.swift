@@ -122,9 +122,22 @@ struct PendingSharedInvoice {
             let data: Data
         }
 
-        func load(network: String = AppVariant.current.rawValue, now: Date = Date()) -> Saved? {
+        /// A share can still hold the file lock as Noah becomes active. Retry only contention.
+        @MainActor func load(network: String = AppVariant.current.rawValue, now: Date? = nil,
+                             while canResume: () -> Bool = { true }) async -> Saved? {
+            for attempt in 0...5 {
+                guard !Task.isCancelled, canResume() else { return nil }
+                do { return try read(network: network, now: now ?? Date()) }
+                catch WalletSession.OpenError.busy where attempt < 5 {
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return nil }
+                } catch { return nil }
+            }
+            return nil
+        }
+
+        private func read(network: String, now: Date) throws -> Saved? {
             var result: Saved?
-            try? WalletHandoff(root: root).withOwnership {
+            try WalletHandoff(root: root).withOwnership {
                 let data = try Data(contentsOf: file)
                 guard let request = try? JSONDecoder().decode(Request.self, from: data),
                       (0..<600).contains(now.timeIntervalSince(request.created)),

@@ -87,16 +87,18 @@ final class AppServices: Sendable {
 
     /// A legacy wallet whose last upload was stale needs one pass in Documents.
     /// Close that session before the rename. Failure leaves the original wallet usable.
-    func prepareSharedWallet(server: ServerRegistration, push: PushPermissionModel) async throws {
-        guard session.location.awaitingMigration, !session.location.storageConflict,
-              !EsploraSettings(storage: .shared).mayUseCustom(for: variant) else { return }
-        try await Self.configurationAccess.withLock { [self] in
+    /// Returns true if an endpoint switch left an open session that we closed and must reopen.
+    func prepareSharedWallet(server: ServerRegistration, push: PushPermissionModel, afterEndpointChange: Bool = false) async throws -> Bool {
+        guard session.location.awaitingMigration else { return false }
+        return try await Self.configurationAccess.withLock { [self] in
+            guard session.location.awaitingMigration, !session.location.storageConflict,
+                  !EsploraSettings(storage: .shared).mayUseCustom(for: variant) else { return false }
             if !SharedWallet.backupAllowsMove(.shared) {
                 try SettingsStorage.shared.requireHealthy()
                 let needsRegistration = await server.state.isRegisteredWithServer != true
                 if needsRegistration {
                     await push.refresh()
-                    guard await push.settled, !(await push.blocksWallet(initialized: true)) else { return }
+                    guard await push.settled, !(await push.blocksWallet(initialized: true)) else { return false }
                 }
                 try await withBackgroundWalletLocked { [self] in
                     try await ensureWalletOpen()
@@ -104,11 +106,19 @@ final class AppServices: Sendable {
                     try await backupCoordinator.flush(.startup)
                 }
             }
-            try await WalletMutationGate.shared.withLock { [self] in
-                let reservation = try await session.reserve()
-                let result = Result { try SharedWallet.finishMigration() }
+            return try await WalletMutationGate.shared.withLock { [self] in
+                if afterEndpointChange, !(await ForegroundExecution.isActive) { return false }
+                guard session.location.awaitingMigration, !session.location.storageConflict,
+                      SharedWallet.backupAllowsMove(.shared) else { return false }
+                let reservation = if afterEndpointChange {
+                    try await session.reserveForShareMigration()
+                } else {
+                    try await session.reserve()
+                }
+                // Reopen at the selected root even if the extension is busy and the move must wait.
+                try? SharedWallet.finishMigration()
                 await session.release(reservation)
-                try result.get()
+                return afterEndpointChange
             }
         }
     }
