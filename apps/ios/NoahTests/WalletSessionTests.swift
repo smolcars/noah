@@ -144,8 +144,8 @@ struct WalletSessionTests {
     }
 
     /// Real bark wallet, created without a server so the test runs offline.
-    private func offlineSession(beforeOpen: @escaping @Sendable () async throws -> Void = {}) -> WalletSession {
-        WalletSession(variant: .regtest, location: location) { mnemonic, datadir, _, create in
+    private func offlineSession(at root: WalletDataLocation? = nil, beforeOpen: @escaping @Sendable () async throws -> Void = {}) -> WalletSession {
+        WalletSession(variant: .regtest, location: root ?? location) { mnemonic, datadir, _, create in
             try await beforeOpen()
             let config = WalletConfiguration.base(for: .regtest).sdkConfig(userAgent: "test")
             let onchain = try await OnchainWallet.default(network: .regtest, mnemonic: mnemonic, config: config, datadir: datadir)
@@ -574,6 +574,40 @@ struct WalletSessionTests {
 }
 
 extension WalletSessionTests {
+    @Test(.regtestStack) func migrationAfterAnEndpointSwitchReservesOnlyAnIdleWallet() async throws {
+        defer { try? FileManager.default.removeItem(at: documents) }
+        let session = offlineSession()
+        let mnemonic = try generateMnemonic()
+        try await session.createNew(mnemonic: mnemonic, appVersion: "test")
+        let fingerprint = try #require(try await session.summary()?.fingerprint)
+        let change = try await session.reserveForConfigurationChange()
+        try await session.reopen(change, mnemonic: mnemonic, appVersion: "test", commit: {})
+        let gate = Gate()
+        let payment = Task { try await session.withSendReservation { await gate.enter() } }
+        while await gate.calls == 0 { await Task.yield() }
+        await #expect(throws: WalletSession.OpenError.busy) { try await session.reserveForShareMigration() }
+        #expect(await session.isOpen)
+        await gate.release()
+        try await payment.value
+        let group = documents.appending(path: "Group", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
+        let settings = try SettingsStorage(rootPath: documents.appending(path: "settings").path)
+        var server = PersistedServerState()
+        server.isRegisteredWithServer = true
+        server.isBackupEnabled = false
+        try settings.setPersistedState(server, key: PersistedServerState.key, version: PersistedServerState.version)
+        let move = try await session.reserveForShareMigration()
+        #expect(await !session.isOpen)
+        #expect(await session.unlessReserved {} == false)
+        #expect(SharedWallet.resolve(variant: .regtest, documents: documents, group: group, migrateUsing: settings) == group)
+        await session.release(move)
+        #expect(!location.databaseExists)
+        let migrated = offlineSession(at: WalletDataLocation(variant: .regtest, documentsDirectory: group))
+        try await migrated.openExisting(mnemonic: mnemonic, appVersion: "test")
+        #expect(try await migrated.summary()?.fingerprint == fingerprint)
+        try await migrated.close()
+    }
+
     @Test(.regtestStack, .timeLimit(.minutes(1))) func sharingWaitsForInFlightCallsBeforeClosing() async throws {
         defer { try? FileManager.default.removeItem(at: documents) }
         let session = offlineSession()

@@ -313,10 +313,8 @@ actor WalletSession {
 
     private func reclaimWallet() throws {
         guard !location.storageConflict else { throw StoredSeed.Failure.conflict }
-        if try handoff?.reclaim() == true { checkSharedJournal = true }
+        try handoff?.reclaim()
     }
-
-    private var checkSharedJournal = false
     #endif
 
     /// Opens the wallet the React Native app (or a previous native run)
@@ -344,9 +342,8 @@ actor WalletSession {
                     throw CancellationError()
                 }
                 #if !NOAH_SHARE
-                if checkSharedJournal {
+                if handoff?.takeJournalCheck() == true {
                     await SendPaymentController.shared.reloadAfterSharing()
-                    checkSharedJournal = false
                 }
                 #endif
                 let foreground = Self.backgroundOwner == nil
@@ -435,6 +432,12 @@ actor WalletSession {
     }
 
     #if !NOAH_SHARE
+    /// The switch has committed and reopened the wallet. Never interrupt a new review or receive to move it.
+    func reserveForShareMigration() async throws -> Reservation {
+        guard canReleaseForSharing else { throw OpenError.busy }
+        return try await reserveForConfigurationChange()
+    }
+
     /// Refuse all counted work (including send, board, exit and recurring settlement).
     /// close changes state before its first await, so no new operation can enter.
     func reserveForConfigurationChange() async throws -> Reservation {
@@ -454,8 +457,12 @@ actor WalletSession {
         try checkExistingDatabase()
         let handles = try await Task { try await opener(mnemonic, location.directory.path, appVersion, false) }.value
         exitProgressSince = Date()
-        do { try commit() }
-        catch {
+        do {
+            // A foreground eligibility check can stage another permit during the open.
+            // Revoke it and persist the selected endpoint under the same handoff lock.
+            if let handoff { try handoff.reclaim(whileHeld: commit) }
+            else { try commit() }
+        } catch {
             do { try await Task { try await handles.wallet.stopDaemonWait() }.value }
             catch { state = .quarantined(handles); throw OpenError.teardownFailed }
             exitProgressSince = nil

@@ -54,6 +54,7 @@ final class ShareController: UIViewController {
     var review: SharePayment?
     var success: SharePayment.Success?
     var sending = false
+    var continueInApp = false
     var problem: (title: LocalizedStringKey, message: String)?
     var language = LegacyLocale.resolved()
     private let budget = RecurringSubmissionBudget()
@@ -69,6 +70,13 @@ final class ShareController: UIViewController {
             guard let data else { throw SharedInvoice.Failure.unsupported }
             let invoice = try await Task.detached { try SharedInvoice.read(data) }.value
             guard let root = SharedWallet.container else { throw SharedInvoice.Failure.unavailable }
+            try Task.checkCancellation()
+            let location = WalletDataLocation(variant: .current)
+            if !FileManager.default.fileExists(atPath: location.directory.path) {
+                try PendingSharedInvoice(root: root).save(invoice)
+                continueInApp = true
+                return
+            }
             let permit = try WalletHandoff(root: root).read()
             language = permit.language
             if permit.authenticate {

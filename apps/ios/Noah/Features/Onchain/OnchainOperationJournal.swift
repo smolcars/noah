@@ -90,13 +90,13 @@ actor OnchainOperationJournal {
                 nil
         }
     }
-    static let shared = OnchainOperationJournal(
-        file: WalletDataLocation(variant: .current).directory.appending(path: "noah-onchain-attempt.json"))
+    static let shared = OnchainOperationJournal()
     nonisolated let changes = HomeStatusUpdates<Void>()
-    private let file: URL
+    private let customFile: URL?
+    private var file: URL { customFile ?? WalletDataLocation(variant: .current).directory.appending(path: "noah-onchain-attempt.json") }
     private var running = false
     private var statusErrors: [UUID: String] = [:]
-    init(file: URL) { self.file = file }
+    init(file: URL? = nil) { customFile = file }
 
     func loadAll() throws -> [Attempt] {
         guard FileManager.default.fileExists(atPath: file.path) else { return [] }

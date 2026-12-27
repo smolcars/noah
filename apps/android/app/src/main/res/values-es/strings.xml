@@ -272,6 +272,7 @@
   <string name="gt_f8d6b3c8e8b286e3">"Datos de la billetera en conflicto"</string>
   <string name="gt_7a766440fe6254ac">"Sin contacto"</string>
   <string name="gt_31fbef162594de01">"Continuar"</string>
+  <string name="gt_cfd8b5a39fc210fc">"Continuar en Noah"</string>
   <string name="gt_065277fcb38b2217">"Continuar sin estimación"</string>
   <string name="gt_aced5f27d837a4e9">"¿Continuar sin estimación?"</string>
   <string name="gt_8d525e5f158b9afe">"Copiado"</string>
@@ -960,6 +961,7 @@
   <string name="gt_1c307fc3ba1249c9">"De estas monedas solo se descuenta la comisión de reclamación."</string>
   <string name="gt_4de503f8d4f0bcbc">"Solo %1$s disponible"</string>
   <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
+  <string name="gt_57ab1984b9e8105a">"Abre Noah y reactiva tu cartera si es necesario. Revisa la factura en los próximos 10 minutos y antes de que caduque. No se ha enviado ningún pago."</string>
   <string name="gt_70fddf8df1a561da">"Abre Noah para comprobarlo"</string>
   <string name="gt_e2abf2ae09785e85">"Abre Noah para enviar %1$s a %2$s."</string>
   <string name="gt_f9d77f6cb2f252e8">"Abrir perfil"</string>

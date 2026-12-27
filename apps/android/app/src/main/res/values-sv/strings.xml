@@ -270,6 +270,7 @@
   <string name="gt_f8d6b3c8e8b286e3">"Motstridiga plånboksdata"</string>
   <string name="gt_7a766440fe6254ac">"Kontaktlöst"</string>
   <string name="gt_31fbef162594de01">"Fortsätt"</string>
+  <string name="gt_cfd8b5a39fc210fc">"Fortsätt i Noah"</string>
   <string name="gt_065277fcb38b2217">"Fortsätt utan beräkning"</string>
   <string name="gt_aced5f27d837a4e9">"Fortsätt utan beräkning?"</string>
   <string name="gt_8d525e5f158b9afe">"Kopierat"</string>
@@ -946,6 +947,7 @@
   <string name="gt_1c307fc3ba1249c9">"Endast inlösenavgiften dras från dessa mynt."</string>
   <string name="gt_4de503f8d4f0bcbc">"Bara %1$s tillgängligt"</string>
   <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
+  <string name="gt_57ab1984b9e8105a">"Öppna Noah och återaktivera din plånbok om det behövs. Granska fakturan inom 10 minuter och innan den löper ut. Ingen betalning har skickats."</string>
   <string name="gt_70fddf8df1a561da">"Öppna Noah för att se efter"</string>
   <string name="gt_e2abf2ae09785e85">"Öppna Noah för att skicka %1$s till %2$s."</string>
   <string name="gt_f9d77f6cb2f252e8">"Öppna profil"</string>

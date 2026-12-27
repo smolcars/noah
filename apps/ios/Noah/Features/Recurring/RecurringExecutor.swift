@@ -60,8 +60,8 @@ import Observation
 
     init(dependencies: Dependencies) {
         d = dependencies
-        d.store.protectPolicies(file: d.journal.file.appendingPathExtension("policies"), binding: d.binding)
         let journal = d.journal, binding = d.binding, now = d.now
+        d.store.protectPolicies(resolve: { journal.file.appendingPathExtension("policies") }, binding: binding)
         d.controller.persistRecurringEvidence = { attempt, generation, walletGeneration, _, message in
             guard FileManager.default.fileExists(atPath: journal.file.deletingLastPathComponent().path) else { throw NoWallet() }
             let owner = try binding()

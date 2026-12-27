@@ -125,8 +125,11 @@ final class WalletLock {
             : L10n.text("Disable wallet authentication")) else { return }
         guard generation == policy.generation else { return }
         var wallet = SettingsStorage.shared.persistedState(PersistedWalletState.self, key: PersistedWalletState.key) ?? .init()
+        // A no-authentication permit must never survive enabling App Lock.
         wallet.isBiometricsEnabled = enabled
-        try SettingsStorage.shared.setPersistedState(wallet, key: PersistedWalletState.key, version: PersistedWalletState.version)
+        func persist() throws { try SettingsStorage.shared.setPersistedState(wallet, key: PersistedWalletState.key, version: PersistedWalletState.version) }
+        if let root = SharedWallet.container { try WalletHandoff(root: root).reclaim(whileHeld: persist) }
+        else { try persist() }
         policy.setEnabled(enabled)
     }
 }

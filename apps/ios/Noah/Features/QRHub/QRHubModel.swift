@@ -57,6 +57,14 @@ enum QRScanRoute {
     }
 }
 
+extension AppModel {
+    var paymentLinkGate: PaymentLinkRoute.Gate {
+        .init(phase: phase, onboarding: holdsOnboardingAfterRestore,
+              gated: isWalletSuspended || pushPermission.blocksWallet(initialized: true) || (phase == .launching && customServerUnresponsive),
+              settling: !pushPermission.settled, locked: walletLock.policy.locked)
+    }
+}
+
 /// `bitcoin:`, `lightning:`, `lnurlp:` and `noahwallet:` links from the OS, and Siri's Pay, take `QRScanRoute`. A link lives
 /// in memory only: held through launch and the app lock, ignored behind onboarding or a launch gate, and handed over once.
 @MainActor
@@ -153,6 +161,11 @@ final class PaymentLinkRoute {
         guard gate == .open, let pending else { return nil }
         if approvalOpen { approvalBlocked = true; return nil }
         return (pending, pendingSats)
+    }
+
+    func canResumeShare(in send: SendModel) -> Bool {
+        pending == nil && !approvalOpen && !send.controller.locked && !send.busy && !send.showReview
+            && !send.scanning && send.tap == nil && send.stage == .amount && send.amount.isEmpty && send.destination.isEmpty
     }
 
     /// Send takes a link as a scan, but never over a review it is preparing or showing.

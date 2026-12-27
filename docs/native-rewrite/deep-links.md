@@ -9,6 +9,14 @@ Started 2026-10-24 (TODO backlog: "OS deep links (`bitcoin:`, `lightning:`, `lnu
 - **Not registered:** `lnurlw:`, `lnurlc:` and `keyauth:`. Noah doesn't do withdraw, channel or auth requests, and the parser already refuses LNURL-auth.
 - **Unchanged:** `com.noahwallet.<variant>` stays as it is.
 
+## Pay with Noah in the iOS share sheet
+
+On iOS, share an image containing one QR code for a fixed, whole-satoshi Lightning invoice. Review the amount and fee, then hold to send. The extension checks the current wallet permission and notification settings before payment. After setup, Noah can be closed.
+
+On the first share after upgrading a wallet in private storage, open Noah once and let it finish setup. Resume the wallet if suspended. Noah keeps the latest validated invoice for up to ten minutes or until the invoice expires, whichever comes first. It waits for an unlocked wallet and an empty Send draft. Sharing never authorizes payment.
+
+A background wake can service the old wallet. The first foreground setup checks registration and any required backup before moving the closed wallet and its journals together. If a backup fails, the wallet stays usable in its original location. Let the backup complete and reopen Noah to finish setup.
+
 ## Shared text and images (Android)
 - **What:** Noah appears in Android's share sheet for plain text and images (`ACTION_SEND`, `text/plain` and `image/*`), so another app can share a payment request with it, such as a wallet sharing `lightning:<invoice>`, an invoice selected in a note or chat, or a screenshot or photo of a payment QR code. `PaymentActivity` registers it, so the request opens in the payment sheet over the app that shared it (below).
 - **The request in the text** (`PaymentLinks.shared`): the first `bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:` link anywhere in it, unwrapped as a link is; else its first word that is a payment request on any network (BOLT11 invoice, BOLT12 offer, bech32 LNURL, Lightning address, Ark or Bitcoin address). Quotes and sentence punctuation around a word are dropped, and brackets too when they wrap it or have no partner in it, so a URI's own `(…)` stays. A BOLT12 offer split across lines (BOLT 12's `+` continuation) stays whole; nothing else joins across `+`. "Another network" includes testnet, which no Noah variant uses. Only the first 20,000 characters and 200 words are read, and a word the limit cuts is dropped, as its prefix could be another request.

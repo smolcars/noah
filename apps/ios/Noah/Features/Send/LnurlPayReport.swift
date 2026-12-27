@@ -137,8 +137,7 @@ actor LnurlPayReports {
 
 extension LnurlPayReports.Dependencies {
     static func live(location: WalletDataLocation) -> Self {
-        let file = location.directory.appending(path: "noah-lnurl-pay-reports.json")
-        return Self(
+        Self(
             post: { url, body in
                 var request = URLRequest(url: url, timeoutInterval: 20)
                 request.httpMethod = #"POST"#
@@ -157,10 +156,12 @@ extension LnurlPayReports.Dependencies {
                 return answer
             },
             read: {
+                let file = location.directory.appending(path: "noah-lnurl-pay-reports.json")
                 guard FileManager.default.fileExists(atPath: file.path) else { return [] }
                 return try JSONDecoder().decode([LnurlPayReports.Pending].self, from: Data(contentsOf: file))
             },
             write: { pending in
+                let file = location.directory.appending(path: "noah-lnurl-pay-reports.json")
                 guard !pending.isEmpty else {
                     if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
                     return

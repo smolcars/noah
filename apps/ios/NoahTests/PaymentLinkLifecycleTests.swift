@@ -114,6 +114,28 @@ struct PaymentLinkLifecycleTests {
         return controller.presentedViewController != nil || controller.children.contains { covered($0) }
     }
 
+    @Test func backgroundSceneDefersWalletSetupUntilFirstActivation() async throws {
+        var launches = 0
+        let app = AppModel(readLaunchState: { launches += 1; return .invalidSeed })
+        func root(_ phase: ScenePhase) -> some View {
+            RootView().environment(app).environment(\.scenePhase, phase)
+        }
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        let host = UIHostingController(rootView: root(.background))
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil; app.appBecameInactive() }
+
+        try await settle()
+        #expect(launches == 0 && app.phase == .launching)
+        host.rootView = root(.inactive)
+        try await settle()
+        #expect(launches == 0)
+        host.rootView = root(.active)
+        try await SendPaymentTests.waitUntil { app.phase == .blocked(.invalidSeed) }
+        #expect(launches == 1)
+    }
+
     @Test func notificationsDeniedLateDropTheLinkBeforeSendStartsOnIt() async throws {
         let late = LateStatus()
         let launched = try await walletApp(device(late)), app = launched.app, root = launched.root, finishing = launched.finishing

@@ -105,7 +105,7 @@ struct BackupCoordinatorTests {
         let hash = String(repeating: "e", count: 64)
         world.snapshot(hash)
         var dependencies = world.dependencies(clock: ManualClock())
-        dependencies.awaitingMigration = true
+        dependencies.awaitingMigration = { true }
         dependencies.now = { 100_000_000 }
         var previous = PersistedBackupState()
         if restored {

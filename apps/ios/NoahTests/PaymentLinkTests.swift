@@ -199,6 +199,24 @@ struct PaymentLinkTests {
         #expect(route.take(.open) == nil)
     }
 
+    @Test func savedShareWaitsForAnEmptySendDraft() {
+        let route = PaymentLinkRoute()
+        let model = send()
+        route.receive(.init(recipient: "alice@example.com", sats: nil), gate: .hold)
+        #expect(!route.canResumeShare(in: model))
+        _ = route.take(.open)
+        model.destination = "alice@example.com"
+        #expect(!route.canResumeShare(in: model))
+        model.reset()
+        model.showReview = true
+        #expect(!route.canResumeShare(in: model))
+        model.showReview = false
+        route.approvalOpen = true
+        #expect(!route.canResumeShare(in: model))
+        route.approvalOpen = false
+        #expect(route.canResumeShare(in: model))
+    }
+
     @Test func aPaymentInFlightBlocksALinkWithItsOwnMessage() async throws {
         let backend = SendPaymentTests.Backend()
         let controller = SendPaymentTests().make(backend, SendPaymentTests.Storage())

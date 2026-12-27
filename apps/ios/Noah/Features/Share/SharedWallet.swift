@@ -1,18 +1,30 @@
 import Darwin
 import Foundation
+import Synchronization
+import UserNotifications
 
 /// A single datadir, including its journals, for both processes. Never copy or merge wallets.
 enum SharedWallet {
     static let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: AppVariant.current.appGroup)
 
     #if !NOAH_SHARE
-        /// Resolve once, before any component opens the default wallet. An interrupted legacy restore
-        /// or deletion must finish in Documents first. A failed rename leaves the old location intact.
-        static let root: URL? = {
-            let selected = migrate(variant: .current, documents: .documentsDirectory, group: container, settings: .shared)
+        /// A push can be the first launch after an update. Leave legacy data in Documents
+        /// until foreground setup so a first share can still offer to continue in Noah.
+        static var root: URL? { selectedRoot.withLock { $0 } }
+        private static let selectedRoot = Mutex<URL?>({
+            let selected = resolve(variant: .current, documents: .documentsDirectory, group: container)
             if let container, selected != container { _ = try? WalletHandoff(root: container).reclaim() }
             return selected
-        }()
+        }())
+
+        static func finishMigration() throws {
+            guard let container, root == URL.documentsDirectory else { return }
+            try WalletHandoff(root: container).reclaim {
+                selectedRoot.withLock { root in
+                    root = resolve(variant: .current, documents: .documentsDirectory, group: container, migrateUsing: .shared)
+                }
+            }
+        }
 
         /// A finished restore can leave an empty workspace. A nonempty one still belongs
         /// to recovery, including any orphaned previous wallet or pending settings.
@@ -24,9 +36,7 @@ enum SharedWallet {
             return (try? files.contentsOfDirectory(atPath: restore).isEmpty) != true
         }
 
-        /// The root is fixed for the process. When a backup is due, open in Documents
-        /// and let the coordinator catch up there. Only a subsequent launch may move it.
-        private static func backupAllowsMove(_ settings: SettingsStorage) -> Bool {
+        static func backupAllowsMove(_ settings: SettingsStorage) -> Bool {
             // Resetting a registration temporarily writes both flags as false.
             guard (try? settings.requireHealthy()) != nil,
                   let server = settings.persistedState(PersistedServerState.self, key: PersistedServerState.key),
@@ -38,7 +48,7 @@ enum SharedWallet {
         }
 
         /// nil indicates uncertain ownership. Never select one by age or create a replacement.
-        static func migrate(variant: AppVariant, documents: URL, group: URL?, settings: SettingsStorage) -> URL? {
+        static func resolve(variant: AppVariant, documents: URL, group: URL?, migrateUsing settings: SettingsStorage? = nil) -> URL? {
             // An unavailable group may already hold the only database. Never authorize a
             // replacement or a seed deletion on the strength of an empty Documents folder.
             guard let group else { return nil }
@@ -48,7 +58,7 @@ enum SharedWallet {
             let recovering = needsRecovery(legacy)
             guard recovering || files.fileExists(atPath: legacy.directory.path) else { return group }
             guard !files.fileExists(atPath: shared.directory.path), !needsRecovery(shared) else { return nil }
-            guard !recovering, legacy.databaseExists, !legacy.hasMultipleDatabases, backupAllowsMove(settings) else { return documents }
+            guard let settings, !recovering, legacy.databaseExists, !legacy.hasMultipleDatabases, backupAllowsMove(settings) else { return documents }
             guard renamex_np(legacy.directory.path, shared.directory.path, UInt32(RENAME_EXCL)) == 0 else {
                 return files.fileExists(atPath: shared.directory.path) ? nil : documents
             }
@@ -59,8 +69,8 @@ enum SharedWallet {
     #endif
 }
 
-/// The app owns the wallet unless it explicitly releases a closed session. The extension
-/// holds the file lock only while it has the wallet open, never while waiting for a tap.
+/// The extension must hold the lock and revalidate the same permit for both review
+/// and submission. A live app can stage a permit without giving up ownership.
 struct WalletHandoff: Sendable {
     struct Permit: Codable, Equatable, Sendable {
         let id: UUID
@@ -82,25 +92,94 @@ struct WalletHandoff: Sendable {
 
     func read() throws -> Permit { try JSONDecoder().decode(Permit.self, from: Data(contentsOf: file)) }
 
+    // A permit can outlive a change in Settings. Match the app's physical-device notification gate.
+    static func notificationsAllowed() async -> Bool {
+        #if targetEnvironment(simulator)
+            true
+        #else
+            await UNUserNotificationCenter.current().notificationSettings().authorizationStatus != .denied
+        #endif
+    }
+
     #if !NOAH_SHARE
+        // Keep the descriptor until a clean close or process exit. The kernel releases
+        // it even if iOS kills Noah before its background task can run.
+        private struct Ownership {
+            var handles: [URL: FileHandle] = [:]
+            var journalChecks: Set<URL> = []
+        }
+        private static let ownership = Mutex(Ownership())
+
+        /// Policy changes can revoke a released permit before the session reopens.
+        /// Keep the obligation to read the extension's final send journal until open.
+        func takeJournalCheck() -> Bool {
+            Self.ownership.withLock { $0.journalChecks.remove(root) != nil }
+        }
+
+        func prepareForExit(_ permit: Permit) throws {
+            try Self.ownership.withLock { owner in
+                // Keep ownership even if a metadata write fails after the atomic rename.
+                if owner.handles[root] == nil { owner.handles[root] = try lock() }
+                try write(permit)
+            }
+        }
+
+        /// Expiry, interrupted closes and ineligible wallets must fail closed.
+        func cancelPreparation() {
+            Self.ownership.withLock { owner in
+                guard let handle = owner.handles[root] else { return }
+                guard unlink(file.path) == 0 || errno == ENOENT else { return }
+                owner.handles[root] = nil
+                try? handle.close()
+            }
+        }
+
+        func withOwnership(_ operation: () throws -> Void) throws {
+            try Self.ownership.withLock { owner in
+                let handle = try owner.handles[root] == nil ? lock() : nil
+                defer { try? handle?.close() }
+                try operation()
+            }
+        }
+
         func publish(_ permit: Permit) throws {
-            let handle = try lock()
-            defer { try? handle.close() }
+            try Self.ownership.withLock { owner in
+                let handle = try owner.handles[root] ?? lock()
+                try write(permit)
+                owner.handles[root] = nil
+                try? handle.close()
+            }
+        }
+
+        private func write(_ permit: Permit) throws {
+            // A close or a background borrower can finish after a settings change.
+            if root == SharedWallet.container {
+                let wallet = SettingsStorage.shared.persistedState(PersistedWalletState.self, key: PersistedWalletState.key)
+                guard wallet?.isWalletSuspended != true, wallet?.isInitialized != false,
+                      wallet?.isBiometricsEnabled != true || permit.authenticate,
+                      !EsploraSettings(storage: .shared).mayUseCustom(for: .current) else { throw WalletSession.OpenError.busy }
+            }
             try JSONEncoder().encode(permit).write(to: file, options: [.atomic, .completeFileProtection])
             var item = file
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
-            try item.setResourceValues(values)
+            do { try item.setResourceValues(values) }
+            catch { _ = unlink(file.path); throw error }
         }
 
         /// Unlink even if a protected file isn't readable. The extension checks the permit under
         /// this same lock, so a review cannot outlive a return to Noah or a wallet replacement.
-        func reclaim() throws -> Bool {
-            let handle = try lock()
-            defer { try? handle.close() }
-            if unlink(file.path) == 0 { return true }
-            guard errno == ENOENT else { throw WalletSession.OpenError.busy }
-            return false
+        @discardableResult func reclaim(whileHeld operation: () throws -> Void = {}) throws -> Bool {
+            try Self.ownership.withLock { owner in
+                let handle = try owner.handles[root] ?? lock()
+                let removed = unlink(file.path) == 0
+                guard removed || errno == ENOENT else { throw WalletSession.OpenError.busy }
+                if removed, owner.handles[root] == nil { owner.journalChecks.insert(root) }
+                owner.handles[root] = nil
+                defer { try? handle.close() }
+                try operation()
+                return removed
+            }
         }
     #endif
 }

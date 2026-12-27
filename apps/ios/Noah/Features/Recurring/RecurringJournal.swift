@@ -134,7 +134,15 @@ struct RecurringJournal {
     }
     private struct Header: Decodable { var version: Int }
     private struct Version1: Decodable { var attempts: [String: Entry]; var consumed: [Watermark] }
-    var file: URL
+    private let resolve: @Sendable () -> URL
+    var file: URL { resolve() }
+    init(file: URL, persist: @escaping @Sendable (Data, URL) throws -> Void = { try RecurringStore.durableWrite($0, to: $1) }) {
+        resolve = { file }
+        self.persist = persist
+    }
+    init(location: WalletDataLocation) {
+        resolve = { location.directory.appending(path: "noah-recurring-journal.json") }
+    }
     var persist: @Sendable (Data, URL) throws -> Void = { try RecurringStore.durableWrite($0, to: $1) }
     private func state() throws -> State {
         guard !FileManager.default.fileExists(atPath: quarantineFile.path) else { throw RecurringError.message(Self.invalidMessage) }

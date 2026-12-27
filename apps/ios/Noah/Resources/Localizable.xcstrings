@@ -9589,6 +9589,42 @@
         }
       }
     },
+    "Continue in Noah": {
+      "comment": "GT gt_cfd8b5a39fc210fc; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue in Noah"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar en Noah"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noahで続ける"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah에서 계속하기"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortsätt i Noah"
+          }
+        }
+      }
+    },
     "Continue without estimate": {
       "comment": "GT gt_065277fcb38b2217; arguments: none",
       "extractionState": "manual",
@@ -33345,6 +33381,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Lightning links in Noah"
+          }
+        }
+      }
+    },
+    "Open Noah and resume your wallet if needed. Review within 10 minutes and before the invoice expires. No payment has been sent.": {
+      "comment": "GT gt_57ab1984b9e8105a; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Noah and resume your wallet if needed. Review within 10 minutes and before the invoice expires. No payment has been sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Noah y reactiva tu cartera si es necesario. Revisa la factura en los próximos 10 minutos y antes de que caduque. No se ha enviado ningún pago."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noahを開き、必要に応じてウォレットを再開してください。10分以内かつ請求書の有効期限が切れる前に内容を確認してください。まだ支払いは行われていません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah를 열고 필요한 경우 지갑을 다시 활성화하세요. 10분 이내에 인보이스가 만료되기 전에 확인하세요. 아직 결제되지 않았습니다."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öppna Noah och återaktivera din plånbok om det behövs. Granska fakturan inom 10 minuter och innan den löper ut. Ingen betalning har skickats."
           }
         }
       }

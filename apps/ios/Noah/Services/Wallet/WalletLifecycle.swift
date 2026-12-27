@@ -234,6 +234,9 @@ struct WalletLifecycle: Sendable {
         try RestoreTransaction.fullSync(location.directory.deletingLastPathComponent())
         RecurringAutomationAuthority.deleted(directory: location.directory)
         try dependencies.seed.deleteWalletSeed()
+        if dependencies.session === WalletSession.shared, let root = SharedWallet.container {
+            try PendingSharedInvoice(root: root).discard()
+        }
         dependencies.authToken.remove()
         try dependencies.settings.removeAllDurably()
         if let appGroup = dependencies.appGroup { WidgetDataWriter.clear(appGroup: appGroup) }
@@ -249,8 +252,12 @@ struct WalletLifecycle: Sendable {
         let settings = dependencies.settings
         var wallet = settings.persistedState(PersistedWalletState.self, key: PersistedWalletState.key) ?? .init()
         wallet.isWalletSuspended = suspended
-        do { try settings.setPersistedState(wallet, key: PersistedWalletState.key, version: PersistedWalletState.version) }
-        catch { try? authority()?.stop(); throw error }
+        func persist() throws { try settings.setPersistedState(wallet, key: PersistedWalletState.key, version: PersistedWalletState.version) }
+        do {
+            if suspended, dependencies.session === WalletSession.shared, let root = SharedWallet.container, root == SharedWallet.root {
+                try WalletHandoff(root: root).reclaim(whileHeld: persist)
+            } else { try persist() }
+        } catch { try? authority()?.stop(); throw error }
     }
 }
 

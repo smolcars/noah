@@ -26,6 +26,27 @@ import Testing
         }
         func cleanup() { try? FileManager.default.removeItem(at: directory) }
     }
+    @Test func backgroundStoreFollowsWalletMoveWithoutBootstrappingPolicyAgain() throws {
+        let w = try World(); defer { w.cleanup() }
+        let legacy = w.directory.appending(path: "legacy", directoryHint: .isDirectory)
+        let group = w.directory.appending(path: "group", directoryHint: .isDirectory)
+        let files = FileManager.default
+        try files.createDirectory(at: legacy, withIntermediateDirectories: false)
+        let store = w.store(protected: false)
+        let binding = w.binding
+        store.protectPolicies(resolve: {
+            (FileManager.default.fileExists(atPath: legacy.path) ? legacy : group).appending(path: "journal.json.policies")
+        }, binding: { binding })
+        #expect(try store.load().schedules[w.policy.id]?.status == "active")
+        let generation = try #require(try store.automationGeneration())
+        try files.moveItem(at: legacy, to: group)
+        #expect(try store.automationGeneration() == generation)
+        #expect(try store.load().schedules[w.policy.id]?.status == "active")
+        try RecurringAutomationAuthority(directory: group).suspension(true)
+        #expect(try store.load().schedules[w.policy.id]?.stopReason == .automationStopped)
+        #expect(!files.fileExists(atPath: legacy.path))
+    }
+
     @Test func bootstrapIsDurableOnceAndRetainsRNEnvelope() throws {
         let w = try World(); defer { w.cleanup() }
         let original = w.settings.string(forKey: RecurringStore.key)

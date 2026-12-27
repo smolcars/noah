@@ -80,3 +80,88 @@ struct SharedInvoice: Sendable {
         return text
     }
 }
+
+/// The extension cannot open a pre-upgrade wallet in the app's private Documents.
+/// Keep just the validated invoice until the user opens Noah, never a payment approval.
+struct PendingSharedInvoice {
+    let root: URL
+    private var file: URL { root.appending(path: ".noah-share-invoice") }
+    private struct Request: Codable {
+        let invoice: String
+        let created: Date
+    }
+
+    func save(_ invoice: SharedInvoice, now: Date = Date()) throws {
+        let handle = try WalletHandoff(root: root).lock()
+        defer { try? handle.close() }
+        #if NOAH_SHARE
+            // Wallet deletion clears both the seed and any saved invoice. Don't recreate it after deletion.
+            guard KeychainPassword.mnemonic(for: .current).exists else { throw SharedInvoice.Failure.unavailable }
+        #endif
+        let location = WalletDataLocation(variant: .current, documentsDirectory: root)
+        guard !FileManager.default.fileExists(atPath: location.directory.path), !location.restorePending,
+              !FileManager.default.fileExists(atPath: location.deletionMarker.path),
+              !FileManager.default.fileExists(atPath: location.deletionDirectory.path) else { throw SharedInvoice.Failure.unavailable }
+        guard invoice.expires > now else { throw SharedInvoice.Failure.expired }
+        let request = Request(invoice: invoice.payment.destination, created: now)
+        try JSONEncoder().encode(request).write(to: file, options: [.atomic, .completeFileProtection])
+        do {
+            var item = file
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try item.setResourceValues(values)
+        } catch {
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
+    }
+
+    #if !NOAH_SHARE
+        struct Saved {
+            let invoice: SharedInvoice
+            let data: Data
+        }
+
+        /// A share can still hold the file lock as Noah becomes active. Retry only contention.
+        @MainActor func load(network: String = AppVariant.current.rawValue, now: Date? = nil,
+                             while canResume: () -> Bool = { true }) async -> Saved? {
+            for attempt in 0...5 {
+                guard !Task.isCancelled, canResume() else { return nil }
+                do { return try read(network: network, now: now ?? Date()) }
+                catch WalletSession.OpenError.busy where attempt < 5 {
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return nil }
+                } catch { return nil }
+            }
+            return nil
+        }
+
+        private func read(network: String, now: Date) throws -> Saved? {
+            var result: Saved?
+            try WalletHandoff(root: root).withOwnership {
+                let data = try Data(contentsOf: file)
+                guard let request = try? JSONDecoder().decode(Request.self, from: data),
+                      (0..<600).contains(now.timeIntervalSince(request.created)),
+                      let invoice = try? SharedInvoice(request.invoice, network: network, now: now) else {
+                    try FileManager.default.removeItem(at: file)
+                    return
+                }
+                result = Saved(invoice: invoice, data: data)
+            }
+            return result
+        }
+
+        /// Send can finish importing after a newer share replaced the request.
+        func acknowledge(_ saved: Saved) {
+            try? WalletHandoff(root: root).withOwnership {
+                guard try Data(contentsOf: file) == saved.data else { return }
+                try FileManager.default.removeItem(at: file)
+            }
+        }
+
+        func discard() throws {
+            try WalletHandoff(root: root).withOwnership {
+                if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+            }
+        }
+    #endif
+}

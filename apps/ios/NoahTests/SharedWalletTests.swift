@@ -22,7 +22,21 @@ struct SharedWalletTests {
         try settings.setPersistedState(server, key: PersistedServerState.key, version: PersistedServerState.version)
     }
 
-    private func migrate() -> URL? { SharedWallet.migrate(variant: .regtest, documents: documents, group: group, settings: settings) }
+    private func migrate() -> URL? { SharedWallet.resolve(variant: .regtest, documents: documents, group: group, migrateUsing: settings) }
+
+    @Test func backgroundWakeBeforeFirstShareLeavesAnEligibleWalletInDocuments() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: legacy.directory, withIntermediateDirectories: true)
+        try Data([1]).write(to: legacy.database)
+
+        #expect(SharedWallet.resolve(variant: .regtest, documents: documents, group: group) == documents)
+        #expect(legacy.databaseExists)
+        #expect(!FileManager.default.fileExists(atPath: shared.directory.path))
+        #expect(migrate() == group)
+        #expect(try Data(contentsOf: shared.database) == Data([1]))
+        #expect(SharedWallet.resolve(variant: .regtest, documents: documents, group: group) == group)
+    }
 
     @Test func waitsForRecentSettledBackupBeforeMovingEnabledWallet() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -98,7 +112,7 @@ struct SharedWalletTests {
 
     @Test func missingAppGroupCannotAuthorizeAnotherWallet() {
         defer { try? FileManager.default.removeItem(at: folder) }
-        let root = SharedWallet.migrate(variant: .regtest, documents: documents, group: nil, settings: settings)
+        let root = SharedWallet.resolve(variant: .regtest, documents: documents, group: nil, migrateUsing: settings)
         #expect(root == nil)
         let location = WalletDataLocation(variant: .regtest, documentsDirectory: documents, storageConflict: root == nil)
         let inspection = LaunchState.inspect(sources: [.notFound], walletDatabaseExists: location.hasAnyData,
@@ -116,6 +130,67 @@ struct SharedWalletTests {
         #expect(migrate() == nil)
         #expect(try Data(contentsOf: legacy.database) == Data([1]))
         #expect(try Data(contentsOf: shared.database) == Data([2]))
+    }
+
+    @Test(arguments: [true, false])
+    func exitPermitStaysExclusiveUntilClosedAndCanBeRevokedBeforeExit(trailingSlash: Bool) throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let group = URL(filePath: group.path, directoryHint: trailingSlash ? .isDirectory : .notDirectory)
+        let shared = WalletDataLocation(variant: .regtest, documentsDirectory: group)
+        try FileManager.default.createDirectory(at: shared.directory, withIntermediateDirectories: true)
+        let app = WalletHandoff(root: group)
+        let share = WalletHandoff(root: group)
+        let prepared = WalletHandoff.Permit(id: UUID(), authenticate: false, language: "en", unit: .bip177)
+        try app.prepareForExit(prepared)
+        defer { app.cancelPreparation() }
+        #expect(try share.read() == prepared)
+        #expect(throws: WalletSession.OpenError.self) { try share.lock() }
+        try shared.requestShareBackup()
+        let request = try #require(shared.pendingShareBackup)
+        shared.acknowledgeShareBackup(request)
+        #expect(shared.pendingShareBackup == nil)
+        #expect(throws: WalletSession.OpenError.self) { try share.lock() }
+
+        #expect(try app.reclaim())
+        #expect(throws: (any Error).self) { try share.read() }
+        try app.prepareForExit(prepared)
+        app.cancelPreparation()
+        #expect(throws: (any Error).self) { try share.read() }
+
+        try app.prepareForExit(prepared)
+        let released = WalletHandoff.Permit(id: UUID(), authenticate: true, language: "en", unit: .bip177)
+        try app.publish(released)
+        app.cancelPreparation()
+        let lock = try share.lock()
+        defer { try? lock.close() }
+        #expect(try share.read() == released)
+    }
+
+    @Test func endpointCommitRevokesAPermitStagedDuringReopen() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
+        let handoff = WalletHandoff(root: group)
+        try handoff.prepareForExit(.init(id: UUID(), authenticate: false, language: "en", unit: .bip177))
+        defer { handoff.cancelPreparation() }
+        try handoff.reclaim {
+            #expect(throws: WalletSession.OpenError.self) { try handoff.lock() }
+            #expect(throws: (any Error).self) { try handoff.read() }
+        }
+        let handle = try handoff.lock()
+        defer { try? handle.close() }
+        #expect(throws: (any Error).self) { try handoff.read() }
+    }
+
+    @Test func changingPolicyCannotConsumeTheSessionsJournalCheck() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
+        let host = WalletHandoff(root: group)
+        let session = WalletHandoff(root: group)
+        try host.publish(.init(id: UUID(), authenticate: false, language: "en", unit: .bip177))
+        #expect(throws: CocoaError.self) { try host.reclaim { throw CocoaError(.fileWriteUnknown) } }
+        #expect(try !session.reclaim())
+        #expect(session.takeJournalCheck())
+        #expect(!session.takeJournalCheck())
     }
 
     @Test func ownershipIsExclusiveAndOldApprovalsAreRevoked() throws {

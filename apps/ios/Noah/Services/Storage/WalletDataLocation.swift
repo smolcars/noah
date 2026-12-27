@@ -3,22 +3,25 @@ import Security
 
 /// The original datadir name is also the archive and restore identifier.
 struct WalletDataLocation: Sendable {
-    let directory: URL
-    let storageConflict: Bool
+    private let variant: AppVariant
+    private let root: @Sendable () -> URL?
+    var storageConflict: Bool { root() == nil }
+    var directory: URL {
+        (root() ?? .documentsDirectory).appending(path: "noah-data-\(variant.rawValue)", directoryHint: .isDirectory)
+    }
 
     init(variant: AppVariant) {
+        self.variant = variant
         #if NOAH_SHARE
-        let root = SharedWallet.container
+        root = { SharedWallet.container }
         #else
-        let root = variant == .current ? SharedWallet.root : URL.documentsDirectory
+        root = { variant == .current ? SharedWallet.root : URL.documentsDirectory }
         #endif
-        self.init(variant: variant, documentsDirectory: root ?? .documentsDirectory, storageConflict: root == nil)
     }
 
     init(variant: AppVariant, documentsDirectory: URL, storageConflict: Bool = false) {
-        self.storageConflict = storageConflict
-        directory = documentsDirectory.appending(
-            path: "noah-data-\(variant.rawValue)", directoryHint: .isDirectory)
+        self.variant = variant
+        root = { storageConflict ? nil : documentsDirectory }
     }
 
     var deletionMarker: URL {
@@ -49,10 +52,12 @@ struct WalletDataLocation: Sendable {
     /// A previous upload can finish after the next handoff. Compare and unlink under
     /// the extension's lock so that an older snapshot never consumes a newer request.
     func acknowledgeShareBackup(_ request: Data) {
-        guard let lock = try? WalletHandoff(root: directory.deletingLastPathComponent()).lock() else { return }
-        defer { try? lock.close() }
-        guard pendingShareBackup == request else { return }
-        try? FileManager.default.removeItem(at: shareBackupFile)
+        // Rebuilding this URL from the datadir can change the trailing slash and miss the held lock.
+        guard let root = root() else { return }
+        try? WalletHandoff(root: root).withOwnership {
+            guard self.root() == root, pendingShareBackup == request else { return }
+            try FileManager.default.removeItem(at: shareBackupFile)
+        }
     }
 
     /// Lives outside the removed datadir, so ownership survives every deletion boundary.

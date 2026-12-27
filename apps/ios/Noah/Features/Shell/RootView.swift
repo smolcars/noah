@@ -45,7 +45,7 @@ struct RootView: View {
             Task { await model.walletConfigurationChanged() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
-            Task { await model.retrySecureStorage() }
+            if scenePhase == .active { Task { await model.retrySecureStorage() } }
         }
         .safeAreaInset(edge: .bottom) {
             if model.phase == .blocked(.secureStorageUnavailable) {
@@ -63,12 +63,16 @@ struct RootView: View {
         .environment(\.locale, Locale(identifier: model.localeIdentifier))
         .background(WalletLockOverlay(lock: lock, visible: model.showsWallet && lock.policy.locked,
                                       protectOnBackground: model.showsWallet && lock.policy.enabled))
-        .task { await model.start() }
         // Face ID as soon as the wallet shows, not after launch's server setup and the first sync pass.
         .onChange(of: model.showsWallet) { _, shown in
             if shown && lock.policy.locked && scenePhase == .active { Task { await lock.unlock() } }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: lock.policy) { Task { await model.prepareShareAfterExit() } }
+        .onChange(of: model.activeReceive?.hasActiveRequest == true) { Task { await model.prepareShareAfterExit() } }
+        .onChange(of: scenePhase, initial: true) { previous, phase in
+            // A background wake can mount the root view. Leave the legacy wallet in place until the user opens Noah.
+            if phase == .active { Task { await model.start() } }
+            guard previous != phase else { return }
             if phase != .active { model.appBecameInactive() }
             if phase == .background { lock.background(); model.appEnteredBackground() }
             if phase == .active {
@@ -158,6 +162,7 @@ struct WalletTabs: View {
     @State private var scanBlocked = false
     /// The blocked request was an OS link, not a scan.
     @State private var linkBlocked = false
+    @State private var openingRequest = false
     @State private var selection: Tab
     @State private var settingsRoute = SettingsRoute.shared
     @State private var paymentTap = PaymentTapRoute.shared
@@ -214,13 +219,19 @@ struct WalletTabs: View {
         .allowsHitTesting(!app.showsLaunchPreview)
         .onboardingWindow($window)
         .onChange(of: pendingRepeatPayment) { _, _ in consumeRepeatPayment() }
-        .onChange(of: send.controller.locked) { _, _ in consumeRepeatPayment() }
+        .onChange(of: send.controller.locked) { _, _ in
+            consumeRepeatPayment()
+            Task { await app.prepareShareAfterExit() }
+        }
         .onChange(of: send.busy) { _, _ in consumeRepeatPayment() }
         .alert("Payment in progress", isPresented: $scanBlocked) {
             Button("OK", role: .cancel) {}
         } message: { Text(Self.blockedMessage(link: linkBlocked)) }
         .onChange(of: app.paymentLink.pending != nil && app.paymentLinkGate == .open, initial: true) { _, ready in
             if ready, let request = app.paymentLink.takeRequest(.open) { open(request.link, link: true, sats: request.sats) }
+        }
+        .onChange(of: canResumeSharedInvoice, initial: true) { _, ready in
+            if ready { Task { await resumeSharedInvoice() } }
         }
         .onChange(of: app.widgetRoute.pending != nil && app.paymentLinkGate == .open, initial: true) { _, ready in
             if ready, let destination = app.widgetRoute.take(.open) { open(destination) }
@@ -262,9 +273,27 @@ struct WalletTabs: View {
 
     private func scanned(_ value: String) { open(value, link: false) }
 
+    // A saved request can wait for an unlock, a resumed wallet or another payment to finish.
+    private var canResumeSharedInvoice: Bool {
+        scenePhase == .active && app.paymentLinkGate == .open && !openingRequest && pendingRepeatPayment == nil
+            && app.paymentLink.canResumeShare(in: send)
+    }
+
+    private func resumeSharedInvoice() async {
+        // This task can outlive the active scene phase captured by the view while it waits for the lock.
+        func ready() -> Bool { ForegroundExecution.isActive && canResumeSharedInvoice }
+        guard let root = SharedWallet.container else { return }
+        let pending = PendingSharedInvoice(root: root)
+        guard let saved = await pending.load(while: ready), ready() else { return }
+        selection = .send
+        if await PaymentLinkRoute.apply(saved.invoice.payment.destination, to: send) { pending.acknowledge(saved) }
+    }
+
     private func open(_ value: String, link: Bool, sats: UInt64? = nil) {
         selection = .send
+        openingRequest = true
         Task {
+            defer { openingRequest = false }
             let applied = link ? await PaymentLinkRoute.apply(value, to: send, sats: sats) : await QRScanRoute.apply(value, to: send)
             if !applied { linkBlocked = link; scanBlocked = true }
         }
