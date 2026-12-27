@@ -155,6 +155,30 @@ struct SharedInvoiceTests {
         #expect(throws: SendFailure.payerDataUnsupported) { try SharedPaymentDraft(request, available: 2000, route: route) }
     }
 
+    @MainActor @Test func lnurlInvoiceOutlivesReviewButNotExpiryOrEdits() async throws {
+        let invoice = try SendLnurlSafetyTests().invoice()
+        let endpoint = SendLnurlSafetyTests.Endpoint(invoice)
+        let fetch: SendRecipientService.Fetch = { try await endpoint.fetch($0) }
+        let request = try SharedPaymentRequest("merchant@example.com")
+        let route = try await SendRecipientService.resolve(request.destination, session: WalletSession(variant: .regtest), fetch: fetch)
+        var draft = try SharedPaymentDraft(request, available: 2000, route: route)
+        let first = try await draft.payment(sats: 1000, note: "Coffee", fetch: fetch)
+        draft.previousPayment = first
+        let target = try SharedPaymentRequest(first.destination)
+        let later = Date.now.addingTimeInterval(121)
+        try #require(target.expires > later)
+        #expect(throws: SendNotSubmitted.self) {
+            try target.checkApproval(budget: RecurringSubmissionBudget(), deadline: .now - .seconds(1), now: later)
+        }
+        let renewed = try await draft.payment(sats: 1000, note: "Coffee", now: later, fetch: fetch)
+        #expect(renewed == first)
+        #expect(await endpoint.urls.count == 2) // Discovery and one invoice request.
+        _ = try await draft.payment(sats: 1000, note: "Tea", now: later, fetch: fetch)
+        await #expect(throws: SendFailure.invalid) { try await draft.payment(sats: 1200, note: "Coffee", now: later, fetch: fetch) }
+        _ = try await draft.payment(sats: 1000, note: "Coffee", now: target.expires, fetch: fetch)
+        #expect(await endpoint.urls.count == 5)
+    }
+
     @MainActor @Test func upgradeKeepsSharedLnurlOnLightningWithoutDisclosingTheProfile() async {
         let model = SendModel(controller: SendPaymentTests().make(SendPaymentTests.Backend(), SendPaymentTests.Storage()),
                               resolveRecipient: { address in

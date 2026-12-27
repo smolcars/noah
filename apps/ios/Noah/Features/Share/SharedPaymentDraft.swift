@@ -1,12 +1,12 @@
 import Foundation
 
-/// No wallet handles or approvals survive amount entry. Only the recipient's
-/// discovery response is needed to obtain the invoice when the payer taps Review.
+/// Back keeps the resolved payment on this draft, never the wallet, quote or approval deadline.
 struct SharedPaymentDraft: Sendable {
     let request: SharedPaymentRequest
     let available: UInt64
     let route: SendRecipientRoute?
     let limits: ClosedRange<UInt64>
+    var previousPayment: SendPayment?
     var fixed: UInt64? { limits.lowerBound == limits.upperBound ? limits.lowerBound : nil }
     var noteLimit: Int { route?.commentAllowed ?? 0 }
     var needsInput: Bool { fixed == nil || noteLimit > 0 }
@@ -30,10 +30,15 @@ struct SharedPaymentDraft: Sendable {
         }
     }
 
-    func payment(sats: UInt64, note: String, fetch: SendRecipientService.Fetch? = nil) async throws -> SendPayment {
+    func payment(sats: UInt64, note: String, now: Date = .now, fetch: SendRecipientService.Fetch? = nil) async throws -> SendPayment {
         guard limits.contains(sats), note.utf16.count <= noteLimit else { throw SendFailure.invalid }
         var payment = SendPayment(destination: request.destination, method: request.method, amount: sats, comment: note)
         if let route {
+            // A one-use LNURL invoice can outlive the review. Always re-quote it before another hold.
+            if let previousPayment, previousPayment.amount == sats, previousPayment.comment == note,
+               let invoice = PaymentEncoding.invoice(previousPayment.destination), invoice.expires > now {
+                return previousPayment
+            }
             let invoice = try await SendRecipientService.invoice(payment, route: route, fetch: fetch)
             if SendDestination.isLightningAddress(request.destination) {
                 payment.repeatMetadata = try SendPayment.metadata(destination: request.destination, comment: note,

@@ -95,7 +95,6 @@ final class ShareController: UIViewController {
     var unit: BitcoinAmountUnit { permit?.unit ?? .bip177 }
     var preparing = false
     var review: SharePayment?
-    private var previousReview: SharePayment?
     private var permit: WalletHandoff.Permit?
     private var preparation: Task<Void, Never>?
     var success: SharePayment.Success?
@@ -141,25 +140,18 @@ final class ShareController: UIViewController {
     }
 
     func edit() {
-        guard !sending, success == nil, problem == nil else { return }
-        previousReview = review
-        review = nil
+        guard let review, !sending, success == nil, problem == nil else { return }
+        if draft?.route != nil { draft?.previousPayment = review.payment }
+        self.review = nil
     }
 
     func prepare() {
         guard !preparing, !sending, budget.isAvailable, review == nil, let draft, let permit, let sats = UInt64(amount) else { return }
-        // Revisiting Review must not consume a one-use LNURL callback twice.
-        if let previousReview, previousReview.payment.amount == sats, previousReview.payment.comment == note,
-           previousReview.deadline > .now, previousReview.target.expires > .now {
-            review = previousReview
-            return
-        }
         preparing = true
         preparation = Task { [note] in
             defer { preparing = false }
             do {
                 review = try await SharePayment.review(draft, sats: sats, note: note, permit: permit)
-                previousReview = nil
             } catch SendFailure.insufficient where draft.fixed == nil { unaffordable = sats }
             catch let error as SharedPaymentRequest.Failure { fail(error) }
             catch let error as SendFailure { fail(error) }
