@@ -20,6 +20,29 @@ class RecurringSettlementDurabilityTest {
         return s
     }
 
+    /**
+     * The foreground minute reads the wallet itself, so the executor reads it again only after touching a payment. Every
+     * other caller always gets a read: a push or background job can be the only one in its process.
+     */
+    @Test fun aCallerThatReadsTheWalletGetsAnotherReadOnlyAfterAPayment() = runBlocking {
+        for (pass in listOf("idle", "paid", "failed", "interrupted", "settled")) {
+            val w = RecurringWorld(this)
+            try {
+                when (pass) {
+                    "idle" -> w.add(w.now + 86_400_000)
+                    "failed" -> { w.add(); w.beforeQuote = { error("offline") } }
+                    "interrupted" -> w.store.upsert(w.add().copy(inFlight = RecurringPayment.InFlight(0, w.now)))
+                    "settled" -> { paidButUnsettled(w); w.controller.acknowledge() }
+                    else -> w.add()
+                }
+                val touched = if (pass == "idle") 0 else 1
+                w.executor.execute(refreshesWhenIdle = false); assertEquals(pass, touched, w.refreshes)
+                w.executor.execute(refreshesWhenIdle = false); assertEquals("$pass, nothing left to do", touched, w.refreshes)
+                w.executor.execute(); assertEquals(pass, touched + 1, w.refreshes)
+            } finally { w.policyDirectory.parentFile!!.deleteRecursively() }
+        }
+    }
+
     private fun restartedExecutor(w: RecurringWorld, c: SendController) =
         RecurringExecutor(RecurringExecutor.Dependencies(w.store, w.journal, c, ensureOpen = {}, binding = { w.binding }, allowed = {},
             quote = { error("Recovery must not quote or pay") }, automationGeneration = { null }, now = { w.now }, zone = { w.zone }), w.scope)

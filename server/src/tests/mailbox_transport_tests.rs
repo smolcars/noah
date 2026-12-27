@@ -6,7 +6,7 @@ use std::{
     convert::Infallible,
     net::{Shutdown, SocketAddr},
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicUsize, Ordering},
     },
     time::Duration,
@@ -256,6 +256,7 @@ fn spawn_session(
         stream_idle_reconnect,
         cancellation_token: cancellation_token.clone(),
         lnurl_report_wait: Duration::ZERO,
+        stream_opened_at: Default::default(),
     };
     sessions.spawn(async move { transport.run_session(app_state, mailbox, session).await });
 }
@@ -332,6 +333,7 @@ async fn mailbox_sessions_share_ark_server_connections() {
     // A stream that ends is retryable. It ran on the second channel, the only
     // one with room, and that channel stays in the pool: the stream ending
     // says nothing about the connection under it.
+    let stream_opened_at = Arc::new(OnceLock::new());
     let outcome = transport
         .run_session(
             app_state.clone(),
@@ -341,11 +343,13 @@ async fn mailbox_sessions_share_ark_server_connections() {
                 stream_idle_reconnect: idle_reconnect,
                 cancellation_token: cancel.clone(),
                 lnurl_report_wait: Duration::ZERO,
+                stream_opened_at: stream_opened_at.clone(),
             },
         )
         .await
         .unwrap();
     assert!(matches!(outcome, MailboxSessionOutcome::Retryable { .. }));
+    assert!(stream_opened_at.get().is_some());
     assert_eq!(transport.open_channels(), 2);
 
     // The next session joins that channel again, on the same connection.

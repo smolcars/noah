@@ -196,11 +196,32 @@ impl RedisClient {
         Ok(self.connection().await?.exists(key.as_str()).await?)
     }
 
+    /// Deletes only keys in this server's `keyspace::NAMESPACES` so test resets never touch
+    /// unrelated keys that may exist in the same Redis logical database.
     #[cfg(test)]
-    pub async fn flush_db(&self) -> anyhow::Result<()> {
-        let _: () = cmd("FLUSHDB")
-            .query_async(&mut self.connection().await?)
-            .await?;
+    pub async fn clear_server_keys(&self) -> anyhow::Result<()> {
+        let mut conn = self.connection().await?;
+        for prefix in super::keyspace::TEST_NAMESPACES {
+            let pattern = format!("{prefix}*");
+            let mut cursor: u64 = 0;
+            loop {
+                let (next_cursor, keys): (u64, Vec<String>) = cmd("SCAN")
+                    .arg(cursor)
+                    .arg("MATCH")
+                    .arg(&pattern)
+                    .arg("COUNT")
+                    .arg(256)
+                    .query_async(&mut conn)
+                    .await?;
+                if !keys.is_empty() {
+                    let _: usize = cmd("DEL").arg(&keys).query_async(&mut conn).await?;
+                }
+                cursor = next_cursor;
+                if cursor == 0 {
+                    break;
+                }
+            }
+        }
         Ok(())
     }
 

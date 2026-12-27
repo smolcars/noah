@@ -578,7 +578,7 @@ extension HomeView {
     }
 
     private func retryHistory() {
-        Task { await history.refresh(currency: model.preferredCurrency) }
+        Task { await history.refresh() }
     }
 
     // shortcut: SwiftUI cancels Home's refresh task as the pull is released (also on master), before its sync starts, so each `.refreshable` runs this unstructured; upgrade once we know what cancels it.
@@ -586,7 +586,7 @@ extension HomeView {
         guard !model.isWalletSuspended else { return }
         await model.sync()
         guard !model.isWalletSuspended else { return }
-        await history.refresh(currency: model.preferredCurrency)
+        await history.refresh()
         await home.refresh(currency: model.preferredCurrency)
     }
 
@@ -696,7 +696,7 @@ extension HomeView {
                 let finished = model.catchUp.finished
                 var delay = 3.0
                 while historyCatchUp != finished && !Task.isCancelled {
-                    await history.refresh(currency: model.preferredCurrency)
+                    await history.refresh()
                     if history.error == nil && !Task.isCancelled { historyCatchUp = finished; return }
                     do { try await Task.sleep(for: .seconds(delay)) } catch { return }
                     delay = min(delay * 2, 30)

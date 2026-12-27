@@ -40,7 +40,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -59,6 +61,7 @@ import com.noahwallet.formatting.BitcoinAmountUnit
 import com.noahwallet.history.HistoryFilter
 import com.noahwallet.history.HistoryTransaction
 import com.noahwallet.history.RepeatPayment
+import com.noahwallet.localization.L10n
 import com.noahwallet.localization.tr
 import com.noahwallet.ui.design.NoahTokens
 import com.noahwallet.ui.home.*
@@ -109,6 +112,8 @@ data class ActivityUi(
     val currency: String = "USD",
     /** Today's quote: the value of today's and pending payments. */
     val price: Double? = null,
+    /** By payment, the price on its day; read as the payment opens. */
+    val pastPrices: Map<String, Double> = emptyMap(),
     /** Home's "new" rows, still unseen. */
     val newRows: Set<String> = emptySet(),
     /** The wallet's chain tip and, by txid, confirmation heights it knows; for the block row. */
@@ -136,7 +141,7 @@ data class ActivityActions(
     val barHidden: (Boolean) -> Unit = {},
     /** A row has been seen (its dot faded or it was opened): Home's "new" set drops it too. */
     val seen: (String) -> Unit = {},
-    /** The payment shown in the detail: read its chain status, for the block row, as it opens and on each history read. */
+    /** The payment shown in the detail: read its price and, for the block row, its chain status, as it opens and on each history read. */
     val shown: (HistoryTransaction) -> Unit = {},
 )
 
@@ -206,7 +211,7 @@ fun ActivityContent(ui: ActivityUi, actions: ActivityActions, state: ActivitySta
     }
     // A pending offboard's record doesn't change at its first confirmation; history reads still come (wallet events,
     // pull to refresh, resume), so the block row re-reads the chain then. No polling.
-    LaunchedEffect(selected?.record, ui.revision) { selected?.record?.let(actions.shown) }
+    LaunchedEffect(selected?.record, ui.revision, ui.currency) { selected?.record?.let(actions.shown) }
     val compact = pose == OnboardingPose.Compact
     DisposableEffect(compact && state.selected != null) {
         actions.barHidden(compact && state.selected != null)
@@ -400,8 +405,11 @@ private fun ActivityListPane(ui: ActivityUi, actions: ActivityActions, state: Ac
     toasts: HomeToasts, wide: Boolean, shared: Shared?) {
     val palette = LocalPalette.current
     val haptics = rememberHaptics()
-    val words = activityWords(rows)
-    val haystacks = remember(rows, words) { rows.associate { it.id to ActivityRules.haystack(it, words[it.id].orEmpty()) } }
+    val resources = LocalResources.current
+    // Built by the first keystroke and kept for the next ones. The configuration too: a language change can keep the same Resources.
+    val haystacks = remember(rows, resources, LocalConfiguration.current) {
+        lazy(LazyThreadSafetyMode.NONE) { ActivityRules.haystacks(rows) { L10n.text(resources, it) } }
+    }
     val visible = remember(rows, state.filter, state.query, state.searching, haystacks) {
         ActivityRules.visible(rows, state.filter, if (state.searching) state.query else "", haystacks)
     }
@@ -418,14 +426,6 @@ private fun ActivityListPane(ui: ActivityUi, actions: ActivityActions, state: Ac
         ActivityBar(state, wide, tucked && !wide, onRefresh = { haptics.light(); actions.refresh() }, onExport = { state.exporting = true })
         HomeToast(toasts.current, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
     }
-}
-
-/** Translated words each row shows (its title, kind and state), so search finds what the reader sees. */
-@Composable
-private fun activityWords(rows: List<ActivityRules.Row>): Map<String, List<String>> {
-    val words = mutableMapOf<String, List<String>>()
-    for (row in rows) words[row.id] = listOfNotNull(tr(row.home.title), row.home.kind?.let { tr(it) }, row.home.state?.let { tr(it) })
-    return remember(rows, words.values.toList()) { words }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

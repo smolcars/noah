@@ -3,7 +3,12 @@ import Foundation
 
 extension WalletSession {
     func quoteSend(_ payment: SendPayment) async throws -> SendQuote {
-        let invoice = payment.method == "lnurl" ? try await SendRecipientService.invoice(payment, session: self) : nil
+        #if NOAH_SHARE
+            guard payment.method == "lightning" else { throw SendFailure.invalid }
+            let invoice: String? = nil
+        #else
+            let invoice = payment.method == "lnurl" ? try await SendRecipientService.invoice(payment, session: self) : nil
+        #endif
         return try await withOpenWallet { handles in
             var resolved = payment
             if let invoice { resolved.destination = invoice; resolved.method = "lightning" }
@@ -189,13 +194,18 @@ extension WalletSession {
             receipt.proof = .submitReturnedArkSuccess
             receipt = await LnurlPayReport.withReportVtxos(receipt, payment: payment) { try await handles.wallet.history() }
         case "lightning", "lnurl":
-            var resolved = payment
-            if payment.method == "lnurl" {
-                guard let invoice = snapshot.resolvedInvoice else { throw SendFailure.invalid }
-                try SendRecipientService.validateInvoice(invoice, amount: payment.amount)
-                resolved.destination = invoice
-                resolved.method = "lightning"
-            }
+            #if NOAH_SHARE
+                guard payment.method == "lightning" else { throw SendFailure.invalid }
+                let resolved = payment
+            #else
+                var resolved = payment
+                if payment.method == "lnurl" {
+                    guard let invoice = snapshot.resolvedInvoice else { throw SendFailure.invalid }
+                    try SendRecipientService.validateInvoice(invoice, amount: payment.amount)
+                    resolved.destination = invoice
+                    resolved.method = "lightning"
+                }
+            #endif
             let invoice = resolved.destination
             let fixed = PaymentEncoding.invoice(invoice)?.sats.map { $0 > 0 } ?? false
             guard let hash = PaymentEncoding.invoice(invoice)?.hash else { throw SendFailure.invalid }

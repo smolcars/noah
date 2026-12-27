@@ -394,3 +394,40 @@ struct TreePainter {
         dot(hop(h), 3.4, orange: true, alpha: oa)
     }
 }
+
+extension OnboardingLayout {
+    /// Height the compact column keeps below the tree's chain line for the
+    /// wordmark, copy and buttons (the prototype's 496 → 818 pt).
+    private static let treeContentReserve: CGFloat = 322
+    private static let conveyorContentReserve: CGFloat = 300
+
+    func scene(_ mode: TreeScene.Mode) -> ScenePlacement {
+        let conveyor = mode == .conveyor
+        // Design boxes: the welcome tree spans y 110…510 (chain 496), the conveyor 150…350 (chain 334).
+        let box = conveyor ? CGRect(x: 0, y: 150, width: 393, height: 200) : CGRect(x: 0, y: 110, width: 393, height: 400)
+        if wide {
+            // Fill the pane with what is drawn and centre it: the scan band's top to the chain line
+            // (leaves at 214, root at 496), or both conveyor trees with the hop.
+            let content = conveyor ? CGRect(x: 35, y: 180, width: 330, height: 160) : CGRect(x: 20, y: 196, width: 353, height: 304)
+            let pane = CGRect(x: insets.leading, y: insets.top, width: leadingPane.width - insets.leading,
+                              height: size.height - insets.top - insets.bottom)
+            let scale = min(pane.width * 0.94 / content.width, pane.height * (conveyor ? 0.7 : 0.86) / content.height, 2.6)
+            let origin = CGPoint(x: pane.midX - content.midX * scale, y: pane.midY - content.midY * scale)
+            return ScenePlacement(origin: origin, scale: scale, bounds: leadingPane)
+        }
+        // Compact: from the safe top down to the chain line is 437 design points
+        // for the tree (51 above its box) and 275 for the conveyor; the rest is content.
+        let available = size.height - insets.top - insets.bottom
+        let reach: CGFloat = conveyor ? 275 : 437, margin: CGFloat = conveyor ? 91 : 51
+        let reserve = (conveyor ? Self.conveyorContentReserve : Self.treeContentReserve) * min(max(textScale, 1), 1.8)
+        let scale = max(0.5, min(size.width / box.width, (available - reserve) / reach, conveyor ? 1.15 : 1.25))
+        let origin = CGPoint(x: size.width / 2 - box.midX * scale, y: insets.top + margin * scale - box.minY * scale)
+        return ScenePlacement(origin: origin, scale: scale, bounds: CGRect(origin: .zero, size: size))
+    }
+
+    /// Compact: distance from the safe top to the scene's chain line, where content starts.
+    func chainY(_ mode: TreeScene.Mode) -> CGFloat {
+        let placement = scene(mode)
+        return placement.point(CGPoint(x: 0, y: mode == .conveyor ? 334 : 496)).y - insets.top
+    }
+}

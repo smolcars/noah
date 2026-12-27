@@ -164,18 +164,25 @@ struct ActivityDetail: Equatable {
         return -effective - actual
     }
 
-    /// The header's fiat line, for the amount shown: the historical price for settled rows, the current one
+    /// Settled and dated before today: its value is the one on its own day. Other payments show today's.
+    static func pricedThen(_ transaction: HistoryTransaction, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard let date = transaction.timestamp, transaction.dateLabel == nil, transaction.shownAmount != nil else { return false }
+        return !transaction.isPending && !calendar.isDate(date, inSameDayAs: now)
+            && !HomeActivityRow(transaction, ownDomain: "").status.isUnsuccessful
+    }
+
+    /// The header's fiat line, for the amount shown: the `past` price for settled rows, the current one
     /// for today's and pending rows. None for failed and canceled rows, or without an amount or a price.
-    static func fiat(_ transaction: HistoryTransaction, current: Double?, currency: String, locale: Locale,
+    static func fiat(_ transaction: HistoryTransaction, past: Double?, current: Double?, currency: String, locale: Locale,
                      now: Date = Date(), calendar: Calendar = .current) -> String? {
         guard !HomeActivityRow(transaction, ownDomain: "").status.isUnsuccessful, let sats = transaction.shownAmount else { return nil }
-        let today = transaction.timestamp.map { calendar.isDate($0, inSameDayAs: now) } ?? true
-        if !transaction.isPending, !today, transaction.dateLabel == nil, let historical = transaction.btcPrice {
-            let amount = FiatCurrency.display(sats: sats, btcPrice: historical, currency: currency, locale: locale)
-            return L10n.text("{amount} at the time", amount, locale: locale.identifier)
+        if pricedThen(transaction, now: now, calendar: calendar) {
+            return past.map {
+                L10n.text("{amount} at the time", FiatCurrency.display(sats: sats, btcPrice: $0, currency: currency, locale: locale),
+                          locale: locale.identifier)
+            }
         }
-        guard let price = current ?? transaction.btcPrice else { return nil }
-        return FiatCurrency.display(sats: sats, btcPrice: price, currency: currency, locale: locale)
+        return current.map { FiatCurrency.display(sats: sats, btcPrice: $0, currency: currency, locale: locale) }
     }
 
     /// Confirmations an Ark-funded on-chain send waits for; a wallet send needs one.

@@ -1,10 +1,12 @@
 package com.noahwallet.ui.send
 
+import com.noahwallet.fixtures.SharedFixtures
 import com.noahwallet.send.*
 import com.noahwallet.send.FakeSendWallet
 import com.noahwallet.send.TestJournal
 import com.noahwallet.send.controller
 import io.github.niteshbalusu11.bark.Movement
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -121,6 +123,22 @@ class SendMotionTest {
         m.back(); assertEquals(SendStage.recipient, m.stage); assertFalse(m.progress.railConfirmed)
         m.continueStage(); assertEquals("continuing from To offers the rails again", SendStage.method, m.stage)
         m.back(); m.back(); assertEquals(SendStage.amount, m.stage); assertEquals("500", m.amount)
+    }
+
+    @Test fun lnurlLabelsDistinguishPayLinksFromAddresses() {
+        for (case in SharedFixtures.load("send-lnurl-labels")) {
+            val destination = SendDestination.imported(case.input.jsonPrimitive.content)
+            val type = SendDestination.parse(destination, "regtest").destinationType
+            val expected = case.expected.jsonPrimitive.content
+            assertEquals(case.name, expected, SendWhoRules.kind(type, destination, "localhost.com"))
+            if (expected == "LNURL-pay") {
+                val who = SendWhoRules.of(destination, type, "localhost.com")
+                assertEquals(case.name, SendWho.Glyph.lightning, who.glyph)
+                assertNull(case.name, who.initial)
+                val review = SendWhoRules.recipient(destination, type, "localhost.com")
+                assertEquals(case.name, SendDestination.cleaned(destination), review.full)
+            }
+        }
     }
 
     @Test fun recentsComeFromSuccessfulOutgoingHistoryOnly() {

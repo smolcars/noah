@@ -243,13 +243,13 @@ struct WalletTabs: View {
             guard app.summary != nil, scenePhase == .active else { return }
             await AppServices.shared.observeLnurlPayReceives()
         }
-        .task(id: app.summary == nil ? nil : "\(app.preferredCurrency):\(app.walletSessionRevision)") {
+        .task(id: app.summary == nil ? nil : app.walletSessionRevision) {
             guard app.summary != nil else { return }
-            await history.observe(currency: app.preferredCurrency)
+            await history.observe()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                Task { await history.refresh(currency: app.preferredCurrency) }
+                Task { await history.refresh() }
             }
         }
         .tint(NoahColor.brand)

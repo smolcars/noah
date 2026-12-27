@@ -167,8 +167,10 @@ struct BtcMapModelTests {
         defer { settings.removeAll(); try? FileManager.default.removeItem(at: folder) }
         let model = BtcMapModel(settings: settings, repository: try BtcMapRepositoryTests.smallRepository(in: folder))
         await model.load()
+        await model.refresh()
+        #expect(model.revision == 1) // Syncs that changed nothing don't redraw the map.
         model.updateQuery("Atlanta")
-        await model.searchCities()
+        await model.searchCities(focused: true)
         let city = try #require(model.cities.first)
         model.select(city)
         model.updateQuery(city.displayLabel)
@@ -179,6 +181,54 @@ struct BtcMapModelTests {
         model.updateQuery("pizza")
         #expect(model.selectedCity == nil)
         #expect(model.filtered.allSatisfy { CitySearch.normalize($0.name).contains("pizza") })
+    }
+
+    /// The city file is moved away, so any attempt to read it shows up as `cityError`.
+    @Test func theCityFileIsOnlyReadOnceTheSearchFieldIsTapped() async throws {
+        SettingsStorage.bootstrap()
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let settings = try SettingsStorage(rootPath: folder.path, instanceID: UUID().uuidString)
+        defer { settings.removeAll(); try? FileManager.default.removeItem(at: folder) }
+        let model = BtcMapModel(settings: settings, repository: try BtcMapRepositoryTests.smallRepository(in: folder))
+        let cities = folder.appending(path: "bundled.geonames"), away = folder.appending(path: "away")
+        try FileManager.default.moveItem(at: cities, to: away)
+        await model.searchCities(focused: false)
+        #expect(!model.cityError)
+        await model.searchCities(focused: true)
+        #expect(model.cityError)
+        await model.searchCities(focused: false)
+        #expect(!model.cityError)
+
+        try FileManager.default.moveItem(at: away, to: cities)
+        model.updateQuery("lo")
+        await model.searchCities(focused: false)
+        #expect(!model.cityError)
+        #expect(model.cities.map(\.name) == ["London", "London"])
+        model.updateQuery("")
+        await model.searchCities(focused: false)
+        #expect(model.cities.isEmpty)
+    }
+
+    @Test func searchPressedBeforeTheCitiesLoadStillFindsOne() async throws {
+        SettingsStorage.bootstrap()
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let settings = try SettingsStorage(rootPath: folder.path, instanceID: UUID().uuidString)
+        defer { settings.removeAll(); try? FileManager.default.removeItem(at: folder) }
+        let model = BtcMapModel(settings: settings, repository: try BtcMapRepositoryTests.smallRepository(in: folder))
+        model.updateQuery("lo")
+        #expect(model.cities.isEmpty)
+        #expect(await model.submittedCity()?.name == "London")
+
+        // Typing on, choosing a place or leaving the map after pressing Search must not jump to that search's city.
+        let place = try #require(await model.repository.load().places.first)
+        for meanwhile in [{ model.updateQuery("lon") }, { model.select(place) }] {
+            let submitted = Task { await model.submittedCity() }
+            await Task { meanwhile() }.value // Next in line, so it runs while the search waits for the repository.
+            #expect(await submitted.value == nil)
+        }
+        let left = Task { await model.submittedCity() }
+        left.cancel()
+        #expect(await left.value == nil)
     }
 
     @Test func viewportSurvivesReopenAndDefaultIsNotPersisted() throws {

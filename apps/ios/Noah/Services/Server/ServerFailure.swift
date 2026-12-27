@@ -15,6 +15,11 @@ struct ServerFailure: Error, Sendable {
         if let error = error as? ClientError { return message(for: error.underlyingError, fallback: fallback) }
         return fallback
     }
+
+    static func status(of error: Error) -> Int? {
+        if let error = error as? ClientError { return status(of: error.underlyingError) }
+        return (error as? Self)?.statusCode
+    }
 }
 
 struct ServerFailureMiddleware: ClientMiddleware {

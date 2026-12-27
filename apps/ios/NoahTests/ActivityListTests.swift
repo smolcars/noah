@@ -47,6 +47,10 @@ struct ActivityListTests {
         #expect(ActivityList.groups(Array(rows.dropFirst(2)).filter { !$0.isPending }, now: now).first?.title != .pending)
     }
 
+    static func matches(_ row: HistoryTransaction, _ query: String, words: [String] = []) -> Bool {
+        ActivityList.SearchQuery(query).matches(.init(row, words: words))
+    }
+
     @Test func searchMatchesNamesNotesKindsAmountsAndIDs() {
         var row = Self.row("movement-7", "2026-10-22T12:00:00Z", amount: 2_100, direction: "outgoing", type: "Lnurl")
         row.movementId = 7
@@ -58,14 +62,14 @@ struct ActivityListTests {
         let words = ["lucas@ln.tips", "Lightning"]
         for query in ["lucas", "LUCAS", "thanks for", "lightning", "2100", "2,100", "₿2,100", "2 100", "ab12cd", "9b7895",
                       "movement-7", "coffee"] {
-            #expect(ActivityList.matches(row, query: query, words: words), "\(query)")
+            #expect(Self.matches(row, query, words: words), "\(query)")
         }
-        for query in ["maya", "3100", "zz"] { #expect(!ActivityList.matches(row, query: query, words: words), "\(query)") }
-        #expect(ActivityList.matches(row, query: "  ", words: words))
-        // The kind and status words a row shows are searchable, in English and the chosen language.
+        for query in ["maya", "3100", "zz"] { #expect(!Self.matches(row, query, words: words), "\(query)") }
+        #expect(Self.matches(row, "  ", words: words))
+        // The kind and status words a row shows are searchable.
         let pending = HomeActivityRow(Self.row("p", "2026-10-22T12:00:00Z", direction: "outgoing", status: "pending", type: "Bolt11"),
                                       ownDomain: "noahwallet.io")
-        #expect(ActivityList.kindWords(pending, locale: "en").contains("Sending"))
+        #expect(ActivityList.kindWords(pending).contains("Sending"))
     }
 
     @Test func searchMatchesTheShownAmountOnly() {
@@ -73,13 +77,42 @@ struct ActivityListTests {
         var paid = Self.row("movement-4", "2026-10-22T12:00:00Z", amount: 1_000, direction: "outgoing", type: "Bolt11")
         paid.subsystemName = "bark.lightning_send"
         paid.sentTo = [.init(destination: ActivityMappingTests.amountlessInvoice, amount_sat: 1_000, paymentMethod: "invoice")]
+        paid.amountlessInvoice = true
         paid.effectiveBalanceSat = -2_080
-        #expect(ActivityList.matches(paid, query: "2,080", words: []))
-        #expect(!ActivityList.matches(paid, query: "1000", words: []))
+        #expect(Self.matches(paid, "2,080"))
+        #expect(!Self.matches(paid, "1000"))
         // No proven amount: no amount matches at all.
         paid.effectiveBalanceSat = nil
-        #expect(!ActivityList.matches(paid, query: "1000", words: []) && !ActivityList.matches(paid, query: "2080", words: []))
-        #expect(ActivityList.matches(paid, query: "movement-4", words: []), "other fields still match")
+        #expect(!Self.matches(paid, "1000") && !Self.matches(paid, "2080"))
+        #expect(Self.matches(paid, "movement-4"), "other fields still match")
+    }
+
+    @Test func typingReadsEachRowOnceUntilWhatItShowsChanges() {
+        var translated: [String] = []
+        let search = ActivitySearch { source, language in
+            translated.append(source)
+            return "\(source) in \(language)"
+        }
+        var rows = (0..<50).map { Self.row("movement-\($0)", "2026-10-22T12:00:00Z", direction: "outgoing", status: "pending", type: "Bolt11") }
+        rows[7].destination = "Lucas@ln.tips"
+        var language = "sv", domain = "noahwallet.io"
+        func found(_ query: String, _ filter: HistoryFilter = .all) -> Int {
+            search.rows(rows, filter: filter, query: query, language: language, ownDomain: domain).count
+        }
+        #expect(found("") == 50 && translated.isEmpty, "browsing reads no text")
+        #expect(found("l") == 50 && found("lu") == 1 && found("lucas") == 1 && found("lucas", .ark) == 0 && found("in sv") == 50)
+        #expect(Set(translated).count == translated.count, "one lookup for each word, however many rows and keystrokes")
+
+        // A change to anything the text came from shows at once, with the search still typed.
+        rows[8].recurring = .init(scheduleID: "s", name: "Lucas's rent", interval: .init(unit: "month", every: 1))
+        #expect(found("lucas") == 2)
+        language = "ja"
+        #expect(found("in sv") == 0 && found("in ja") == 50)
+        #expect(found("noah user") == 0)
+        domain = "ln.tips"
+        #expect(found("noah user") == 1)
+        rows.removeAll { $0.destination != nil }
+        #expect(found("lucas") == 1 && found("") == 49)
     }
 
     @Test func filterNarrowsRows() {
@@ -113,6 +146,7 @@ struct ActivityListTests {
         var paid = Self.row("movement-4", "2026-10-22T12:00:00Z", amount: 1_000, direction: "outgoing", type: "Bolt11")
         paid.subsystemName = "bark.lightning_send"
         paid.sentTo = [.init(destination: ActivityMappingTests.amountlessInvoice, amount_sat: 1_000, paymentMethod: "invoice")]
+        paid.amountlessInvoice = true
         paid.effectiveBalanceSat = -2_080
         var lines = HistoryCSV(transactions: [paid], currency: "USD").content.split(separator: "\n", omittingEmptySubsequences: false)
         #expect(lines[0] == "Payment ID,Date,Type,Status,Direction,Amount (sats),BTC Price (USD),Transaction ID,Destination")
@@ -124,6 +158,7 @@ struct ActivityListTests {
         // A fixed-amount payment keeps today's cell.
         var fixed = paid
         fixed.sentTo = [.init(destination: ActivityMappingTests.coffeeInvoice, amount_sat: 1_000, paymentMethod: "invoice")]
+        fixed.amountlessInvoice = nil
         #expect(HistoryCSV.amount(fixed) == "-1000")
     }
 

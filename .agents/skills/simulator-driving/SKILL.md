@@ -47,6 +47,11 @@ It clears the app's state first, so run it only on a disposable simulator or emu
 - Deep links: `agent-device open com.noahwallet.regtest 'bitcoin:...?amount=...'` lands on Send review. `apps/maestro/` shows the forms in use.
 - Funding and payments, only when the task needs them: `apps/maestro/subflows/fund-wallet.yml` onboards and copies a 10,000 sat request, `scripts/test-maestro-native.sh` shows how the invoice is paid from LND, and `apps/maestro/funded/ark-send.yml` sends 5,000 sats to an `ARK` address through a deep link. From the stack side, `just bark send <ark-address> "5000 sats"` and `just send-to <bitcoin-address> 0.01` need no UI; the `ark-regtest-controller` skill covers those recipes. A single stitched fund-and-pay command is a follow-up once a regtest launch hook makes the wallet's addresses known in advance.
 
-## Keep devices warm
+## Keep devices warm without leaking RAM
 
-The first agent-device call on a simulator builds an XCTest runner and takes minutes. Leave simulators booted between tasks. Run iOS and Android checks in parallel sub-agents, each with its own `device_open`.
+The first agent-device call on a simulator builds an XCTest runner and takes minutes, so reusing one booted simulator across back-to-back UI checks is faster than rebooting per step. However, forgotten emulators and extra simulators quickly exhaust a 24 GB host (a long-lived Android emulator can grow to 5–10 GB RAM, and two booted iOS simulators add ~3–4 GB across hundreds of processes):
+
+- **Reuse one shared device per platform** (e.g. `Noah iPhone 17` and a single Android AVD) instead of creating per-branch or per-feature simulators/AVDs.
+- **Bound emulator resources** when launching an AVD locally: `-memory 2048 -cores 2 -no-snapshot-save -no-audio -no-boot-anim`.
+- **Never keep multiple Android emulators or multiple iOS simulators booted concurrently** on a 24 GB machine. Shut down idle emulators (`adb -s <serial> emu kill`) and extra simulators (`xcrun simctl shutdown <udid>`) when switching away from UI work.
+- Run iOS and Android checks in parallel sub-agents only with one booted device per platform, each with its own `device_open`.

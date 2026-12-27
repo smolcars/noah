@@ -159,6 +159,7 @@ internal object SendWhoRules {
         val value = SendDestination.cleaned(destination)
         return when (method) {
             "lnurl" -> {
+                if (!SendDestination.isLightningAddress(value)) return SendWho(short(value), glyph = SendWho.Glyph.lightning)
                 val address = value.lowercase(Locale.ROOT)
                 val local = address.substringBefore('@')
                 val noahUser = ownDomain != null && address.substringAfter('@', "") == ownDomain.lowercase(Locale.ROOT)
@@ -174,9 +175,14 @@ internal object SendWhoRules {
     }
     /** The type line under a result: Lightning address, Noah user, Bitcoin address and so on. */
     fun kind(type: String?, destination: String, ownDomain: String?): String? = when (type) {
-        "lnurl" -> if (ownDomain != null &&
-            SendDestination.cleaned(destination).lowercase(Locale.ROOT).substringAfter('@',
-                "") == ownDomain.lowercase(Locale.ROOT)) "Noah user" else "Lightning address"
+        "lnurl" -> {
+            val value = SendDestination.cleaned(destination)
+            when {
+                !SendDestination.isLightningAddress(value) -> "LNURL-pay"
+                value.substringAfter('@').lowercase(Locale.ROOT) == ownDomain?.lowercase(Locale.ROOT) -> "Noah user"
+                else -> "Lightning address"
+            }
+        }
         "onchain" -> "Bitcoin address"
         "lightning" -> "Lightning invoice"
         "bip321" -> "Payment request"
@@ -198,7 +204,11 @@ internal object SendWhoRules {
             return payment?.let { recipient(it.destination, it.method, ownDomain) }.let { Recipient("Payment request", it?.detail, it?.full) }
         }
         return when (method) {
-            "lnurl" -> of(destination, method, ownDomain).name.let { name -> Recipient(name, value.lowercase(Locale.ROOT).takeIf { it != name }, null) }
+            "lnurl" -> {
+                val name = of(destination, method, ownDomain).name
+                if (SendDestination.isLightningAddress(value)) Recipient(name, value.lowercase(Locale.ROOT).takeIf { it != name }, null)
+                else Recipient(name, null, value)
+            }
             "lightning" -> Recipient("Lightning invoice · recipient not named",
                 com.noahwallet.send.PaymentEncoding.invoice(value.removePrefix("lightning:"))?.description?.trim()?.takeIf { it.isNotEmpty() }, value)
             else -> Recipient(kind(method, destination, ownDomain) ?: "Payment request", null, value)

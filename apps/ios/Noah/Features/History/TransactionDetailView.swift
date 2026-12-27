@@ -17,7 +17,7 @@ struct TransactionDetailView: View {
     /// Activity keeps Details open across pose changes; Home's sheet keeps its own.
     private let externalDetails: Binding<Bool>?
     @State private var localDetails = false
-    /// The current price and the block row's chain reads, for the record shown.
+    /// The payment's price and the block row's chain reads, for the record shown.
     @State private var reads = ActivityDetailReads()
     @State private var copied: String?
     @State private var toast: HomeToast?
@@ -79,8 +79,9 @@ struct TransactionDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .modifier(DetailChrome(wide: wide, bar: AnyView(paneBar)) { toolbar })
         .tint(NoahTokens.Colors.foreground)
-        // Each completed history read re-reads the block row's chain status, as wallet events arrive.
-        .task(id: "\(transaction.id):\(history.revision)") { await load() }
+        // Each completed history read re-reads the block row's chain status, as wallet events arrive. A block time that
+        // arrives while the payment is open dates it, so its price is read then.
+        .task(id: "\(transaction.id):\(transaction.date):\(history.revision):\(app.preferredCurrency)") { await load() }
         // Wide panes reuse this view for the next selection: nothing of the last payment carries over.
         .onChange(of: transaction.id) { _, id in
             copied = nil
@@ -123,8 +124,10 @@ struct TransactionDetailView: View {
             }
             .padding(.top, 12)
             .accessibilityIdentifier("transaction-detail-status")
-            if let fiat {
-                Text(verbatim: fiat).noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted).padding(.top, 3)
+            // A past payment's line keeps its place while its price is read, so nothing below moves when it arrives.
+            if fiat != nil || ActivityDetail.pricedThen(transaction) {
+                Text(verbatim: fiat ?? " ").noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted).padding(.top, 3)
+                    .accessibilityHidden(fiat == nil)
             }
             if let txid = detail.blockTxid { blockRow(txid) }
         }
@@ -139,7 +142,9 @@ struct TransactionDetailView: View {
 
     private var fiat: String? {
         if hidden && !detail.unsuccessful && transaction.shownAmount != nil { return HomeModel.hiddenFiat(currency: app.preferredCurrency) }
-        return ActivityDetail.fiat(transaction, current: reads.price(for: transaction.id), currency: app.preferredCurrency, locale: locale)
+        let currency = app.preferredCurrency
+        return ActivityDetail.fiat(transaction, past: reads.past(for: transaction.id, currency: currency),
+                                   current: reads.price(for: transaction.id, currency: currency), currency: currency, locale: locale)
     }
 
     @ViewBuilder private func blockRow(_: String) -> some View {
@@ -473,17 +478,22 @@ private struct DetailChrome<Bar: ToolbarContent>: ViewModifier {
     }
 }
 
-/// A payment's current price and chain reads, tied to the record they were read for. Wide panes reuse one
+/// A payment's price and chain reads, tied to the record (and currency) they were read for. Wide panes reuse one
 /// detail for every selection, so a read that finishes after the selection moved on, or after its task was
 /// cancelled, never lands on another payment.
 @MainActor @Observable
 final class ActivityDetailReads {
     private(set) var recordID: String?
+    private var currency: String?
+    private var past: Double?
     private var price: Double?
     private var tip: UInt32?
     private var status: ChainTransactionStatus?
 
-    func price(for id: String) -> Double? { recordID == id ? price : nil }
+    /// The price on the payment's own day.
+    func past(for id: String, currency: String) -> Double? { recordID == id && self.currency == currency ? past : nil }
+    /// Today's.
+    func price(for id: String, currency: String) -> Double? { recordID == id && self.currency == currency ? price : nil }
     func tip(for id: String) -> UInt32? { recordID == id ? tip : nil }
     func status(for id: String) -> ChainTransactionStatus? { recordID == id ? status : nil }
 
@@ -491,6 +501,7 @@ final class ActivityDetailReads {
     func select(_ id: String) {
         guard recordID != id else { return }
         recordID = id
+        past = nil
         price = nil
         tip = nil
         status = nil
@@ -499,9 +510,13 @@ final class ActivityDetailReads {
     func load(_ transaction: HistoryTransaction, blockTxid: String?, currency: String, history: HistoryModel) async {
         let id = transaction.id
         select(id)
-        func current() -> Bool { !Task.isCancelled && recordID == id }
-        let today = transaction.timestamp.map { Calendar.current.isDateInToday($0) } ?? true
-        if transaction.isPending || today || transaction.btcPrice == nil {
+        if self.currency != currency { self.currency = currency; past = nil; price = nil }
+        func current() -> Bool { !Task.isCancelled && recordID == id && self.currency == currency }
+        if ActivityDetail.pricedThen(transaction) {
+            let then = await history.price(for: transaction, currency: currency)
+            guard current() else { return }
+            past = then ?? past
+        } else {
             let quote = await history.currentPrice(currency: currency)
             guard current() else { return }
             price = quote

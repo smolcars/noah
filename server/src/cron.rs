@@ -8,13 +8,15 @@ use crate::{
         user_repo::UserRepository,
     },
     fiat_rates,
-    notification_coordinator::{NotificationCoordinator, NotificationRequest},
+    notification_coordinator::{NotificationCoordinator, NotificationRequest, for_each_user},
+    push::NOTIFICATION_CONCURRENCY_LIMIT,
     s3_client::S3BackupClient,
     types::{
         HeartbeatNotification, NotificationRequestData, RecurringPaymentDueNotification, UserStatus,
     },
 };
 use expo_push_notification_client::Priority;
+use futures_util::{StreamExt, stream};
 use tokio_cron_scheduler::{Job, JobScheduler};
 
 const STALE_PENDING_JOB_TIMEOUT_MINUTES: i64 = 60;
@@ -45,17 +47,22 @@ pub async fn send_backup_notifications(app_state: AppState) -> anyhow::Result<()
 
     let coordinator = NotificationCoordinator::new(app_state.clone());
 
-    for pubkey in pubkeys {
-        let request = NotificationRequest {
-            priority: Priority::Normal,
-            data: NotificationRequestData::BackupTrigger,
-            target_pubkey: Some(pubkey.clone()),
-        };
+    stream::iter(pubkeys)
+        .for_each_concurrent(NOTIFICATION_CONCURRENCY_LIMIT, |pubkey| {
+            let coordinator = &coordinator;
+            async move {
+                let request = NotificationRequest {
+                    priority: Priority::Normal,
+                    data: NotificationRequestData::BackupTrigger,
+                    target_pubkey: Some(pubkey.clone()),
+                };
 
-        if let Err(e) = coordinator.send_notification(request).await {
-            tracing::error!(job = "backup", pubkey = %pubkey, error = %e, "notification failed");
-        }
-    }
+                if let Err(e) = coordinator.send_notification(request).await {
+                    tracing::error!(job = "backup", pubkey = %pubkey, error = %e, "notification failed");
+                }
+            }
+        })
+        .await;
 
     Ok(())
 }
@@ -72,27 +79,33 @@ pub async fn send_heartbeat_notifications(app_state: AppState) -> anyhow::Result
 
     let coordinator = NotificationCoordinator::new(app_state.clone());
 
-    for pubkey in active_users {
-        let notification_id = heartbeat_repo.create_notification(&pubkey).await?;
+    for_each_user(active_users, |pubkey| {
+        let heartbeat_repo = &heartbeat_repo;
+        let coordinator = &coordinator;
+        async move {
+            let notification_id = heartbeat_repo.create_notification(&pubkey).await?;
 
-        let notification_data = NotificationRequestData::Heartbeat(HeartbeatNotification {
-            notification_id: notification_id.clone(),
-        });
+            let notification_data = NotificationRequestData::Heartbeat(HeartbeatNotification {
+                notification_id: notification_id.clone(),
+            });
 
-        let request = NotificationRequest {
-            priority: Priority::High,
-            data: notification_data,
-            target_pubkey: Some(pubkey.clone()),
-        };
+            let request = NotificationRequest {
+                priority: Priority::High,
+                data: notification_data,
+                target_pubkey: Some(pubkey.clone()),
+            };
 
-        if let Err(e) = coordinator.send_notification(request).await {
-            tracing::error!(job = "heartbeat", pubkey = %pubkey, error = %e, "notification failed");
-            // Rollback the created notification record
-            if let Err(delete_err) = heartbeat_repo.delete_notification(&notification_id).await {
-                tracing::error!(job = "heartbeat", notification_id = %notification_id, error = %delete_err, "failed to delete orphaned notification");
+            if let Err(e) = coordinator.send_notification(request).await {
+                tracing::error!(job = "heartbeat", pubkey = %pubkey, error = %e, "notification failed");
+                // Rollback the created notification record
+                if let Err(delete_err) = heartbeat_repo.delete_notification(&notification_id).await {
+                    tracing::error!(job = "heartbeat", notification_id = %notification_id, error = %delete_err, "failed to delete orphaned notification");
+                }
             }
+            Ok(())
         }
-    }
+    })
+    .await?;
 
     // Cleanup old notifications
     heartbeat_repo.cleanup_old_notifications().await?;
@@ -126,25 +139,33 @@ pub async fn send_recurring_payment_notifications(app_state: AppState) -> anyhow
     );
 
     let coordinator = NotificationCoordinator::new(app_state.clone());
-    for user in due_users {
-        let request = NotificationRequest {
-            // Payments are time-sensitive, so bypass normal spacing rules.
-            priority: Priority::High,
-            data: NotificationRequestData::RecurringPaymentDue(RecurringPaymentDueNotification {
-                due_count: u32::try_from(user.due_count).unwrap_or(u32::MAX),
-            }),
-            target_pubkey: Some(user.pubkey.clone()),
-        };
+    stream::iter(due_users)
+        .for_each_concurrent(NOTIFICATION_CONCURRENCY_LIMIT, |user| {
+            let repo = &repo;
+            let coordinator = &coordinator;
+            async move {
+                let request = NotificationRequest {
+                    // Payments are time-sensitive, so bypass normal spacing rules.
+                    priority: Priority::High,
+                    data: NotificationRequestData::RecurringPaymentDue(
+                        RecurringPaymentDueNotification {
+                            due_count: u32::try_from(user.due_count).unwrap_or(u32::MAX),
+                        },
+                    ),
+                    target_pubkey: Some(user.pubkey.clone()),
+                };
 
-        if let Err(e) = coordinator.send_notification(request).await {
-            tracing::error!(job = "recurring_payments", pubkey = %user.pubkey, error = %e, "notification failed");
-            continue;
-        }
+                if let Err(e) = coordinator.send_notification(request).await {
+                    tracing::error!(job = "recurring_payments", pubkey = %user.pubkey, error = %e, "notification failed");
+                    return;
+                }
 
-        if let Err(e) = repo.mark_due_notified(&user.pubkey, now).await {
-            tracing::error!(job = "recurring_payments", pubkey = %user.pubkey, error = %e, "failed to mark schedules notified");
-        }
-    }
+                if let Err(e) = repo.mark_due_notified(&user.pubkey, now).await {
+                    tracing::error!(job = "recurring_payments", pubkey = %user.pubkey, error = %e, "failed to mark schedules notified");
+                }
+            }
+        })
+        .await;
 
     Ok(())
 }

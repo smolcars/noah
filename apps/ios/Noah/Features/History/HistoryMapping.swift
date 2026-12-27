@@ -77,7 +77,7 @@ enum HistoryMapping {
         let date = HistoryRules.parseDate(movement.createdAt) ?? now
         let methods = movement.receivedOnAddresses + movement.sentToAddresses
         let invoice = ([movement.lightningInvoice].compactMap(\.self) + methods.map(\.paymentMethod.value))
-            .lazy.compactMap(PaymentEncoding.invoice).first
+            .lazy.compactMap(PaymentEncoding.invoice).first { _ in true } // `first` alone would decode it twice.
         let offer = movement.lightningOffer ?? methods.first { $0.paymentMethod.methodType == "offer" }?.paymentMethod.value
         let description = (invoice?.description ?? offer.flatMap(PaymentEncoding.offerDescription))?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -94,7 +94,7 @@ enum HistoryMapping {
             onchainFeeSat: metadata.onchainFeeSat, chainAnchor: metadata.chainAnchor,
             sentTo: movement.sentToAddresses.map(destination), receivedOn: movement.receivedOnAddresses.map(destination),
             inputVtxos: movement.inputVtxoIds, outputVtxos: movement.outputVtxoIds, exitedVtxos: movement.exitedVtxoIds,
-            repeatPayment: repeatPayment,
+            amountlessInvoice: invoice?.fixesAmount == false ? true : nil, repeatPayment: repeatPayment,
             preimage: movement.status == "successful" ? metadata.paymentPreimage.flatMap { $0.isEmpty ? nil : $0 } : nil,
             paymentHash: movement.paymentHash ?? invoice?.hash,
             paymentDescription: description?.isEmpty == false ? description : nil,

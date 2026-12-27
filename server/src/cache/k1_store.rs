@@ -52,7 +52,7 @@ impl K1Store {
 
     #[cfg(test)]
     pub async fn clear_all(&self) -> anyhow::Result<()> {
-        self.client.flush_db().await
+        self.client.clear_server_keys().await
     }
 
     async fn persist(&self, k1: &str, timestamp: u64) -> anyhow::Result<()> {

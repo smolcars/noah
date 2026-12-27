@@ -121,7 +121,8 @@ import Observation
         return read ?? []
     }
     /// Join triggers. Settlement outlives the caller; new submissions respect its deadline.
-    func execute(manual: Bool = false, approval: Review? = nil) async {
+    /// `refreshesWhenIdle: false`: the caller reads the wallet itself around this pass, so only one that touched a payment reads it again.
+    func execute(manual: Bool = false, approval: Review? = nil, refreshesWhenIdle: Bool = true) async {
         while true {
             do { try BackgroundExecution.checkActive(); try ForegroundExecution.checkActiveNow() } catch { return }
             guard let pending = task else { break }
@@ -130,13 +131,15 @@ import Observation
             // Another admission may have been revoked; reread durable due work with our budget.
         }
         let work = Task {
-            await run(manual: manual, approval: approval)
+            await run(manual: manual, approval: approval, refreshesWhenIdle: refreshesWhenIdle)
             task = nil
         }
         task = (work, RecurringSubmissionBudget.current)
         await work.value
     }
     private var executionBinding: RecurringStore.Binding?
+    /// This run settled, tried or stopped a payment.
+    private var touchedPayment = false
     private func boundState() async throws -> RecurringStore.State {
         try await storage { [self] in try boundStateNow() }
     }
@@ -163,6 +166,7 @@ import Observation
     }
     private func recoverMarkers(_ state: RecurringStore.State) async throws {
         let notifications = try await storage { [self] in try markInterrupted(state) }
+        if !notifications.isEmpty { touchedPayment = true }
         for schedule in notifications {
             guard try await storage({ [self] in try d.store.load().schedules[schedule.id] }) == schedule else { continue }
             await d.notifications([], schedule)
@@ -211,9 +215,10 @@ import Observation
         }
         return notifications
     }
-    private func run(manual: Bool, approval: Review?) async {
+    private func run(manual: Bool, approval: Review?, refreshesWhenIdle: Bool) async {
         running = true
         error = nil
+        touchedPayment = false
         defer { executionBinding = nil; running = false }
         do {
             let (automationGeneration, durableGeneration) = try await d.mutation.withLock { @MainActor [self] in
@@ -235,7 +240,10 @@ import Observation
             let recovery: [RecurringJournal.Entry]
             do { recovery = try await storage { [self] in Array(try d.journal.load().values) } }
             catch { try await recoverMarkers(boundState()); throw error }
-            for entry in recovery where entry.terminal != nil && entry.released != true { try await settle(entry) }
+            for entry in recovery where entry.terminal != nil && entry.released != true {
+                touchedPayment = true
+                try await settle(entry)
+            }
             try await refreshDates()
             let initial = try await boundState()
             try await recoverMarkers(initial)
@@ -246,7 +254,7 @@ import Observation
             }
             try await refreshDates()
             await syncServer()
-            await d.refresh()
+            if refreshesWhenIdle || touchedPayment { await d.refresh() }
         } catch is NoWallet { return }
         catch is CancellationError { return }
         catch { self.error = error.localizedDescription }
@@ -285,6 +293,7 @@ import Observation
         try ForegroundExecution.checkActiveNow()
         try BackgroundExecution.checkActive()
         let turn = Turn(id: id, plan: plan, planning: planning, original: original)
+        touchedPayment = true
         do {
             return try await pay(turn, schedule: &schedule, pass)
         } catch is CancellationError { return false }

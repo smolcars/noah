@@ -52,6 +52,8 @@ enum LnurlPayReport {
     }
 }
 
+// swiftformat:options --ifdef no-indent
+#if !NOAH_SHARE
 /// Reports of paid Ark payments, kept in a file until the service settles them or they expire, so one that fails is posted
 /// again on a later foreground pass. A report URL is a capability: neither it nor a reported VTXO is ever logged.
 actor LnurlPayReports {
@@ -171,3 +173,4 @@ extension LnurlPayReports.Dependencies {
             })
     }
 }
+#endif

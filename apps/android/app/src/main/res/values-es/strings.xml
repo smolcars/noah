@@ -543,6 +543,7 @@
   <string name="gt_8aa38c1af4a2e0e9">"Para ver precios junto a tu bitcoin."</string>
   <string name="gt_16e335b86c93460e">"Para alertas urgentes de tu billetera"</string>
   <string name="gt_fa455979bb8dbab9">"Solo por %1$s"</string>
+  <string name="gt_ad4e241834eccd5c">"En primer plano"</string>
   <string name="gt_db31b5552174642e">"Olvidar este intento no cancela la transacción guardada por Bark ni sus futuros reintentos de difusión. Este pago aún podría completarse. Revisa todo el historial de tu billetera y consúltalo primero con el destinatario. Volver a enviar puede hacer que pagues dos veces y no permite deshacer el primer pago."</string>
   <string name="gt_f411a1fb62758b4c">"Gratis"</string>
   <string name="gt_218197693424e015">"De"</string>
@@ -569,6 +570,7 @@
   <string name="gt_0c3587820d4cdb77">"Google Play Services no está disponible. Para recibir notificaciones, utiliza un distribuidor de UnifiedPush (como ntfy)."</string>
   <string name="gt_5ad3dbd1242a4cea">"Entendido"</string>
   <string name="gt_0a5639302aa6c182">"¿Lo has comprobado?"</string>
+  <string name="gt_af9bfb722e579bf5">"Sin interfaz gráfica"</string>
   <string name="gt_9df89427a7c806fb">"Señal de actividad"</string>
   <string name="gt_b79cac926e0b2e34">"Ayuda"</string>
   <string name="gt_90eb91beacd18ab3">"Aquí tienes una dirección de Ark nueva."</string>
@@ -737,6 +739,7 @@
   <string name="gt_ae878140e63d1e46">"Máximo %1$s"</string>
   <string name="gt_2f77668a9dfbf8d5">"Mensaje"</string>
   <string name="gt_9eddf573cb509f1f">"Metadatos"</string>
+  <string name="gt_9960a4ce30101dc1">"Minimizado"</string>
   <string name="gt_564f052920ffb00f">"Mínimo %1$s"</string>
   <string name="gt_9b11f6b707d2a03e">"Mensual"</string>
   <string name="gt_d47d7cb0e4f8fd2b">"Más"</string>
@@ -843,6 +846,7 @@
   <string name="gt_b5bdadc7e5c0579d">"Saldo de Noah"</string>
   <string name="gt_51bf7dd8c85b84da">"Exportación de transacciones de la billetera Noah"</string>
   <string name="gt_518f6fc1d2bea961">"Noah puede recibir y renovar aunque esté cerrado."</string>
+  <string name="gt_164bf72cb37c093a">"Noah can\'t pay this request"</string>
   <string name="gt_966bc2f318542271">"Noah aún no puede leer su almacenamiento seguro. Desbloquea tu dispositivo para continuar."</string>
   <string name="gt_072dd91b690ac073">"Noah no puede reconstruir el historial de pagos previos de esta programación. Cancélala y aprueba explícitamente un nuevo pago recurrente."</string>
   <string name="gt_a0bdac1d74ff4bfc">"Noah no puede leer esta programación de forma segura. Cancélala y aprueba explícitamente un nuevo pago recurrente."</string>
@@ -987,6 +991,7 @@
   <string name="gt_0e451980296d716f">"Volver a pagar de todos modos"</string>
   <string name="gt_9411da19987facec">"Pagar a alguien"</string>
   <string name="gt_fbccc2394f7f77c6">"Pagar con"</string>
+  <string name="gt_80784fde9347b16b">"Pay with Noah"</string>
   <string name="gt_046aa79048e8f8a5">"Pagando por Lightning"</string>
   <string name="gt_fef5813efef1e50a">"Pagando %1$s sat/vB · esperando el bloque %2$s"</string>
   <string name="gt_d9c9afd836811e5a">"ID del pago"</string>
@@ -1045,6 +1050,7 @@
   <string name="gt_661ff40a07e037bb">"En cola"</string>
   <string name="gt_9742e27403a66695">"En cola durante %1$s"</string>
   <string name="gt_ecf58b0c890a1c76">"Transacción sin procesar"</string>
+  <string name="gt_08384d8c9112a503">"Reading payment request…"</string>
   <string name="gt_cb1838ea58a69336">"Consultar esta pantalla y estimar las comisiones no provoca la difusión de ninguna transacción de salida."</string>
   <string name="gt_5fa7aac5375c5815">"Listo"</string>
   <string name="gt_f476330a673de0fa">"Lista para reclamar"</string>
@@ -1106,6 +1112,7 @@
   <string name="gt_c5bb2e9f9899e92e">"Regtest"</string>
   <string name="gt_3da089232bf0c887">"Las billeteras Regtest usan Bitcoin Core en lugar de Esplora."</string>
   <string name="gt_addcab98b516c661">"Las billeteras de regtest usan Bitcoin Core."</string>
+  <string name="gt_2e98da897a506660">"Push remoto"</string>
   <string name="gt_4e9ea48ffbfb99b0">"Eliminar pago"</string>
   <string name="gt_ed14fa72453957ca">"Quitar captura"</string>
   <string name="gt_90c1689b0b74f032">"Renovar"</string>

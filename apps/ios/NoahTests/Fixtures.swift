@@ -12,7 +12,7 @@ enum Fixtures {
 
     @MainActor static func sampleSummary(ark: UInt64, onchain: UInt64 = 0, pending: UInt64 = 0) -> WalletSession.Summary {
         .init(network: .regtest, fingerprint: "fixture",
-              balance: HomeRulesTests.balance(ark: ark, onchain: onchain, onchainPending: pending), movementCount: 0)
+              balance: HomeRulesTests.balance(ark: ark, onchain: onchain, onchainPending: pending))
     }
 
     static func sampleDate(daysAgo days: Int, hour: Int, minute: Int) -> String {

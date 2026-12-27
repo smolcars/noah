@@ -47,7 +47,8 @@ async function scan(path) {
 }
 
 const found = (await Promise.all([
-  scan('apps/ios/Noah'), scan('apps/ios/NoahWidget'), scan('apps/android/app/src'), scan('apps/android/appfunctions/src'),
+  scan('apps/ios/Noah'), scan('apps/ios/NoahWidget'), scan('apps/ios/NoahShare'),
+  scan('apps/android/app/src'), scan('apps/android/appfunctions/src'),
 ])).flat();
 if (found.length) {
   console.error('Direct output outside the logging allowlist; use AppLog/AppTelemetry:\n' + found.join('\n'));

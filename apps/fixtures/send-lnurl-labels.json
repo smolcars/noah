@@ -1,0 +1,24 @@
+{
+  "cases": [
+    {
+      "name": "scanned LNURL-pay code",
+      "input": "lightning:LNURL1DP68GURN8GHJ7CMGV96ZUCNVD9U8GAMPD3KX2APWVDHK6TMPWP5J7UM9DEJZ6AR90P6Q3EQKZD",
+      "expected": "LNURL-pay"
+    },
+    {
+      "name": "pay link to an address endpoint",
+      "input": "lnurlp://example.com/.well-known/lnurlp/alice",
+      "expected": "LNURL-pay"
+    },
+    {
+      "name": "scanned Lightning address",
+      "input": "lightning:₿Alice@Example.com?4821",
+      "expected": "Lightning address"
+    },
+    {
+      "name": "Lightning address on our domain",
+      "input": "alice@Localhost.com",
+      "expected": "Noah user"
+    }
+  ]
+}

@@ -1,9 +1,13 @@
 use std::str::FromStr;
+use std::sync::LazyLock;
 
 use crate::cache::k1_store::K1Store;
 use crate::db::user_repo::UserRepository;
 use crate::errors::ApiError;
 use sqlx::PgPool;
+
+pub static SECP: LazyLock<bitcoin::secp256k1::Secp256k1<bitcoin::secp256k1::All>> =
+    LazyLock::new(bitcoin::secp256k1::Secp256k1::new);
 
 pub async fn verify_message(
     message: &str,
@@ -11,9 +15,8 @@ pub async fn verify_message(
     public_key: &bitcoin::secp256k1::PublicKey,
 ) -> Result<bool, ApiError> {
     let hash = bitcoin::sign_message::signed_msg_hash(message);
-    let secp = bitcoin::secp256k1::Secp256k1::new();
     let msg = bitcoin::secp256k1::Message::from_digest_slice(&hash[..])?;
-    Ok(secp.verify_ecdsa(&msg, &signature, public_key).is_ok())
+    Ok(SECP.verify_ecdsa(&msg, &signature, public_key).is_ok())
 }
 
 pub async fn verify_auth(

@@ -29,6 +29,12 @@ object L10n {
         return if (id == 0) source else if (arguments.isEmpty()) localized.getString(id) else localized.getString(id, *arguments)
     }
 
+    /** [tr] outside composition: [resources] are already in the app's language. */
+    fun text(resources: android.content.res.Resources, source: String): String {
+        val id = id(resources, source, "string", com.noahwallet.BuildConfig.APPLICATION_ID)
+        return if (id == 0) source else resources.getString(id)
+    }
+
     fun plural(context: Context, source: String, count: Int, vararg arguments: Any): String = plural(context, source, count.toLong(), *arguments)
 
     /** A count past Int (a balance in sats) takes Int.MAX_VALUE's form, as [trPlural]'s does, and is written in full. */

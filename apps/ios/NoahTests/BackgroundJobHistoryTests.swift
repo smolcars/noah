@@ -81,18 +81,20 @@ struct BackgroundJobHistoryTests {
         #expect(loaded.first?.id == "id-\(BackgroundJobHistory.maxRecords + 14)")
         #expect(loaded.last?.id == "id-15")
 
-        let stuck = history.recordStarted(jobType: .backupTrigger, trigger: .apns, id: "stuck", atMs: 10_000)
+        let stuck = history.recordStarted(jobType: .backupTrigger, trigger: .apns, launchMode: .headless, id: "stuck", atMs: 10_000)
         history.markTimedOutIfInProgress(id: stuck, atMs: 35_000)
         let latest = try #require(history.records().first)
         #expect(latest.id == "stuck")
         #expect(latest.status == .timedOut)
         #expect(latest.serverReport == .skipped)
         #expect(latest.durationMs == 25_000)
+        #expect(latest.launchMode == .headless)
 
         let exported = try history.exportJSON(appVersion: "1.1.1", exportedAtMs: 40_000)
         let decoded = try JSONDecoder().decode(BackgroundJobHistory.ExportPayload.self, from: exported)
         #expect(decoded.platform == "ios")
         #expect(decoded.records.first?.id == "stuck")
+        #expect(decoded.records.first?.launchMode == .headless)
 
         history.clear()
         #expect(history.records().isEmpty)

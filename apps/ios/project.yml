@@ -36,6 +36,21 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     SWIFT_EMIT_LOC_STRINGS: NO # apps/tools/translations.mjs owns the catalog deterministically.
+  configs:
+    # Fast local defaults for raw xcodebuild Debug builds; Release configs keep full symbols and universal archs.
+    # Leave ENABLE_DEBUG_DYLIB at Xcode's default so SwiftUI Previews keep working in Xcode IDE (CLI recipes opt out).
+    Debug-Mainnet:
+      DEBUG_INFORMATION_FORMAT: dwarf
+      ONLY_ACTIVE_ARCH: YES
+      COMPILATION_CACHE_ENABLE_CACHING: YES
+    Debug-Signet:
+      DEBUG_INFORMATION_FORMAT: dwarf
+      ONLY_ACTIVE_ARCH: YES
+      COMPILATION_CACHE_ENABLE_CACHING: YES
+    Debug-Regtest:
+      DEBUG_INFORMATION_FORMAT: dwarf
+      ONLY_ACTIVE_ARCH: YES
+      COMPILATION_CACHE_ENABLE_CACHING: YES
 
 packages:
   # Local wrapper pinning only Sentry.xcframework.zip (9.29.0) so SPM skips the other ~2.65 GB of unused Sentry binary targets.
@@ -100,7 +115,19 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: noah
         # sentry-cli needs network and dSYM access during device archives.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
-        DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+      configs:
+        Debug-Mainnet:
+          DEBUG_INFORMATION_FORMAT: dwarf
+        Debug-Signet:
+          DEBUG_INFORMATION_FORMAT: dwarf
+        Debug-Regtest:
+          DEBUG_INFORMATION_FORMAT: dwarf
+        Release-Mainnet:
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+        Release-Signet:
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+        Release-Regtest:
+          DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
     postBuildScripts:
       - name: Upload Debug Symbols to Sentry
         path: Scripts/upload-sentry-symbols.sh
@@ -155,6 +182,7 @@ targets:
     dependencies:
       - target: NoahWidget
       - target: NoahNotificationService
+      - target: NoahShare
       - package: Sentry
         product: Sentry
       - package: MapLibre
@@ -229,6 +257,104 @@ targets:
         INFOPLIST_FILE: NoahNotificationService/Info.plist
         CODE_SIGN_ENTITLEMENTS: NoahNotificationService/Entitlements/$(NOAH_VARIANT_NAME).entitlements
 
+  NoahShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NoahShare
+        excludes: [NoahShare.entitlements]
+      - path: Noah/Features/Onboarding/OnboardingHaptics.swift
+      - path: Noah/Features/Onboarding/OnboardingLayout.swift
+      - path: Noah/Features/Home/HomeText.swift
+      - path: Noah/Features/History/RepeatPayment.swift
+      - path: Noah/DesignSystem/GlassCompat.swift
+      - path: Noah/DesignSystem/NoahColor.swift
+      - path: Noah/DesignSystem/IdentifierText.swift
+      - path: Noah/Formatting/FiatCurrency.swift
+      - path: Noah/Formatting/BitcoinAmount.swift
+      - path: Noah/Resources/Fonts/SpaceGrotesk-SemiBold.ttf
+        buildPhase: resources
+      - path: Noah/Features/Share
+      - path: Noah/Widget/WidgetSnapshot.swift
+      - path: Noah/Widget/WidgetWave.swift
+      - path: Noah/App/AppVariant.swift
+      - path: Noah/App/String+JSON.swift
+      - path: Noah/App/URL+Literal.swift
+      - path: Noah/Services/Server/ServerEndpoint.swift
+      - path: Noah/Services/Storage/KeychainPassword.swift
+      - path: Noah/Services/Storage/WalletDataLocation.swift
+      - path: Noah/Services/Launch/StoredSeed.swift
+      - path: Noah/Services/Background/RecurringSubmissionBudget.swift
+      - path: Noah/Services/Wallet
+        includes:
+          - WalletSession.swift
+          - WalletSession+Send.swift
+          - WalletSession+PreparedSend.swift
+          - WalletMutationGate.swift
+          - WalletConfiguration.swift
+          - WalletSync.swift
+          - WalletDatabase.swift
+          - ChainTransactionStatus.swift
+          - EsploraEndpoint.swift
+          - ReviewClock.swift
+      - path: Noah/Services/Logging/AppLog.swift
+      - path: Noah/Services/Logging/EndpointLogPrivacy.swift
+      - path: Noah/Features/Send
+        includes:
+          - PaymentEncoding.swift
+          - SendFlow.swift
+          - SendHoldButton.swift
+          - SendKeypad.swift
+          - SendConfirmation.swift
+          - SendOutcomeView.swift
+          - SendMotion.swift
+          - SendStageView.swift
+          - MotionCanvas.swift
+          - SendPayment.swift
+          - SendPreparedTransaction.swift
+          - SendDestination.swift
+          - SendOverrideAudit.swift
+          - SendReconciliation.swift
+          - SendLightningCheckpoint.swift
+          - LnurlPayReport.swift
+      - path: Noah/Localization/L10n.swift
+      - path: Noah/Services/Storage/LegacyLocale.swift
+      - path: Noah/DesignSystem/NoahTokens.swift
+      - path: Noah/Resources/Localizable.xcstrings
+        buildPhase: resources
+    dependencies:
+      - package: BarkBoltFFI
+        product: BarkBoltFFI
+    settings:
+      base:
+        PRODUCT_NAME: NoahShare
+        PRODUCT_BUNDLE_IDENTIFIER: $(NOAH_BUNDLE_ID).Share
+        CODE_SIGN_ENTITLEMENTS: NoahShare/NoahShare.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NOAH_SHARE"
+    info:
+      path: NoahShare/Info.plist
+      properties:
+        CFBundleDisplayName: "$(NOAH_DISPLAY_NAME)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NoahAppGroup: "$(NOAH_APP_GROUP)"
+        NoahAppVariant: "$(NOAH_APP_VARIANT)"
+        NoahRegtestHost: "$(NOAH_REGTEST_HOST)"
+        NoahRegtestArkURL: "$(NOAH_REGTEST_ARK_URL)"
+        NoahRegtestBitcoindURL: "$(NOAH_REGTEST_BITCOIND_URL)"
+        NSAppTransportSecurity: {"NSAllowsLocalNetworking": true}
+        NSFaceIDUsageDescription: "Allow $(NOAH_DISPLAY_NAME) to use Face ID."
+        UIAppFonts: ["SpaceGrotesk-SemiBold.ttf"]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareController
+          NSExtensionAttributes:
+            NSExtensionShareWantsFullScreenPresentation: true
+            NSExtensionActivationRule:
+              NSExtensionActivationDictionaryVersion: 2
+              NSExtensionActivationSupportsImageWithMaxCount: 1
+
   NoahTests:
     type: bundle.unit-test
     platform: iOS
@@ -252,6 +378,10 @@ schemes:
     test:
       config: Debug-Mainnet
       targets: [NoahTests]
+      environmentVariables:
+        - variable: NOAH_TEST_FSYNC
+          value: "1"
+          isEnabled: true
     profile:
       config: Release-Mainnet
     analyze:
@@ -269,6 +399,10 @@ schemes:
     test:
       config: Debug-Signet
       targets: [NoahTests]
+      environmentVariables:
+        - variable: NOAH_TEST_FSYNC
+          value: "1"
+          isEnabled: true
     profile:
       config: Release-Signet
     analyze:
@@ -286,6 +420,10 @@ schemes:
     test:
       config: Debug-Regtest
       targets: [NoahTests]
+      environmentVariables:
+        - variable: NOAH_TEST_FSYNC
+          value: "1"
+          isEnabled: true
     profile:
       config: Release-Regtest
     analyze:

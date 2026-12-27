@@ -69,7 +69,9 @@ extension SendView {
     static func typeName(_ type: String?, destination: String, ownDomain: String) -> String? {
         switch type {
         case "lnurl":
-            let domain = destination.split(separator: "@").last.map(String.init)?.lowercased()
+            let value = SendDestination.cleaned(destination)
+            guard SendDestination.isLightningAddress(value) else { return "LNURL-pay" }
+            let domain = value.split(separator: "@").last.map(String.init)?.lowercased()
             return domain == ownDomain.lowercased() ? "Noah user" : "Lightning address"
         case "onchain": return "Bitcoin address"
         case "lightning": return "Lightning invoice"

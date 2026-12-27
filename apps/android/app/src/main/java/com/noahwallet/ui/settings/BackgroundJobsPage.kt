@@ -407,8 +407,9 @@ private fun BackgroundJobRecordCard(record: BackgroundJobRecord, locale: Locale)
             Text(statusTitle(record.status), style = HomeType.small, color = statusColor)
         }
         val duration = record.durationMs?.let(BackgroundJobReport::formatDuration) ?: "—"
+        val modeSuffix = record.launchMode?.let { " · ${launchModeTitle(it)}" }.orEmpty()
         Text(
-            "${formatTimestamp(record.receivedAtMs, locale)} · $duration · ${triggerTitle(record.trigger)}",
+            "${formatTimestamp(record.receivedAtMs, locale)} · $duration · ${triggerTitle(record.trigger)}$modeSuffix",
             style = SettingsType.log.copy(fontFamily = FontFamily.Monospace),
             color = palette.muted,
         )
@@ -471,8 +472,9 @@ private fun recordStatusColor(record: BackgroundJobRecord): Color {
 @Composable
 private fun filterTitle(filter: BackgroundJobReport.Filter): String = when (filter) {
     BackgroundJobReport.Filter.all -> tr("All")
-    BackgroundJobReport.Filter.maintenance -> tr("Maintenance")
+    BackgroundJobReport.Filter.remotePush -> tr("Remote push")
     BackgroundJobReport.Filter.scheduled -> tr("Scheduled")
+    BackgroundJobReport.Filter.maintenance -> tr("Maintenance")
     BackgroundJobReport.Filter.backup -> tr("Backup")
     BackgroundJobReport.Filter.heartbeat -> tr("Heartbeat")
     BackgroundJobReport.Filter.lightning -> tr("Lightning")
@@ -496,6 +498,13 @@ private fun jobTitle(jobType: BackgroundJobType): String = when (jobType) {
 private fun triggerTitle(trigger: BackgroundJobTrigger): String = when (trigger) {
     BackgroundJobTrigger.scheduled -> tr("Scheduled")
     else -> trigger.label
+}
+
+@Composable
+private fun launchModeTitle(mode: BackgroundJobLaunchMode): String = when (mode) {
+    BackgroundJobLaunchMode.foreground -> tr("Foreground")
+    BackgroundJobLaunchMode.minimized -> tr("Minimized")
+    BackgroundJobLaunchMode.headless -> tr("Headless")
 }
 
 @Composable

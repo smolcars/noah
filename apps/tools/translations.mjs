@@ -81,7 +81,8 @@ export function nativeLiterals(code, swift) {
 // localized at call sites; identifiers, URLs, SF Symbols and persistence keys are not copy.
 export async function inventory(base = root) {
   const result = { ios: new Map(), android: new Map() };
-  for (const [platform, directory, ext] of [['ios', 'apps/ios/Noah', '.swift'], ['ios', 'apps/ios/NoahWidget', '.swift'], ['android', 'apps/android/app/src/main/java/com/noahwallet', '.kt']]) {
+  for (const [platform, directory, ext] of [['ios', 'apps/ios/Noah', '.swift'], ['ios', 'apps/ios/NoahWidget', '.swift'],
+    ['ios', 'apps/ios/NoahShare', '.swift'], ['android', 'apps/android/app/src/main/java/com/noahwallet', '.kt']]) {
     for (const path of await filesBelow(resolve(base, directory), ext)) {
       // Classified and recorded by its path in the repo (`apps/ios/Noah/…`) with `/`: a checkout under an `api` or `ui`
       // directory mustn't match the checks below, and Windows paths use `\`.
@@ -91,7 +92,7 @@ export async function inventory(base = root) {
       let literals;
       try { literals = nativeLiterals(code, platform === 'ios'); } catch (error) { throw new Error(`${file}: ${error.message}`); }
       for (const { text, index } of literals) {
-        const uiFile = /Service[s]?\/(?:Wallet\/(?:WalletBalance|WalletSession|WalletBackgroundActivity)|Server\/ServerRegistration)|services\/wallet\/(?:WalletBalance|WalletSession|WalletBackgroundActivity)/.test(file) || /\/(Features|DesignSystem|ui|btcmap|onchain|recurring|send|history)\//.test(file) || /Screen\.kt$/.test(file);
+        const uiFile = /Service[s]?\/(?:Wallet\/(?:WalletBalance|WalletSession|WalletBackgroundActivity)|Server\/ServerRegistration)|services\/wallet\/(?:WalletBalance|WalletSession|WalletBackgroundActivity)/.test(file) || /\/(Features|DesignSystem|NoahShare|ui|btcmap|onchain|recurring|send|history)\//.test(file) || /Screen\.kt$/.test(file);
         const context = code.slice(Math.max(0, index - 200), index);
         const uiLiteral = uiFile && /(?:Text|Button|Label|Link|Tab|LabeledContent|Section|TextField|navigationTitle|accessibilityLabel|row|detail|\w*Row|DetailValue|SettingToggle|SectionTitle|NoahForm|NoahButton|settingsStyle|title:|detail:)\s*\(?\s*(?:(?:tr|LocalizedStringKey)\(\s*)?$/.test(context);
         const localized = /(?:L10n\.(?:text|plural)\(\s*(?:context,\s*)?(?:[^(),\n]*(?:\?\?|\?:)\s*)?|\btr(?:Plural)?\(\s*)$/.test(context);

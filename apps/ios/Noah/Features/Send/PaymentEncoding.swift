@@ -92,6 +92,8 @@ enum PaymentEncoding {
     }
     struct Invoice {
         let network: String; let sats: Decimal?; let hash: String?; let expires: Date; let descriptionHash: String?; var description: String?
+        /// Whether it sets its own amount, so every attempt on its hash sent that amount.
+        var fixesAmount: Bool { sats.map { $0 > 0 } ?? false }
     }
     static func invoice(_ value: String) -> Invoice? {
         guard let decoded = bech32(value), !decoded.isM, decoded.words.count >= 111,

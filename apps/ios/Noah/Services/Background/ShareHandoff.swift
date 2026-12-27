@@ -1,0 +1,58 @@
+import UIKit
+
+/// Give the extension a closed wallet only after the app has finished with it.
+/// Foreground activation waits for this close before reopening the session.
+@MainActor final class ShareHandoff {
+    private var work: Task<Void, Never>?
+    private var needsObservers = false
+
+    func resumeObserversAfterOpen() -> Bool {
+        defer { needsObservers = false }
+        return needsObservers
+    }
+
+    private var identifier = UIBackgroundTaskIdentifier.invalid
+
+    func enterBackground(_ app: AppModel, settings: SettingsStorage) {
+        SendBackgroundWindow.shared.open()
+        SendActivityCenter.shared.appEnteredBackground()
+        let mailbox = Task { await app.session.reconcileMailboxProcessor() }
+        guard work == nil, canShare(app, settings) else { return }
+        identifier = UIApplication.shared.beginBackgroundTask(withName: "Close wallet for sharing") { [weak self] in
+            self?.work?.cancel()
+            self?.end()
+        }
+        guard identifier != .invalid else { return }
+        work = Task {
+            defer {
+                end()
+                work = nil
+            }
+            await mailbox.value
+            let closed = try? await app.session.yieldToShare {
+                guard UIApplication.shared.applicationState == .background, self.canShare(app, settings) else { return nil }
+                return .init(id: UUID(), authenticate: app.walletLock.policy.enabled, language: app.localeIdentifier, unit: app.amountUnit)
+            }
+            if closed == true { needsObservers = true }
+        }
+    }
+
+    func resume() async {
+        work?.cancel()
+        await work?.value
+    }
+
+    private func canShare(_ app: AppModel, _ settings: SettingsStorage) -> Bool {
+        // The request remains live between observer retries and during invoice creation.
+        app.activeReceive?.request == nil && app.activeReceive?.isGenerating != true
+            && app.phase == .wallet && !app.isWalletSuspended && !app.holdsOnboardingAfterRestore
+            && !app.pushPermission.blocksWallet(initialized: true) && !SendBackgroundWindow.shared.isOpen
+            && !SendPaymentController.shared.locked && !EsploraSettings(storage: settings).mayUseCustom(for: app.variant)
+    }
+
+    private func end() {
+        guard identifier != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(identifier)
+        identifier = .invalid
+    }
+}

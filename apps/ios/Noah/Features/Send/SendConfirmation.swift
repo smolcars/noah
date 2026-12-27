@@ -1,5 +1,7 @@
 import SwiftUI
 
+// swiftformat:options --ifdef no-indent
+#if !NOAH_SHARE
 /// Review (send-receive.md): "Send ₿X", who it goes to, then Via, Arrives, Fee and Total,
 /// at most one line of today's fine print, and Hold to send. Once the controller holds
 /// the payment it becomes the sending stage and result.
@@ -26,16 +28,9 @@ struct SendConfirmation: View {
     var chainTip: UInt32?
     var backToSend = false
     @State private var ownGate = SendHoldGate()
-    @State private var window = OnboardingLayout(size: .zero, insets: EdgeInsets())
-    @Environment(\.locale) private var locale
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var isWide: Bool { wide ?? window.wide }
     private var label: SendRecipientLabel {
         recipient ?? .of(destination: payment.destination, ownDomain: LightningIdentity.domain(for: .current), payment: payment)
     }
-    private func format(_ sats: UInt64) -> String { BitcoinAmount.format(sats: Int64(clamping: sats), unit: unit, locale: locale) }
-
     var body: some View {
         Group {
             if controller.locked {
@@ -43,10 +38,15 @@ struct SendConfirmation: View {
                                 unit: unit, recipient: label, wide: wide, sideInsets: sideInsets, onLeave: onLeave, reviewed: payment, chainTip: chainTip,
                                 backToSend: backToSend)
             } else {
-                review
+                SendReview(btcPrice: btcPrice, fiatCurrency: fiatCurrency, payment: payment, quote: quote, label: label,
+                           unit: unit, invoiceNote: invoiceNote, wide: wide, sideInsets: sideInsets, message: controller.message, cancel: cancel) {
+                    guard !controller.locked else { return }
+                    (gate ?? ownGate).confirm(generation: controller.generation) {
+                        if let confirm { confirm() } else { controller.submit(payment, quote: quote) }
+                    }
+                }
             }
         }
-        .background { if wide == nil { Color.clear.onboardingWindow($window) } }
         .task(id: quote.prepared?.id) {
             // A signed transaction expires; review again for a fresh fee rate.
             guard let prepared = quote.prepared else { return }
@@ -56,13 +56,37 @@ struct SendConfirmation: View {
             if !controller.locked { cancel() }
         }
     }
+}
+#endif
 
-    private var review: some View {
+/// The same invoice, fees, and hold gesture in the app and in the share sheet.
+struct SendReview: View {
+    var btcPrice: Double?
+    var fiatCurrency = "USD"
+    let payment: SendPayment
+    let quote: SendQuote
+    let label: SendRecipientLabel
+    var unit: BitcoinAmountUnit = .bip177
+    var invoiceNote: String?
+    var wide: Bool? // swiftlint:disable:this discouraged_optional_boolean - nil measures its own window
+    var sideInsets: (leading: CGFloat, trailing: CGFloat) = (0, 0)
+    var message: String?
+    let cancel: () -> Void
+    let confirm: () -> Void
+    @State private var window = OnboardingLayout(size: .zero, insets: EdgeInsets())
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var isWide: Bool { wide ?? window.wide }
+    private func format(_ sats: UInt64) -> String { BitcoinAmount.format(sats: Int64(clamping: sats), unit: unit, locale: locale) }
+
+    var body: some View {
         OnboardingPanes(wide: isWide, column: .leadingFits, sideInsets: wide == nil ? (window.insets.leading, window.insets.trailing) : sideInsets) {
             leadingPane
             trailingPane
         }
         .background(NoahTokens.Colors.background.ignoresSafeArea())
+        .background { if wide == nil { Color.clear.onboardingWindow($window) } }
     }
 
     private var leadingPane: some View {
@@ -112,7 +136,7 @@ struct SendConfirmation: View {
                         Text(verbatim: fine).noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted)
                             .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
                     }
-                    if let message = controller.message {
+                    if let message {
                         Text(LocalizedStringKey(message)).noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.failure)
                             .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
                     }
@@ -122,12 +146,8 @@ struct SendConfirmation: View {
             .defaultScrollAnchor(isWide ? .bottom : nil, for: .alignment)
             .frame(maxHeight: .infinity)
             .padding(.top, isWide ? 66 : 0)
-            SendHoldButton(amount: format(quote.amount), enabled: !controller.locked) {
-                (gate ?? ownGate).confirm(generation: controller.generation) {
-                    if let confirm { confirm() } else { controller.submit(payment, quote: quote) }
-                }
-            }
-            .padding(.top, isWide ? 24 : 12).padding(.bottom, 6)
+            SendHoldButton(amount: format(quote.amount), onConfirm: confirm)
+                .padding(.top, isWide ? 24 : 12).padding(.bottom, 6)
         }
         .padding(.leading, isWide ? 40 : 20).padding(.trailing, isWide ? 34 : 20)
         .padding(.vertical, isWide ? 24 : 0).padding(.bottom, 12)
@@ -216,13 +236,15 @@ struct SendToBlock: View {
     let label: SendRecipientLabel
     let payment: SendPayment
     var avatarSize: CGFloat = 36
+    #if !NOAH_SHARE
     @Environment(\.sendReceiveFixture) private var fixture
+    #endif
     @State private var expanded = false
     @State private var copied = false
     @State private var showingPicture = false
 
     var body: some View {
-        let full = SendConfirmation.fullDestination(payment.destination, shown: label.name)
+        let full = SendReview.fullDestination(payment.destination, shown: label.name)
         VStack(alignment: .leading, spacing: 8) {
             Text("To").noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted)
                 .accessibilityAddTraits(.isHeader)
@@ -232,7 +254,7 @@ struct SendToBlock: View {
                     .noahText(NoahTokens.Typography.label).foregroundStyle(NoahTokens.Colors.foreground)
                     .lineLimit(2).truncationMode(.middle)
             }
-            if let note = SendConfirmation.invoiceDescription(payment) {
+            if let note = SendReview.invoiceDescription(payment) {
                 Text(verbatim: "“\(note)”").noahText(NoahTokens.Typography.body).foregroundStyle(NoahTokens.Colors.foreground)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -240,7 +262,9 @@ struct SendToBlock: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
-        .onAppear { if fixture?.invoiceExpanded == true { expanded = true } }
+        #if !NOAH_SHARE
+            .onAppear { if fixture?.invoiceExpanded == true { expanded = true } }
+        #endif
     }
 
     @ViewBuilder private var recipientAvatar: some View {

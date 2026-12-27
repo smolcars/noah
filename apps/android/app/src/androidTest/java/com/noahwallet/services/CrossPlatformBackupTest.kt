@@ -48,7 +48,7 @@ class CrossPlatformBackupTest {
                 session.ensureOpen(seed.value!!, "cross-backup")
                 val summary = session.summary()!!
                 assertEquals(expected["fingerprint"]!!.jsonPrimitive.content, summary.fingerprint)
-                assertEquals(expected["movements"]!!.jsonPrimitive.int, summary.movementCount)
+                assertEquals(expected["movements"]!!.jsonPrimitive.int, session.movements().size)
                 assertTrue(session.withOpen { it.history() }.isEmpty())
                 assertEquals(expected["balance"], Json.encodeToJsonElement(ListSerializer(WalletBalance.Detail.serializer()), summary.balance.details))
             }

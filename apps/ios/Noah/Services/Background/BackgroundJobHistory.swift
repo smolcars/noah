@@ -62,6 +62,12 @@ enum BackgroundJobServerReport: String, Codable, Sendable {
     case skipped
 }
 
+enum BackgroundJobLaunchMode: String, Codable, Sendable {
+    case foreground
+    case minimized
+    case headless
+}
+
 /// One locally observed background job, stored without secrets, correlation k1s or payment hashes.
 struct BackgroundJobRecord: Codable, Equatable, Identifiable, Sendable {
     let id: String
@@ -73,6 +79,7 @@ struct BackgroundJobRecord: Codable, Equatable, Identifiable, Sendable {
     var status: BackgroundJobStatus
     var serverReport: BackgroundJobServerReport?
     var errorMessage: String?
+    var launchMode: BackgroundJobLaunchMode?
 
     var durationMs: Int64? {
         guard let finishedAtMs else { return nil }
@@ -93,17 +100,19 @@ enum BackgroundJobReport {
     static let defaultMaxTimelineHours = 336
 
     enum Filter: String, CaseIterable, Identifiable, Sendable {
-        case all, maintenance, scheduled, backup, heartbeat, lightning, recurring
+        case all, remotePush, scheduled, maintenance, backup, heartbeat, lightning, recurring
 
         var id: Self { self }
 
         func matches(_ record: BackgroundJobRecord) -> Bool {
             switch self {
             case .all: true
-            case .maintenance:
-                record.jobType == .maintenance || record.jobType == .periodicMaintenance
+            case .remotePush:
+                record.trigger != .scheduled
             case .scheduled:
                 record.trigger == .scheduled
+            case .maintenance:
+                record.jobType == .maintenance || record.jobType == .periodicMaintenance
             case .backup:
                 record.jobType == .backupTrigger
             case .heartbeat:
@@ -241,11 +250,13 @@ final class BackgroundJobHistory: Sendable {
 
     @discardableResult
     func recordStarted(jobType: BackgroundJobType, trigger: BackgroundJobTrigger = .apns,
+                       launchMode: BackgroundJobLaunchMode? = nil,
                        id: String = UUID().uuidString, atMs: Int64 = BackgroundJobHistory.nowMs()) -> String {
         lock.withLock {
             var stored = loadUnsafe()
             if let index = stored.firstIndex(where: { $0.id == id }) {
                 stored[index].startedAtMs = stored[index].startedAtMs ?? atMs
+                if let launchMode { stored[index].launchMode = launchMode }
                 if stored[index].status == .queued { stored[index].status = .inProgress }
             } else {
                 let record = BackgroundJobRecord(
@@ -257,7 +268,8 @@ final class BackgroundJobHistory: Sendable {
                     finishedAtMs: nil,
                     status: .inProgress,
                     serverReport: nil,
-                    errorMessage: nil)
+                    errorMessage: nil,
+                    launchMode: launchMode)
                 stored.append(record)
                 if stored.count > Self.maxRecords {
                     stored = Array(stored.suffix(Self.maxRecords))

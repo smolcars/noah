@@ -409,7 +409,7 @@ mod tests {
     use axum::routing::{get, post};
     use bitcoin::Network;
     use bitcoin::hashes::{Hash, sha256};
-    use bitcoin::secp256k1::{Secp256k1, SecretKey};
+    use bitcoin::secp256k1::SecretKey;
     use lightning_invoice::{Bolt11Invoice, Currency, InvoiceBuilder, PaymentSecret};
     use serde::Deserialize;
     use serde_json::json;
@@ -606,7 +606,7 @@ mod tests {
             .current_timestamp()
             .min_final_cltv_expiry_delta(18)
             .amount_milli_satoshis(amount_msat)
-            .build_signed(|hash| Secp256k1::new().sign_ecdsa_recoverable(hash, &private_key))
+            .build_signed(|hash| crate::utils::SECP.sign_ecdsa_recoverable(hash, &private_key))
             .unwrap()
             .to_string()
     }

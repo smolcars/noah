@@ -6,6 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.util.Calendar
 import java.util.Date
+import java.util.TimeZone
 
 /** Home rows read only what the record says: no invented names, monochrome signs, Noah users by domain. */
 class HomeRowsTest {
@@ -98,5 +99,23 @@ class HomeRowsTest {
         assertEquals("the undated row joins the group above it", 2, groups[1].second.size)
         assertTrue(groups[2].first is HomeDays.Day.On)
         assertEquals(3, groups.size)
+    }
+
+    @Test fun aRedrawKeepsItsGroupsUntilMidnightOrATimeZoneChange() {
+        val before = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Denver"))
+            fun at(day: Int, hour: Int, minute: Int) = Calendar.getInstance().apply { clear(); set(2026, Calendar.DECEMBER, day, hour, minute) }.time
+            val now = at(26, 23, 59)
+            val denver = HomeDays.key(now)
+            assertEquals(denver, HomeDays.key(at(26, 0, 0)))
+            assertNotEquals(denver, HomeDays.key(at(27, 0, 0)))
+            // Phoenix has the same midnight in winter, but in July these two payments are on different days there.
+            val july = listOf("2026-07-15T06:30:00Z", "2026-07-15T18:00:00Z").map { Date(java.time.Instant.parse(it).toEpochMilli()) }
+            assertEquals(1, HomeDays.grouped(july, { it }, now).size)
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Phoenix"))
+            assertEquals(2, HomeDays.grouped(july, { it }, now).size)
+            assertNotEquals(denver, HomeDays.key(now))
+        } finally { TimeZone.setDefault(before) }
     }
 }

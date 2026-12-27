@@ -111,6 +111,48 @@ enum class BackgroundJobServerReport {
     skipped,
 }
 
+@Serializable
+enum class BackgroundJobLaunchMode {
+    @SerialName("foreground")
+    foreground,
+
+    @SerialName("minimized")
+    minimized,
+
+    @SerialName("headless")
+    headless,
+}
+
+/** Tracks whether any UI activity has run in this process so background jobs distinguish headless vs minimized runs. */
+object AppProcessState {
+    private var hasCreatedActivity = false
+    private var startedActivities = 0
+
+    @Synchronized fun onActivityCreated() {
+        hasCreatedActivity = true
+    }
+
+    @Synchronized fun onActivityStarted() {
+        hasCreatedActivity = true
+        startedActivities++
+    }
+
+    @Synchronized fun onActivityStopped() {
+        if (startedActivities > 0) startedActivities--
+    }
+
+    @Synchronized fun currentLaunchMode(): BackgroundJobLaunchMode = when {
+        startedActivities > 0 -> BackgroundJobLaunchMode.foreground
+        hasCreatedActivity -> BackgroundJobLaunchMode.minimized
+        else -> BackgroundJobLaunchMode.headless
+    }
+
+    @Synchronized internal fun resetForTest() {
+        hasCreatedActivity = false
+        startedActivities = 0
+    }
+}
+
 /** One locally observed background job, stored without secrets, correlation k1s or payment hashes. */
 @Serializable
 data class BackgroundJobRecord(
@@ -124,6 +166,7 @@ data class BackgroundJobRecord(
     val serverReport: BackgroundJobServerReport? = null,
     val errorMessage: String? = null,
     val workKey: String? = null,
+    val launchMode: BackgroundJobLaunchMode? = null,
 ) {
     val durationMs: Long?
         get() = finishedAtMs?.let { (it - (startedAtMs ?: receivedAtMs)).coerceAtLeast(0L) }
@@ -139,12 +182,13 @@ object BackgroundJobReport {
     const val DEFAULT_MAX_TIMELINE_HOURS = 336
 
     enum class Filter {
-        all, maintenance, scheduled, backup, heartbeat, lightning, recurring;
+        all, remotePush, scheduled, maintenance, backup, heartbeat, lightning, recurring;
 
         fun matches(record: BackgroundJobRecord): Boolean = when (this) {
             all -> true
-            maintenance -> record.jobType == BackgroundJobType.maintenance || record.jobType == BackgroundJobType.periodicMaintenance
+            remotePush -> record.trigger != BackgroundJobTrigger.scheduled
             scheduled -> record.trigger == BackgroundJobTrigger.scheduled
+            maintenance -> record.jobType == BackgroundJobType.maintenance || record.jobType == BackgroundJobType.periodicMaintenance
             backup -> record.jobType == BackgroundJobType.backupTrigger
             heartbeat -> record.jobType == BackgroundJobType.heartbeat
             lightning -> record.jobType == BackgroundJobType.lightningInvoiceRequest ||
@@ -266,7 +310,7 @@ class BackgroundJobHistory(private val file: File) {
         jobType: BackgroundJobType,
         trigger: BackgroundJobTrigger,
         workKey: String? = null,
-        id: String = UUID.randomUUID().toString(),
+        launchMode: BackgroundJobLaunchMode? = null,
         atMs: Long = System.currentTimeMillis(),
     ): String = synchronized(lock) {
         val stored = loadUnsafe().toMutableList()
@@ -276,6 +320,7 @@ class BackgroundJobHistory(private val file: File) {
             }
             if (existing != null) return existing.id
         }
+        val id = UUID.randomUUID().toString()
         stored.add(
             BackgroundJobRecord(
                 id = id,
@@ -284,6 +329,7 @@ class BackgroundJobHistory(private val file: File) {
                 receivedAtMs = atMs,
                 status = BackgroundJobStatus.queued,
                 workKey = workKey,
+                launchMode = launchMode,
             ),
         )
         val trimmed = if (stored.size > MAX_RECORDS) stored.takeLast(MAX_RECORDS) else stored
@@ -307,6 +353,7 @@ class BackgroundJobHistory(private val file: File) {
         id: String = UUID.randomUUID().toString(),
         jobType: BackgroundJobType,
         trigger: BackgroundJobTrigger = BackgroundJobTrigger.fcm,
+        launchMode: BackgroundJobLaunchMode? = null,
         atMs: Long = System.currentTimeMillis(),
     ): String = synchronized(lock) {
         val stored = loadUnsafe().toMutableList()
@@ -315,6 +362,7 @@ class BackgroundJobHistory(private val file: File) {
             val current = stored[index]
             stored[index] = current.copy(
                 startedAtMs = current.startedAtMs ?: atMs,
+                launchMode = launchMode ?: current.launchMode,
                 status = if (current.status == BackgroundJobStatus.queued) BackgroundJobStatus.inProgress else current.status,
             )
         } else {
@@ -326,6 +374,7 @@ class BackgroundJobHistory(private val file: File) {
                     receivedAtMs = atMs,
                     startedAtMs = atMs,
                     status = BackgroundJobStatus.inProgress,
+                    launchMode = launchMode,
                 ),
             )
         }

@@ -9,6 +9,7 @@ services:
         "-rpcbind=0.0.0.0",
         "-rpcallowip=0.0.0.0/0",
         "-fallbackfee=0.00001",
+        "-dbcache=64",
         "-server",
         "-txindex",
         "-blockfilterindex",
@@ -54,6 +55,7 @@ services:
 
   dragonfly:
     image: docker.dragonflydb.io/dragonflydb/dragonfly:latest
+    command: ["--maxmemory=256mb", "--proactor_threads=1"]
     ports:
       - "6379:6379"
 
@@ -84,7 +86,7 @@ services:
     ports:
       - "3535:3535"
     environment:
-      - CAPTAIND_LOG=debug
+      - CAPTAIND_LOG=${CAPTAIND_LOG:-info}
     depends_on:
       bitcoind:
         condition: service_healthy
@@ -150,7 +152,6 @@ services:
         "--http-addr=0.0.0.0:3002",
         "--electrum-rpc-addr=0.0.0.0:50001",
         "--cors=*",
-        "-vvvv",
       ]
     volumes:
       - bitcoind:/root/.bitcoin

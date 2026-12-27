@@ -66,6 +66,7 @@ usage() {
     echo ""
     echo "LIFECYCLE COMMANDS (run after 'setup'):"
     echo "  up                         Start all services in the background (docker-compose up -d)."
+    echo "  up-server-deps             Start only Postgres and Dragonfly (lightweight stack for cargo test)."
     echo "  stop                       Stop all services (docker-compose stop)."
     echo "  down                       Stop and remove all services (docker-compose down) and noah-server."
     echo ""
@@ -408,6 +409,22 @@ case "$COMMAND" in
         dcr up -d "$@"
         ;;
 
+    up-server-deps)
+        require_stack_checkout
+        echo "🚀 Starting lightweight server test dependencies (postgres, dragonfly)..."
+        dcr up -d postgres dragonfly
+        ready_attempt=0
+        until dcr exec -T postgres pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 \
+            && dcr exec -T dragonfly redis-cli ping >/dev/null 2>&1; do
+            ready_attempt=$((ready_attempt + 1))
+            if ((ready_attempt >= 30)); then
+                echo "Error: postgres/dragonfly did not become ready within 30s." >&2
+                exit 1
+            fi
+            sleep 1
+        done
+        ;;
+
     stop)
         require_stack_checkout
         echo "🛑 Stopping all services..."
@@ -489,6 +506,6 @@ case "$COMMAND" in
 esac
 
 # Don't print success message for passthrough or lifecycle commands
-if [[ "$COMMAND" != "aspd" && "$COMMAND" != "bark" && "$COMMAND" != "up" && "$COMMAND" != "down" ]]; then
+if [[ "$COMMAND" != "aspd" && "$COMMAND" != "bark" && "$COMMAND" != "up" && "$COMMAND" != "up-server-deps" && "$COMMAND" != "down" ]]; then
     echo "🎉 Script finished successfully."
 fi

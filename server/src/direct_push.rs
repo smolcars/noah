@@ -93,6 +93,7 @@ pub struct DirectPush {
     apns: Option<Apns>,
     fcm: Option<Fcm>,
     send_deadline: Duration,
+    retry_delays: [Duration; 2],
 }
 
 impl DirectPush {
@@ -151,6 +152,7 @@ impl DirectPush {
             apns,
             fcm,
             send_deadline: SEND_DEADLINE,
+            retry_delays: RETRY_DELAYS,
         })
     }
 
@@ -158,6 +160,12 @@ impl DirectPush {
     #[allow(dead_code)] // the library's test build has no direct push tests
     pub(crate) fn use_send_deadline(&mut self, deadline: Duration) {
         self.send_deadline = deadline;
+    }
+
+    #[cfg(test)]
+    #[allow(dead_code)] // the library's test build has no direct push tests
+    pub(crate) fn use_retry_delays(&mut self, delays: [Duration; 2]) {
+        self.retry_delays = delays;
     }
 
     #[cfg(test)]
@@ -202,7 +210,7 @@ impl DirectPush {
         data: &PushNotificationData,
         sound: bool,
     ) -> Result<()> {
-        let mut delays = RETRY_DELAYS.iter();
+        let mut delays = self.retry_delays.iter();
         loop {
             let attempt = match target.provider {
                 Some(PushProvider::Apns) => self.send_to_apns(target, data, sound).await,

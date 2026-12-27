@@ -34,10 +34,13 @@ struct BackupService: Sendable {
     /// the last upload (RN marks the backup in progress there).
     func performBackup(
         lastUploadedSnapshotSha256: String?, onUploadRequired: @Sendable () -> Void = {}) async throws -> Outcome {
-        try await scratch.withFolder("backup") { folder in
+        let request = session.location.pendingShareBackup
+        let outcome = try await scratch.withFolder("backup") { folder in
             try await performBackup(
                 lastUploadedSnapshotSha256: lastUploadedSnapshotSha256, onUploadRequired: onUploadRequired, in: folder)
         }
+        if let request { session.location.acknowledgeShareBackup(request) }
+        return outcome
     }
 
     private func performBackup(
@@ -61,7 +64,8 @@ struct BackupService: Sendable {
                 formatVersion: Int32(BackupArchive.formatVersion)))).ok.body.json
 
         try await put(file: encrypted, to: upload.uploadUrl, checksum: upload.checksumSha256)
-        _ = try await client.completeBackupObjectUpload(body: .json(.init(backupId: upload.backupId))).ok
+        let completion = try await client.completeBackupObjectUpload(body: .json(.init(backupId: upload.backupId))).ok.body.json
+        guard completion.success else { throw URLError(.badServerResponse) }
         return Outcome(backupId: upload.backupId, snapshotSha256: snapshot.sha256, uploaded: true)
     }
 

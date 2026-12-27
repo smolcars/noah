@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 struct HistoryTransaction: Codable, Equatable, Identifiable, Sendable {
     var id: String
@@ -36,6 +37,8 @@ struct HistoryTransaction: Codable, Equatable, Identifiable, Sendable {
     // swiftlint:disable discouraged_optional_boolean - persisted history rows omit what the source didn't report
     var hasOnchainFee: Bool?
     var hasConfirmation: Bool?
+    /// True when the stored BOLT11 invoice sets no amount of its own; decoded once, as the row is mapped.
+    var amountlessInvoice: Bool?
     // swiftlint:enable discouraged_optional_boolean
     var confirmationHeight: UInt32?
     var confirmationHash: String?
@@ -80,9 +83,7 @@ struct HistoryTransaction: Codable, Equatable, Identifiable, Sendable {
     /// A settled Lightning send to an invoice without its own amount. Retrying one, bark 0.8 reuses its movement
     /// and keeps the first attempt's destination amount and fee field, so those numbers prove nothing.
     var paidAmountlessInvoice: Bool {
-        guard direction == "outgoing", movementStatus == "successful", subsystemName == "bark.lightning_send",
-              let invoice = sentTo?.first(where: { PaymentEncoding.invoice($0.destination) != nil })?.destination else { return false }
-        return !SendReconciliation.fixesAmount(invoice)
+        direction == "outgoing" && movementStatus == "successful" && subsystemName == "bark.lightning_send" && amountlessInvoice == true
     }
     /// The amount shown and shared: for a paid amountless invoice, the debit its balance change proves (amount
     /// and fee together), or nothing; never its first attempt's number.
@@ -204,21 +205,29 @@ struct HistoryMetadata: Codable, Equatable, Sendable {
 }
 
 enum HistoryRules {
-    static func parseDate(_ value: String) -> Date? {
-        let value = value.replacingOccurrences(of: " ", with: #"T"#)
-        let formatter = ISO8601DateFormatter()
-        for options: ISO8601DateFormatter.Options in [[.withInternetDateTime, .withFractionalSeconds], [.withInternetDateTime]] {
-            formatter.formatOptions = options
-            if let date = formatter.date(from: value) ?? formatter.date(from: value + "Z") { return date }
-        }
-        return nil
-    }
-
-    static func isoDate(_ date: Date) -> String {
+    /// One formatter for every row: building one takes about 0.2 ms. Locked, as history maps off the main actor and
+    /// Foundation doesn't say this class is thread-safe.
+    private static let isoFormatter = Mutex({
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: date)
+        return formatter
+    }())
+
+    /// The wallet's dates carry microseconds. They are cut to milliseconds, as `isoDate` keeps, never rounded up.
+    static func parseDate(_ value: String) -> Date? {
+        var value = value.replacingOccurrences(of: " ", with: #"T"#)
+        let dot = value.firstIndex(of: ".")
+        if let dot {
+            let digits = value[dot...].dropFirst().prefix(while: \.isNumber)
+            value.removeSubrange(digits.dropFirst(3).startIndex..<digits.endIndex)
+        }
+        let style = Date.ISO8601FormatStyle(includingFractionalSeconds: dot != nil)
+        guard let date = (try? style.parse(value)) ?? (try? style.parse(value + "Z")) else { return nil }
+        // The style leaves the fraction a hair off; whole milliseconds compare equal again.
+        return Date(timeIntervalSince1970: (date.timeIntervalSince1970 * 1000).rounded() / 1000)
     }
+
+    static func isoDate(_ date: Date) -> String { isoFormatter.withLock { $0.string(from: date) } }
 
     static func merge(_ movements: [HistoryTransaction], onchain: [HistoryTransaction]) -> [HistoryTransaction] {
         var byTxid: [String: HistoryTransaction] = [:]

@@ -16,7 +16,7 @@ use crate::types::{
 use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{self, Request, StatusCode};
-use bitcoin::secp256k1::{PublicKey, Secp256k1, SecretKey};
+use bitcoin::secp256k1::{PublicKey, SecretKey};
 use chrono::Utc;
 use http_body_util::BodyExt;
 use tower::ServiceExt;
@@ -86,11 +86,10 @@ impl ForwardingInvoiceProvider for TestForwardingInvoiceProvider {
 }
 
 fn test_ark_address(server_key_byte: u8) -> (PublicKey, String) {
-    let secp = Secp256k1::new();
     let server_secret_key = SecretKey::from_slice(&[server_key_byte; 32]).unwrap();
-    let server_pubkey = PublicKey::from_secret_key(&secp, &server_secret_key);
+    let server_pubkey = PublicKey::from_secret_key(&crate::utils::SECP, &server_secret_key);
     let user_secret_key = SecretKey::from_slice(&[0x42; 32]).unwrap();
-    let user_pubkey = PublicKey::from_secret_key(&secp, &user_secret_key);
+    let user_pubkey = PublicKey::from_secret_key(&crate::utils::SECP, &user_secret_key);
     let blinded_id = ark::mailbox::BlindedMailboxIdentifier::from_pubkey(user_pubkey);
     let address = ark::Address::builder()
         .testnet(true)
@@ -1297,7 +1296,8 @@ async fn test_lnurlp_device_invoice_must_come_from_the_payee_and_match_the_reque
             else {
                 panic!("expected invoice request");
             };
-            for (key, invoice) in answers {
+            let answer_count = answers.len();
+            for (idx, (key, invoice)) in answers.into_iter().enumerate() {
                 let _ = submit_invoice(
                     State(state.clone()),
                     Extension(AuthenticatedUser { key: key.clone() }),
@@ -1310,7 +1310,9 @@ async fn test_lnurlp_device_invoice_must_come_from_the_payee_and_match_the_reque
                 .await
                 .unwrap();
                 // Longer than one poll, so an answer the server accepts is served before the next.
-                tokio::time::sleep(Duration::from_millis(700)).await;
+                if idx + 1 < answer_count {
+                    tokio::time::sleep(Duration::from_millis(700)).await;
+                }
             }
         };
         let (response, ()) = tokio::join!(app.clone().oneshot(request), reply);

@@ -73,11 +73,12 @@ jobs:
         run: find /home/runner/.gradle/caches/build-cache-1 -type f -mtime +7 -delete 2>/dev/null || true
 
       # Warm Gradle wrapper, app/test dependencies, and local build-cache task outputs for PRs.
+      # Warm Debug compile/lint tasks too (without CI_DEBUG_SIGNING) so PR unit-tests & Android Lint hit build-cache-1.
       - name: Warm Gradle cache for regtest PR builds
-        env:
-          CI_DEBUG_SIGNING: "true"
         working-directory: apps/android
-        run: ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --no-configuration-cache --build-cache --dependency-verification=strict -PnoahAbis=x86_64 --init-script scripts/resolve-test-dependencies.init.gradle :app:resolveTestDependencies :app:assembleRegtestRelease -x lintVitalRegtestRelease
+        run: |
+          CI_DEBUG_SIGNING=true ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --no-configuration-cache --build-cache --dependency-verification=strict -PnoahAbis=x86_64 --init-script scripts/resolve-test-dependencies.init.gradle :app:resolveTestDependencies :app:assembleRegtestRelease -x lintVitalRegtestRelease
+          ./gradlew -Dorg.gradle.jvmargs="-Xmx8g -Dfile.encoding=UTF-8 -XX:+UseParallelGC" --no-configuration-cache --build-cache --dependency-verification=strict -PnoahAbis=x86_64 :app:compileRegtestDebugAndroidTestSources :app:compileRegtestDebugUnitTestKotlin :app:lintRegtestDebug :appfunctions:lintDebug
 
       - name: Stop Gradle daemon
         if: always()

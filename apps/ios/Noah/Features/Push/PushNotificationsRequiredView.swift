@@ -80,31 +80,3 @@ struct NotificationsScreen: View {
         .padding(.bottom, NoahTokens.Space.l)
     }
 }
-
-extension View {
-    /// Keeps `layout` in step with the window: its size and safe area,
-    /// ignoring the keyboard so nothing moves when it appears.
-    func onboardingWindow(_ layout: Binding<OnboardingLayout>) -> some View {
-        modifier(OnboardingWindow(layout: layout))
-    }
-}
-
-private struct OnboardingWindow: ViewModifier {
-    @Binding var layout: OnboardingLayout
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    func body(content: Content) -> some View {
-        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
-        let textScale = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17, compatibleWith: traits) / 17
-        content.background {
-            Color.clear
-                .ignoresSafeArea(.keyboard)
-                .onGeometryChange(for: OnboardingLayout.self) { proxy in
-                    let insets = proxy.safeAreaInsets
-                    return OnboardingLayout(size: CGSize(width: proxy.size.width + insets.leading + insets.trailing,
-                                                         height: proxy.size.height + insets.top + insets.bottom),
-                                            insets: insets, textScale: textScale)
-                } action: { layout = $0 }
-        }
-    }
-}

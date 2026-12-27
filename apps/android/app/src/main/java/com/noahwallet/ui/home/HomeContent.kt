@@ -289,7 +289,7 @@ private fun HomeLeading(ui: HomeUi, state: HomeRules.State, shownTotal: ULong?, 
  */
 @Composable
 private fun HomeScrollAnchor(ui: HomeUi, state: HomeRules.State, homeScroll: HomeScroll, paned: Boolean) {
-    val items = remember(ui.rows, ui.domain, ui.now) {
+    val items = remember(ui.rows, ui.domain, HomeDays.key(ui.now)) {
         ActivityItems(HomeDays.grouped(ui.rows.map { HomeRow.of(it, ui.domain) }, { it.date }, ui.now).map { (_, rows) -> rows.map { it.id } },
             ui.rows.isEmpty())
     }
@@ -841,7 +841,7 @@ private fun ActivityList(ui: HomeUi, entered: Long, memory: HomeMemory, actions:
     val reduceMotion = LocalReduceMotion.current
     val haptics = rememberHaptics()
     val rows = remember(ui.rows, ui.domain) { ui.rows.map { HomeRow.of(it, ui.domain) } }
-    val groups = remember(rows, ui.now) { HomeDays.grouped(rows, { it.date }, ui.now) }
+    val groups = remember(rows, HomeDays.key(ui.now)) { HomeDays.grouped(rows, { it.date }, ui.now) }
     LazyColumn(Modifier.widthIn(max = OnboardingPose.paneContent.dp).fillMaxSize().testTag("home-activity"), state,
         contentPadding = PaddingValues(start = 32.dp, end = 32.dp, top = 28.dp, bottom = 28.dp)) {
         item { Text(tr("Activity"), Modifier.padding(bottom = 8.dp).semantics { heading() }, style = HomeType.listTitle, color = palette.foreground) }
