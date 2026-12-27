@@ -258,24 +258,27 @@ internal fun ActivityBlockRow(tip: Long, confirmedAt: Long?, needed: Long, local
 
 /**
  * A detail row: label on the left, value (with copy, the explorer or a chevron) on the right. Settings adds an orange
- * [dot] or verified [ok] mark before the value and a [failed] value in red.
+ * [dot] or verified [ok] mark before the value and a [failed] value in red. A value that [wraps] takes as many lines as it
+ * needs, its label beside the first (as on iOS).
  */
 @Composable
 internal fun DetailRow(label: String, value: String, kind: ValueKind = ValueKind.text, copy: String? = null, explorer: String? = null,
     glyph: Int? = null, small: Boolean = false, toasts: HomeToasts, onExplorer: (String) -> Unit = {}, last: Boolean = false,
-    dot: Boolean = false, ok: Boolean = false, failed: Boolean = false, onClick: (() -> Unit)? = null) {
+    dot: Boolean = false, ok: Boolean = false, failed: Boolean = false, wraps: Boolean = false, onClick: (() -> Unit)? = null) {
     val palette = LocalPalette.current
     val style = valueStyle(kind, small)
-    Row(Modifier.fillMaxWidth().heightIn(min = if (small) 44.dp else 48.dp).detailRow(palette.hairline, last, onClick),
-        verticalAlignment = Alignment.CenterVertically,
+    // 13 dp centers one 22 sp line in the 48 dp row, so a short wrapping value sits where any other row's does.
+    Row(Modifier.fillMaxWidth().heightIn(min = if (small) 44.dp else 48.dp).detailRow(palette.hairline, last, onClick)
+        .padding(vertical = if (wraps) 13.dp else 0.dp),
+        verticalAlignment = if (wraps) Alignment.Top else Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         Text(tr(label), style = ActivityType.label.let { if (small) it.copy(fontSize = 15.sp) else it }, color = palette.muted, maxLines = 1)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
             glyph?.let { Icon(painterResource(it), null, Modifier.size(16.dp), tint = palette.foreground) }
             if (dot) Box(Modifier.size(8.dp).background(palette.orange, CircleShape))
             SelectionContainer(Modifier.weight(1f, fill = false)) {
-                Text(value, style = style, color = if (failed) palette.failure else palette.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End)
+                Text(value, style = style, color = if (failed) palette.failure else palette.foreground, maxLines = if (wraps) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
             }
             if (ok) OkMark()
             copy?.let { CopyIcon(label, it, toasts) }
@@ -390,7 +393,7 @@ private fun whenRows(ui: ActivityUi, row: ActivityRules.Row, toasts: HomeToasts)
         }
     }
     val note = record.repeatPayment?.comment?.takeIf { it.isNotEmpty() } ?: record.lnurlPay?.comment ?: record.description
-    note?.let { rows += { last -> DetailRow("Note", it, toasts = toasts, last = last) } }
+    note?.let { rows += { last -> DetailRow("Note", it, toasts = toasts, last = last, wraps = true) } }
     return rows
 }
 
