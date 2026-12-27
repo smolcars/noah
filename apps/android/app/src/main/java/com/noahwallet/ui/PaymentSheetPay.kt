@@ -401,6 +401,8 @@ private fun ColumnScope.SheetPaying(presentation: SendPresentation, env: SendEnv
     // says it all. Every other ending keeps its line, which says what happened and what to do.
     val result = shown?.takeIf { !sent && it != SendEnding.sending }
     SheetResultLine(result?.let { resultLine(it, attempt, receipt, formatted(amount, env), who, env) }, show)
+    // A success whose status couldn't be saved stays on screen (Done tries again): say why, as Send's result notes do.
+    if (sent) controller.message?.let { ErrorLine(it) }
     // The stage sits in the middle of the sheet's spare room; what to do next sits at the bottom.
     Spacer(Modifier.weight(1f))
     // A stopped stage has faded to nothing, so its room goes to the result instead.
