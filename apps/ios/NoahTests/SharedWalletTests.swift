@@ -132,8 +132,11 @@ struct SharedWalletTests {
         #expect(try Data(contentsOf: shared.database) == Data([2]))
     }
 
-    @Test func exitPermitStaysExclusiveUntilClosedAndCanBeRevokedBeforeExit() throws {
+    @Test(arguments: [true, false])
+    func exitPermitStaysExclusiveUntilClosedAndCanBeRevokedBeforeExit(trailingSlash: Bool) throws {
         defer { try? FileManager.default.removeItem(at: folder) }
+        let group = URL(filePath: group.path, directoryHint: trailingSlash ? .isDirectory : .notDirectory)
+        let shared = WalletDataLocation(variant: .regtest, documentsDirectory: group)
         try FileManager.default.createDirectory(at: shared.directory, withIntermediateDirectories: true)
         let app = WalletHandoff(root: group)
         let share = WalletHandoff(root: group)

@@ -52,8 +52,10 @@ struct WalletDataLocation: Sendable {
     /// A previous upload can finish after the next handoff. Compare and unlink under
     /// the extension's lock so that an older snapshot never consumes a newer request.
     func acknowledgeShareBackup(_ request: Data) {
-        try? WalletHandoff(root: directory.deletingLastPathComponent()).withOwnership {
-            guard pendingShareBackup == request else { return }
+        // Rebuilding this URL from the datadir can change the trailing slash and miss the held lock.
+        guard let root = root() else { return }
+        try? WalletHandoff(root: root).withOwnership {
+            guard self.root() == root, pendingShareBackup == request else { return }
             try FileManager.default.removeItem(at: shareBackupFile)
         }
     }
