@@ -90,13 +90,44 @@ class PaymentSheetSuccessTest {
         assertNotNull(journal.attempt); assertTrue(send.locked)
     }
 
-    private fun closeWithoutDone(presentation: SendPresentation) {
+    /** Taps the sheet's ✕; returns whether the sheet has closed. */
+    private fun tapClose(presentation: SendPresentation): () -> Boolean {
         var closed = false
         compose.activityRule.scenario.onActivity { it.setContent { NoahTheme {
             PaymentSheetFrame(canDismiss = true, close = { closed = true }) { ClosingClearsOwnResult(presentation); Text("Result") }
         } } }
         compose.onNodeWithTag("payment-sheet-close").performClick()
-        compose.waitUntil(5_000) { closed }
+        return { closed }
+    }
+
+    private fun closeWithoutDone(presentation: SendPresentation) {
+        val closed = tapClose(presentation)
+        compose.waitUntil(5_000) { closed() }
+    }
+
+    @Test fun closingKeepsTheSheetWhenItsResultCantBeCleared() = runBlocking {
+        val journal = TestJournal(); val send = controller(FakeSendWallet(), journal, scope)
+        send.submit(arkPayment, FakeSendWallet.quote)!!.await()
+        journal.fail = true
+        val closed = tapClose(presentation(send, owned = true))
+        // As Done does: the sheet comes back up with the result, where Send's message says why.
+        compose.waitUntil(5_000) { send.message == "Unable to save payment status." }
+        compose.waitForIdle()
+        assertFalse(closed()); compose.onNodeWithTag("payment-sheet").assertExists()
+        assertNotNull(journal.attempt); assertTrue(send.locked)
+    }
+
+    @Test fun closingWhileTheSubmissionReturnsWaitsToClearIt() = runBlocking {
+        // An on-chain success is published while its receipt is still being read: the sheet owns it once that returns.
+        val journal = TestJournal(); val send = controller(FakeSendWallet(), journal, scope)
+        send.submit(arkPayment, FakeSendWallet.quote)!!.await()
+        val presentation = presentation(send, owned = false).apply { submitting = true }
+        val closed = tapClose(presentation)
+        compose.waitForIdle()
+        assertFalse("it waits for the submission", closed())
+        compose.runOnUiThread { presentation.submittedAttemptAt = send.attempt!!.startedAt; presentation.submitting = false }
+        compose.waitUntil(5_000) { closed() }
+        assertNull(journal.attempt); assertFalse(send.locked)
     }
 
     @Test fun closingOnItsOwnResultClearsItSoLaterLinksAreNotHeld() = runBlocking {

@@ -73,7 +73,7 @@ internal fun PaymentSheet(app: AppModel, entered: Boolean, close: () -> Unit, op
     fun unlock() { scope.launch { app.walletLock.unlock(activity) } }
     PaymentSheetFrame(canDismiss, close, entered) { dismiss ->
         val sheetClose = LocalSheetClose.current
-        val closeSheet = { dismiss { sheetClose.settle(); true } }
+        val closeSheet = { dismiss { sheetClose.settle() } }
         CompositionLocalProvider(LocalWalletPrivacy provides WalletPrivacy(locked, ::unlock)) {
             // The lock cover takes the content's size; give it room for its message and Unlock.
             Box(Modifier.heightIn(min = if (locked) 320.dp else 0.dp)) {
@@ -175,7 +175,7 @@ internal fun PaymentSheetFrame(canDismiss: Boolean, close: () -> Unit, entered: 
         }
     }
     val sheetClose = remember { SheetClose() }
-    val closeSheet = { dismiss { sheetClose.settle(); true } }
+    val closeSheet = { dismiss { sheetClose.settle() } }
     BackHandler { if (canDismiss) closeSheet() }
     PaymentSheetScrim(entered && !closing)
     OnboardingTheme {
@@ -211,8 +211,11 @@ internal fun PaymentSheetFrame(canDismiss: Boolean, close: () -> Unit, entered: 
  */
 internal typealias SheetDismiss = (settle: suspend () -> Boolean) -> Unit
 
-/** What closing the sheet without Done (its ✕, Back, a swipe or a tap outside) settles first, while nothing shows: the step sets it. */
-internal class SheetClose { var settle: suspend () -> Unit = {} }
+/**
+ * What closing the sheet without Done (its ✕, Back, a swipe or a tap outside) settles first, while nothing shows: the step sets
+ * it. False keeps the sheet open, as Done's settle does.
+ */
+internal class SheetClose { var settle: suspend () -> Boolean = { true } }
 internal val LocalSheetClose = staticCompositionLocalOf { SheetClose() }
 
 /**

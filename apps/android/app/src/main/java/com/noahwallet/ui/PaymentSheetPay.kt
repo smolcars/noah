@@ -46,7 +46,9 @@ import com.noahwallet.ui.onboarding.LocalPalette
 import com.noahwallet.ui.onboarding.LocalReduceMotion
 import com.noahwallet.ui.send.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
@@ -74,7 +76,11 @@ internal fun PaymentSheetPay(app: AppModel, request: PaymentSheetRequest, dismis
     ReviewOpen(app.openReviews, model.stage == SendStage.review)
     ReviewOpen(app.sendBusy, model.busy || model.stage == SendStage.review)
     // The result stays until the sheet is down: clearing it first would show the next step on the way.
-    fun done() = dismiss { controller.acknowledge(); (!controller.locked).also { if (it) { presentation.motion = null; model.reset() } } }
+    // Another window's payment, shown through the shared controller, is left as it is: the sheet just closes.
+    fun done() = dismiss {
+        val own = presentation.ownAttempt() ?: return@dismiss true
+        controller.acknowledge(expected = own); (!controller.locked).also { if (it) { presentation.motion = null; model.reset() } }
+    }
     // "Pay again anyway" reads the same request again, never a different one.
     val actions = SendActions(done = ::done, leave = close, checkStatus = { scope.launch { controller.checkStatus() } },
         startOver = { presentation.motion = null; model.reset(); app.scannedDestination = request.link }, leaveUnresolved = true)
@@ -182,19 +188,36 @@ internal fun PaymentSheetSuccess(presentation: SendPresentation, dismiss: SheetD
 
 /**
  * Closing the sheet on its own settled result clears it from the journal, as Done does: left there, it would hold every later
- * link at "Finish the current payment". Another window's payment, or one not settled (Send's acknowledge rule), stays.
+ * link at "Finish the current payment". Another window's payment, or one not settled (Send's acknowledge rule), stays. A
+ * result whose clearing fails keeps the sheet open, with Send's message, as Done does.
  */
 @Composable
 internal fun ClosingClearsOwnResult(presentation: SendPresentation) {
     val sheetClose = LocalSheetClose.current
     DisposableEffect(sheetClose, presentation) {
-        sheetClose.settle = {
+        sheetClose.settle = settle@{
+            val own = presentation.ownAttempt() ?: return@settle true
             val controller = presentation.model.controller
-            controller.attempt?.takeIf { it.startedAt == presentation.submittedAttemptAt }?.let { controller.acknowledge(expected = it) }
+            val clearable = controller.state in setOf(SendController.State.succeeded, SendController.State.alreadyPaid,
+                SendController.State.failed) && own.receipt?.broadcastRetryPending != true
+            controller.acknowledge(expected = own)
+            !(clearable && controller.locked)
         }
-        onDispose { sheetClose.settle = {} }
+        onDispose { sheetClose.settle = { true } }
     }
 }
+
+/**
+ * The attempt this sheet submitted, if the shared controller still holds it. A submission reports success before it returns
+ * (an on-chain receipt is still being read), and it's this sheet's only once it has: wait for that, but not for long.
+ */
+internal suspend fun SendPresentation.ownAttempt(): SendAttempt? {
+    withTimeoutOrNull(SUBMISSION_RETURN_MILLIS) { snapshotFlow { submitting }.first { !it } }
+    return model.controller.attempt?.takeIf { it.startedAt == submittedAttemptAt }
+}
+
+/** How long closing waits for a submission to return: past it, the sheet closes and leaves the result in the journal. */
+private const val SUBMISSION_RETURN_MILLIS = 5_000L
 
 /** How long a success stays in view before the sheet returns the payer to the page. */
 internal const val PAYMENT_SHEET_SUCCESS_MILLIS = 1_500L
