@@ -29,6 +29,8 @@ struct SendRecipientLabel: Equatable {
         value.count > 16 ? String(value.prefix(6)) + "…" + String(value.suffix(4)) : value
     }
 
+    static let lightningInvoice = Self(name: "Lightning invoice", nameIsVerbatim: false, avatar: .lightning)
+
     /// From the destination as typed (a Lightning address keeps its name), or the reviewed payment.
     static func of(destination: String, ownDomain: String, payment: SendPayment? = nil) -> Self {
         let typed = SendDestination.cleaned(destination)
@@ -43,7 +45,7 @@ struct SendRecipientLabel: Equatable {
         let parsed = SendDestination.parse(typed.isEmpty ? payment?.destination ?? "" : typed)
         switch parsed.destinationType ?? payment?.method {
         case "bip321": return Self(name: "Payment request", nameIsVerbatim: false, avatar: .request)
-        case "lightning": return Self(name: "Lightning invoice", nameIsVerbatim: false, avatar: .lightning)
+        case "lightning": return .lightningInvoice
         case "offer": return Self(name: "Lightning offer", nameIsVerbatim: false, avatar: .lightning)
         case "lnurl": return Self(name: short(typed), nameIsVerbatim: true, avatar: .lightning)
         case "onchain": return Self(name: short(typed.isEmpty ? payment?.destination ?? "" : typed), nameIsVerbatim: true, avatar: .chain)

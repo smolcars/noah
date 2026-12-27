@@ -12,6 +12,14 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
         var currency: String
         /// Home's latest quote: one bitcoin in `currency`.
         var btcPrice: Double
+        /// Balance updates can carry yesterday's rate forward. Older snapshots have no quote time.
+        var fetchedAt: Date?
+        var expiresAt: Date? { fetchedAt?.addingTimeInterval(300) }
+
+        func isCurrent(at now: Date) -> Bool {
+            guard let fetchedAt, let expiresAt else { return false }
+            return btcPrice.isFinite && btcPrice > 0 && fetchedAt <= now && now < expiresAt
+        }
     }
 
     var version = currentVersion

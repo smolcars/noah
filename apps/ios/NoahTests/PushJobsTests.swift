@@ -122,6 +122,47 @@ struct PushJobsTests {
         #expect(recorder.all == ["open", "invoice 21", "submit tx1 lnbcrt1"])
     }
 
+    @Test func failedInvoiceStillAttemptsPendingBackupBeforeReleasingWallet() async throws {
+        let recorder = Recorder()
+        var dependencies = jobs(recorder).dependencies
+        dependencies.submitInvoice = { _, _ in recorder.add("submit"); throw Boom() }
+        dependencies.withWalletAccess = { flush, operation in
+            defer { recorder.add("release") }
+            guard flush else { return try await operation() }
+            try await AppServices.runWithPendingBackup(operation) {
+                recorder.add("backup")
+                throw URLError(.notConnectedToInternet)
+            }
+        }
+        let notification = try decode(#"{"notification_type":"lightning_invoice_request","transaction_id":"tx1","amount":21999}"#)
+        await #expect(throws: Boom.self) { try await PushJobs(dependencies: dependencies).handle(notification) }
+        #expect(recorder.all == ["open", "invoice 21", "submit", "backup", "release"])
+    }
+
+    @Test(arguments: ["active", "revoked", "deadline", "cancelled"], [false, true])
+    func pendingBackupRespectsJobBudgetAndPreservesResult(_ state: String, failed: Bool) async throws {
+        let recorder = Recorder()
+        let budget = RecurringSubmissionBudget()
+        let task = Task {
+            try await RecurringSubmissionBudget.$current.withValue(budget) {
+                try await RecurringExecutionBudget.$deadline.withValue(state == "deadline" ? .now - .seconds(1) : nil) {
+                    try await AppServices.runWithPendingBackup {
+                        if state == "revoked" { budget.revoke() }
+                        if state == "cancelled" { withUnsafeCurrentTask { $0?.cancel() } }
+                        if failed { throw Boom() }
+                        return 42
+                    } flush: {
+                        recorder.add("backup")
+                        throw URLError(.timedOut)
+                    }
+                }
+            }
+        }
+        if failed { await #expect(throws: Boom.self) { try await task.value } }
+        else { #expect(try await task.value == 42) }
+        #expect(recorder.all == (state == "active" ? ["backup"] : []))
+    }
+
     @Test func claimAnnouncesThePaymentAndRefreshesTheWidget() async throws {
         let recorder = Recorder()
         try await jobs(recorder).handle(decode(#"{"notification_type":"lightning_claim_request","payment_hash":"ab","amount_sat":1500,"amount_usd":"1.02"}"#))
@@ -131,8 +172,13 @@ struct PushJobsTests {
     @Test func failedBackupIsReportedAndRethrown() async throws {
         let recorder = Recorder()
         recorder.failBackup = true
+        var dependencies = jobs(recorder).dependencies
+        dependencies.withWalletAccess = { flush, operation in
+            #expect(!flush)
+            try await operation()
+        }
         await #expect(throws: Boom.self) {
-            try await jobs(recorder).handle(decode(#"{"notification_type":"backup_trigger","notification_k1":"k2"}"#))
+            try await PushJobs(dependencies: dependencies).handle(backupTrigger())
         }
         #expect(recorder.all == ["open", "backup", "report backup failure k2"])
     }
@@ -263,7 +309,7 @@ struct PushJobsTests {
                 errorMessage: nil, notificationK1: k1, reportType: .backup, status: .success))).ok
         }
         // Like the live session, wallet access is held until the job returns.
-        dependencies.withWalletAccess = { operation in
+        dependencies.withWalletAccess = { _, operation in
             defer { recorder.add("access released") }
             try await operation()
         }
@@ -302,7 +348,7 @@ struct PushJobsTests {
         let settling = RecurringReservationTests.Gate()
         var dependencies = jobs(recorder).dependencies
         // The wallet access wrapper keeps settling after the job, as the live session does.
-        dependencies.withWalletAccess = { operation in try await operation(); await settling.wait(); recorder.add("settled") }
+        dependencies.withWalletAccess = { _, operation in try await operation(); await settling.wait(); recorder.add("settled") }
         var completed: [Bool] = []
         _ = try execute(PushJobs(dependencies: dependencies), allowance: .milliseconds(250)) { completed.append($0) }
         try await waitUntil { await settling.entered }

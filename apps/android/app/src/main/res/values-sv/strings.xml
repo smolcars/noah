@@ -831,6 +831,7 @@
   <string name="gt_b5bdadc7e5c0579d">"Noah-saldo"</string>
   <string name="gt_51bf7dd8c85b84da">"Transaktionsexport från Noah-plånboken"</string>
   <string name="gt_518f6fc1d2bea961">"Noah kan ta emot och förnya även när appen är stängd."</string>
+  <string name="gt_164bf72cb37c093a">"Noah can\'t pay this request"</string>
   <string name="gt_966bc2f318542271">"Noah kan inte läsa sin säkra lagring ännu. Lås upp enheten för att fortsätta."</string>
   <string name="gt_072dd91b690ac073">"Noah kan inte återskapa schemats tidigare betalningshistorik. Avsluta schemat och godkänn uttryckligen en ny återkommande betalning."</string>
   <string name="gt_a0bdac1d74ff4bfc">"Noah kan inte läsa det här schemat på ett säkert sätt. Avbryt det och godkänn uttryckligen en ny återkommande betalning."</string>
@@ -973,6 +974,7 @@
   <string name="gt_0e451980296d716f">"Betala igen ändå"</string>
   <string name="gt_9411da19987facec">"Betala någon"</string>
   <string name="gt_fbccc2394f7f77c6">"Betala med"</string>
+  <string name="gt_80784fde9347b16b">"Pay with Noah"</string>
   <string name="gt_046aa79048e8f8a5">"Betalar via Lightning"</string>
   <string name="gt_fef5813efef1e50a">"Betalar %1$s sat/vB · väntar på block %2$s"</string>
   <string name="gt_d9c9afd836811e5a">"Betalnings-ID"</string>
@@ -1030,6 +1032,7 @@
   <string name="gt_661ff40a07e037bb">"I kö"</string>
   <string name="gt_9742e27403a66695">"I kö i %1$s"</string>
   <string name="gt_ecf58b0c890a1c76">"Råtransaktion"</string>
+  <string name="gt_08384d8c9112a503">"Reading payment request…"</string>
   <string name="gt_cb1838ea58a69336">"Inget nöduttag sänds när du läser den här skärmen eller får avgifter uppskattade."</string>
   <string name="gt_5fa7aac5375c5815">"Klart"</string>
   <string name="gt_f476330a673de0fa">"Klar att lösa in"</string>

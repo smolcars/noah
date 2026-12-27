@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1648,
-  "sourceKeys": 1692,
+  "catalogEntries": 1651,
+  "sourceKeys": 1695,
   "coverage": {
     "ios": {
       "used": [
@@ -730,6 +730,7 @@
         "Noah",
         "Noah Balance",
         "Noah can receive and renew while closed.",
+        "Noah can't pay this request",
         "Noah can't read its secure storage yet. Unlock your device to continue.",
         "Noah can't reconstruct this schedule's earlier payment history. Cancel it and explicitly approve a new recurring payment.",
         "Noah can't safely read this schedule. Cancel it and explicitly approve a new recurring payment.",
@@ -762,6 +763,7 @@
         "Noah user",
         "Noah was interrupted while sending this payment. Check your transaction history before resuming.",
         "Noah won’t move these back to Ark.",
+        "Noah's wallet isn't ready. Open Noah and try again.",
         "None",
         "Nostr key",
         "Nostr key (optional)",
@@ -854,6 +856,7 @@
         "Pay again anyway",
         "Pay someone",
         "Pay with",
+        "Pay with Noah",
         "Paying over Lightning",
         "Payment ID",
         "Payment failed",
@@ -904,6 +907,7 @@
         "Queued",
         "Queued {duration}",
         "Raw transaction",
+        "Reading payment request…",
         "Reading this screen and estimating fees never broadcasts an exit.",
         "Ready",
         "Ready to claim",
@@ -1491,10 +1495,26 @@
         "₿1 = 1 sat."
       ],
       "untranslated": {
-        "es": [],
-        "ja": [],
-        "ko": [],
-        "sv": []
+        "es": [
+          "gt_08384d8c9112a503",
+          "gt_164bf72cb37c093a",
+          "gt_80784fde9347b16b"
+        ],
+        "ja": [
+          "gt_08384d8c9112a503",
+          "gt_164bf72cb37c093a",
+          "gt_80784fde9347b16b"
+        ],
+        "ko": [
+          "gt_08384d8c9112a503",
+          "gt_164bf72cb37c093a",
+          "gt_80784fde9347b16b"
+        ],
+        "sv": [
+          "gt_08384d8c9112a503",
+          "gt_164bf72cb37c093a",
+          "gt_80784fde9347b16b"
+        ]
       }
     },
     "android": {

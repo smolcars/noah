@@ -123,7 +123,7 @@ extension BackgroundScheduler.Dependencies {
              },
              isForeground: { UIApplication.shared.applicationState != .background },
              perform: { kind in
-                 try await services.withBackgroundWallet {
+                 try await services.withBackgroundWallet(flushPendingBackup: kind == .refresh) {
                      try await BackgroundScheduler.run(kind, .init(
                          open: { try await services.ensureWalletOpen() },
                          sync: { try await services.session.sync() },

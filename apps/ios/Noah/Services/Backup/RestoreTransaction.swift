@@ -30,7 +30,7 @@ import Foundation
 /// datadir without it, and first renames it into `discard/` so a crash in the
 /// middle of deleting it can't leave an unmarked datadir behind.
 struct RestoreTransaction: Sendable {
-    static let journalName = "journal.json"
+    static let journalName = WalletDataLocation.restoreJournalName
     static let markerName = ".noah-restore-id"
     /// Until the restored wallet's first on-chain sync has run bark's full scan (`WalletSession.syncOnchain`).
     static let onchainScanName = ".noah-onchain-scan"
@@ -137,7 +137,7 @@ struct RestoreTransaction: Sendable {
         try write(journal)
     }
 
-    var settingsCompletion: URL { directory.appending(path: "settings-pending") }
+    var settingsCompletion: URL { location.restoreSettings }
     var settingsPending: Bool { exists(settingsCompletion) }
 
     /// Wallet recovery is committed independently of preferences; retry on foreground opens.

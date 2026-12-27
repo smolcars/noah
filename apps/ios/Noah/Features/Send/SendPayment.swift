@@ -127,12 +127,13 @@ enum SendFailure: LocalizedError, Equatable {
     /// An LNURL service's LUD-06 error: its own words, prefixed by its host (`SendRecipientService.refusal`), or nil when it
     /// gave none.
     case refused(String?)
-    case payerDataUnsupported, payerDataMissing
+    case payerDataUnsupported, payerDataMissing, shareStopped
     var errorDescription: String? {
         switch self {
         case .refused(let message): message ?? "The recipient's service refused this payment."
         case .payerDataUnsupported: "This recipient requires details Noah can't share."
         case .payerDataMissing: "This recipient requires your name or Lightning address. Add it in Settings, then try again."
+        case .shareStopped: "Payment not sent"
         case .recurringStopped: "Recurring payment stopped before submission. No payment was sent."
         case .lightningInProgress: "Another Lightning payment is still in progress. Try again once it completes."
         case .constructionFailed: "The transaction could not be built. No payment was submitted. Review the amount and fee."
@@ -248,6 +249,11 @@ struct SendLightningProgress: Codable, Equatable, Sendable {
         persistRecurringEvidence = dependencies.recurringEvidence
         reloadForWalletChange()
     }
+    func reloadAfterSharing() {
+        // A cold host may have read the extension's inspection journal mid-send.
+        // Reclaim grants exclusive access to the final state, including a removed journal.
+        if state != .submitting { reloadForWalletChange() }
+    }
     func reloadForWalletChange() {
         loadAttempt(nil)
     }
@@ -348,7 +354,7 @@ struct SendLightningProgress: Codable, Equatable, Sendable {
         }
     }
     /// Automation awaits the controller-owned task; cancelling a push cannot abandon a send.
-    func submitAndWait(_ payment: SendPayment, quote: SendQuote, recurringKey: String,
+    func submitAndWait(_ payment: SendPayment, quote: SendQuote, recurringKey: String?,
                        beforeSubmit: @escaping @Sendable () throws -> Void) async {
         guard state == .ready else { return }
         submit(payment, quote: quote, recurringKey: recurringKey, beforeSubmit: beforeSubmit)
@@ -591,7 +597,7 @@ extension SendPaymentController.Dependencies {
     static func live(session: WalletSession = .shared, variant: AppVariant = .current, location: WalletDataLocation? = nil) -> Self {
         let location = location ?? WalletDataLocation(variant: variant)
         let file = location.directory.appending(path: "noah-send-attempt.json")
-        return Self(
+        var dependencies = Self(
             prepare: { try await session.prepareSend($0, quote: $1) },
             pay: { try await session.submitSend($0, quote: $1, snapshot: $2) },
             reconcile: { try await session.reconcileSend($0) },
@@ -618,13 +624,16 @@ extension SendPaymentController.Dependencies {
             discard: { await session.discardSend($0, includingClaimed: true) },
             withReservation: { try await session.withSendReservation($0) },
             auditOverride: { try SendOverrideAudit.append($0, to: location.directory.appending(path: "noah-send-overrides.json")) },
-            withRecurringReservation: { try await session.withSendReservation($0, exclusive: true) },
-            recurringEvidence: { attempt, generation, walletGeneration, _, message in
+            guardedPay: { try await session.submitSend($0, quote: $1, snapshot: $2, wait: true, beforeSubmit: $3) })
+        #if !NOAH_SHARE
+            dependencies.withRecurringReservation = { try await session.withSendReservation($0, exclusive: true) }
+            dependencies.recurringEvidence = { attempt, generation, walletGeneration, _, message in
                 try RecurringJournal(file: location.directory.appending(path: "noah-recurring-journal.json"))
                     .record(attempt, generations: .init(generation: generation, walletGeneration: walletGeneration),
                             message: message, binding: RecurringStore.binding(location: location), now: RecurringPayment.now)
-            },
-            guardedPay: { try await session.submitSend($0, quote: $1, snapshot: $2, wait: true, beforeSubmit: $3) },
-            paid: { LnurlPayReports.shared.report($0, receipt: $1) })
+            }
+            dependencies.paid = { LnurlPayReports.shared.report($0, receipt: $1) }
+        #endif
+        return dependencies
     }
 }

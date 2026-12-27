@@ -70,8 +70,8 @@ final class HomeModel {
         var sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
         var now: () -> Date = { Date() }
         var renewal: () async throws -> HomeRenewal? = { nil }
-        /// A fresh quote reaches the widgets.
-        var publishQuote: (String, Double) -> Void = { _, _ in }
+        /// A cached quote keeps the time it was fetched, even when Home republishes it.
+        var publishQuote: (String, Double, Date) -> Void = { _, _, _ in }
 
         static var live: Self {
             Self(
@@ -107,7 +107,7 @@ final class HomeModel {
                 backupChanges: { AppServices.shared.backupCoordinator.statusUpdates.stream() },
                 boardingChanges: { OnchainOperationJournal.shared.changes.stream() },
                 renewal: { try await WalletSession.shared.homeRenewal() },
-                publishQuote: { WidgetDataWriter.publishQuote(currency: $0, btcPrice: $1, variant: .current) })
+                publishQuote: { WidgetDataWriter.publishQuote(currency: $0, btcPrice: $1, fetchedAt: $2, variant: .current) })
         }
     }
 
@@ -146,16 +146,17 @@ final class HomeModel {
         // The widgets show the quote Home shows, cached ones included: switching currency back must restore it.
         if let cached = quotes[currency] {
             btcPrice = cached.price
-            dependencies.publishQuote(currency, cached.price)
+            dependencies.publishQuote(currency, cached.price, cached.at)
             if dependencies.now().timeIntervalSince(cached.at) < 300 { return }
         } else {
             btcPrice = nil
         }
         guard let price = try? await dependencies.price(currency), price.isFinite, price > 0,
               generation == priceGeneration else { return }
-        quotes[currency] = (price, dependencies.now())
+        let fetchedAt = dependencies.now()
+        quotes[currency] = (price, fetchedAt)
         btcPrice = price
-        dependencies.publishQuote(currency, price)
+        dependencies.publishQuote(currency, price, fetchedAt)
     }
 
     func refreshRounds(force: Bool = false) async {
