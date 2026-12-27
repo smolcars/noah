@@ -133,6 +133,8 @@ final class AppModel {
     private let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
     @ObservationIgnored private let creator: WalletCreator
     @ObservationIgnored private var recurringForeground: RecurringForegroundRunner?
+    @ObservationIgnored private let shareHandoff = ShareHandoff()
+    @ObservationIgnored weak var activeReceive: ReceiveModel?
     @ObservationIgnored private var foregroundActivation: RecurringSubmissionBudget?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var starting = false
@@ -463,6 +465,7 @@ extension AppModel {
                 await self?.customOpenFinished(success)
             }
             customOpenWait = nil
+            if shareHandoff.resumeObserversAfterOpen() { walletSessionRevision += 1 }
             LaunchTiming.shared.mark(.walletOpened)
             await checkRestoredVtxos()
             if let latest = try await session.summary() {
@@ -504,6 +507,9 @@ extension AppModel {
             return false
         }
         if phase == .wallet { await pushPermission.refresh() }
+        if canCoordinateBackups, session.location.needsPriorityBackup {
+            await AppServices.shared.backupCoordinator.schedule(.startup, immediate: true)
+        }
         syncOpenedWallet(historyReadsBefore: historyReads)
         await reconcileBackupTriggers()
         await startServerServices()
@@ -629,9 +635,6 @@ extension AppModel {
         return wallet?.isInitialized != false && wallet?.isWalletSuspended != true
     }
 
-    /// Starts or stops automatic backups whenever eligibility may have
-    /// changed (wallet opened, onboarding finished, registration switched
-    /// backups on, foreground), like RN's reactive effect.
     private func reconcileBackupTriggers() async {
         if canCoordinateBackups {
             startBackupTriggers()
@@ -693,13 +696,10 @@ extension AppModel {
         catchUp.started += 1
     }
 
-    func appEnteredBackground() {
-        SendBackgroundWindow.shared.open()
-        SendActivityCenter.shared.appEnteredBackground()
-        Task { await session.reconcileMailboxProcessor() }
-    }
+    func appEnteredBackground() { shareHandoff.enterBackground(self, settings: settings) }
 
     func appBecameActive() async {
+        await shareHandoff.resume()
         SendBackgroundWindow.shared.close()
         if UIApplication.shared.applicationState == .active { SendActivityCenter.shared.start() }
         await session.appBecameActive()

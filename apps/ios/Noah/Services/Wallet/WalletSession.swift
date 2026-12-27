@@ -153,6 +153,8 @@ actor WalletSession {
     /// background tasks and App Intents all share this one.
     static let shared = WalletSession()
 
+    // swiftformat:options --ifdef no-indent
+    #if !NOAH_SHARE
     struct Summary: Equatable, Sendable {
         let network: Network
         let fingerprint: String
@@ -161,13 +163,16 @@ actor WalletSession {
         var spendableSats: UInt64 { balance.ark.spendable }
     }
 
+    #endif
     private let variant: AppVariant
     let location: WalletDataLocation
     /// Internal for `WalletSession+Restore`; nothing else opens a wallet past the session.
     let opener: Opener
     var sendPreparations: [String: SendPreparation] = [:]
+    #if !NOAH_SHARE
     var unsubmittedBoardReviews: [UUID: OnchainQuote] = [:]
     var boardPreparations: [String: BoardPreparation] = [:]
+    #endif
     private var state = State.closed
     @TaskLocal static var backgroundOwner: UUID?
     private var backgroundOwner: UUID?
@@ -175,12 +180,15 @@ actor WalletSession {
     let syncFlight = WalletSync()
     private var settlingCloses = 0
     private var runningCalls = 0
+    #if !NOAH_SHARE
     /// The widget's balance check after its records: at most one read unfinished.
     let widgetBalanceCheck = WidgetBalanceCheck()
+    #endif
     private var sendReserved = false
     private var exclusiveSend = false
     @TaskLocal private static var sendWork = false
     private var drainWaiters: [CheckedContinuation<Void, Never>] = []
+    #if !NOAH_SHARE
     private var historyReads = (running: 0, finished: 0)
     private var observers: [UUID: Observer] = [:]
 
@@ -189,12 +197,22 @@ actor WalletSession {
     private struct Observer {
         let task: Task<Void, Never>
         let stop: WalletObserverStop
+        var receiving = false
     }
 
+    #endif
     init(variant: AppVariant = .current, location: WalletDataLocation? = nil, opener: Opener? = nil) {
         self.variant = variant
         self.location = location ?? WalletDataLocation(variant: variant)
         self.opener = opener ?? Self.sdkOpener(variant: variant)
+    }
+
+    private var hasBoardPreparations: Bool {
+        #if NOAH_SHARE
+        false
+        #else
+        !boardPreparations.isEmpty
+        #endif
     }
 
     /// Holds admission across awaits, including cancelled native settlement. Foreground
@@ -204,7 +222,7 @@ actor WalletSession {
         settle: @escaping @Sendable () async -> Void = {}) async throws -> T {
         try BackgroundExecution.checkActive()
         guard backgroundOwner == nil, runningCalls == 0, !sendReserved,
-              sendPreparations.isEmpty, boardPreparations.isEmpty else { throw OpenError.busy }
+              sendPreparations.isEmpty, !hasBoardPreparations else { throw OpenError.busy }
         switch state {
         case .opening, .closing, .reserved, .quarantined: throw OpenError.busy
         case .closed, .open: break
@@ -212,6 +230,11 @@ actor WalletSession {
         let owner = UUID()
         backgroundOwner = owner
         let openedHere = !isOpen
+        #if !NOAH_SHARE
+        // A background sync borrows a released wallet. If it succeeds, put it back
+        // with a new review ID so a stale approval cannot survive the sync.
+        let released = openedHere ? try? handoff?.read() : nil
+        #endif
         defer {
             backgroundOwner = nil
             let waiters = backgroundWaiters
@@ -225,7 +248,17 @@ actor WalletSession {
             // A cancelled flush stops waiting before its upload/native snapshot finishes.
             // Keep admission until those passes and any SDK call have settled.
             await Task { await settle() }.value
-            if openedHere { try await Task { try await self.closeSettled() }.value }
+            if openedHere {
+                #if !NOAH_SHARE
+                let borrowed = isOpen
+                #endif
+                try await Task { try await self.closeSettled() }.value
+                #if !NOAH_SHARE
+                if borrowed, let released, case .closed = state {
+                    try? handoff?.publish(.init(id: UUID(), authenticate: released.authenticate, language: released.language, unit: released.unit))
+                }
+                #endif
+            }
             return try result.get()
         }
     }
@@ -240,6 +273,52 @@ actor WalletSession {
 
     // MARK: Lifecycle
 
+    #if !NOAH_SHARE
+    private var handoff: WalletHandoff? {
+        guard self === Self.shared, let group = SharedWallet.container, SharedWallet.root == group else { return nil }
+        return WalletHandoff(root: group)
+    }
+
+    /// The actor remains closed until the permit is published. Never invalidate an in-flight
+    /// send, a reserved transaction or another background job to make sharing available.
+    func yieldToShare(_ authorize: @MainActor @Sendable () -> WalletHandoff.Permit?) async throws -> Bool {
+        guard let handoff, let permit = try await closeForSharing(authorize) else { return false }
+        // Once closed, observers need restarting even if the OS expires our time or
+        // publishing fails. In either case the extension has no permission to open.
+        if case .closed = state, !Task.isCancelled { try? handoff.publish(permit) }
+        return true
+    }
+
+    /// A normal sync can still be draining when the app leaves the foreground. The
+    /// background task is cancelled on expiry or reactivation, including during this wait.
+    func closeForSharing(_ authorize: @MainActor @Sendable () -> WalletHandoff.Permit?) async throws -> WalletHandoff.Permit? {
+        while canReleaseForSharing {
+            if runningCalls == 0 {
+                guard let permit = await authorize(), canReleaseForSharing else { return nil }
+                // A call can start during the hop to the main actor.
+                if runningCalls == 0 {
+                    try await closeSettled()
+                    return permit
+                }
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return nil
+    }
+
+    private var canReleaseForSharing: Bool {
+        !Task.isCancelled && isOpen && backgroundOwner == nil && !sendReserved && !observers.values.contains(where: \.receiving)
+            && sendPreparations.isEmpty && boardPreparations.isEmpty && unsubmittedBoardReviews.isEmpty
+    }
+
+    private func reclaimWallet() throws {
+        guard !location.storageConflict else { throw StoredSeed.Failure.conflict }
+        if try handoff?.reclaim() == true { checkSharedJournal = true }
+    }
+
+    private var checkSharedJournal = false
+    #endif
+
     /// Opens the wallet the React Native app (or a previous native run)
     /// created. Refuses to run if the database is absent, is not a bark
     /// wallet, or belongs to another network.
@@ -248,6 +327,9 @@ actor WalletSession {
         try BackgroundExecution.checkActive()
         guard case .closed = state else { throw OpenError.busy }
         guard !location.restorePending else { throw OpenError.restorePending }
+        #if !NOAH_SHARE
+        try reclaimWallet()
+        #endif
         try checkExistingDatabase()
         let admission = RecurringSubmissionBudget()
         let opener = opener
@@ -261,6 +343,12 @@ actor WalletSession {
                 guard RecurringSubmissionBudget.$current.withValue(admission, operation: { RecurringSubmissionBudget.available }) else {
                     throw CancellationError()
                 }
+                #if !NOAH_SHARE
+                if checkSharedJournal {
+                    await SendPaymentController.shared.reloadAfterSharing()
+                    checkSharedJournal = false
+                }
+                #endif
                 let foreground = Self.backgroundOwner == nil
                 let handles = try await opener(mnemonic, datadir, appVersion, false)
                 exitProgressSince = foreground ? Date() : nil
@@ -323,11 +411,15 @@ actor WalletSession {
             throw OpenError.busy
         case .open(let handles), .quarantined(let handles):
             state = .closing
+            #if !NOAH_SHARE
             await stopObservers()
+            #endif
             await callsDrained()
             do {
                 try await discardSendReviews()
+                #if !NOAH_SHARE
                 try await discardBoardReviews()
+                #endif
                 try? await Task { try await handles.wallet.stopMailboxProcessor() }.value
                 try await Task { try await handles.wallet.stopDaemonWait() }.value
             } catch {
@@ -342,12 +434,14 @@ actor WalletSession {
         }
     }
 
+    #if !NOAH_SHARE
     /// Refuse all counted work (including send, board, exit and recurring settlement).
     /// close changes state before its first await, so no new operation can enter.
     func reserveForConfigurationChange() async throws -> Reservation {
         guard runningCalls == 0, !sendReserved, !exclusiveSend else {
             throw EsploraEndpoint.Failure(message: "Wait for the current wallet operation to finish before changing the endpoint.")
         }
+        try reclaimWallet()
         let reservation = Reservation(id: UUID())
         try await close(reserving: reservation)
         return reservation
@@ -371,12 +465,16 @@ actor WalletSession {
         state = .open(handles)
     }
 
+    #endif
     /// `close`, after waiting for an open already in progress (suspend,
     /// delete). Still `busy` while a reservation is held.
     func closeSettled(beforeClose: @Sendable () throws -> Void = {}) async throws {
         // Revoke sync before suspension persists or an in-flight open can settle.
         settlingCloses += 1
         defer { settlingCloses -= 1 }
+        #if !NOAH_SHARE
+        if case .closed = state, backgroundOwner == nil { try reclaimWallet() }
+        #endif
         try beforeClose()
         if case .opening(let attempt) = state { _ = try? await attempt.value }
         try await close()
@@ -386,11 +484,13 @@ actor WalletSession {
         if case .open = state { true } else { false }
     }
 
+    #if !NOAH_SHARE
     /// Reserves the closed session. Opens, closes, wallet calls and other
     /// reservations fail (or see no wallet) until `release`.
     func reserve() throws -> Reservation {
         try checkAccess()
         guard case .closed = state else { throw OpenError.busy }
+        try reclaimWallet()
         let reservation = Reservation(id: UUID())
         state = .reserved(reservation.id)
         return reservation
@@ -478,6 +578,7 @@ actor WalletSession {
         guard case .reserved(let id) = state, id == reservation.id else { throw OpenError.busy }
     }
 
+    #endif
     /// Read-only checks before bark touches the database.
     private func checkExistingDatabase() throws {
         guard location.databaseExists else { throw OpenError.walletDatabaseMissing }
@@ -507,7 +608,9 @@ actor WalletSession {
         runningCalls += 1
         defer { callFinished() }
         await retrySendDiscards()
+        #if !NOAH_SHARE
         await retryBoardDiscards()
+        #endif
         try BackgroundExecution.checkActive()
         return try await Task { try await body(handles) }.value
     }
@@ -538,6 +641,7 @@ actor WalletSession {
     }
 }
 
+#if !NOAH_SHARE
 /// Reads, receive requests, observers and sync through the open wallet.
 extension WalletSession {
     func peekPublicKey(index: UInt32) async throws -> String {
@@ -685,7 +789,7 @@ extension WalletSession {
             stop.finish()
             await self?.observerEnded(id)
         }
-        observers[id] = Observer(task: task, stop: stop)
+        observers[id] = Observer(task: task, stop: stop, receiving: true)
         continuation.onTermination = { _ in
             stop.requestStop()
             Task.detached { await stop.stop() }
@@ -842,11 +946,28 @@ extension WalletSession {
         // The outer counted pass retains these handles through admitted native settlement.
         try await Task { try await stage(handles) }.value
     }
+}
+#endif
 
+extension WalletSession {
     /// Every open runs without bark's daemon, as RN does: its round handler joins rounds interactively to
     /// refresh due VTXOs. The foreground pass and background jobs do its other work (`ForegroundPass`).
     static func openArgs(datadir: String, create: Bool) -> WalletOpenArgs {
         WalletOpenArgs(runDaemon: false, datadir: datadir, createIfNotExists: create)
+    }
+
+    private static func openingEndpoint(for variant: AppVariant) async throws -> String? {
+        #if NOAH_SHARE
+        // The host withholds sharing while a custom endpoint is selected.
+        return nil
+        #else
+        let endpoint: String?
+        if let selection = EsploraOpening.selection { endpoint = selection.endpoint }
+        else { endpoint = try await EsploraSettings().resolve(for: variant) }
+        try EsploraSettings().protectLogPrivacy(endpoint)
+        EndpointLogPrivacy.register(endpoint)
+        return endpoint
+        #endif
     }
 
     private static func sdkOpener(variant: AppVariant) -> Opener {
@@ -856,11 +977,7 @@ extension WalletSession {
             guard !location.hasMultipleDatabases else { throw StoredSeed.Failure.conflict }
             // Direct/background callers must not bypass the launch seed gate.
             try StoredSeed.requireUsable(KeychainPassword.mnemonic(for: variant).read())
-            let endpoint: String?
-            if let selection = EsploraOpening.selection { endpoint = selection.endpoint }
-            else { endpoint = try await EsploraSettings().resolve(for: variant) }
-            try EsploraSettings().protectLogPrivacy(endpoint)
-            EndpointLogPrivacy.register(endpoint)
+            let endpoint = try await openingEndpoint(for: variant)
             let configuration = WalletConfiguration.effective(for: variant, endpoint: endpoint)
             let config = configuration.sdkConfig(
                 userAgent: WalletConfiguration.userAgent(variant: variant, version: appVersion))

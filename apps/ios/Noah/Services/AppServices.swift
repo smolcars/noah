@@ -85,10 +85,27 @@ final class AppServices: Sendable {
         try Task.checkCancellation()
     }
 
-    func withBackgroundWallet<T: Sendable>(_ operation: @escaping @Sendable () async throws -> T) async throws -> T {
+    func withBackgroundWallet<T: Sendable>(flushPendingBackup: Bool = false, _ operation: @escaping @Sendable () async throws -> T) async throws -> T {
         try await Self.configurationAccess.withLock { [self] in
-            try await withBackgroundWalletLocked(operation)
+            try await withBackgroundWalletLocked { [self] in
+                guard flushPendingBackup else { return try await operation() }
+                return try await Self.runWithPendingBackup(operation) { [self] in
+                    guard session.location.needsPriorityBackup else { return }
+                    try await backupCoordinator.flush(.startup)
+                }
+            }
         }
+    }
+
+    /// The job gets the budget first. While it still owns the wallet, a pending backup can
+    /// use any time left even after a job failure. Its outcome never replaces the job's.
+    static func runWithPendingBackup<T: Sendable>(_ operation: @Sendable () async throws -> T,
+                                                  flush: @Sendable () async throws -> Void) async throws -> T {
+        let result: Result<T, Error>
+        do { result = .success(try await operation()) }
+        catch { result = .failure(error) }
+        if (try? BackgroundExecution.checkActive()) != nil { try? await flush() }
+        return try result.get()
     }
 
     /// For Siri, which iOS asks as Noah launches: background access would turn away Home's own reads of the wallet the app
@@ -316,6 +333,7 @@ extension BackupCoordinator.Dependencies {
                 return settings.persistedState(PersistedServerState.self, key: PersistedServerState.key)?.isBackupEnabled == true
             },
             loadState: { settings.persistedState(PersistedBackupState.self, key: PersistedBackupState.key) ?? .init() },
-            saveState: { try? settings.setPersistedState($0, key: PersistedBackupState.key, version: PersistedBackupState.version) })
+            saveState: { try? settings.setPersistedState($0, key: PersistedBackupState.key, version: PersistedBackupState.version) },
+            awaitingMigration: session.location.awaitingMigration)
     }
 }

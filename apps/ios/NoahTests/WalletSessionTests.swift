@@ -574,6 +574,38 @@ struct WalletSessionTests {
 }
 
 extension WalletSessionTests {
+    @Test(.regtestStack, .timeLimit(.minutes(1))) func sharingWaitsForInFlightCallsBeforeClosing() async throws {
+        defer { try? FileManager.default.removeItem(at: documents) }
+        let session = offlineSession()
+        try await session.createNew(mnemonic: try generateMnemonic(), appVersion: "test")
+        let gate = Gate()
+        let call = Task { try await session.withOpenWallet { _ in await gate.enter() } }
+        while await gate.calls == 0 { await Task.yield() }
+        let permit = WalletHandoff.Permit(id: UUID(), authenticate: true, language: "en", unit: .bip177)
+        let handoff = Task { try await session.closeForSharing { permit } }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await session.isOpen)
+        await gate.release()
+        try await call.value
+        #expect(try await handoff.value == permit)
+        #expect(await !session.isOpen)
+    }
+
+    @Test(.regtestStack, .timeLimit(.minutes(1))) func sharingLeavesAnActiveReceiveRequestAlone() async throws {
+        defer { try? FileManager.default.removeItem(at: documents) }
+        let session = offlineSession()
+        try await session.createNew(mnemonic: try generateMnemonic(), appVersion: "test")
+        let request = ReceiveRequest(arkAddress: "unused-ark-address", onchainAddress: "unused-onchain-address")
+        let completions = try await session.receiveCompletions(for: request)
+        let permit = try await session.closeForSharing {
+            .init(id: UUID(), authenticate: false, language: "en", unit: .bip177)
+        }
+        #expect(permit == nil)
+        #expect(await session.isOpen)
+        try await session.close()
+        for try await _ in completions { Issue.record("Unexpected payment") }
+    }
+
     @Test(.regtestStack, .timeLimit(.minutes(1))) func receiveMovementObserverStopsOnCloseAndConsumerCancellation() async throws {
         defer { try? FileManager.default.removeItem(at: documents) }
         for cancelConsumer in [false, true] {

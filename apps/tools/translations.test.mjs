@@ -76,6 +76,7 @@ async function fixture(run) {
   try {
     await put('apps/ios/Noah/Features/Example.swift', 'Text("Hello {name}")\nText("Native only")');
     await put('apps/ios/NoahWidget/Example.swift', '');
+    await put('apps/ios/NoahShare/Example.swift', '');
     await put('apps/android/app/src/main/java/com/noahwallet/ui/Example.kt', 'Text(tr("Send"))');
     await put('apps/i18n/plurals.json', '{}');
     await put('apps/i18n/platform-only.json', JSON.stringify({ ios: { 'Hello {name}': 'fixture', 'Native only': 'fixture' }, android: { Send: 'fixture' } }));
@@ -83,10 +84,13 @@ async function fixture(run) {
   } finally { await rm(base, { recursive: true, force: true }); }
 }
 
-test('the iOS widget extension is inventoried with the app', async () => {
+test('the iOS widget and share extensions are inventoried with the app', async () => {
   await fixture(async (base, put) => {
     await put('apps/ios/NoahWidget/Example.swift', 'Text(L10n.text("Native only", locale: language))');
-    expect([...(await extract(base)).used.ios.get('Native only')]).toEqual(['apps/ios/Noah/Features/Example.swift', 'apps/ios/NoahWidget/Example.swift']);
+    await put('apps/ios/NoahShare/Example.swift', 'Text("Native only")');
+    expect([...(await extract(base)).used.ios.get('Native only')]).toEqual([
+      'apps/ios/Noah/Features/Example.swift', 'apps/ios/NoahWidget/Example.swift', 'apps/ios/NoahShare/Example.swift',
+    ]);
   });
 });
 
@@ -98,6 +102,7 @@ test('a checkout under directories named api or ui is classified by its paths in
     await put('apps/ios/Noah/Features/Example.swift', 'Text("Shown copy")');
     await put('apps/ios/Noah/Services/Plain.swift', 'let key = "Not Copy Here"');
     await put('apps/ios/NoahWidget/Example.swift', '');
+    await put('apps/ios/NoahShare/Example.swift', '');
     await put('apps/android/app/src/main/java/com/noahwallet/ui/Example.kt', 'Text(tr("Shown copy"))');
     await put('apps/android/app/src/main/java/com/noahwallet/services/Plain.kt', 'val key = "Not Copy Here"');
     await put('apps/i18n/plurals.json', '{}');

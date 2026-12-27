@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>$(NOAH_DISPLAY_NAME)</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>XPC!</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionAttributes</key>
+		<dict>
+			<key>NSExtensionActivationRule</key>
+			<dict>
+				<key>NSExtensionActivationDictionaryVersion</key>
+				<integer>2</integer>
+				<key>NSExtensionActivationSupportsImageWithMaxCount</key>
+				<integer>1</integer>
+			</dict>
+			<key>NSExtensionShareWantsFullScreenPresentation</key>
+			<true/>
+		</dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.share-services</string>
+		<key>NSExtensionPrincipalClass</key>
+		<string>$(PRODUCT_MODULE_NAME).ShareController</string>
+	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Allow $(NOAH_DISPLAY_NAME) to use Face ID.</string>
+	<key>NoahAppGroup</key>
+	<string>$(NOAH_APP_GROUP)</string>
+	<key>NoahAppVariant</key>
+	<string>$(NOAH_APP_VARIANT)</string>
+	<key>NoahRegtestArkURL</key>
+	<string>$(NOAH_REGTEST_ARK_URL)</string>
+	<key>NoahRegtestBitcoindURL</key>
+	<string>$(NOAH_REGTEST_BITCOIND_URL)</string>
+	<key>NoahRegtestHost</key>
+	<string>$(NOAH_REGTEST_HOST)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>SpaceGrotesk-SemiBold.ttf</string>
+	</array>
+</dict>
+</plist>

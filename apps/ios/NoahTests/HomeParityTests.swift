@@ -103,7 +103,11 @@ struct HomeParityTests {
             requests.append(currency)
             return online ? (currency == "USD" ? 100_000 : 90_000) : nil
         }
-        deps.publishQuote = { published.append("\($0) \(Int($1))") }
+        var fetched: [Date] = []
+        deps.publishQuote = { currency, price, at in
+            published.append("\(currency) \(Int(price))")
+            fetched.append(at)
+        }
         let model = HomeModel(dependencies: deps)
         await model.loadPrice(currency: "USD")
         await model.loadPrice(currency: "EUR")
@@ -119,6 +123,7 @@ struct HomeParityTests {
         #expect(model.btcPrice == 90_000)
         #expect(requests == ["USD", "EUR", "EUR"])
         #expect(published.last == "EUR 90000")
+        #expect(fetched.map(\.timeIntervalSince1970) == [10_000, 10_000, 10_000, 10_000])
     }
 
     @Test func priceFailuresDoNotInventAFiatBalance() async {

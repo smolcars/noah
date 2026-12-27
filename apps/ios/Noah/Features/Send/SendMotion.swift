@@ -308,3 +308,13 @@ enum SendResultKind: Equatable, Sendable {
         return played.insert(key).inserted
     }
 }
+
+/// What a failed Lightning send's records show came back to the wallet.
+enum SendRefund: Equatable, Sendable {
+    /// bark recorded the revocation's coins on this attempt's own movement: "back in your wallet".
+    case recorded
+    /// No refund recorded: the send failed before leaving the wallet, or its coins went to an exit.
+    case notRecorded
+    /// A retried invoice: what came back can't be tied to this attempt.
+    case untied
+}

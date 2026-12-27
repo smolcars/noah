@@ -42,6 +42,17 @@ import Testing
         }
         try #require(condition(), "Timed out waiting for the asynchronous state transition")
     }
+    @Test func reclaimReplacesAnIntermediateShareJournalWithTheSettledDiskState() {
+        let storage = Storage()
+        storage.attempt = .init(inspectionPending: true, payment: payment, snapshot: .init(movementIDs: []), quote: quote)
+        let host = make(Backend(), storage)
+        #expect(host.state == .uncertain)
+        storage.attempt = nil
+        host.reloadAfterSharing()
+        #expect(host.state == .ready)
+        #expect(host.attempt == nil)
+    }
+
     @Test func duplicateTapsTimeoutAndRestartNeverResubmit() async throws {
         let backend = Backend()
         let storage = Storage()

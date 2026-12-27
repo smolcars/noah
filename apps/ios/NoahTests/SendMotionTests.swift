@@ -390,7 +390,7 @@ struct SendMotionTests {
             if fixture.expected == "LNURL-pay" {
                 let label = SendRecipientLabel.of(destination: destination, ownDomain: "localhost.com")
                 #expect(label.avatar == .lightning, "\(fixture.name)")
-                #expect(SendConfirmation.fullDestination(destination, shown: label.name) == SendDestination.cleaned(destination), "\(fixture.name)")
+                #expect(SendReview.fullDestination(destination, shown: label.name) == SendDestination.cleaned(destination), "\(fixture.name)")
             }
         }
     }
