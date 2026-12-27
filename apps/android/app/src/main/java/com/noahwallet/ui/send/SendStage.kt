@@ -5,7 +5,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -152,7 +151,8 @@ private class StageFrame(
                 who.image != null -> clipPath(Path().apply { addOval(Rect(destAt, 26f)) }) {
                     translate(destAt.x - 26f, destAt.y - 26f) { drawImage(who.image, dstSize = IntSize(52, 52), alpha = destAlpha) }
                 }
-                initial != null -> drawText(initial, palette.foreground, destAt, destAlpha)
+                initial != null -> drawText(initial, color = palette.foreground, alpha = destAlpha.coerceIn(0f, 1f),
+                    topLeft = Offset(destAt.x - initial.size.width / 2f, destAt.y - initial.size.height / 2f))
                 else -> who.glyph?.let { icon(glyphPath(it), destAt, 22f, palette.foreground, alpha = destAlpha) }
             }
             finaleRing(destAt, destAlpha)
@@ -343,10 +343,6 @@ private fun glyphPath(glyph: SendWho.Glyph): Path = when (glyph) {
     SendWho.Glyph.chain -> StageArt.chain
     SendWho.Glyph.request -> StageArt.request
 }
-
-private fun DrawScope.drawText(text: TextLayoutResult, color: Color, center: Offset,
-    alpha: Float) =
-    drawText(text, color = color, alpha = alpha.coerceIn(0f, 1f), topLeft = Offset(center.x - text.size.width / 2f, center.y - text.size.height / 2f))
 
 /** The phase line's words for [SendTimeline]'s current phase; null hides it. [height]: the block it waits for or confirmed in. */
 internal data class PhaseLine(val source: String, val argument: String? = null, val done: Boolean = false, val suffix: Pair<Long, Long>? = null)
