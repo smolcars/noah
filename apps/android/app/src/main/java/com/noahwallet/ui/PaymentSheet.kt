@@ -59,6 +59,8 @@ internal fun PaymentSheet(app: AppModel, entered: Boolean, close: () -> Unit, op
     val route = launchRoute(app, gate)
     val step = sheetStep(app, route, gate.ready)
     DropIgnoredLinks(links, step)
+    // Unlocking covers the sheet with a prompt; closing would cancel a submission, which runs in the sheet's own scope.
+    CloseWhenHidden(activity, keep = { app.walletLock.authenticating || (request.accepted && send.locked) }, close)
     LaunchedEffect(Unit) {
         // A restored task must never replay its original intent or show an unrelated saved payment.
         if (links.pending == null && !links.readingImage && !request.accepted && !links.blocked) close()
@@ -88,6 +90,23 @@ internal fun PaymentSheet(app: AppModel, entered: Boolean, close: () -> Unit, op
         }
     }
     if (links.blocked && request.accepted && !locked) PaymentInProgress(links)
+}
+
+/**
+ * Hidden (Home, another app, the screen off), the sheet closes, so the next link opens a fresh one instead of resurfacing
+ * this one with its old state. [keep]: it stays, as before, while that holds when it's hidden.
+ */
+@Composable
+internal fun CloseWhenHidden(activity: android.app.Activity, keep: () -> Boolean, close: () -> Unit) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val current by rememberUpdatedState(keep)
+    DisposableEffect(lifecycleOwner, activity) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && !activity.isChangingConfigurations && !current()) close()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 }
 
 @Composable
