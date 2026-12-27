@@ -171,14 +171,27 @@ internal object SharedImageDecoder {
         }
     } catch (@Suppress("TooGenericExceptionCaught") _: Exception) { null } // revoked access, a deleted file, a broken image
 
-    /** [pixels]: ARGB, row by row. A light-on-dark code (a dark-mode screenshot) is read too. */
+    /**
+     * [pixels]: ARGB, row by row. A light-on-dark code (a dark-mode screenshot) is read too, and so is one drawn on a
+     * transparent background, which ZXing (reading colour only) would otherwise see as whatever colour those pixels store.
+     */
     fun decode(pixels: IntArray, width: Int, height: Int): String? {
         val reader = MultiFormatReader().apply {
             setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE), DecodeHintType.TRY_HARDER to true))
         }
-        val source = RGBLuminanceSource(width, height, pixels)
-        return sequenceOf(source, source.invert()).firstNotNullOfOrNull { candidate ->
-            runCatching { reader.decodeWithState(BinaryBitmap(HybridBinarizer(candidate))).text }.getOrNull()
-        }
+        val opaque = pixels.all { it ushr 24 == 0xFF }
+        val backgrounds = if (opaque) listOf(pixels) else listOf(WHITE, BLACK).map { under -> IntArray(pixels.size) { over(pixels[it], under) } }
+        return backgrounds.asSequence().map { RGBLuminanceSource(width, height, it) }.flatMap { sequenceOf(it, it.invert()) }
+            .firstNotNullOfOrNull { candidate -> runCatching { reader.decodeWithState(BinaryBitmap(HybridBinarizer(candidate))).text }.getOrNull() }
+    }
+
+    private const val WHITE = 0xFFFFFFFF.toInt()
+    private const val BLACK = 0xFF000000.toInt()
+
+    /** [pixel] drawn over the opaque colour [under]. */
+    private fun over(pixel: Int, under: Int): Int {
+        val alpha = pixel ushr 24
+        fun channel(shift: Int) = ((pixel shr shift and 0xFF) * alpha + (under shr shift and 0xFF) * (255 - alpha)) / 255
+        return (0xFF shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 }

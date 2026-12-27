@@ -24,6 +24,10 @@ class SendScannerTest {
         assertEquals(payload, SharedImageDecoder.decode(screenshot(matrix, code = black, page = white), 720, 1280))
         assertEquals(payload, SharedImageDecoder.decode(screenshot(matrix, code = white, page = black), 720, 1280))
         assertNull(SharedImageDecoder.decode(IntArray(720 * 1280) { white }, 720, 1280))
+        // A web QR saved with a transparent background: light modules and the page are transparent black (ARGB 0).
+        assertEquals(payload, SharedImageDecoder.decode(screenshot(matrix, code = black, page = 0), 720, 1280))
+        // And a light-on-dark one: white modules on transparent black.
+        assertEquals(payload, SharedImageDecoder.decode(screenshot(matrix, code = white, page = 0), 720, 1280))
     }
 
     /** A 720 x 1280 screenshot of [page] colour with [matrix] drawn in [code] colour at (200, 400). */
