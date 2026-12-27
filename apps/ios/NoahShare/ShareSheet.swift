@@ -125,8 +125,7 @@ private struct ShareSummary: View {
         guard let defaults = UserDefaults(suiteName: variant.appGroup),
               let snapshot = WidgetSnapshot.read(from: defaults, variant: variant.rawValue),
               snapshot.variant == variant.rawValue, !snapshot.hidden,
-              (0..<300).contains(-snapshot.writtenAt.timeIntervalSinceNow),
-              let rate = snapshot.fiat, rate.btcPrice.isFinite, rate.btcPrice > 0 else { return nil }
+              let rate = snapshot.fiat, rate.isCurrent(at: .now) else { return nil }
         return FiatCurrency.display(sats: Int64(clamping: quote.amount), btcPrice: rate.btcPrice, currency: rate.currency, locale: locale)
     }
 

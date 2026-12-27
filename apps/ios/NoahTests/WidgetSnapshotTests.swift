@@ -188,6 +188,19 @@ struct WidgetSnapshotTests {
         // Nothing earlier: calm water.
         #expect(Self.snapshot(Self.balance(ark: 25_000), .init()).dailyBalances == nil)
     }
+
+    @Test func refreshingTheBalanceDoesNotRefreshAnOldPriceForPaymentReview() throws {
+        let legacy = try JSONDecoder().decode(WidgetSnapshot.Fiat.self, from: Data(#"{"currency":"USD","btcPrice":90000}"#.utf8))
+        #expect(!legacy.isCurrent(at: Self.now))
+        let quote = WidgetSnapshot.Fiat(currency: "USD", btcPrice: 100_000, fetchedAt: Self.now)
+        #expect(!quote.isCurrent(at: Self.now.addingTimeInterval(-1)))
+        #expect(quote.isCurrent(at: Self.now.addingTimeInterval(299)))
+        let first = Self.snapshot(Self.balance(ark: 2_000), .init(), quote: quote)
+        let updated = Self.snapshot(Self.balance(ark: 1_000), .init(), previous: first, now: Self.now.addingTimeInterval(300))
+        let carried = try #require(updated.fiat)
+        #expect(carried == quote)
+        #expect(!carried.isCurrent(at: updated.writtenAt))
+    }
 }
 
 /// In the serialized suite that already writes the app group's snapshot, so the two never race.
@@ -218,9 +231,10 @@ extension ForegroundWidgetRefreshTests {
         WidgetDataWriter.republish(variant: .regtest, display: { .init(settings: settings) })
         var snapshot = try #require(WidgetSnapshot.read(from: defaults, variant: "regtest"))
         #expect(snapshot.hidden && snapshot.amountUnit == .sats && snapshot.balance == 1_000)
-        WidgetDataWriter.publishQuote(currency: "JPY", btcPrice: 15_000_000, variant: .regtest, display: { .init(settings: settings) })
+        let fetchedAt = Date(timeIntervalSince1970: 10_000)
+        WidgetDataWriter.publishQuote(currency: "JPY", btcPrice: 15_000_000, fetchedAt: fetchedAt, variant: .regtest, display: { .init(settings: settings) })
         snapshot = try #require(WidgetSnapshot.read(from: defaults, variant: "regtest"))
-        #expect(snapshot.fiat == .init(currency: "JPY", btcPrice: 15_000_000))
+        #expect(snapshot.fiat == .init(currency: "JPY", btcPrice: 15_000_000, fetchedAt: fetchedAt))
 
         WidgetDataWriter.clear(appGroup: AppVariant.regtest.appGroup)
         #expect(WidgetSnapshot.read(from: defaults, variant: "regtest") == nil)
@@ -285,16 +299,16 @@ extension ForegroundWidgetRefreshTests {
             price: { fetches.append($0); return $0 == "USD" ? 100_000 : 90_000 }, rounds: { [] }, backup: { PersistedBackupState() },
             retryBackup: {}, autoBoards: { [] }, backgroundSnapshot: { .init(isRunning: false, completionRevision: 0) },
             now: { now }, renewal: { nil },
-            publishQuote: { WidgetDataWriter.publishQuote(currency: $0, btcPrice: $1, variant: .regtest, display: display) }))
+            publishQuote: { WidgetDataWriter.publishQuote(currency: $0, btcPrice: $1, fetchedAt: $2, variant: .regtest, display: display) }))
         await home.loadPrice(currency: "USD")
-        #expect(fiat() == .init(currency: "USD", btcPrice: 100_000))
+        #expect(fiat() == .init(currency: "USD", btcPrice: 100_000, fetchedAt: now))
         try choose("EUR")
         #expect(fiat() == nil)
         await home.loadPrice(currency: "EUR")
-        #expect(fiat() == .init(currency: "EUR", btcPrice: 90_000))
+        #expect(fiat() == .init(currency: "EUR", btcPrice: 90_000, fetchedAt: now))
         try choose("USD")
         await home.loadPrice(currency: "USD") // Cached: no fetch.
-        #expect(fiat() == .init(currency: "USD", btcPrice: 100_000))
+        #expect(fiat() == .init(currency: "USD", btcPrice: 100_000, fetchedAt: now))
         #expect(fetches == ["USD", "EUR"])
     }
 

@@ -15,6 +15,7 @@ struct SendOutcomeView: View {
     // receipt. Rendering the result must never open the wallet or write that journal.
     let review: SharePayment
     let success: SharePayment.Success?
+    @Environment(\.scenePhase) private var phase
     private var receipt: SendReceipt? { success?.receipt }
     private var state: SendPaymentController.State { receipt.map(SendPaymentController.State.succeeded) ?? .submitting }
     private var payment: SendPayment? { review.invoice.payment }
@@ -104,7 +105,9 @@ struct SendOutcomeView: View {
                 .contentTransition(.opacity)
                 .accessibilityIdentifier(resultShown && kind == .sent ? "send-success" : "send-outcome-title")
             Spacer(minLength: 0)
+            // The timeline can settle offscreen. Resample the same clock when the host returns.
             SendStageView(rail: rail, clock: motion, recipient: label, tip: tip, nextLabel: L10n.text("next", locale: locale.identifier))
+                .id(phase)
                 .frame(height: 190).padding(.top, 4)
             phaseLine
             Spacer(minLength: 0)
@@ -599,6 +602,12 @@ extension SendOutcomeView {
                     haptics.play(.light)
                     done()
                 }
+                // Give the payer the full finale again after a temporary interruption.
+                .task(id: phase) {
+                    guard phase == .active, success?.acknowledged == true else { return }
+                    do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+                    if !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning { done() }
+                }
             }
             #else
             // A send bark is still paying offers what a slow payment always has: Done.
@@ -764,13 +773,6 @@ extension SendOutcomeView {
             if outcome == .inFlight { slow = true }
             resultShown = true
         }
-        #if NOAH_SHARE
-        // Start the countdown at the finale, never at the earlier SDK callback.
-        if outcome == .succeeded, success?.acknowledged == true {
-            do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
-            if !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning { done() }
-        }
-        #endif
     }
 
     private var hapticKey: String {

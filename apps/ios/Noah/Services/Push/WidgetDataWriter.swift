@@ -130,9 +130,9 @@ enum WidgetDataWriter {
     }
 
     /// Home has a new quote.
-    static func publishQuote(currency: String, btcPrice: Double, variant: AppVariant,
+    static func publishQuote(currency: String, btcPrice: Double, fetchedAt: Date, variant: AppVariant,
                              display: () -> Display = { Display(settings: .shared) }) {
-        quote.withLock { $0 = .init(currency: currency, btcPrice: btcPrice) }
+        quote.withLock { $0 = .init(currency: currency, btcPrice: btcPrice, fetchedAt: fetchedAt) }
         republish(variant: variant, display: display)
     }
 
