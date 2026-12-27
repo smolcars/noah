@@ -24,10 +24,6 @@ WALLET_NAME="dev-wallet"
 # Bitcoin-cli options (matches the user/pass from the docker-compose.yml)
 BITCOIN_CLI_OPTS="-regtest -rpcuser=second -rpcpassword=ark -rpcwallet=$WALLET_NAME"
 # --- End Configuration ---
-    echo "SETUP:"
-    echo "  setup                      Clone the bark repo and checkout the correct version."
-    echo "  setup-everything           Run complete setup: start services, fund wallets, and initialize bark and barkd."
-
 
 # Helper function to avoid repeating the long docker-compose command
 dcr() {
@@ -469,18 +465,18 @@ case "$COMMAND" in
         ;;
 
     aspd)
-        echo "Running command on aspd: $@"
+        echo "Running command on aspd: $@" >&2
         dcr exec "$ASPD_SERVICE" "$ASPD_SERVICE" "$@"
         ;;
 
     bark)
-        echo "Running command on bark: bark $@"
+        echo "Running command on bark: bark $@" >&2
         # --no-deps: a CLI call must never recreate the running stack.
         dcr run --rm --no-deps "$BARK_SERVICE" "bark" "$@"
         ;;
 
     bcli)
-        echo "Running bitcoin-cli command: $@"
+        echo "Running bitcoin-cli command: $@" >&2
         dcr exec "$BITCOIND_SERVICE" bitcoin-cli $BITCOIN_CLI_OPTS "$@"
         ;;
 
@@ -489,12 +485,12 @@ case "$COMMAND" in
         ;;
 
     lncli)
-        echo "Running lncli command: $@"
+        echo "Running lncli command: $@" >&2
         dcr exec "$LND_SERVICE" lncli --network=regtest "$@"
         ;;
 
     cln)
-        echo "Running lightning-cli command: $@"
+        echo "Running lightning-cli command: $@" >&2
         dcr exec "$CLN_SERVICE" lightning-cli --regtest "$@"
         ;;
 
@@ -506,6 +502,6 @@ case "$COMMAND" in
 esac
 
 # Don't print success message for passthrough or lifecycle commands
-if [[ "$COMMAND" != "aspd" && "$COMMAND" != "bark" && "$COMMAND" != "up" && "$COMMAND" != "up-server-deps" && "$COMMAND" != "down" ]]; then
+if [[ "$COMMAND" != "aspd" && "$COMMAND" != "bark" && "$COMMAND" != "bcli" && "$COMMAND" != "lncli" && "$COMMAND" != "cln" && "$COMMAND" != "up" && "$COMMAND" != "up-server-deps" && "$COMMAND" != "stop" && "$COMMAND" != "down" ]]; then
     echo "🎉 Script finished successfully."
 fi

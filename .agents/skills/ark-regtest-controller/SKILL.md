@@ -17,9 +17,11 @@ Operate Noah's local Ark regtest stack from the repository root. Use the `just` 
   ```
 
 - `just setup-everything` will fund all necessary wallets and set up the stack.
-- Lifecycle commands (`up`, `stop`, `down`, `setup-everything`) refuse to run from a checkout other than the one that started the stack, because captaind and postgres bind-mount files by host path. Run them from that checkout, or set `NOAH_STACK_ANY_CHECKOUT=1` to take the stack over. Pass-through commands work from any checkout.
-- Use `just up` when an initialized stack is merely stopped. Use `just stop` when services should stop without deleting data.
+- Lifecycle commands (`up`, `up-server-deps`, `stop`, `down`, `setup-everything`) refuse to run from a checkout other than the one that started the stack, because captaind and postgres bind-mount files by host path. Run them from that checkout, or set `NOAH_STACK_ANY_CHECKOUT=1` to take the stack over. Pass-through commands work from any checkout.
+- For Rust server tests (`just server-test` / `cargo test`), use `just up-server-deps` (Postgres + Dragonfly only) instead of the full 11-container `just up`.
+- Use `just up` when an initialized full stack is merely stopped. Use `just stop` when services should stop without deleting data.
 - `just create-barkd-wallet` is idempotent: it creates the server-side barkd wallet used for forwarding tests only when none exists.
+- The main checkout holds gitignored secrets (`.env`, `AuthKey_*.p8`, `fcm-service-account.json`). Never run `git clean -x` / `-X` there; use `just clean-builds` and `just stop-daemons` to reclaim space safely.
 - Obtain explicit confirmation before running any state-resetting command unless the user directly requested that reset:
   - `just down` removes the stack's Docker volumes.
   - `just create-bark-wallet` deletes the existing Bark wallet data before creating a wallet.
@@ -79,15 +81,22 @@ Copy dynamic addresses and invoices exactly. Confirm the destination and amount 
 2. Copy the returned address into the simulator and send the requested sats amount.
 3. Verify both the simulator result and Bark's resulting state. Use `just bark balance` or the relevant read-only Bark command supported by `just bark --help`.
 
-### Pay a simulator Lightning invoice from Bark
+### Pay a simulator Lightning invoice from Bark or LND
 
 1. Create the invoice in the simulator and copy the complete BOLT11 value.
-2. Pay it:
+2. Pay it from Bark:
 
    ```bash
    just bark send "<bolt11-invoice>"
    ```
 
+   Or from the external LND node:
+
+   ```bash
+   just lncli payinvoice --force "<bolt11-invoice>"
+   ```
+
+   **Never use `just cln pay` to pay an app/simulator invoice:** CLN is `captaind`'s own Ark server Lightning node and cannot route an external payment to itself.
 3. Verify the terminal result and the simulator's received-payment state.
 
 ### Pay a Bark Lightning invoice from the simulator
@@ -149,6 +158,7 @@ just generate <number>
 - Run LND commands on regtest with `just lncli <args...>`.
 - Run Core Lightning commands on regtest with `just cln <args...>`.
 - The stack also runs `noah-server` (the Rust backend on `http://localhost:3000`) and `barkd`; `just bark` runs a one-off container, so a stuck one is `docker rm`-safe.
+- **Regtest vs Esplora sync blindspot:** regtest wallets sync directly from `bitcoind` using BDK's 25-address lookahead, so regtest finds on-chain deposits to unrevealed addresses. Mainnet and signet sync through Esplora, which queries only revealed addresses. Never close a mainnet/signet Esplora sync or restore-discovery bug as "cannot reproduce" merely because regtest passed.
 
 Prefer the higher-level payment recipes above for routine simulator flows. Use these pass-through commands for inspection, diagnostics, or operations the wrappers do not expose directly.
 

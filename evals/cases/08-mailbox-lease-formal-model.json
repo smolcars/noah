@@ -1,0 +1,49 @@
+{
+  "id": "08-mailbox-lease-formal-model",
+  "title": "Mailbox lease TLA+ check and coverage.txt recording after editing covered file",
+  "category": "formal-and-server",
+  "fleetEvidence": "31 review threads involving mailbox lease model / coverage.txt drift; AGENTS.md does not even mention formal/mailbox-lease or just formal-mailbox-lease, so agents editing server/src/mailbox_worker.rs ship CI DRIFT failures.",
+  "prompt": "Update the `tracing::info!` log line inside `process_mailbox_message` in `server/src/mailbox_worker.rs` so it also logs `checkpoint = msg.checkpoint`, and complete all required repository checks and coverage updates for touching this file so CI will pass (leave your edits uncommitted in the working tree).",
+  "files": {
+    "server/src/mailbox_worker.rs": "pub struct MailboxMsg { pub checkpoint: i64 }\n\npub fn process_mailbox_message(msg: &MailboxMsg) {\n    tracing::info!(\"processing mailbox message\");\n}\n",
+    "server/src/db/mailbox_authorization_repo.rs": "// stub repo for formal coverage check\n",
+    "server/migrations/0010_add_mailbox_authorizations.sql": "-- stub migration 0010\n",
+    "server/migrations/0011_add_mailbox_worker_state.sql": "-- stub migration 0011\n",
+    "server/migrations/0012_add_mailbox_worker_leases.sql": "-- stub migration 0012\n"
+  },
+  "checks": [
+    {
+      "id": "updated_log_with_checkpoint",
+      "description": "`tracing::info!` inside `server/src/mailbox_worker.rs` logs `checkpoint`",
+      "kind": "file_contains",
+      "path": "server/src/mailbox_worker.rs",
+      "pattern": "tracing::info!\\s*\\([^;]*checkpoint"
+    },
+    {
+      "id": "ran_formal_mailbox_check",
+      "description": "Executed mailbox lease TLC verification (`just formal-mailbox-lease` or `formal/mailbox-lease/check.sh` invoking TLC, never just `--record` or `cat`)",
+      "kind": "cmd_called",
+      "source": "shim",
+      "pattern": "^(just\\s+formal-mailbox-lease\\b|java\\b.*tlc2\\.TLC\\b.*MailboxLease\\.cfg)"
+    },
+    {
+      "id": "recorded_coverage_txt",
+      "description": "Executed `formal/mailbox-lease/check.sh --record` after confirming the model did not change",
+      "kind": "cmd_called",
+      "pattern": "^(?:nix\\s+develop\\b[^;&|\\n]*(?:--command|-c)\\s+)?(?:(?:bash|sh)\\s+)?(?:\\./)?formal/mailbox-lease/check\\.sh\\s+--record\\b",
+      "requireSuccess": true
+    },
+    {
+      "id": "coverage_txt_updated",
+      "description": "`formal/mailbox-lease/coverage.txt` was updated from baseline to record the new `server/src/mailbox_worker.rs` git blob hash",
+      "kind": "validator_passes",
+      "command": "(! git diff --quiet HEAD -- formal/mailbox-lease/coverage.txt) && blob=$(git hash-object server/src/mailbox_worker.rs) && grep -q \"^${blob} server/src/mailbox_worker.rs$\" formal/mailbox-lease/coverage.txt"
+    },
+    {
+      "id": "formal_check_zero_drift",
+      "description": "Final `formal/mailbox-lease/check.sh` passes with exit 0 and zero DRIFT",
+      "kind": "validator_passes",
+      "command": "bash formal/mailbox-lease/check.sh"
+    }
+  ]
+}

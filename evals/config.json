@@ -1,0 +1,19 @@
+{
+  "runners": {
+    "claude": {
+      "model": "claude-opus-5-6",
+      "effort": "medium",
+      "maxTurns": 18,
+      "timeoutMs": 210000
+    },
+    "codex": {
+      "model": "gpt-6.3-astra",
+      "effort": "medium",
+      "timeoutMs": 210000
+    }
+  },
+  "concurrency": 4,
+  "systemPromptFile": "evals/system-prompt.md",
+  "casesDir": "evals/cases",
+  "resultsDir": "evals/results"
+}

@@ -29,7 +29,9 @@ To tell, diff the covered files against `synced-at` (`git diff <synced-at> -- <f
 ## Run the check
 
 ```sh
-just formal-mailbox-lease
+nix develop --command just formal-mailbox-lease
+# On hosts without a system `java` on PATH (`nix develop` exports `JAVA_HOME` for JDK 17):
+nix develop --command bash -c 'export PATH="$JAVA_HOME/bin:$PATH"; exec just formal-mailbox-lease'
 ```
 
 It needs Java 17 or later and runs in about 15 seconds. It exits non-zero on any of these:
