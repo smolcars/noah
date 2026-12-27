@@ -100,7 +100,7 @@ enum SendReconciliation {
 
     /// Whether `invoice` sets its own amount, so every attempt on its hash sent that amount.
     static func fixesAmount(_ invoice: String?) -> Bool {
-        invoice.flatMap { PaymentEncoding.invoice($0)?.sats.map { $0 > 0 } } ?? false
+        invoice.flatMap(PaymentEncoding.invoice)?.fixesAmount ?? false
     }
 
     static func lightning(_ candidates: [Movement], hash: String, amount: UInt64, snapshot: SendSnapshot, fixed: Bool)

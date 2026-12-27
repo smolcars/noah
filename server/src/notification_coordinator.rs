@@ -4,13 +4,36 @@ use crate::{
         job_status_repo::JobStatusRepository,
         notification_tracking_repo::NotificationTrackingRepository,
     },
-    push::{PushDispatchReceipt, send_push_notification_with_unique_k1},
+    push::{NOTIFICATION_CONCURRENCY_LIMIT, PushDispatchReceipt, send_unique_k1_notifications},
     types::{NotificationRequestData, ReportStatus},
 };
+use std::{
+    future::{Future, ready},
+    sync::atomic::{AtomicBool, Ordering},
+};
+
 use anyhow::Result;
 use chrono::Utc;
-use expo_push_notification_client::Priority;
+use expo_push_notification_client::{Expo, ExpoClientOptions, Priority};
+use futures_util::{StreamExt, TryFutureExt, stream};
 use tracing::{debug, info, warn};
+
+/// Runs `job` for several users at once. The first error keeps further users from starting, lets
+/// those under way finish so none is left half done, and is returned.
+pub async fn for_each_user<T, F: Future<Output = Result<T>>>(
+    users: Vec<String>,
+    job: impl Fn(String) -> F,
+) -> Result<Vec<T>> {
+    let failed = AtomicBool::new(false);
+    stream::iter(users)
+        .take_while(|_| ready(!failed.load(Ordering::Relaxed)))
+        .map(|user| job(user).inspect_err(|_| failed.store(true, Ordering::Relaxed)))
+        .buffer_unordered(NOTIFICATION_CONCURRENCY_LIMIT)
+        .collect::<Vec<_>>()
+        .await
+        .into_iter()
+        .collect()
+}
 
 #[derive(Debug, Clone)]
 pub struct NotificationRequest {
@@ -21,14 +44,19 @@ pub struct NotificationRequest {
 
 pub struct NotificationCoordinator {
     app_state: AppState,
+    pub(crate) expo: Expo,
     min_spacing_minutes: i64,
 }
 
 impl NotificationCoordinator {
     pub fn new(app_state: AppState) -> Self {
         let min_spacing_minutes = app_state.config.notification_spacing_minutes;
+        let expo = Expo::new(ExpoClientOptions {
+            access_token: Some(app_state.config.expo_access_token.clone()),
+        });
         Self {
             app_state,
+            expo,
             min_spacing_minutes,
         }
     }
@@ -70,8 +98,22 @@ impl NotificationCoordinator {
             return Ok(());
         }
 
-        // Send the notification
-        let dispatches = send_push_notification_with_unique_k1(
+        if self.dispatch_to_user(pubkey, request).await? {
+            info!(
+                "Sent {} notification to {}",
+                request.data.notification_type(),
+                pubkey
+            );
+        }
+
+        Ok(())
+    }
+
+    /// Sends without coordination checks and records the pending job report. Returns whether
+    /// the notification went out.
+    async fn dispatch_to_user(&self, pubkey: &str, request: &NotificationRequest) -> Result<bool> {
+        let dispatches = send_unique_k1_notifications(
+            self.expo.clone(),
             self.app_state.clone(),
             request.data.clone(),
             Some(pubkey.to_string()),
@@ -85,19 +127,13 @@ impl NotificationCoordinator {
                 request.data.notification_type(),
                 pubkey
             );
-            return Ok(());
+            return Ok(false);
         }
 
         self.record_pending_job_reports(&request.data, &dispatches)
             .await?;
 
-        info!(
-            "Sent {} notification to {}",
-            request.data.notification_type(),
-            pubkey
-        );
-
-        Ok(())
+        Ok(true)
     }
 
     /// Broadcast a notification to all eligible users
@@ -130,58 +166,18 @@ impl NotificationCoordinator {
             eligible_users.len()
         );
 
-        let mut sent_count = 0;
-        let mut skipped_count = 0;
-
-        for pubkey in eligible_users {
-            // For Normal priority, users are already filtered by get_eligible_users()
-            // For High priority, we need to check individually (e.g., spacing rules)
-            let should_send = if request.priority == Priority::High {
-                self.should_send_to_user(&pubkey, request, tracking_repo)
-                    .await?
-            } else {
-                true
-            };
-
-            if should_send {
-                // Send the notification
-                let dispatches = match send_push_notification_with_unique_k1(
-                    self.app_state.clone(),
-                    request.data.clone(),
-                    Some(pubkey.clone()),
-                )
-                .await
-                {
-                    Ok(dispatches) => dispatches,
-                    Err(e) => {
-                        warn!("Failed to send notification to {}: {}", pubkey, e);
-                        continue;
-                    }
-                };
-
-                if dispatches.is_empty() {
-                    debug!(
-                        "No {} notification dispatched to {}",
-                        request.data.notification_type(),
-                        pubkey
-                    );
-                    continue;
-                }
-
-                self.record_pending_job_reports(&request.data, &dispatches)
-                    .await?;
-
-                sent_count += 1;
-            } else {
-                skipped_count += 1;
-            }
-        }
+        // High priority skips the spacing rules, and get_eligible_users() already applied them to
+        // everyone else, so each user is sent to without another check. A refused send isn't an
+        // error here; only a failing database is, and that would fail for the rest too.
+        let sent = for_each_user(eligible_users, |pubkey| async move {
+            self.dispatch_to_user(&pubkey, request).await
+        })
+        .await?;
 
         info!(
-            "Broadcast complete for {}: sent={}, skipped={}",
+            "Broadcast complete for {}: sent={}",
             request.data.notification_type(),
-            sent_count,
-            skipped_count
+            sent.into_iter().filter(|sent| *sent).count()
         );
 
         Ok(())
@@ -259,5 +255,35 @@ impl NotificationCoordinator {
             .await?;
 
         Ok(pubkeys)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::atomic::AtomicUsize, time::Duration};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn an_error_stops_new_users_but_not_those_under_way() {
+        let (started, finished) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let users = (0..NOTIFICATION_CONCURRENCY_LIMIT * 3).map(|user| user.to_string());
+
+        let result = for_each_user(users.collect(), |user| {
+            let (started, finished) = (&started, &finished);
+            async move {
+                started.fetch_add(1, Ordering::Relaxed);
+                tokio::task::yield_now().await;
+                anyhow::ensure!(user != "3", "database is down");
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                finished.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            }
+        })
+        .await;
+
+        assert_eq!(result.unwrap_err().to_string(), "database is down");
+        assert_eq!(started.into_inner(), NOTIFICATION_CONCURRENCY_LIMIT);
+        assert_eq!(finished.into_inner(), NOTIFICATION_CONCURRENCY_LIMIT - 1);
     }
 }

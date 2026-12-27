@@ -24,6 +24,35 @@ import Testing
         return s
     }
 
+    /// The foreground minute reads the wallet itself, so the executor reads it again only after touching a payment.
+    /// Every other caller always gets a read: a push or background task can be the only one in its process.
+    @Test(arguments: ["idle", "paid", "failed", "interrupted", "settled"])
+    func aCallerThatReadsTheWalletGetsAnotherReadOnlyAfterAPayment(pass: String) async throws {
+        let h = try RecurringExecutorTests.Harness()
+        defer { try? FileManager.default.removeItem(at: h.directory) }
+        switch pass {
+        case "idle":
+            var later = try h.add()
+            later.startAt = h.now + 86_400_000; later.nextRunAt = later.startAt
+            try h.store.upsert(later)
+        case "failed":
+            _ = try h.add()
+            h.preflight = { throw URLError(.notConnectedToInternet) }
+        case "interrupted": try h.marker(h.add(), mmkv: true)
+        case "settled":
+            _ = try await paidButUnsettled(h)
+            h.controller.acknowledge()
+        default: _ = try h.add()
+        }
+        let touched = pass == "idle" ? 0 : 1
+        await h.executor.execute(refreshesWhenIdle: false)
+        #expect(h.refreshes == touched)
+        await h.executor.execute(refreshesWhenIdle: false) // Nothing left to do.
+        #expect(h.refreshes == touched)
+        await h.executor.execute()
+        #expect(h.refreshes == touched + 1)
+    }
+
     @Test func restartedDoneMustNotEraseUnsettledPaidEvidence() async throws {
         let h = try RecurringExecutorTests.Harness()
         defer { try? FileManager.default.removeItem(at: h.directory) }

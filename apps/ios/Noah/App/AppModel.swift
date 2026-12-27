@@ -170,7 +170,7 @@ final class AppModel {
             guard !Task.isCancelled, phase == .wallet, !isWalletSuspended, await session.isOpen else { return }
             await refresh()
             guard (try? await ForegroundExecution.checkActive()) != nil else { return }
-            await RecurringExecutor.shared.execute()
+            await RecurringExecutor.shared.execute(refreshesWhenIdle: false)
         }
     }
 
@@ -735,7 +735,7 @@ extension AppModel {
                 home: refresh,
                 history: { await self.historyRead(finishedSince: nil) },
                 pass: { await AppServices.shared.syncInForeground(waitIfRunning: true) }) {
-                    await RecurringExecutor.shared.execute()
+                    await RecurringExecutor.shared.execute(refreshesWhenIdle: false)
                     synced = self.summaryRevision
                     return true
                 }.run()

@@ -41,7 +41,7 @@ vars == <<owner, live, lastCp, posted, sess, pushes, stopping, stopped,
 Slots == 1..2
 
 Phases == {"starting", "startQuery", "idle", "checking", "checked", "pushed",
-           "clearing", "releasing", "done"}
+           "clearing", "done"}
 \* seenLive: the lease has been live at some moment since the session took
 \* the Utc::now() its pending claim_is_active binds as $5. FALSE outside
 \* startQuery and checking.
@@ -121,22 +121,25 @@ Expire ==
 -----------------------------------------------------------------------------
 (* The worker loop, MailboxWorker::run *)
 
-\* schedule_runnable_sessions: the claim_runnable UPDATE and, joined to it,
-\* the active_sessions skip and the spawn of process_mailbox_session. In Rust
+\* schedule_runnable_sessions: the claim_runnable UPDATE, which leaves out the
+\* mailboxes in active_sessions, and, joined to it, the spawn of
+\* process_mailbox_session. In Rust the list is taken before the UPDATE, and
 \* the UPDATE commits before the worker reads the response and spawns. Joining
 \* them loses nothing: only this worker's run loop reads or changes sess[w]
 \* (Renew, Join, shut_down), and it is busy in schedule_runnable_sessions
-\* until the spawn, so the skip decision is fixed at the UPDATE. A session
-\* spawned early just waits in "starting" while others step.
+\* until the spawn. A session spawned early just waits in "starting" while
+\* others step.
 Claim(w) ==
     /\ Running(w)
+    \* Before 86b883f05 the statement took listed mailboxes too, and the
+    \* worker then skipped the spawn.
+    /\ sess[w] = <<>> \/ BugSelfReclaim
     /\ \/ owner = NoWorker
        \/ ~live
        \/ BugSelfReclaim /\ owner = w
     /\ owner' = w
     /\ live' = TRUE
     /\ claimedLive' = (claimedLive \/ live)
-    \* The skip predates 86b883f05, so a re-claim never spawns a second session.
     /\ sess' = MarkSeenLive(
                IF sess[w] # <<>>
                  THEN sess
@@ -151,21 +154,21 @@ Claim(w) ==
 \* loop could make it this worker's again, and the loop is busy until the
 \* cancels. A session's check that reads the token before the cancel took its
 \* Utc::now() before it too, which CheckSample/CheckQuery represent.
-\* live' = TRUE is no change at master (the lease was live). A live lease
+\* For a live lease, live' = TRUE is no change. A live lease
 \* outside the renewal window is valid but not extended; with no clock in
 \* the model both are "live", and Expire can lapse either at any step. A
-\* renewal whose Utc::now() predates expiry can revive a lapsed lease that no
-\* one else took; the model has no such Renew step, but Claim(w) reaches the
-\* same state from there.
+\* renewal whose Utc::now() predates expiry revives a lapsed lease that no
+\* one else took, so a lapsed lease of this worker's can go either way.
 Renew(w) ==
     /\ Running(w)
     /\ sess[w] # <<>>
-    /\ IF LeaseIsMine(w)
-         THEN /\ live' = TRUE
-              /\ sess' = MarkSeenLive(sess)
-         ELSE /\ sess' = [sess EXCEPT ![w] = [i \in DOMAIN sess[w] |->
-                                               [sess[w][i] EXCEPT !.cancelled = TRUE]]]
-              /\ UNCHANGED live
+    /\ \/ /\ owner = w
+          /\ live' = TRUE
+          /\ sess' = MarkSeenLive(sess)
+       \/ /\ ~LeaseIsMine(w)
+          /\ sess' = [sess EXCEPT ![w] = [i \in DOMAIN sess[w] |->
+                                           [sess[w][i] EXCEPT !.cancelled = TRUE]]]
+          /\ UNCHANGED live
     /\ UNCHANGED <<owner, lastCp, posted, pushes, stopping, stopped,
                    claimedLive, staleCheck, unguarded, cpBack>>
 
@@ -190,8 +193,8 @@ StartSample(w, i) ==
     /\ UNCHANGED <<owner, live, lastCp, posted, pushes, stopping, stopped,
                    claimedLive, staleCheck, unguarded, cpBack>>
 
-\* That claim_is_active SELECT. False returns before clear_error and
-\* release_claim; true goes on to run_session.
+\* That claim_is_active SELECT. False returns before clear_error; true goes
+\* on to run_session.
 StartQuery(w, i) ==
     LET s == sess[w][i] IN
     /\ i \in DOMAIN sess[w]
@@ -294,19 +297,11 @@ StreamEnds(w, i) ==
                    claimedLive, staleCheck, unguarded, cpBack>>
 
 \* clear_error (Completed) or mark_retry (Retryable): both clear the lease
-\* where lease_owner is this worker.
+\* where lease_owner is this worker. The last statement of
+\* process_mailbox_session.
 ClearError(w, i) ==
     /\ i \in DOMAIN sess[w]
     /\ sess[w][i].phase = "clearing"
-    /\ IF owner = w THEN Free ELSE UNCHANGED <<owner, live>>
-    /\ SetPhase(w, i, "releasing")
-    /\ UNCHANGED <<lastCp, posted, pushes, stopping, stopped,
-                   claimedLive, staleCheck, unguarded, cpBack>>
-
-\* release_claim, the last statement of process_mailbox_session.
-ReleaseClaim(w, i) ==
-    /\ i \in DOMAIN sess[w]
-    /\ sess[w][i].phase = "releasing"
     /\ IF owner = w THEN Free ELSE UNCHANGED <<owner, live>>
     /\ SetPhase(w, i, "done")
     /\ UNCHANGED <<lastCp, posted, pushes, stopping, stopped,
@@ -379,7 +374,6 @@ Next ==
     \/ \E w \in Workers, i \in Slots : CaughtUp(w, i)
     \/ \E w \in Workers, i \in Slots : StreamEnds(w, i)
     \/ \E w \in Workers, i \in Slots : ClearError(w, i)
-    \/ \E w \in Workers, i \in Slots : ReleaseClaim(w, i)
     \/ \E w \in Workers, i \in Slots : Join(w, i)
     \/ Finished
 

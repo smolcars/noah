@@ -19,7 +19,7 @@ The model covers these files, recorded with their git blob hashes in `formal/mai
 
 The change touches the lease when it changes any of these:
 
-- the SQL or the bound values (including the `Utc::now()` taken before each query) of `claim_runnable`, `bulk_renew_claims`, `claim_is_active`, `update_checkpoint`, `clear_error`, `mark_retry`, `release_claim` or `release_all_claims`, or the lease columns in the migrations;
+- the SQL or the bound values (including the `Utc::now()` taken before each query) of `claim_runnable`, `bulk_renew_claims`, `claim_is_active`, `update_checkpoint`, `clear_error`, `mark_retry` or `release_all_claims`, or the lease columns in the migrations;
 - which of those calls run, in what order, or with an `.await` between them, in `schedule_runnable_sessions`, `renew_active_sessions`, `handle_session_result`, `shut_down`, `process_mailbox_session`, `run_session` or `process_mailbox_message`;
 - when `send_push_notification` runs relative to `claim_is_active` and `update_checkpoint`, or `should_suppress_catchup_notifications`;
 - how a session is cancelled or ends.
@@ -32,7 +32,7 @@ To tell, diff the covered files against `synced-at` (`git diff <synced-at> -- <f
 just formal-mailbox-lease
 ```
 
-It needs Java 17 or later and runs in about a minute and a half. It exits non-zero on any of these:
+It needs Java 17 or later and runs in about 15 seconds. It exits non-zero on any of these:
 
 - `FAIL MailboxLease.cfg`: a rule that held at master breaks. Treat it as a real bug until you show otherwise. A FAIL that names no violated rule, or shows an exit status other than 0 or 12, is TLC failing (a parse error, out of memory, a killed JVM); read the log it prints.
 - `FAIL bug-*.cfg`: a past bug replay no longer fails on its rule. The model has stopped catching that bug; fix the model.

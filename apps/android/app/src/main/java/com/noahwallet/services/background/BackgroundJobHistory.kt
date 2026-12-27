@@ -182,12 +182,13 @@ object BackgroundJobReport {
     const val DEFAULT_MAX_TIMELINE_HOURS = 336
 
     enum class Filter {
-        all, maintenance, scheduled, backup, heartbeat, lightning, recurring;
+        all, remotePush, scheduled, maintenance, backup, heartbeat, lightning, recurring;
 
         fun matches(record: BackgroundJobRecord): Boolean = when (this) {
             all -> true
-            maintenance -> record.jobType == BackgroundJobType.maintenance || record.jobType == BackgroundJobType.periodicMaintenance
+            remotePush -> record.trigger != BackgroundJobTrigger.scheduled
             scheduled -> record.trigger == BackgroundJobTrigger.scheduled
+            maintenance -> record.jobType == BackgroundJobType.maintenance || record.jobType == BackgroundJobType.periodicMaintenance
             backup -> record.jobType == BackgroundJobType.backupTrigger
             heartbeat -> record.jobType == BackgroundJobType.heartbeat
             lightning -> record.jobType == BackgroundJobType.lightningInvoiceRequest ||

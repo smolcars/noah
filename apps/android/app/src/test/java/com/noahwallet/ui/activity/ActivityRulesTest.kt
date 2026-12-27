@@ -74,14 +74,14 @@ class ActivityRulesTest {
         // Payment hashes, from the invoice or bark's record.
         val hashed = rows(bob.copy(metadataJson = """{"payment_hash":"ABCDEF0123"}""")).single()
         assertTrue(ActivityRules.matches(ActivityRules.haystack(hashed), 5_000, "abcdef0123"))
-        assertEquals(emptyList<String>(), ActivityRules.visible(listOf(row), HistoryFilter.All, "nothing like it", emptyMap()).map { it.id })
+        assertEquals(emptyList<String>(), ActivityRules.visible(listOf(row), HistoryFilter.All, "nothing like it", lazyOf(emptyMap())).map { it.id })
     }
 
     @Test fun theFilterNarrowsTheListAndNamesItsEmptyState() {
         val list = rows(record("ark", Date()), record("ln", Date(), type = "Bolt11"), record("chain", Date(), type = "Onchain"))
-        assertEquals(listOf("ln"), ActivityRules.visible(list, HistoryFilter.Lightning, "", emptyMap()).map { it.id })
-        assertEquals(listOf("ark"), ActivityRules.visible(list, HistoryFilter.Ark, "", emptyMap()).map { it.id })
-        assertEquals(emptyList<String>(), ActivityRules.visible(list.take(1), HistoryFilter.Onchain, "", emptyMap()))
+        assertEquals(listOf("ln"), ActivityRules.visible(list, HistoryFilter.Lightning, "", lazyOf(emptyMap())).map { it.id })
+        assertEquals(listOf("ark"), ActivityRules.visible(list, HistoryFilter.Ark, "", lazyOf(emptyMap())).map { it.id })
+        assertEquals(emptyList<String>(), ActivityRules.visible(list.take(1), HistoryFilter.Onchain, "", lazyOf(emptyMap())))
         assertEquals("No on-chain payments", ActivityRules.noneMessage(HistoryFilter.Onchain))
         assertEquals("No Lightning payments", ActivityRules.noneMessage(HistoryFilter.Lightning))
         assertEquals("On-chain", ActivityRules.filterName(HistoryFilter.Onchain))
@@ -194,7 +194,7 @@ class ActivityRulesTest {
     @Test fun amountSearchMatchesTheAmountShown() {
         val retried = record("ln", Date(), type = "Bolt11", amount = 1_000).copy(subsystemName = "bark.lightning_send", effectiveBalanceSat = -2_010,
             sentTo = listOf(HistoryTransaction.Destination(ActivityFixtures.invoice("Tea", 1), 1_000, "invoice")))
-        fun found(record: HistoryTransaction, query: String) = ActivityRules.visible(rows(record), HistoryFilter.All, query, emptyMap()).isNotEmpty()
+        fun found(record: HistoryTransaction, query: String) = ActivityRules.visible(rows(record), HistoryFilter.All, query, lazyOf(emptyMap())).isNotEmpty()
         assertTrue(found(retried, "2,010")); assertTrue(found(retried, "₿2010"))
         assertFalse("bark's recorded 1,000 isn't what the row shows", found(retried, "1,000"))
         // No amount shown, none matched.

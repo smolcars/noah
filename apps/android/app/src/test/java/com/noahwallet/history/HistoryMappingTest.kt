@@ -126,6 +126,12 @@ class HistoryMappingTest {
         assertNull(row(movement("bark.arkoor:send", intended = -500, sentTo = listOf("ark" to "tark1x"))).paymentHash)
     }
 
+    @Test fun anInvoiceIsDecodedAsItsRowIsMappedNotAsItIsShown() {
+        val row = row(movement("bark.lightning_receive:receive", intended = 1_500, receivedOn = listOf("invoice" to invoice)))
+        assertEquals("bolt11.org", row.description)
+        assertSame("a second read, or a copy with its price added, decodes nothing", row.description, row.copy(btcPrice = 1.0).description)
+    }
+
     @Test fun recordsWithoutMetadataAndRNMigratedRowsReadAsBefore() {
         // No metadata at all: no hash, description, recurring or refund; today's label and rail.
         val bare = row(movement("bark.arkoor:send", intended = -500, sentTo = listOf("ark" to "tark1x"), metadata = ""))

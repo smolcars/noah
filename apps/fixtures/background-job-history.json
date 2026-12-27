@@ -98,8 +98,9 @@
     },
     "filters": {
       "all": ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"],
-      "maintenance": ["r1", "r3", "r8"],
+      "remotePush": ["r1", "r2", "r3", "r4", "r5", "r6"],
       "scheduled": ["r7", "r8"],
+      "maintenance": ["r1", "r3", "r8"],
       "backup": ["r2"],
       "heartbeat": ["r4"],
       "lightning": ["r5"],

@@ -34,6 +34,30 @@
       "expected": 1784116800123
     },
     {
+      "name": "SDK microseconds are cut to milliseconds, not rounded",
+      "input": {
+        "operation": "date",
+        "date": "2026-07-15T12:00:00.590774Z"
+      },
+      "expected": 1784116800590
+    },
+    {
+      "name": "SDK whole second has no fraction",
+      "input": {
+        "operation": "date",
+        "date": "2026-07-15T12:00:00Z"
+      },
+      "expected": 1784116800000
+    },
+    {
+      "name": "SQLite timestamp with a space and no zone is UTC",
+      "input": {
+        "operation": "date",
+        "date": "2026-07-15 12:00:00.999999"
+      },
+      "expected": 1784116800999
+    },
+    {
       "name": "ISO timestamp +02:00",
       "input": {
         "operation": "date",

@@ -68,6 +68,7 @@ struct BackupIntegrationTests {
 
         // Restore into a different, empty datadir with its own seed item.
         let original = try #require(try await session.summary())
+        let movements = try await session.movements().count
         let restoreRoot = root.appending(path: "device-b")
         try FileManager.default.createDirectory(at: restoreRoot, withIntermediateDirectories: true)
         let restoredLocation = WalletDataLocation(variant: .regtest, documentsDirectory: restoreRoot)
@@ -95,7 +96,7 @@ struct BackupIntegrationTests {
         try await restoredSession.ensureOpen(mnemonic: mnemonic, appVersion: "test")
         let restored = try #require(try await restoredSession.summary())
         #expect(restored.fingerprint == original.fingerprint)
-        #expect(restored.movementCount == original.movementCount)
+        #expect(try await restoredSession.movements().count == movements)
         try await restoredSession.close()
         let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: restoredLocation.restoreDirectory.path)) ?? []
         #expect(leftovers.isEmpty, "journal, rollback and decrypted files are cleaned up")

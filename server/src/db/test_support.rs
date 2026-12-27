@@ -101,3 +101,23 @@ pub async fn reset_test_tables(pool: &PgPool) -> sqlx::Result<()> {
     .await
     .map(|_| ())
 }
+
+/// Makes a mailbox due for its next session.
+pub async fn clear_mailbox_retry(pool: &PgPool, pubkey: &str) -> sqlx::Result<()> {
+    sqlx::query("UPDATE mailbox_authorizations SET next_retry_at = NULL WHERE pubkey = $1")
+        .bind(pubkey)
+        .execute(pool)
+        .await
+        .map(|_| ())
+}
+
+/// A mailbox's failure count, and how many seconds after its last failure the retry is due.
+pub async fn mailbox_retry_state(pool: &PgPool, pubkey: &str) -> sqlx::Result<(i32, f64)> {
+    sqlx::query_as(
+        "SELECT failure_count, EXTRACT(EPOCH FROM next_retry_at - updated_at)::float8
+         FROM mailbox_authorizations WHERE pubkey = $1",
+    )
+    .bind(pubkey)
+    .fetch_one(pool)
+    .await
+}

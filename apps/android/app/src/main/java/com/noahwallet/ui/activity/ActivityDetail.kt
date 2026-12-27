@@ -146,7 +146,10 @@ private fun Header(ui: ActivityUi, row: ActivityRules.Row, wide: Boolean, shared
         HeaderStatus(row, Modifier.padding(top = 12.dp)
             .then(if (shareTitle) Modifier.shared("title-${row.id}", shared) else Modifier.enter(1, wide, shared, elapsed))
             .testTag("activity-detail-status"))
-        fiatLine(ui, row)?.let { Text(it, Modifier.padding(top = 3.dp).enter(2, wide, shared, elapsed), style = HomeType.line, color = palette.muted) }
+        // A past payment's line keeps its place while its price is read, so nothing below moves when it arrives.
+        val fiat = fiatLine(ui, row)
+        if (fiat != null || ActivityRules.pricedThen(home, ui.now)) Text(fiat ?: " ", Modifier.padding(top = 3.dp).enter(2, wide, shared, elapsed)
+            .then(if (fiat == null) Modifier.clearAndSetSemantics { } else Modifier), style = HomeType.line, color = palette.muted)
         blockWait(ui, record, home)?.let { (tip, confirmedAt, needed) ->
             Column(Modifier.enter(3, wide, shared, elapsed)) { ActivityBlockRow(tip, confirmedAt, needed, ui.locale) }
         }
@@ -198,9 +201,7 @@ private fun fiatLine(ui: ActivityUi, row: ActivityRules.Row): String? {
     val currency = ui.currency.takeIf { it in FiatCurrency.supported }
     val amount = home.amount
     if (currency == null || amount == null) return null
-    val date = home.date
-    val today = date != null && HomeDays.day(date, ui.now) == HomeDays.Day.Today
-    return if (!home.pending && date != null && !today) row.record.btcPrice?.takeIf { it.isFinite() && it > 0 }?.let {
+    return if (ActivityRules.pricedThen(home, ui.now)) ui.pastPrices[row.id]?.let {
         tr("{amount} at the time", FiatCurrency.display(amount, it, currency, ui.locale))
     } else ui.price?.takeIf { it.isFinite() && it > 0 }?.let { FiatCurrency.display(amount, it, currency, ui.locale) }
 }

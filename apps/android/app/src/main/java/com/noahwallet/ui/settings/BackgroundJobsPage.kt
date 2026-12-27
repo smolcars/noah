@@ -472,8 +472,9 @@ private fun recordStatusColor(record: BackgroundJobRecord): Color {
 @Composable
 private fun filterTitle(filter: BackgroundJobReport.Filter): String = when (filter) {
     BackgroundJobReport.Filter.all -> tr("All")
-    BackgroundJobReport.Filter.maintenance -> tr("Maintenance")
+    BackgroundJobReport.Filter.remotePush -> tr("Remote push")
     BackgroundJobReport.Filter.scheduled -> tr("Scheduled")
+    BackgroundJobReport.Filter.maintenance -> tr("Maintenance")
     BackgroundJobReport.Filter.backup -> tr("Backup")
     BackgroundJobReport.Filter.heartbeat -> tr("Heartbeat")
     BackgroundJobReport.Filter.lightning -> tr("Lightning")
