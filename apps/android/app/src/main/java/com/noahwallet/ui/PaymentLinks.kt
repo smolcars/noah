@@ -35,6 +35,8 @@ class PaymentLinks : ViewModel() {
     var readingImage by mutableStateOf(false); private set
     /** The shared image held no payment request: like such text, it just opens Noah. */
     var imageWithoutRequest by mutableStateOf(false); private set
+    /** A link is held, or a shared image is still being read for one. */
+    val linkComing get() = pending != null || readingImage
 
     /** Reads a shared image's QR code here, not in the activity, so a rotation doesn't lose it. [decode]: its text, if any. */
     fun readImage(decode: suspend () -> String?) {

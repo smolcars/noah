@@ -20,12 +20,16 @@ class SendScannerTest {
         val payload = "lightning:lnbcrt1u1pjexample"
         val matrix = MultiFormatWriter().encode(payload, BarcodeFormat.QR_CODE, 300, 300)
         // A code off-centre in a taller screenshot, dark on light and, as dark mode draws it, light on dark.
-        for ((code, page) in listOf(0xFF000000.toInt() to -1, -1 to 0xFF000000.toInt())) {
-            val pixels = IntArray(720 * 1280) { page }
-            for (y in 0 until 300) for (x in 0 until 300) pixels[(400 + y) * 720 + 200 + x] = if (matrix[x, y]) code else page
-            assertEquals(payload, SharedImageDecoder.decode(pixels, 720, 1280))
-        }
-        assertNull(SharedImageDecoder.decode(IntArray(720 * 1280) { -1 }, 720, 1280))
+        val black = 0xFF000000.toInt(); val white = -1
+        assertEquals(payload, SharedImageDecoder.decode(screenshot(matrix, code = black, page = white), 720, 1280))
+        assertEquals(payload, SharedImageDecoder.decode(screenshot(matrix, code = white, page = black), 720, 1280))
+        assertNull(SharedImageDecoder.decode(IntArray(720 * 1280) { white }, 720, 1280))
+    }
+
+    /** A 720 x 1280 screenshot of [page] colour with [matrix] drawn in [code] colour at (200, 400). */
+    private fun screenshot(matrix: com.google.zxing.common.BitMatrix, code: Int, page: Int) = IntArray(720 * 1280) { i ->
+        val x = i % 720 - 200; val y = i / 720 - 400
+        if (x in 0 until matrix.width && y in 0 until matrix.height && matrix[x, y]) code else page
     }
     @Test fun keypadNeverIntroducesInvalidAmountSyntax() {
         assertEquals("1", keypadInput("0", "1", false)); assertEquals("0.", keypadInput("", ".", true))

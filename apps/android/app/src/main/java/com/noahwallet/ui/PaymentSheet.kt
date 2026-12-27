@@ -61,11 +61,7 @@ internal fun PaymentSheet(app: AppModel, entered: Boolean, close: () -> Unit, op
     DropIgnoredLinks(links, step)
     // Unlocking covers the sheet with a prompt; closing would cancel a submission, which runs in the sheet's own scope.
     CloseWhenHidden(activity, keep = { app.walletLock.authenticating || (request.accepted && send.locked) }, close)
-    LaunchedEffect(Unit) {
-        // A restored task must never replay its original intent or show an unrelated saved payment.
-        if (links.pending == null && !links.readingImage && !request.accepted && !links.blocked) close()
-    }
-    LaunchedEffect(links.imageWithoutRequest) { if (links.imageWithoutRequest) openApp() }
+    OpeningChecks(links, request, close, openApp)
     LaunchedEffect(step, links.pending, send.loading) {
         if (step == LinkStep.open) {
             request.deliver(links, send)
@@ -90,6 +86,16 @@ internal fun PaymentSheet(app: AppModel, entered: Boolean, close: () -> Unit, op
         }
     }
     if (links.blocked && request.accepted && !locked) PaymentInProgress(links)
+}
+
+/** What the sheet opened with: nothing (a restored task) closes it; a shared image without a request opens Noah instead. */
+@Composable
+private fun OpeningChecks(links: PaymentLinks, request: PaymentSheetRequest, close: () -> Unit, openApp: () -> Unit) {
+    LaunchedEffect(Unit) {
+        // A restored task must never replay its original intent or show an unrelated saved payment.
+        if (!links.linkComing && !request.accepted && !links.blocked) close()
+    }
+    LaunchedEffect(links.imageWithoutRequest) { if (links.imageWithoutRequest) openApp() }
 }
 
 /**
