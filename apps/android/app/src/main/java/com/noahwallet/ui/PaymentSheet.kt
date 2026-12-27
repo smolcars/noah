@@ -6,6 +6,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,12 +18,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -148,8 +154,10 @@ internal fun PaymentSheetFrame(canDismiss: Boolean, close: () -> Unit, entered: 
         // Transparent, the sheet's own scrim still takes the taps outside it that close it.
         OnboardingSheet({ if (canDismiss) closeSheet() }, sheet, padded = false, scrimColor = Color.Transparent) {
             val palette = LocalPalette.current
-            Column(Modifier.fillMaxWidth().testTag("payment-sheet")) {
-                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxWidth().testTag("payment-sheet").nestedScroll(SteadySheetTop)) {
+                // Scrolls nothing: its drags reach the sheet the way the content's do, through SteadySheetTop.
+                Row(Modifier.fillMaxWidth().scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
+                    .padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Pay with Noah"), Modifier.weight(1f), style = SendType.section, color = palette.muted)
                     IconButton(closeSheet, enabled = canDismiss, modifier = Modifier.testTag("payment-sheet-close")) {
                         Icon(painterResource(HomeIcons.close), tr("Close"), Modifier.size(20.dp),
@@ -174,6 +182,14 @@ internal fun PaymentSheetFrame(canDismiss: Boolean, close: () -> Unit, entered: 
  * again when it returns false.
  */
 internal typealias SheetDismiss = (settle: suspend () -> Boolean) -> Unit
+
+/**
+ * Keeps the sheet still when it's flicked up from where it rests: M3 would settle it, already there, with the flick's speed,
+ * so it overshoots, stretches and springs back. A flick up from lower down is the sheet's own (it takes that before us).
+ */
+private object SteadySheetTop : NestedScrollConnection {
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(0f, available.y.coerceAtMost(0f))
+}
 
 /** Over the whole screen, behind the sheet's window: in the activity's own, so it fades in and out on its own time. */
 @OptIn(ExperimentalMaterial3Api::class)
