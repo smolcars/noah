@@ -141,7 +141,9 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="${paymentLinkScheme}" android:host="${paymentLinkHost}" android:path="/pay" />
+                <data android:scheme="${paymentLinkScheme}" />
+                <data android:host="${paymentLinkHost}" />
+                <data android:path="/pay" />
                 <data android:pathPrefix="/pay/" />
             </intent-filter>
             <!-- Text or an image another app shares with Noah: the payment request in it, or in the image's QR code, opens this
