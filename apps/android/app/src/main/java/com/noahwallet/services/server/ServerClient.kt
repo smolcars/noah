@@ -42,8 +42,9 @@ object ServerEndpoint {
     /** The host selects the network. The fragment is for other wallets only. */
     fun shortPayment(value: String, variant: String = BuildConfig.APP_VARIANT): ShortPayment? {
         val base = baseURL(variant, BuildConfig.REGTEST_SERVER_URL).trimEnd('/') + "/pay/"
-        if (!value.startsWith(base)) return null
-        val parts = value.removePrefix(base).substringBefore('#').substringBefore('?').split('/')
+        val url = value.trim()
+        if (!url.startsWith(base)) return null
+        val parts = url.removePrefix(base).substringBefore('#').substringBefore('?').split('/')
         val name = parts.first()
         val address = "$name@${LightningIdentity.domain(variant)}"
         if (parts.size > 2 || !name.matches(Regex("[a-z0-9_.-]+")) || !SendDestination.isLightningAddress(address)) return null

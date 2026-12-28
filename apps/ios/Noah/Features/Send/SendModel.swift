@@ -40,7 +40,7 @@ import Observation
             showReview = false
         }
     }
-    private var linkAmount: UInt64?
+    private(set) var linkAmount: UInt64?
     private var recipientRevision = 0
     /// A request carried through upgrade keeps the extension's LNURL policy until the recipient changes.
     private var sharedRecipient = false
@@ -308,6 +308,7 @@ import Observation
 
     func acceptRecipient(keepingKeypad fromKeypad: Bool = false) async {
         guard !busy, !controller.locked else { return }
+        applyShortLink()
         let keepingKeypad = fromKeypad || keypadAfterNote
         busy = true
         error = nil
@@ -572,14 +573,24 @@ import Observation
 }
 
 extension SendModel {
+    /// Show the recipient while editing, but keep the full URL in To until Next.
+    var recipientAddress: String { ServerEndpoint.shortPayment(destination)?.address ?? destination }
+
+    private func applyShortLink() {
+        guard let link = ServerEndpoint.shortPayment(destination) else { return }
+        let fromShare = sharedRecipient
+        destination = link.address
+        linkAmount = link.sats
+        sharedRecipient = fromShare
+    }
+
     /// A scanned or pasted recipient. From Amount it's checked there: a request with its own
     /// amount fills both and goes on to Method or Review, one without keeps the keypad's turn
     /// (with any amount typed) and shows the recipient, and one that isn't a destination keeps
     /// today's error on Amount.
     func importRecipient(_ value: String, fromShare: Bool = false) async {
-        let link = ServerEndpoint.shortPayment(value)
-        destination = link?.address ?? SendDestination.imported(value)
-        linkAmount = link?.sats
+        destination = SendDestination.imported(value)
+        linkAmount = nil
         sharedRecipient = fromShare
         let fromAmount = stage == .amount
         if fromAmount { progress.entry = .recipientFirst } else { stage = .recipient }

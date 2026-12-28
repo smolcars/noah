@@ -14,6 +14,7 @@ enum ServerEndpoint {
     /// The host selects the network. The fragment is for other wallets only.
     static func shortPayment(_ value: String, variant: AppVariant = .current) -> (address: String, sats: UInt64?)? {
         let base = baseURL(for: variant).appending(path: "pay").absoluteString + "/"
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard value.hasPrefix(base) else { return nil }
         let path = value.dropFirst(base.count).prefix { $0 != "#" && $0 != "?" }
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)

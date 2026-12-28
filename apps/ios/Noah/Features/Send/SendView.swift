@@ -334,11 +334,11 @@ struct SendView: View {
 /// Recipient, method, balance, review and sending screens.
 extension SendView {
     private func recipientLabel(payment: SendPayment? = nil) -> SendRecipientLabel {
-        var label = SendRecipientLabel.of(destination: model.destination, ownDomain: ownDomain, payment: payment)
+        var label = SendRecipientLabel.of(destination: model.recipientAddress, ownDomain: ownDomain, payment: payment)
         if let thumbnail, thumbnail.metadata == model.matchingRoute?.metadata { label.image = thumbnail.image }
         return label
     }
-    private var parsedLive: SendDestination { SendDestination.parse(model.destination) }
+    private var parsedLive: SendDestination { SendDestination.parse(model.recipientAddress) }
 
     private var summaryAmount: String? {
         if model.isMax { return L10n.text("Maximum available", locale: locale.identifier) }

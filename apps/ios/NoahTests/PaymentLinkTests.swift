@@ -74,7 +74,14 @@ struct PaymentLinkTests {
         struct Input: Decodable { let url: String }
         struct Expected: Decodable { let address: String?; let sats: UInt64? }
         for item in try Fixtures.load("short-payment-links", input: Input.self, expected: Expected.self) {
-            let link = ServerEndpoint.shortPayment(item.input.url, variant: .signet)
+            let url = item.input.url
+            if url.hasPrefix("noahwallet:") {
+                let local = url.replacingOccurrences(of: "https://signet.noahwallet.io", with: ServerEndpoint.baseURL(for: .current).absoluteString)
+                let expected = item.expected.address == nil ? nil : String(local.dropFirst("noahwallet:".count))
+                #expect(PaymentLinkRoute.destination(for: local) == expected, "\(item.name)")
+                continue
+            }
+            let link = ServerEndpoint.shortPayment(url, variant: .signet)
             #expect(link?.address == item.expected.address && link?.sats == item.expected.sats, "\(item.name)")
         }
     }

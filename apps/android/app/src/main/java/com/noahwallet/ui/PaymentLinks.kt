@@ -228,6 +228,7 @@ class PaymentLinks : ViewModel() {
         private fun unwrap(raw: String): String? {
             val trimmed = raw.drop("noahwallet:".length).removePrefix("//").trim()
             if (trimmed.isEmpty() || trimmed.all { it == '/' }) return null
+            if (ServerEndpoint.shortPayment(trimmed) != null) return trimmed
             val inner = schemeOf(trimmed)
             if (inner != null) return if (inner in paymentSchemes) trimmed else null
             val query = trimmed.indexOf('?')

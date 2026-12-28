@@ -2,6 +2,8 @@
   "description": "Short payment links opened by the signet app. The fragment never selects Noah's recipient.",
   "cases": [
     {"name": "slark/600#tb1paddress", "input": {"url": "https://signet.noahwallet.io/pay/slark/600#tb1paddress"}, "expected": {"address": "slark@signet.noahwallet.io", "sats": 600}},
+    {"name": "wrapped link", "input": {"url": "noahwallet:https://signet.noahwallet.io/pay/slark/600"}, "expected": {"address": "slark@signet.noahwallet.io", "sats": 600}},
+    {"name": "wrapped unrelated host", "input": {"url": "noahwallet:https://example.com/pay/slark/600"}, "expected": {}},
     {"name": "slark", "input": {"url": "https://signet.noahwallet.io/pay/slark"}, "expected": {"address": "slark@signet.noahwallet.io", "sats": null}},
     {"name": "a.b-c_d/1000000", "input": {"url": "https://signet.noahwallet.io/pay/a.b-c_d/1000000"}, "expected": {"address": "a.b-c_d@signet.noahwallet.io", "sats": 1000000}},
     {"name": "slark/0", "input": {"url": "https://signet.noahwallet.io/pay/slark/0"}, "expected": {}},

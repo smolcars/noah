@@ -102,7 +102,14 @@ class PaymentLinksTest {
 
     @Test fun shortPaymentLinks() {
         for (case in SharedFixtures.load("short-payment-links")) {
-            val link = ServerEndpoint.shortPayment(case.input.jsonObject.getValue("url").jsonPrimitive.content, "signet")
+            val url = case.input.jsonObject.getValue("url").jsonPrimitive.content
+            if (url.startsWith("noahwallet:")) {
+                val local = url.replace("https://signet.noahwallet.io", com.noahwallet.BuildConfig.REGTEST_SERVER_URL)
+                val expected = local.removePrefix("noahwallet:").takeIf { "address" in case.expected.jsonObject }
+                assertEquals(case.name, expected, PaymentLinks.destination(local))
+                continue
+            }
+            val link = ServerEndpoint.shortPayment(url, "signet")
             assertEquals(case.name, case.expected.jsonObject["address"]?.jsonPrimitive?.contentOrNull, link?.address)
             assertEquals(case.name, case.expected.jsonObject["sats"]?.jsonPrimitive?.longOrNull, link?.sats)
         }

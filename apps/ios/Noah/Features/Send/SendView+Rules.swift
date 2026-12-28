@@ -91,7 +91,7 @@ extension SendView {
     static func errorText(_ error: String, _ model: SendModel, locale: String, format: (UInt64) -> String) -> String {
         if let message = model.destinationError?.screenMessage(locale: locale) { return message }
         guard error == SendModel.amountLimitError, let accepted = model.matchingRoute?.acceptedSats else { return L10n.text(error, locale: locale) }
-        return model.sats < accepted.lowerBound
+        return (model.linkAmount ?? model.sats) < accepted.lowerBound
             ? L10n.text("This recipient accepts at least {amount}.", format(accepted.lowerBound), locale: locale)
             : L10n.text("This recipient accepts at most {amount}.", format(accepted.upperBound), locale: locale)
     }

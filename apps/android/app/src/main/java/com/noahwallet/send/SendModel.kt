@@ -31,6 +31,7 @@ class SendModel(val controller: SendController, private val network: String,
         }
     var destination by mutableStateOf("")
         private set
+    val recipientAddress get() = ServerEndpoint.shortPayment(destination)?.address ?: destination
     private var linkAmount: Long? = null
     private var recipientRevision = 0
     /** Stopped on To for a note after Amount's paste or scan: To's Next then keeps the keypad's turn, as the paste would have. */
@@ -76,7 +77,7 @@ class SendModel(val controller: SendController, private val network: String,
     /** For Amount's error, the limit an amount outside an LNURL-pay recipient's limits broke: (true, minimum) below it, else (false, maximum). */
     val brokenLimit: Pair<Boolean, Long>? get() {
         val accepted = matchingRoute?.acceptedSats?.takeIf { errorSource == amountLimit } ?: return null
-        return if (sats < accepted.first) true to accepted.first else false to accepted.last
+        return if ((linkAmount ?: sats) < accepted.first) true to accepted.first else false to accepted.last
     }
     /** What To's notice says Noah will share with this Lightning address (LUD-18); null when it asks for nothing Noah has saved,
      *  or for something Noah can't send. */
@@ -121,9 +122,7 @@ class SendModel(val controller: SendController, private val network: String,
     /** Scan, paste and recents. [stay]: Amount's Paste keeps you on Amount until the recipient is accepted, so one it can't accept shows today's error there.
      *  From Amount only a request's own amount skips the keypad; a typed one waits for Next (send-receive.md, Amount). */
     suspend fun importRecipient(value: String, stay: Boolean = false) {
-        val link = ServerEndpoint.shortPayment(value)
-        setRecipient(link?.address ?: SendDestination.imported(value))
-        linkAmount = link?.sats
+        setRecipient(SendDestination.imported(value))
         val keypad = stage == SendStage.amount
         if (keypad) progress = progress.copy(entry = if (sats > 0) "amount-first" else "recipient-first", amountConfirmed = false)
         if (!stay) stage = SendStage.recipient
@@ -144,6 +143,10 @@ class SendModel(val controller: SendController, private val network: String,
     }
     suspend fun acceptRecipient(keypad: Boolean = false) {
         if (busy || controller.locked) return
+        ServerEndpoint.shortPayment(destination)?.let { link ->
+            setRecipient(link.address)
+            linkAmount = link.sats
+        }
         busy = true; error = null
         val revision = recipientRevision; val reviewAtStart = reviewGeneration
         val unchanged = { revision == recipientRevision && reviewAtStart == reviewGeneration }
