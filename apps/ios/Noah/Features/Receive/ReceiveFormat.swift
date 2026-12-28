@@ -1,7 +1,7 @@
 import Foundation
 
-/// The five ways to pay you (send-receive.md, "Ways to pay you"). The card's QR, Copy and
-/// Share all carry exactly the chosen format's payload.
+/// The five ways to pay you (send-receive.md, "Ways to pay you"). The card's QR and Copy
+/// carry exactly the chosen format's payload, and so does Share, except for the payment request's link.
 enum ReceiveFormat: String, CaseIterable, Identifiable, Sendable {
     case lightningAddress, request, invoice, ark, bitcoin
 
@@ -18,7 +18,7 @@ enum ReceiveFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// What the QR, Copy and Share carry; nil while the format is unavailable (no address
+    /// What the QR and Copy carry; nil while the format is unavailable (no address
     /// yet, no request yet, or an invoice before an amount).
     func payload(request: ReceiveRequest?, address: String?) -> String? {
         switch self {
@@ -28,6 +28,11 @@ enum ReceiveFormat: String, CaseIterable, Identifiable, Sendable {
         case .ark: return request?.arkAddress
         case .bitcoin: return request?.onchainAddress
         }
+    }
+
+    /// What Share sends: a payment request as a web link, which chats make tappable; any other format as it is.
+    func shared(request: ReceiveRequest?, address: String?) -> String? {
+        self == .request ? (try? request?.uri(label: address)).map(ServerEndpoint.paymentLink) : payload(request: request, address: address)
     }
 
     /// The card's caption under the name.

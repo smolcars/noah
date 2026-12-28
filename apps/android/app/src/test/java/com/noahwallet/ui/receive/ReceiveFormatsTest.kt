@@ -3,10 +3,11 @@ package com.noahwallet.ui.receive
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.noahwallet.history.HistoryTransaction
 import com.noahwallet.services.wallet.ReceiveRequest
+import com.noahwallet.ui.PaymentLinks
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Each format shows, copies and shares exactly its own payload; arrivals come only from new records. */
+/** Each format shows and copies exactly its own payload; arrivals come only from new records. */
 class ReceiveFormatsTest {
     private val address = "maya@localhost.com"
     private val plain = ReceiveRequest("tark1qpayme", "bcrt1qpayme")
@@ -27,6 +28,14 @@ class ReceiveFormatsTest {
         assertNull(ReceiveFormats.payload(ReceiveFormat.lightningAddress, plain, ""))
         assertNull(ReceiveFormats.payload(ReceiveFormat.ark, null, address))
         assertEquals(address, ReceiveFormats.payload(ReceiveFormat.lightningAddress, null, address))
+    }
+
+    @Test fun shareSendsAPaymentRequestAsALinkNoahOpens() {
+        val shared = checkNotNull(ReceiveFormats.shared(ReceiveFormat.request, withAmount, address, "https://noahwallet.io"))
+        assertEquals("https://noahwallet.io/pay#${withAmount.uri()}&label=maya%40localhost.com", shared)
+        assertEquals(shared.substringAfter('#'), PaymentLinks.destination(shared))
+        assertEquals(address, ReceiveFormats.shared(ReceiveFormat.lightningAddress, plain, address, "https://noahwallet.io"))
+        assertNull(ReceiveFormats.shared(ReceiveFormat.request, null, address, "https://noahwallet.io"))
     }
 
     @Test fun longPayloadsUseMediumCorrectionAndKeepTheLogo() {

@@ -10,11 +10,7 @@ struct MessageRequest: Equatable {
     /// Only the payer's word for it.
     var paid = false
 
-    /// `address` names the requester in any wallet, and on the web page.
-    init(uri: String, address: String?) {
-        let label = address?.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
-        self.uri = uri + (label.map { "&label=\($0)" } ?? "")
-    }
+    init(uri: String) { self.uri = uri }
 
     init?(url: URL) {
         guard url.lastPathComponent == "pay", let request = url.fragment(percentEncoded: true) else { return nil }
@@ -23,7 +19,7 @@ struct MessageRequest: Equatable {
     }
 
     var url: URL? {
-        URL(string: "\(ServerEndpoint.baseURL(for: .current).appending(path: "pay"))#\(paid ? Self.paidPrefix : "")\(uri)")
+        URL(string: ServerEndpoint.paymentLink((paid ? Self.paidPrefix : "") + uri))
     }
 
     /// Without one, the payer enters it.

@@ -6,6 +6,11 @@ enum ServerEndpoint {
         (base.appending(path: "v0/prices"), base.appending(path: "v0/historical-price"))
     }
 
+    /// The web link for a `bitcoin:` request (docs/native-rewrite/deep-links.md). Browsers never send the part after the #.
+    static func paymentLink(_ request: String) -> String {
+        "\(baseURL(for: .current).appending(path: "pay"))#\(request)"
+    }
+
     static func baseURL(
         for variant: AppVariant, environment: [String: String] = ProcessInfo.processInfo.environment,
         info: [String: Any] = Bundle.main.infoDictionary ?? [:]) -> URL {

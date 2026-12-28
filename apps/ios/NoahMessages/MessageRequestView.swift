@@ -31,8 +31,8 @@ private struct InvoiceRefused: Error {}
 
     func create() async -> (request: MessageRequest, amount: String)? {
         guard !creating else { return nil }
-        guard let uri = try? await receiveRequest()?.uri() else { return nil }
-        return (MessageRequest(uri: uri, address: profile?.address), sats.map(format) ?? L10n.text("Any amount", locale: language))
+        guard let uri = try? await receiveRequest()?.uri(label: profile?.address) else { return nil }
+        return (MessageRequest(uri: uri), sats.map(format) ?? L10n.text("Any amount", locale: language))
     }
 
     private func receiveRequest() async -> ReceiveRequest? {

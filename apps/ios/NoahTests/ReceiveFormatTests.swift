@@ -43,6 +43,15 @@ struct ReceiveFormatTests {
         #expect(QRMatrix.correction(for: try Self.priced.uri()) == "M" && QRMatrix.correction(for: Self.address) == "H")
     }
 
+    @Test func shareSendsAPaymentRequestAsALinkNoahOpens() throws {
+        let shared = try #require(ReceiveFormat.request.shared(request: Self.priced, address: Self.address))
+        let request = try Self.priced.uri() + "&label=maya%40noahwallet.io"
+        #expect(shared.hasSuffix("/pay#\(request)") && URL(string: shared) != nil)
+        #expect(SendDestination.link(shared) == request)
+        #expect(ReceiveFormat.lightningAddress.shared(request: Self.plain, address: Self.address) == Self.address)
+        #expect(ReceiveFormat.request.shared(request: nil, address: Self.address) == nil)
+    }
+
     /// The card as drawn decodes to exactly the shown format, with the logo: every format once, and the
     /// densest (the priced request) in the dark theme too.
     @Test func theShownQRDecodesToTheChosenFormat() throws {

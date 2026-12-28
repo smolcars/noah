@@ -41,10 +41,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.noahwallet.BuildConfig
 import com.noahwallet.formatting.BitcoinAmount
 import com.noahwallet.formatting.BitcoinAmountUnit
 import com.noahwallet.formatting.FiatCurrency
 import com.noahwallet.localization.tr
+import com.noahwallet.services.server.ServerEndpoint
 import com.noahwallet.services.wallet.ReceiveRequest
 import com.noahwallet.ui.design.NoahTokens
 import com.noahwallet.ui.home.CircleButton
@@ -154,7 +156,8 @@ fun ReceiveContent(ui: ReceiveUi, actions: ReceiveActions, toasts: HomeToasts = 
     val rows = formatRows(ui)
     val copy = rememberFormatCopy(ui, toasts)
     fun share() {
-        val value = face.payload ?: return
+        val server = ServerEndpoint.baseURL(BuildConfig.APP_VARIANT, BuildConfig.REGTEST_SERVER_URL)
+        val value = ReceiveFormats.shared(ui.format, ui.request, ui.address, server) ?: return
         haptics.light()
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, value), null))
     }
