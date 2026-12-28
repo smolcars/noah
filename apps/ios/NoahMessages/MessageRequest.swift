@@ -30,15 +30,15 @@ struct MessageRequest: Equatable {
     var hasAmount: Bool { URLComponents(string: uri)?.queryItems?.contains { $0.name.lowercased() == "amount" } == true }
 
     /// Messages of one session replace each other, so "Paid" takes the request's place in the chat.
-    @MainActor func message(amount: String, profile: WalletHandoff.Profile?, session: MSSession?) -> MSMessage {
-        let title = L10n.text(paid ? "Paid" : "Payment request")
+    @MainActor func message(amount: String, profile: WalletHandoff.Profile?, language: String, session: MSSession?) -> MSMessage {
+        let title = L10n.text(paid ? "Paid" : "Payment request", locale: language)
         let layout = MSMessageTemplateLayout()
         let card = ImageRenderer(content: MessageCard(title: title, amount: amount, paid: paid, name: profile?.name,
                                                       picture: profile?.avatarBase64.flatMap(LnurlPayImage.decodeBase64)))
         card.scale = 3
         layout.image = card.uiImage
         // Messages hides an unknown sender's picture, so the text needs the amount too.
-        layout.caption = "\(paid ? title : L10n.text("Tap to pay")) · \(amount)"
+        layout.caption = "\(paid ? title : L10n.text("Tap to pay", locale: language)) · \(amount)"
         let message = MSMessage(session: session ?? MSSession())
         message.layout = layout
         message.url = url
@@ -49,7 +49,7 @@ struct MessageRequest: Equatable {
 }
 
 extension WalletHandoff.Profile {
-    var name: String { address.split(separator: "@").first.map(String.init) ?? address }
+    var name: String { displayName ?? address.split(separator: "@").first.map(String.init) ?? address }
 }
 
 /// The requester's boat on Noah's orange sea, or the payer's once it's paid.

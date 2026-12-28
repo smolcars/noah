@@ -16,11 +16,13 @@ private struct InvoiceRefused: Error {}
     var sats: Int64? { Int64(amount).flatMap { $0 > 0 ? $0 : nil } }
 
     init() {
-        if let root = SharedWallet.container, let permit = try? WalletHandoff(root: root).read() {
-            language = permit.language
-            unit = permit.unit
-            profile = permit.profile
-        }
+        if let root = SharedWallet.container, let permit = try? WalletHandoff(root: root).read() { use(permit) }
+    }
+
+    private func use(_ permit: WalletHandoff.Permit) {
+        language = permit.language
+        unit = permit.unit
+        profile = permit.profile
     }
 
     func format(_ sats: Int64) -> String {
@@ -41,6 +43,8 @@ private struct InvoiceRefused: Error {}
         do {
             guard let root = SharedWallet.container else { throw SharedPaymentRequest.Failure.unavailable }
             let permit = try WalletHandoff(root: root).read()
+            // Noah can finish closing after this sheet opens.
+            use(permit)
             try await permit.unlock(authentication)
             created = try await SharePayment.withWallet(permit, sending: false) { session in
                 let request = try await session.receiveRequest()
@@ -107,6 +111,11 @@ struct MessagePayment: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(.top, compact ? 0 : 36)
             if !model.sending, model.success == nil {
+                if model.draft?.needsInput == true, model.review != nil, model.problem == nil {
+                    Button(action: model.edit) { Image(systemName: "chevron.left").frame(width: 48, height: 48).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel(Text("Back"))
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, -14).padding(.top, compact ? 0 : -12)
+                }
                 Button(action: close) {
                     Image(systemName: "xmark").font(.system(size: 17, weight: .medium)).frame(width: 48, height: 48).contentShape(Rectangle())
                 }

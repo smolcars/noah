@@ -3,9 +3,22 @@ import SwiftUI
 
 /// Noah inside iMessage: a request from the + menu, or the payment sheet for a bubble you tapped.
 final class MessagesController: MSMessagesAppViewController {
+    private struct Payment {
+        let model: ShareReview
+        let request: MessageRequest
+        let session: MSSession?
+        let conversation: MSConversation
+    }
+
     private var host: UIViewController?
-    private var payment: ShareReview?
+    private var requesting: MessageRequestModel?
+    private var payment: Payment?
+    /// Only one task can hold the wallet, so a new bubble waits for the last one to let go.
+    private var walletWork: Task<Void, Never>?
     private var style = MSMessagesAppPresentationStyle.expanded
+    private var language: String {
+        SharedWallet.container.flatMap { try? WalletHandoff(root: $0).read() }?.language ?? LegacyLocale.resolved()
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -31,38 +44,52 @@ final class MessagesController: MSMessagesAppViewController {
 
     override func willResignActive(with conversation: MSConversation) {
         super.willResignActive(with: conversation)
-        payment?.invalidate()
+        payment?.model.invalidate()
     }
 
     @objc private func background() {
-        payment?.invalidate()
-        if payment?.sending != true { dismiss() }
+        payment?.model.invalidate()
+        if payment?.model.sending != true { dismiss() }
     }
 
     private func showRequest() {
-        guard payment?.sending != true else { return }
+        guard payment?.model.sending != true else { return }
         payment = nil
         let model = MessageRequestModel()
-        let screen = MessageRequestView(model: model, bubble: { [weak self] in
-            Task {
-                guard let created = await model.create() else { return }
-                try? await self?.activeConversation?.insert(created.request.message(amount: created.amount, profile: model.profile, session: nil))
-                self?.dismiss()
+        requesting = model
+        present(.expanded)
+        let screen = MessageRequestView(model: model, bubble: { [weak self] in self?.create(model, link: false) },
+                                        link: { [weak self] in self?.create(model, link: true) })
+        show { _ in screen }
+    }
+
+    private func present(_ style: MSMessagesAppPresentationStyle) {
+        self.style = style
+        if viewIfLoaded?.window != nil { requestPresentationStyle(style) }
+    }
+
+    private func create(_ model: MessageRequestModel, link: Bool) {
+        guard let conversation = activeConversation else { return }
+        walletWork = Task { [walletWork] in
+            await walletWork?.value
+            // An invoice takes a moment. By then the sheet can be closed, or show a payment.
+            guard let created = await model.create(), requesting === model, viewIfLoaded?.window != nil else { return }
+            if link {
+                guard let url = created.request.url else { return }
+                try? await conversation.insertText(url.absoluteString)
+            } else {
+                try? await conversation.insert(created.request.message(amount: created.amount, profile: model.profile, language: model.language, session: nil))
             }
-        }, link: { [weak self] in
-            Task {
-                guard let link = await model.create()?.request.url, let self else { return }
-                try? await self.activeConversation?.insertText(link.absoluteString)
-                self.dismiss()
-            }
-        })
-        show(language: model.language) { _ in screen }
+            dismiss()
+        }
     }
 
     private func open(_ message: MSMessage, in conversation: MSConversation) {
-        guard payment?.sending != true else { return }
-        payment?.invalidate()
+        guard payment?.model.sending != true else { return }
+        payment?.model.invalidate()
+        let previous = payment?.model
         payment = nil
+        requesting = nil
         guard let url = message.url, let request = MessageRequest(url: url) else {
             showRequest()
             return
@@ -72,41 +99,45 @@ final class MessagesController: MSMessagesAppViewController {
         case (true, true): show { _ in MessageNotice(title: "Paid", message: "You can see this payment in Noah.", close: close) }
         case (true, false): show { _ in MessageNotice(title: "Marked as paid", message: "Open Noah to check that the payment arrived.", close: close) }
         case (false, true): show { _ in MessageNotice(title: "Your payment request", message: "Open Noah to see when it's paid.", close: close) }
-        case (false, false): pay(request, session: message.session)
+        case (false, false): pay(request, session: message.session, in: conversation, after: previous)
         }
     }
 
-    private func pay(_ request: MessageRequest, session: MSSession?) {
+    private func pay(_ request: MessageRequest, session: MSSession?, in conversation: MSConversation, after previous: ShareReview?) {
         let model = ShareReview()
-        payment = model
+        payment = Payment(model: model, request: request, session: session, conversation: conversation)
         let close = { [weak self] in
             _ = Task {
+                // Done and the automatic close can both get here. The first one sends "Paid" before the sheet goes.
+                guard let self, self.payment?.model === model else { return }
                 // Messages reopens Noah when a bubble is sent, so "Paid" waits until the success screen closes.
-                if model.success != nil, let review = model.review { await self?.markPaid(request, review: review, session: session) }
-                self?.dismiss()
+                await self.markPaid()
+                self.dismiss()
             }
         }
         show { MessagePayment(model: model, compact: $0, close: close) }
-        style = request.hasAmount ? .compact : .expanded
-        if viewIfLoaded?.window != nil { requestPresentationStyle(style) }
-        Task { await model.preview(.text(request.uri)) }
+        present(request.hasAmount ? .compact : .expanded)
+        walletWork = Task { [walletWork] in
+            await walletWork?.value
+            await previous?.prepared()
+            await model.preview(.text(request.uri))
+        }
     }
 
-    private func markPaid(_ request: MessageRequest, review: SharePayment, session: MSSession?) async {
-        // Done and the automatic close can both get here.
-        guard payment != nil else { return }
+    private func markPaid() async {
+        guard let paying = payment, paying.model.success != nil, let review = paying.model.review else { return }
         payment = nil
         let permit = review.permit
         let amount = BitcoinAmount.format(sats: Int64(clamping: review.quote.amount), unit: permit.unit, locale: Locale(identifier: permit.language))
-        var paid = request
+        var paid = paying.request
         paid.paid = true
-        let message = paid.message(amount: amount, profile: permit.profile, session: session)
+        let message = paid.message(amount: amount, profile: permit.profile, language: permit.language, session: paying.session)
         // Messages can refuse to send without a recent touch. Leave it in the text field instead.
-        do { try await activeConversation?.send(message) }
-        catch { try? await activeConversation?.insert(message) }
+        do { try await paying.conversation.send(message) }
+        catch { try? await paying.conversation.insert(message) }
     }
 
-    private func show(language: String = LegacyLocale.resolved(), @ViewBuilder _ screen: @escaping (_ compact: Bool) -> some View) {
+    private func show(@ViewBuilder _ screen: @escaping (_ compact: Bool) -> some View) {
         host?.willMove(toParent: nil)
         host?.view.removeFromSuperview()
         host?.removeFromParent()

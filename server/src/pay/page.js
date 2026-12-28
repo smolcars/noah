@@ -44,16 +44,23 @@
     const paid = hash.startsWith("paid:");
     const uri = paid ? hash.slice(5) : hash;
     // Only a bitcoin: link ever becomes a button's target. # and ; would end the Android link's own part.
-    const match = /^bitcoin:(?!.*[#;])([a-z0-9]*)\?([\x21-\x7e]*)$/i.exec(uri);
+    const link = /^bitcoin:(?!.*[#;])([a-z0-9]*)\?([\x21-\x7e]*)$/i.exec(uri);
+    const fields = new URLSearchParams(link ? link[2] : "");
+    // Wallets read an unusual amount in different ways. Refuse the link instead of showing the wrong one.
+    const amounts = [...fields].filter(([name]) => /^(req-)?amount$/i.test(name)).map(([, value]) => value);
+    const sats = amounts.length && /^\d{1,8}(\.\d{1,8})?$/.test(amounts[0]) ? Math.round(Number(amounts[0]) * 1e8) : 0;
+    const match = amounts.length === (sats ? 1 : 0) ? link : null;
     $("rows").replaceChildren();
     $("request").hidden = !match || paid;
     $("get").hidden = paid;
     $("invalid").hidden = !!match;
-    if (!match) return;
+    if (!match) {
+      $("kind").textContent = "Noah";
+      $("amount").textContent = "Payment request";
+      $("name").hidden = true;
+      return;
+    }
 
-    const fields = new URLSearchParams(match[2]);
-    const amount = fields.get("amount");
-    const sats = /^\d+(\.\d{1,8})?$/.test(amount || "") ? Math.round(Number(amount) * 1e8) : 0;
     const label = fields.get("label") || "";
     // Anyone can write a link, so show a name only when it's an address you can check.
     const address = /^[a-z0-9._+-]{1,64}@[a-z0-9.-]{1,190}$/i.test(label) ? label : "";
@@ -63,17 +70,22 @@
     $("name").hidden = !address;
     if (paid) return;
 
-    draw(uri);
     $("wallet").href = uri;
     $("noah").href = /android/i.test(navigator.userAgent)
       // Noah's payment sheet, or its Play Store page without Noah.
       ? "intent:" + uri.slice(8) + "#Intent;scheme=bitcoin;package=" + document.body.dataset.package + ";end"
       : "noahwallet:" + uri;
-    if (address && !sats) row("Lightning address", address);
     if (fields.get("lightning")) row("Lightning invoice", fields.get("lightning"));
     if (fields.get("ark")) row("Ark address", fields.get("ark"));
     if (match[1]) row("Bitcoin address", match[1]);
     row("Full payment request", uri);
+    // Some requests are too long for a QR code. Their buttons still work.
+    try {
+      draw(uri);
+      $("qr").hidden = false;
+    } catch {
+      $("qr").hidden = true;
+    }
   }
 
   addEventListener("hashchange", show);

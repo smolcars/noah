@@ -386,11 +386,13 @@ targets:
       path: NoahMessages/Info.plist
       properties:
         CFBundleDisplayName: "$(NOAH_DISPLAY_NAME)"
+        CFBundlePackageType: "$(PRODUCT_BUNDLE_PACKAGE_TYPE)"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NoahAppGroup: "$(NOAH_APP_GROUP)"
         NoahAppVariant: "$(NOAH_APP_VARIANT)"
         NoahRegtestHost: "$(NOAH_REGTEST_HOST)"
+        NoahRegtestServerURL: "$(NOAH_REGTEST_SERVER_URL)"
         NoahRegtestArkURL: "$(NOAH_REGTEST_ARK_URL)"
         NoahRegtestBitcoindURL: "$(NOAH_REGTEST_BITCOIND_URL)"
         NSAppTransportSecurity: {"NSAllowsLocalNetworking": true}

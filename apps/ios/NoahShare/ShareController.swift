@@ -121,6 +121,9 @@ extension WalletHandoff.Permit {
         authentication.invalidate()
     }
 
+    /// When preparing the review has let go of the wallet.
+    func prepared() async { await preparation?.value }
+
     func preview(_ input: ShareController.Input) async {
         do {
             let invoice = try await Task.detached { try input.request() }.value

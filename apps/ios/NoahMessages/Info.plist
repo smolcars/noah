@@ -14,6 +14,8 @@
 	<string>6.0</string>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
@@ -42,6 +44,8 @@
 	<string>$(NOAH_REGTEST_BITCOIND_URL)</string>
 	<key>NoahRegtestHost</key>
 	<string>$(NOAH_REGTEST_HOST)</string>
+	<key>NoahRegtestServerURL</key>
+	<string>$(NOAH_REGTEST_SERVER_URL)</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>SpaceGrotesk-SemiBold.ttf</string>

@@ -83,6 +83,7 @@ struct WalletHandoff: Sendable {
     /// Who a payment request in iMessage is from.
     struct Profile: Codable, Equatable, Sendable {
         let address: String
+        let displayName: String?
         let avatarBase64: String?
     }
 

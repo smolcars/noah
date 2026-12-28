@@ -36,8 +36,10 @@ import UIKit
 
     private func permit(_ app: AppModel) -> WalletHandoff.Permit {
         let server = app.server.state
+        let name = SettingsStorage.shared.persistedState(PersistedProfileState.self, key: PersistedProfileState.key)?
+            .displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return .init(id: UUID(), authenticate: app.walletLock.policy.enabled, language: app.localeIdentifier, unit: app.amountUnit,
-                     profile: server.lightningAddress.map { .init(address: $0, avatarBase64: server.avatarBase64) })
+                     profile: server.lightningAddress.map { .init(address: $0, displayName: name.isEmpty ? nil : name, avatarBase64: server.avatarBase64) })
     }
 
     private func cancelPreparation() {
