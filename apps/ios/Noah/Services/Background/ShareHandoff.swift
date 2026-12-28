@@ -65,11 +65,14 @@ import UIKit
                 work = nil
             }
             await mailbox.value
+            let receive = app.activeReceive
+            receive?.pause()
             let closed = try? await app.session.yieldToShare {
                 guard UIApplication.shared.applicationState == .background, self.canShare(app, settings) else { return nil }
                 return self.permit(app)
             }
-            if closed == true { needsObservers = true }
+            // Still closed from last time: Receive waits for the wallet to open again.
+            if closed == true { needsObservers = true } else if !needsObservers { receive?.resume() }
         }
     }
 
@@ -79,9 +82,7 @@ import UIKit
     }
 
     private func canShare(_ app: AppModel, _ settings: SettingsStorage) -> Bool {
-        // The request remains live between observer retries and during invoice creation.
-        app.activeReceive?.hasActiveRequest != true
-            && app.phase == .wallet && !app.isWalletSuspended && !app.holdsOnboardingAfterRestore
+        app.phase == .wallet && !app.isWalletSuspended && !app.holdsOnboardingAfterRestore
             && !app.pushPermission.blocksWallet(initialized: true) && !SendBackgroundWindow.shared.isOpen
             && !SendPaymentController.shared.locked && !EsploraSettings(storage: settings).mayUseCustom(for: app.variant)
     }

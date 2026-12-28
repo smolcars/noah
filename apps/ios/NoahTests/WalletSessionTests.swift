@@ -556,7 +556,7 @@ struct WalletSessionTests {
         #expect(await gate.calls == 0)
     }
 
-    @Test func ensureOpenWaitsForAnOpenInProgress() async throws {
+    @Test(.timeLimit(.minutes(1))) func ensureOpenWaitsForAnOpenInProgress() async throws {
         try writeBarkProperties(network: "regtest")
         let gate = Gate()
         let session = session(gate: gate)
@@ -565,7 +565,8 @@ struct WalletSessionTests {
 
         // Joins the in-flight open (and its failure) instead of reporting busy.
         let joined = Task { try await session.ensureOpen(mnemonic: "unused", appVersion: "test") }
-        for _ in 0..<50 { await Task.yield() }
+        // A late join opens again, and nothing releases that one. On CI, 50 yields were sometimes too few.
+        try await Task.sleep(for: .milliseconds(100))
         await gate.release()
         await #expect(throws: OpenerFailed.self) { try await first.value }
         await #expect(throws: OpenerFailed.self) { try await joined.value }
@@ -625,7 +626,7 @@ extension WalletSessionTests {
         #expect(await !session.isOpen)
     }
 
-    @Test(.regtestStack, .timeLimit(.minutes(1))) func sharingLeavesAnActiveReceiveRequestAlone() async throws {
+    @Test(.regtestStack, .timeLimit(.minutes(1))) func sharingEndsAReceiveObserver() async throws {
         defer { try? FileManager.default.removeItem(at: documents) }
         let session = offlineSession()
         try await session.createNew(mnemonic: try generateMnemonic(), appVersion: "test")
@@ -634,9 +635,8 @@ extension WalletSessionTests {
         let permit = try await session.closeForSharing {
             .init(id: UUID(), authenticate: false, language: "en", unit: .bip177)
         }
-        #expect(permit == nil)
-        #expect(await session.isOpen)
-        try await session.close()
+        #expect(permit != nil)
+        #expect(await !session.isOpen)
         for try await _ in completions { Issue.record("Unexpected payment") }
     }
 

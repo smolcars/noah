@@ -30,11 +30,14 @@ final class ReceiveModel {
     private var generation = UUID()
     private var invoiceGeneration = UUID()
     private var observer: Task<Void, Never>?
+    /// Messages or the share sheet has the wallet. The request stays on screen until `start` watches it again.
+    private var paused = false
     private let log = AppLog("receive")
 
     init(dependencies: Dependencies = .live(session: .shared)) { self.dependencies = dependencies }
 
     func start() async {
+        if paused, request != nil { resume(); return }
         stop()
         receivedSats = nil
         receivedRail = nil
@@ -57,7 +60,20 @@ final class ReceiveModel {
         }
     }
 
+    func pause() {
+        paused = true
+        observer?.cancel()
+    }
+
+    /// Watching starts from the wallet's history, so it finds a payment that arrived meanwhile.
+    func resume() {
+        guard paused else { return }
+        paused = false
+        if let request { observe(request) }
+    }
+
     func stop() {
+        paused = false
         generation = UUID()
         invoiceGeneration = UUID()
         observer?.cancel()
@@ -102,6 +118,7 @@ final class ReceiveModel {
 
     private func observe(_ request: ReceiveRequest) {
         observer?.cancel()
+        guard !paused else { return }
         let generation = generation
         observer = Task { [weak self, dependencies] in
             while !Task.isCancelled {

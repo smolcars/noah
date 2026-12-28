@@ -133,7 +133,7 @@ final class MessagesController: MSMessagesAppViewController {
         walletWork = Task { [walletWork] in
             await walletWork?.value
             guard payment?.model === model else { return }
-            await model.preview(.text(request.uri))
+            await model.preview(.bubble(request.uri))
         }
     }
 

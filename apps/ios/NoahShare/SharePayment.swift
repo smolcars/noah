@@ -13,6 +13,7 @@ struct SharePayment: Sendable {
         try await withWallet(permit) { session in
             let balance = try await session.withOpenWallet { handles in
                 try await handles.wallet.sync()
+                try await checkUnpaid(request, handles.wallet)
                 return try await handles.wallet.balance().spendableSats
             }
             try Task.checkCancellation()
@@ -63,13 +64,25 @@ struct SharePayment: Sendable {
             guard request.amountSats == target.amount, request.options.contains(where: \.errors.isEmpty) else {
                 throw SharedPaymentRequest.Failure.unsupported
             }
-            guard !(try await handles.wallet.isInvoicePaid(paymentHash: hash)) else { throw SharedPaymentRequest.Failure.paid }
-            switch try await handles.wallet.lightningSendState(paymentHash: hash) {
-            case .paid: throw SharedPaymentRequest.Failure.paid
-            case .inProgress: throw SharedPaymentRequest.Failure.pending
-            case .unknown: break
-            }
+            try await checkUnpaid(hash: hash, handles.wallet)
         }
+    }
+
+    private static func checkUnpaid(hash: String, _ wallet: Wallet) async throws {
+        guard !(try await wallet.isInvoicePaid(paymentHash: hash)) else { throw SharedPaymentRequest.Failure.paid }
+        switch try await wallet.lightningSendState(paymentHash: hash) {
+        case .paid: throw SharedPaymentRequest.Failure.paid
+        case .inProgress: throw SharedPaymentRequest.Failure.pending
+        case .unknown: break
+        }
+    }
+
+    /// Ark lets you pay an address again, and a bubble's invoice may have been paid instead.
+    private static func checkUnpaid(_ request: SharedPaymentRequest, _ wallet: Wallet) async throws {
+        guard request.singleUse else { return }
+        let payments = try await wallet.historyByPaymentMethod(paymentMethodType: "ark", paymentMethodValue: request.destination)
+        try SharedPaymentRequest.checkUnpaid(payments.map(\.status))
+        if let hash = request.hash { try await checkUnpaid(hash: hash, wallet) }
     }
 
     struct Success: Sendable {
@@ -80,9 +93,13 @@ struct SharePayment: Sendable {
     func pay(budget: RecurringSubmissionBudget) async throws -> Success {
         try await Self.withWallet(permit) { session in
             do {
-                try await session.withOpenWallet { try await $0.wallet.sync() }
+                try await session.withOpenWallet { handles in
+                    try await handles.wallet.sync()
+                    try await Self.checkUnpaid(recipient, handles.wallet)
+                }
                 guard try await session.quoteSend(payment) == quote else { throw SendFailure.feeChanged }
             } catch let failure as SendFailure { throw failure }
+            catch let failure as SharedPaymentRequest.Failure { throw failure }
             catch { throw SendNotSubmitted(reason: .shareStopped) }
             try target.checkApproval(budget: budget, deadline: deadline)
             return try await submit(budget: budget)

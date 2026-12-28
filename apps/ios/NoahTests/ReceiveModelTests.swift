@@ -1,5 +1,6 @@
 import Foundation
 @testable import Noah
+import os
 import Testing
 
 @Suite(.timeLimit(.minutes(1)))
@@ -61,6 +62,26 @@ struct ReceiveModelTests {
         model.removeAmount()
         #expect(model.request == self.request)
         model.stop()
+    }
+
+    @Test func sharingTheWalletKeepsTheRequestAndFindsItsPaymentAfterwards() async {
+        var priced = request
+        priced.amountSat = 500
+        let (request, invoice) = (request, priced)
+        let paid = OSAllocatedUnfairLock(initialState: false)
+        let model = ReceiveModel(dependencies: .init(addresses: { request }, invoice: { _, _, _ in invoice },
+                                                     completions: { _ in AsyncThrowingStream {
+                                                         if paid.withLock(\.self) { $0.yield(.received(500, rail: .lightning)); $0.finish() }
+                                                     } }))
+        await model.start()
+        #expect(await model.save(amountSat: 500, description: ""))
+        model.pause()
+        paid.withLock { $0 = true }
+        #expect(model.request == invoice)
+        #expect(model.receivedSats == nil && model.baseError == nil)
+        await model.start()
+        while model.receivedSats == nil { await Task.yield() }
+        #expect(model.receivedSats == 500)
     }
 
     @Test func canceledLightningClearsRequestAndShowsFailure() async {
