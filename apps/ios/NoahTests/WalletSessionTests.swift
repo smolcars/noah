@@ -565,7 +565,8 @@ struct WalletSessionTests {
 
         // Joins the in-flight open (and its failure) instead of reporting busy.
         let joined = Task { try await session.ensureOpen(mnemonic: "unused", appVersion: "test") }
-        for _ in 0..<50 { await Task.yield() }
+        // A late join opens again, and nothing releases that one. On CI, 50 yields were sometimes too few.
+        try await Task.sleep(for: .milliseconds(100))
         await gate.release()
         await #expect(throws: OpenerFailed.self) { try await first.value }
         await #expect(throws: OpenerFailed.self) { try await joined.value }
