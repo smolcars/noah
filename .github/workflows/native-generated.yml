@@ -6,6 +6,7 @@ on:
       - "apps/ios/Noah/**"
       - "apps/ios/NoahWidget/**"
       - "apps/ios/NoahShare/**"
+      - "apps/ios/NoahMessages/**"
       - "apps/ios/Tools/OpenAPIGenerator/**"
       - "apps/android/app/src/**"
       - "apps/android/appfunctions/src/**"
@@ -66,6 +67,7 @@ jobs:
               - 'apps/ios/Noah/**'
               - 'apps/ios/NoahWidget/**'
               - 'apps/ios/NoahShare/**'
+              - 'apps/ios/NoahMessages/**'
               - 'apps/android/app/src/**'
               - 'apps/android/appfunctions/src/**'
               - 'apps/fixtures/translations-coverage.json'

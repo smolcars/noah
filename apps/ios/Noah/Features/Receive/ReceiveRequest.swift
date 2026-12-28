@@ -17,7 +17,8 @@ struct ReceiveRequest: Equatable, Sendable {
         }
     }
 
-    func uri() throws -> String {
+    /// `label`, your Lightning address, names you in any wallet and on the web page.
+    func uri(label: String? = nil) throws -> String {
         var parameters: [String] = []
         if let amountSat {
             try Self.validate(amountSat: amountSat)
@@ -29,6 +30,7 @@ struct ReceiveRequest: Equatable, Sendable {
             parameters.append("lightning=\(Self.encode(lightningInvoice))")
         }
         parameters.append("ark=\(Self.encode(arkAddress))")
+        if let label { parameters.append("label=\(Self.encode(label))") }
         return "bitcoin:\(onchainAddress)?" + parameters.joined(separator: "&")
     }
 

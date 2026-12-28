@@ -135,6 +135,14 @@
                 <data android:scheme="LIGHTNING" tools:ignore="AppLinkUrlError" />
                 <data android:sspPattern=".*" />
             </intent-filter>
+            <!-- A payment request sent as a web link, which opens the server's page without Noah. The server vouches for Noah
+                 in /.well-known/assetlinks.json. Lint would ask that server, and refuses Regtest's localhost. -->
+            <intent-filter android:autoVerify="true" tools:ignore="AppLinkUrlError,AppLinksAutoVerify">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${paymentLinkHost}" android:path="/pay" />
+            </intent-filter>
             <!-- Text or an image another app shares with Noah: the payment request in it, or in the image's QR code, opens this
                  sheet as a link does (deep-links.md). -->
             <intent-filter>

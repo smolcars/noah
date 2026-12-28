@@ -121,19 +121,21 @@ class PaymentLinks : ViewModel() {
         const val defaultCheck = "lightning:noah-default-check"
 
         /**
-         * Extracts the payment request from an OS deep link (`bitcoin:`, `lightning:`, `lnurlp:` or `noahwallet:`).
+         * Extracts the payment request from an OS deep link (`bitcoin:`, `lightning:`, `lnurlp:`, `noahwallet:` or `/pay#…`).
          * `noahwallet:` unwraps any payment request a payment processor hands over (with or without `//`, and with
          * `bitcoin:` restored when `noahwallet:` replaced it before `?`); an empty one just opens Noah.
          */
         fun destination(raw: String): String? = if (raw.equals(defaultCheck, ignoreCase = true)) null else when (schemeOf(raw)) {
             in paymentSchemes -> raw
             "noahwallet" -> unwrap(raw)
+            // A payment request sent as a web link, `https://<server>/pay#bitcoin:…`, for people without Noah.
+            "https", "http" -> raw.substringAfter('#', "").takeIf { raw.substringBefore('#').endsWith("/pay") && schemeOf(it) == "bitcoin" }
             else -> null
         }
 
         /**
-         * The payment request in text another app shared with Noah: the first `bitcoin:`, `lightning:`, `lnurlp:` or
-         * `noahwallet:` link in it, else its first word that is a request on any network (an invoice, offer, LNURL, Lightning
+         * The payment request in text another app shared with Noah: the first `bitcoin:`, `lightning:`, `lnurlp:`,
+         * `noahwallet:` or `/pay#…` link in it, else its first word that is a request on any network (an invoice, offer, LNURL, Lightning
          * address, Ark or Bitcoin address). Send parses it as it parses a scan, so a request for another network says so there.
          * A BOLT12 offer split across lines (`+` then whitespace, which BOLT 12 lets readers drop) stays one word.
          * Null when there's none: Noah just opens.

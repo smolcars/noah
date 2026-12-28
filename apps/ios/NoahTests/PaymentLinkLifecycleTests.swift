@@ -350,4 +350,12 @@ struct PaymentLinkLifecycleTests {
         try await SendPaymentTests.waitUntil { !covered(window.rootViewController) }
         #expect(await backend.calls == 1)
     }
+
+    /// A link opened Send while the wallet reopened, and its amount read "Insufficient funds".
+    @Test func sendKeepsItsBalanceWhileTheWalletReopens() async {
+        let model = SendModel(session: WalletSession(), controller: SendPaymentTests().make(.init(), .init()))
+        model.arkBalance = 5000
+        await model.load()
+        #expect(model.arkBalance == 5000)
+    }
 }

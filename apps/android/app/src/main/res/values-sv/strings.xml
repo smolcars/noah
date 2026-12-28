@@ -72,6 +72,7 @@
   <string name="gt_a4ae750b610e875e">"Förankring"</string>
   <string name="gt_15ea390b9d935697">"En annan Lightning-betalning pågår fortfarande. Försök igen när den är klar."</string>
   <string name="gt_c4e9b3d10877c72c">"En annan plånbok"</string>
+  <string name="gt_2f897a0163c33ea4">"Valfritt belopp"</string>
   <string name="gt_75ff3fb1ac6ce5d1">"Den som har telefonen kan se din fras. Ställ in ett skärmlås i Inställningar för att skydda den."</string>
   <string name="gt_b7cd1d2238e7a9f5">"Anyone with your Lightning address can see this picture."</string>
   <string name="gt_0d04bfeb7d64b71c">"App"</string>
@@ -729,6 +730,7 @@
   <string name="gt_17ccfa5b681e3e7b">"Underhåll"</string>
   <string name="gt_2f59b03b1a5e43b2">"Underhållsuppdatering"</string>
   <string name="gt_6c2f89a9a33e0770">"Underhåll slutfört"</string>
+  <string name="gt_019e3fa14f79c02f">"Markerad som betald"</string>
   <string name="gt_a1a5936d3b0f8a69">"Max"</string>
   <string name="gt_f62bb082d169c40c">"Högsta tillgängliga belopp"</string>
   <string name="gt_ae878140e63d1e46">"Högst %1$s"</string>
@@ -949,6 +951,8 @@
   <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
   <string name="gt_57ab1984b9e8105a">"Öppna Noah och återaktivera din plånbok om det behövs. Granska fakturan inom 10 minuter och innan den löper ut. Ingen betalning har skickats."</string>
   <string name="gt_70fddf8df1a561da">"Öppna Noah för att se efter"</string>
+  <string name="gt_8edf40987d7017e7">"Öppna Noah och kontrollera att betalningen har kommit fram."</string>
+  <string name="gt_bd36fb3911afcb9f">"Öppna Noah för att se när den är betald."</string>
   <string name="gt_e2abf2ae09785e85">"Öppna Noah för att skicka %1$s till %2$s."</string>
   <string name="gt_f9d77f6cb2f252e8">"Öppna profil"</string>
   <string name="gt_3f940108cb1ecd9c">"Öppna inställningar"</string>
@@ -1137,6 +1141,8 @@
   <string name="gt_dc11f56227629a10">"Skyddet mot upprepning har åsidosatts. Det ursprungliga försöket är fortfarande sparat. Granska plånbokens aktuella tillstånd innan du skickar igen."</string>
   <string name="gt_92ee0233f01396ac">"Upprepas"</string>
   <string name="gt_8b535099834c9d05">"Rapportera ett fel eller dela en idé."</string>
+  <string name="gt_59f03d642b41e22f">"Begär"</string>
+  <string name="gt_a33adde5c78f71a8">"Begär valfritt belopp"</string>
   <string name="gt_fae09a4a2a5c48bb">"Begär åtkomst till kameran…"</string>
   <string name="gt_4850b174b713d88c">"Krävs"</string>
   <string name="gt_1f94843777aed851">"Skicka igen"</string>
@@ -1216,6 +1222,7 @@
   <string name="gt_3b18955703b2ebc3">"Vald skärmbild"</string>
   <string name="gt_f6f4688ff23d50c6">"Skicka"</string>
   <string name="gt_b3080e138c3a73a8">"Skicka ungefär %1$s hit. Uttag använder det när det har bekräftats."</string>
+  <string name="gt_746f76b8aa4b5dfe">"Skicka som länk"</string>
   <string name="gt_66a5b4090d14cb41">"Skicka kod"</string>
   <string name="gt_dad3741faaf71ced">"Skicka %1$s"</string>
   <string name="gt_e595f17fac1d8384">"Skickar"</string>
@@ -1588,6 +1595,7 @@
   <string name="gt_85a39ab345d672ff">"Ja"</string>
   <string name="gt_566181254b293aa6">"I går"</string>
   <string name="gt_fa4312adf80ecd78">"Du kan avbryta fram till att den sista transaktionen skickas."</string>
+  <string name="gt_2c77c1db6ce6d494">"Du kan se betalningen i Noah."</string>
   <string name="gt_c863d86963f48c57">"Du kan fortfarande utforska hela kartan. Aktivera platsåtkomst i Inställningar för att se platser i närheten."</string>
   <string name="gt_b5f752b74adc1621">"Du kan fortfarande utforska hela kartan. Tillåt platsåtkomst i Android-inställningarna för att se platser i närheten."</string>
   <string name="gt_aaff5794a03433b0">"Du kan råka betala två gånger"</string>
@@ -1648,6 +1656,7 @@
   <string name="gt_2c6b2e253c01fb2e">"Ditt namn"</string>
   <string name="gt_d963d9432bad9d0d">"Ditt namn och din Lightning-adress delas med den här mottagaren."</string>
   <string name="gt_0f869adfb2385187">"Ditt namn delas med den här mottagaren."</string>
+  <string name="gt_5b640efd710263b7">"Din betalningsbegäran"</string>
   <string name="gt_d9a846242ed7a22f">"Din återställningsfras är fortfarande säkert lagrad på den här enheten. Använd den för att återställa plånboken från säkerhetskopian."</string>
   <string name="gt_09233d973ee617bd">"Din plånbok är klar."</string>
   <string name="gt_03a1be6d25f62f17">"Din plånbok är inaktiverad. Öppna Noah för att aktivera den igen."</string>

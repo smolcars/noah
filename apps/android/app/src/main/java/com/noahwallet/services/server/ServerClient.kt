@@ -32,6 +32,9 @@ object ServerEndpoint {
         "$it/v0/prices" to "$it/v0/historical-price"
     }
 
+    /** The web link for a `bitcoin:` request (docs/native-rewrite/deep-links.md). Browsers never send the part after the #. */
+    fun paymentLink(base: String, request: String): String = "${base.trimEnd('/')}/pay#$request"
+
     fun baseURL(variant: String, regtestOverride: String? = null): String = when (variant) {
         "mainnet" -> "https://noahwallet.io"
         "signet" -> "https://signet.noahwallet.io"

@@ -137,7 +137,7 @@ The background claim in the pending line is true today: bark's server keeps payi
 - **Showing:** tapping a row shows that format on the card (radio dot, a small tilt, the QR redraws).
 
 **Buttons:**
-- **Share:** shares the format being shown.
+- **Share:** shares the format being shown. A payment request goes as a web link (`https://<server>/pay#bitcoin:…`, see [deep-links.md](../deep-links.md)), which chats make tappable; Copy and the QR code keep the plain request.
 - **Pills under the card:** "Add amount" / "Change amount" (glass) and "Share" (black).
 
 **Listening light:** while Receive is visible and the wallet can receive, a thin orange segment slowly circles the card (7 s a lap). It hides under Reduce Motion.

@@ -89,7 +89,7 @@ struct SendView: View {
             }, check: { await model.automaticStatusCheck() })
         }
         .task(id: visible ? model.pendingHash : nil) { if visible { await model.watchPending() } }
-        .onChange(of: app.summary) { _, summary in
+        .onChange(of: app.summary, initial: true) { _, summary in
             model.arkBalance = summary?.balance.ark.spendable ?? 0
             model.onchainBalance = summary?.balance.onchain.confirmed ?? 0
             model.onchainTotal = summary?.balance.onchain.total ?? 0

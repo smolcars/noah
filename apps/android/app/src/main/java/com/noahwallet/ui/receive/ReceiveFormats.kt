@@ -3,6 +3,7 @@ package com.noahwallet.ui.receive
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.noahwallet.history.HistoryTransaction
 import com.noahwallet.send.PaymentEncoding
+import com.noahwallet.services.server.ServerEndpoint
 import com.noahwallet.services.wallet.ReceiveRequest
 import kotlinx.serialization.Serializable
 
@@ -11,7 +12,7 @@ import kotlinx.serialization.Serializable
 enum class ReceiveFormat { lightningAddress, request, invoice, ark, onchain }
 
 /**
- * What each format shows, copies and shares: exactly its own payload. The Lightning address is the literal
+ * What each format shows and copies: exactly its own payload, which Share sends too, except for the request's link. The Lightning address is the literal
  * address (as the QR hub shows it), the payment request is today's BIP-321 URI, and the invoice exists only
  * once an amount has been added.
  */
@@ -23,6 +24,11 @@ internal object ReceiveFormats {
         ReceiveFormat.ark -> request?.arkAddress
         ReceiveFormat.onchain -> request?.onchainAddress
     }
+
+    /** What Share sends: a payment request as a web link, which chats make tappable; any other format as it is. */
+    fun shared(format: ReceiveFormat, request: ReceiveRequest?, address: String?, server: String): String? =
+        if (format != ReceiveFormat.request) payload(format, request, address)
+        else request?.let { runCatching { ServerEndpoint.paymentLink(server, it.uri(address)) }.getOrNull() }
 
     /** H keeps the logo safest; long payloads (the request with its invoice) use M so the modules stay large. */
     fun correction(payload: String): ErrorCorrectionLevel = if (payload.length > 90) ErrorCorrectionLevel.M else ErrorCorrectionLevel.H

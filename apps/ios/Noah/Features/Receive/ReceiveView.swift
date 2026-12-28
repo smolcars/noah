@@ -49,6 +49,7 @@ struct ReceiveView: View {
 
     private struct Shown: Equatable {
         var payload: String?
+        var shared: String?
         var title: String
         var caption: String
         var bandAmount: String?
@@ -71,6 +72,7 @@ struct ReceiveView: View {
         let sats = model.request?.amountSat
         return Shown(
             payload: payload,
+            shared: format.shared(request: model.request, address: address),
             title: format == .lightningAddress ? (address ?? "") : L10n.text(format.name, locale: locale.identifier),
             caption: format.caption(hasAmount: hasAmount),
             bandAmount: format.showsBand(hasAmount: hasAmount) ? amountText : nil,
@@ -291,8 +293,8 @@ struct ReceiveView: View {
                 .buttonStyle(HomePillStyle(prominent: false, height: wide ? 52 : 48, font: wide ? NoahTokens.Typography.button : SendText.pill))
                 .disabled(model.request == nil || model.isSaving || paidArrival)
                 .accessibilityIdentifier("receive-amount-button")
-                if let payload = shown.payload {
-                    ShareLink(item: payload) { Text("Share").frame(maxWidth: .infinity) }
+                if let shared = shown.shared {
+                    ShareLink(item: shared) { Text("Share").frame(maxWidth: .infinity) }
                         .buttonStyle(HomePillStyle(height: wide ? 52 : 48, font: wide ? NoahTokens.Typography.button : SendText.pill))
                         .simultaneousGesture(TapGesture().onEnded { haptics.play(.light) })
                         .accessibilityIdentifier("receive-share-button")

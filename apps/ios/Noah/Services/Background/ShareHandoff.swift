@@ -31,8 +31,15 @@ import UIKit
             handoff.cancelPreparation()
             return
         }
-        try? handoff.prepareForExit(.init(id: UUID(), authenticate: app.walletLock.policy.enabled,
-                                          language: app.localeIdentifier, unit: app.amountUnit))
+        try? handoff.prepareForExit(permit(app))
+    }
+
+    private func permit(_ app: AppModel) -> WalletHandoff.Permit {
+        let server = app.server.state
+        let name = SettingsStorage.shared.persistedState(PersistedProfileState.self, key: PersistedProfileState.key)?
+            .displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return .init(id: UUID(), authenticate: app.walletLock.policy.enabled, language: app.localeIdentifier, unit: app.amountUnit,
+                     profile: server.lightningAddress.map { .init(address: $0, displayName: name.isEmpty ? nil : name, avatarBase64: server.avatarBase64) })
     }
 
     private func cancelPreparation() {
@@ -60,7 +67,7 @@ import UIKit
             await mailbox.value
             let closed = try? await app.session.yieldToShare {
                 guard UIApplication.shared.applicationState == .background, self.canShare(app, settings) else { return nil }
-                return .init(id: UUID(), authenticate: app.walletLock.policy.enabled, language: app.localeIdentifier, unit: app.amountUnit)
+                return self.permit(app)
             }
             if closed == true { needsObservers = true }
         }

@@ -77,6 +77,14 @@ struct WalletHandoff: Sendable {
         let authenticate: Bool
         let language: String
         let unit: BitcoinAmountUnit
+        var profile: Profile?
+    }
+
+    /// Who a payment request in iMessage is from.
+    struct Profile: Codable, Equatable, Sendable {
+        let address: String
+        let displayName: String?
+        let avatarBase64: String?
     }
 
     let root: URL

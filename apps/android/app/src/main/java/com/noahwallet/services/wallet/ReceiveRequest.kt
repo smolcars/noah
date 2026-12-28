@@ -14,7 +14,8 @@ data class ReceiveRequest(
     val lightningInvoice: String? = null,
     val paymentHash: String? = null,
 ) {
-    fun uri(): String {
+    /** [label], your Lightning address, names you in any wallet and on the web page. */
+    fun uri(label: String? = null): String {
         val parameters = mutableListOf<String>()
         amountSat?.let {
             validate(it)
@@ -23,6 +24,7 @@ data class ReceiveRequest(
             parameters += "lightning=${encode(lightningInvoice)}"
         }
         parameters += "ark=${encode(arkAddress)}"
+        label?.let { parameters += "label=${encode(it)}" }
         return "bitcoin:$onchainAddress?${parameters.joinToString("&")}"
     }
     companion object {

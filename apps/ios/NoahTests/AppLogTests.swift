@@ -29,6 +29,13 @@ final class LogStall: @unchecked Sendable {
 struct AppLogTests {
     private let directory = FileManager.default.temporaryDirectory.appending(path: "logs-\(UUID().uuidString)")
 
+    /// Without the list the first log line stops the extension, even just after a payment.
+    @Test(arguments: ["NoahShare", "NoahMessages"]) func paymentExtensionsBundleTheRecoveryWords(name: String) throws {
+        let plugIns = try #require(Bundle.main.builtInPlugInsURL)
+        let bundle = try #require(Bundle(url: plugIns.appending(path: "\(name).appex")))
+        #expect(bundle.url(forResource: "bip39-english", withExtension: "txt") != nil)
+    }
+
     /// Redaction runs on the writer, never on the caller: every main-actor and SDK call returns while redaction is
     /// held, and the records land, redacted, once it's released.
     @Test @MainActor func mainActorAndSDKCallbacksOnlyEnqueueRawText() async {

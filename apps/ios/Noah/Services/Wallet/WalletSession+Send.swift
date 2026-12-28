@@ -2,6 +2,12 @@ import BarkBoltFFI
 import Foundation
 
 extension WalletSession {
+    /// A link can open Send while the wallet reopens. Give it 10 seconds.
+    func quoteSendOnceOpen(_ payment: SendPayment) async throws -> SendQuote {
+        for _ in 0..<100 where !isOpen { try await Task.sleep(for: .milliseconds(100)) }
+        return try await quoteSend(payment)
+    }
+
     func quoteSend(_ payment: SendPayment) async throws -> SendQuote {
         #if NOAH_SHARE
             // Sharing binds LNURL to its resolved invoice before review. A re-quote never contacts the recipient.

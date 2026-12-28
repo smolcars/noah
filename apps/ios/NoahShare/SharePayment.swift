@@ -118,8 +118,8 @@ struct SharePayment: Sendable {
         }
     }
 
-    private static func withWallet<T: Sendable>(_ permit: WalletHandoff.Permit,
-                                                work: @escaping @Sendable (WalletSession) async throws -> T) async throws -> T {
+    static func withWallet<T: Sendable>(_ permit: WalletHandoff.Permit, sending: Bool = true,
+                                        work: @escaping @Sendable (WalletSession) async throws -> T) async throws -> T {
         guard let root = SharedWallet.container else { throw SharedPaymentRequest.Failure.unavailable }
         let handoff = WalletHandoff(root: root)
         guard let lock = try? handoff.lock() else { throw SharedPaymentRequest.Failure.unavailable }
@@ -131,7 +131,7 @@ struct SharePayment: Sendable {
               !FileManager.default.fileExists(atPath: location.restoreSettings.path),
               !FileManager.default.fileExists(atPath: location.deletionMarker.path),
               case .found(let mnemonic) = KeychainPassword.mnemonic(for: .current).read() else { throw SharedPaymentRequest.Failure.unavailable }
-        guard try SendPaymentController.Dependencies.live().read() == nil else { throw SharedPaymentRequest.Failure.pending }
+        guard try !sending || SendPaymentController.Dependencies.live().read() == nil else { throw SharedPaymentRequest.Failure.pending }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
         return try await session.withBackgroundAccess {
             do { try await session.openExisting(mnemonic: mnemonic, appVersion: version) }

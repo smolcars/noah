@@ -151,7 +151,16 @@
     "Your wallet isn't ready. Open Noah, then try again.": "platform: an iOS App Intent's message; Android's Gemini AppFunctions report their own errors",
     "days": "parity-gap (layout): iOS takes a custom interval and a payment count in text fields; Android uses steppers",
     "payments": "parity-gap (layout): iOS takes a custom interval and a payment count in text fields; Android uses steppers",
-    "{currency} rate unavailable": "parity-gap: Android hides the fiat line when there's no rate"
+    "{currency} rate unavailable": "parity-gap: Android hides the fiat line when there's no rate",
+    "Marked as paid": "platform: Noah inside iMessage; Android's Messages has no apps",
+    "You can see this payment in Noah.": "platform: Noah inside iMessage; Android's Messages has no apps",
+    "Any amount": "platform: Noah inside iMessage; Android's Messages has no apps",
+    "Request": "platform: Noah inside iMessage; Android's Messages has no apps",
+    "Your payment request": "platform: Noah inside iMessage; Android's Messages has no apps",
+    "Send as link": "platform: Noah inside iMessage; Android's Messages has no apps",
+    "Open Noah to check that the payment arrived.": "platform: Noah inside iMessage; Android's Messages has no apps",
+    "Request any amount": "platform: Noah inside iMessage; Android's Messages has no apps",
+    "Open Noah to see when it's paid.": "platform: Noah inside iMessage; Android's Messages has no apps"
   },
   "android": {
     "Action failed. Check your input and connection before trying again.": "parity-gap: only Android has a fallback for an unexpected debug failure; iOS shows the error itself",

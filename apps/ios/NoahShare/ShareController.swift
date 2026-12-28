@@ -86,6 +86,16 @@ final class ShareController: UIViewController {
     }
 }
 
+extension WalletHandoff.Permit {
+    @MainActor func unlock(_ authentication: LAContext) async throws {
+        guard authenticate else { return }
+        let reason = L10n.text("Unlock Noah", locale: language)
+        guard (try? await authentication.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true else {
+            throw SharedPaymentRequest.Failure.authentication
+        }
+    }
+}
+
 @MainActor @Observable final class ShareReview {
     let clock = SendMotionClock()
     var draft: SharedPaymentDraft?
@@ -111,6 +121,9 @@ final class ShareController: UIViewController {
         authentication.invalidate()
     }
 
+    /// When preparing the review has let go of the wallet.
+    func prepared() async { await preparation?.value }
+
     func preview(_ input: ShareController.Input) async {
         do {
             let invoice = try await Task.detached { try input.request() }.value
@@ -124,12 +137,7 @@ final class ShareController: UIViewController {
             }
             let permit = try WalletHandoff(root: root).read()
             language = permit.language
-            if permit.authenticate {
-                let reason = L10n.text("Unlock Noah", locale: language)
-                guard (try? await authentication.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true else {
-                    throw SharedPaymentRequest.Failure.authentication
-                }
-            }
+            try await permit.unlock(authentication)
             try Task.checkCancellation()
             let draft = try await SharePayment.draft(invoice, permit: permit)
             self.permit = permit

@@ -47,7 +47,7 @@ async function scan(path) {
 }
 
 const found = (await Promise.all([
-  scan('apps/ios/Noah'), scan('apps/ios/NoahWidget'), scan('apps/ios/NoahShare'),
+  scan('apps/ios/Noah'), scan('apps/ios/NoahWidget'), scan('apps/ios/NoahShare'), scan('apps/ios/NoahMessages'),
   scan('apps/android/app/src'), scan('apps/android/appfunctions/src'),
 ])).flat();
 if (found.length) {

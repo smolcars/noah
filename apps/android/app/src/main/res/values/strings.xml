@@ -72,6 +72,7 @@
   <string name="gt_a4ae750b610e875e">"Anchor"</string>
   <string name="gt_15ea390b9d935697">"Another Lightning payment is still in progress. Try again once it completes."</string>
   <string name="gt_c4e9b3d10877c72c">"Another wallet"</string>
+  <string name="gt_2f897a0163c33ea4">"Any amount"</string>
   <string name="gt_75ff3fb1ac6ce5d1">"Anyone with this phone could see your phrase. Set a screen lock in Settings to protect it."</string>
   <string name="gt_b7cd1d2238e7a9f5">"Anyone with your Lightning address can see this picture."</string>
   <string name="gt_0d04bfeb7d64b71c">"App"</string>
@@ -729,6 +730,7 @@
   <string name="gt_17ccfa5b681e3e7b">"Maintenance"</string>
   <string name="gt_2f59b03b1a5e43b2">"Maintenance Refresh"</string>
   <string name="gt_6c2f89a9a33e0770">"Maintenance completed"</string>
+  <string name="gt_019e3fa14f79c02f">"Marked as paid"</string>
   <string name="gt_a1a5936d3b0f8a69">"Max"</string>
   <string name="gt_f62bb082d169c40c">"Maximum available"</string>
   <string name="gt_ae878140e63d1e46">"Maximum %1$s"</string>
@@ -949,6 +951,8 @@
   <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
   <string name="gt_57ab1984b9e8105a">"Open Noah and resume your wallet if needed. Review within 10 minutes and before the invoice expires. No payment has been sent."</string>
   <string name="gt_70fddf8df1a561da">"Open Noah to check"</string>
+  <string name="gt_8edf40987d7017e7">"Open Noah to check that the payment arrived."</string>
+  <string name="gt_bd36fb3911afcb9f">"Open Noah to see when it\'s paid."</string>
   <string name="gt_e2abf2ae09785e85">"Open Noah to send %1$s to %2$s."</string>
   <string name="gt_f9d77f6cb2f252e8">"Open Profile"</string>
   <string name="gt_3f940108cb1ecd9c">"Open Settings"</string>
@@ -1137,6 +1141,8 @@
   <string name="gt_dc11f56227629a10">"Repeat protection overridden. The original attempt is still saved. Review the current wallet state before submitting again."</string>
   <string name="gt_92ee0233f01396ac">"Repeats"</string>
   <string name="gt_8b535099834c9d05">"Report a bug or share an idea."</string>
+  <string name="gt_59f03d642b41e22f">"Request"</string>
+  <string name="gt_a33adde5c78f71a8">"Request any amount"</string>
   <string name="gt_fae09a4a2a5c48bb">"Requesting camera access…"</string>
   <string name="gt_4850b174b713d88c">"Required"</string>
   <string name="gt_1f94843777aed851">"Resend"</string>
@@ -1216,6 +1222,7 @@
   <string name="gt_3b18955703b2ebc3">"Selected screenshot"</string>
   <string name="gt_f6f4688ff23d50c6">"Send"</string>
   <string name="gt_b3080e138c3a73a8">"Send about %1$s here. Exits use it once it confirms."</string>
+  <string name="gt_746f76b8aa4b5dfe">"Send as link"</string>
   <string name="gt_66a5b4090d14cb41">"Send code"</string>
   <string name="gt_dad3741faaf71ced">"Send %1$s"</string>
   <string name="gt_e595f17fac1d8384">"Sending"</string>
@@ -1588,6 +1595,7 @@
   <string name="gt_85a39ab345d672ff">"Yes"</string>
   <string name="gt_566181254b293aa6">"Yesterday"</string>
   <string name="gt_fa4312adf80ecd78">"You can cancel until the last transaction is sent."</string>
+  <string name="gt_2c77c1db6ce6d494">"You can see this payment in Noah."</string>
   <string name="gt_c863d86963f48c57">"You can still browse the full map. Enable location in Settings to see nearby places."</string>
   <string name="gt_b5f752b74adc1621">"You can still browse the full map. To see nearby places, allow location in Android Settings."</string>
   <string name="gt_aaff5794a03433b0">"You could pay twice"</string>
@@ -1648,6 +1656,7 @@
   <string name="gt_2c6b2e253c01fb2e">"Your name"</string>
   <string name="gt_d963d9432bad9d0d">"Your name and Lightning address will be shared with this recipient."</string>
   <string name="gt_0f869adfb2385187">"Your name will be shared with this recipient."</string>
+  <string name="gt_5b640efd710263b7">"Your payment request"</string>
   <string name="gt_d9a846242ed7a22f">"Your recovery phrase is still securely stored on this device. Use it to restore your wallet from its backup."</string>
   <string name="gt_09233d973ee617bd">"Your wallet is ready."</string>
   <string name="gt_03a1be6d25f62f17">"Your wallet is suspended. Open Noah to resume it."</string>
