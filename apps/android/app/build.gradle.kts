@@ -179,6 +179,7 @@ android {
             applicationId = "com.noahwallet.mainnet"
             resValue("string", "app_name", "Noah")
             buildConfigField("String", "APP_VARIANT", "\"mainnet\"")
+            manifestPlaceholders["paymentLinkHost"] = "noahwallet.io"
         }
         create("signet") {
             dimension = "version"
@@ -186,6 +187,7 @@ android {
             versionNameSuffix = "-signet"
             resValue("string", "app_name", "Noah (Signet)")
             buildConfigField("String", "APP_VARIANT", "\"signet\"")
+            manifestPlaceholders["paymentLinkHost"] = "signet.noahwallet.io"
         }
         create("regtest") {
             dimension = "version"
@@ -193,6 +195,7 @@ android {
             versionNameSuffix = "-regtest"
             resValue("string", "app_name", "Noah (Regtest)")
             buildConfigField("String", "APP_VARIANT", "\"regtest\"")
+            manifestPlaceholders["paymentLinkHost"] = "localhost"
             // Optional Ark server / bitcoind URLs replacing the host's :3535 / :18443, e.g. a second stack:
             // -PnoahRegtestArkURL=http://10.0.2.2:13535 -PnoahRegtestBitcoindURL=http://10.0.2.2:28443
             for ((property, field) in listOf("noahRegtestArkURL" to "REGTEST_ARK_URL", "noahRegtestBitcoindURL" to "REGTEST_BITCOIND_URL")) {

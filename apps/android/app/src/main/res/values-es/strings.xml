@@ -73,6 +73,7 @@
   <string name="gt_a4ae750b610e875e">"Anclaje"</string>
   <string name="gt_15ea390b9d935697">"Hay otro pago de Lightning en curso. Inténtalo de nuevo cuando termine."</string>
   <string name="gt_c4e9b3d10877c72c">"Otra billetera"</string>
+  <string name="gt_2f897a0163c33ea4">"Cualquier cantidad"</string>
   <string name="gt_75ff3fb1ac6ce5d1">"Cualquiera con este teléfono podría ver tu frase. Configura un bloqueo de pantalla en Ajustes para protegerla."</string>
   <string name="gt_b7cd1d2238e7a9f5">"Anyone with your Lightning address can see this picture."</string>
   <string name="gt_0d04bfeb7d64b71c">"Aplicación"</string>
@@ -740,6 +741,7 @@
   <string name="gt_17ccfa5b681e3e7b">"Mantenimiento"</string>
   <string name="gt_2f59b03b1a5e43b2">"Renovación de mantenimiento"</string>
   <string name="gt_6c2f89a9a33e0770">"Mantenimiento completado"</string>
+  <string name="gt_019e3fa14f79c02f">"Marcado como pagado"</string>
   <string name="gt_a1a5936d3b0f8a69">"Máx."</string>
   <string name="gt_f62bb082d169c40c">"Máximo disponible"</string>
   <string name="gt_ae878140e63d1e46">"Máximo %1$s"</string>
@@ -963,6 +965,8 @@
   <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
   <string name="gt_57ab1984b9e8105a">"Abre Noah y reactiva tu cartera si es necesario. Revisa la factura en los próximos 10 minutos y antes de que caduque. No se ha enviado ningún pago."</string>
   <string name="gt_70fddf8df1a561da">"Abre Noah para comprobarlo"</string>
+  <string name="gt_8edf40987d7017e7">"Abre Noah para comprobar que el pago ha llegado."</string>
+  <string name="gt_bd36fb3911afcb9f">"Abre Noah para ver cuándo se paga."</string>
   <string name="gt_e2abf2ae09785e85">"Abre Noah para enviar %1$s a %2$s."</string>
   <string name="gt_f9d77f6cb2f252e8">"Abrir perfil"</string>
   <string name="gt_3f940108cb1ecd9c">"Abrir ajustes"</string>
@@ -1153,6 +1157,8 @@
   <string name="gt_dc11f56227629a10">"Protección contra repeticiones anulada. El intento original sigue guardado. Revisa el estado actual de la billetera antes de volver a enviar."</string>
   <string name="gt_92ee0233f01396ac">"Se repite"</string>
   <string name="gt_8b535099834c9d05">"Informa de un error o comparte una idea."</string>
+  <string name="gt_59f03d642b41e22f">"Solicitar"</string>
+  <string name="gt_a33adde5c78f71a8">"Solicitar cualquier cantidad"</string>
   <string name="gt_fae09a4a2a5c48bb">"Solicitando acceso a la cámara…"</string>
   <string name="gt_4850b174b713d88c">"Necesario"</string>
   <string name="gt_1f94843777aed851">"Reenviar"</string>
@@ -1232,6 +1238,7 @@
   <string name="gt_3b18955703b2ebc3">"Captura de pantalla seleccionada"</string>
   <string name="gt_f6f4688ff23d50c6">"Enviar"</string>
   <string name="gt_b3080e138c3a73a8">"Envía unos %1$s aquí. Las salidas lo usan cuando se confirma."</string>
+  <string name="gt_746f76b8aa4b5dfe">"Enviar como enlace"</string>
   <string name="gt_66a5b4090d14cb41">"Enviar código"</string>
   <string name="gt_dad3741faaf71ced">"Enviar %1$s"</string>
   <string name="gt_e595f17fac1d8384">"Enviando"</string>
@@ -1606,6 +1613,7 @@
   <string name="gt_85a39ab345d672ff">"Sí"</string>
   <string name="gt_566181254b293aa6">"Ayer"</string>
   <string name="gt_fa4312adf80ecd78">"Puedes cancelar hasta que se envíe la última transacción."</string>
+  <string name="gt_2c77c1db6ce6d494">"Puedes ver este pago en Noah."</string>
   <string name="gt_c863d86963f48c57">"Puedes seguir explorando todo el mapa. Activa la ubicación en los ajustes para ver lugares cercanos."</string>
   <string name="gt_b5f752b74adc1621">"Puedes seguir explorando todo el mapa. Para ver lugares cercanos, permite el acceso a la ubicación en los ajustes de Android."</string>
   <string name="gt_aaff5794a03433b0">"Podrías pagar dos veces"</string>
@@ -1673,6 +1681,7 @@
   <string name="gt_2c6b2e253c01fb2e">"Tu nombre"</string>
   <string name="gt_d963d9432bad9d0d">"Tu nombre y tu dirección Lightning se compartirán con este destinatario."</string>
   <string name="gt_0f869adfb2385187">"Tu nombre se compartirá con este destinatario."</string>
+  <string name="gt_5b640efd710263b7">"Tu solicitud de pago"</string>
   <string name="gt_d9a846242ed7a22f">"Tu frase de recuperación sigue guardada de forma segura en este dispositivo. Úsala para restaurar tu billetera desde su copia de seguridad."</string>
   <string name="gt_09233d973ee617bd">"Tu billetera está lista."</string>
   <string name="gt_03a1be6d25f62f17">"Tu billetera está suspendida. Abre Noah para reanudarla."</string>

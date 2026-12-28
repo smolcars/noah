@@ -12,6 +12,7 @@ mod cache;
 mod config;
 #[cfg(test)]
 mod openapi;
+mod pay;
 mod routes;
 mod types;
 use bitcoin::Network;
@@ -335,7 +336,7 @@ async fn start_server(config: Config) -> anyhow::Result<()> {
         None
     };
 
-    let app = app_router(app_state);
+    let app = app_router(app_state).merge(pay::router(config.network()?));
 
     let addr = SocketAddr::from((host, config.port));
     tracing::debug!("server started listening on {}", addr);

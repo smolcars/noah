@@ -75,7 +75,7 @@ struct PaymentLinkTests {
         struct Input: Decodable { let url: String }
         struct Expected: Decodable { let destination: String? }
         let cases = try Fixtures.load("payment-links", input: Input.self, expected: Expected.self)
-        #expect(cases.count == 38)
+        #expect(cases.count == 43)
         for fixture in cases {
             #expect(PaymentLinkRoute.destination(for: fixture.input.url) == fixture.expected.destination, "\(fixture.name)")
         }

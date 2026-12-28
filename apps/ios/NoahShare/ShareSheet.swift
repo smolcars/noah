@@ -3,9 +3,6 @@ import SwiftUI
 struct ShareSheet: View {
     let model: ShareReview
     let close: () -> Void
-    // A UIKit share host has no SwiftUI scene. Drive the same animation pause
-    // rules as Send from the extension host's activation notifications.
-    @State private var phase = ScenePhase.active
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var closing = false
     @GestureState private var drag: CGFloat = 0
@@ -21,7 +18,7 @@ struct ShareSheet: View {
                 VStack(spacing: 0) {
                     header
                     ScrollView {
-                        content
+                        ShareSteps(model: model, dismiss: dismiss)
                             .padding(.horizontal, 24).padding(.bottom, 16)
                             .frame(maxWidth: .infinity, minHeight: min(height, viewport))
                             .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { height = max(height, $0) }
@@ -41,9 +38,7 @@ struct ShareSheet: View {
         }
         .foregroundStyle(NoahTokens.Colors.foreground)
         .accessibilityAction(.escape, dismiss)
-        .environment(\.scenePhase, phase)
-        .onReceive(NotificationCenter.default.publisher(for: .NSExtensionHostWillResignActive)) { _ in phase = .inactive }
-        .onReceive(NotificationCenter.default.publisher(for: .NSExtensionHostDidBecomeActive)) { _ in phase = .active }
+        .modifier(ExtensionScenePhase())
         .environment(\.locale, Locale(identifier: model.language))
     }
 
@@ -88,8 +83,16 @@ struct ShareSheet: View {
             closing = true
         } completion: { close() }
     }
+}
 
-    @ViewBuilder private var content: some View {
+/// Each step of a payment, without the sheet around it. Messages supplies its own.
+struct ShareSteps: View {
+    let model: ShareReview
+    let dismiss: () -> Void
+    /// Messages keeps the chat in view above a sheet of about 280 points.
+    var compact = false
+
+    var body: some View {
         if model.continueInApp {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Continue in Noah").noahText(SendText.navTitle).padding(.top, 4).accessibilityAddTraits(.isHeader)
@@ -110,10 +113,10 @@ struct ShareSheet: View {
             }
         } else if let review = model.review {
             if model.sending || model.success != nil {
-                SendOutcomeView(review: review, success: model.success, done: dismiss, clock: model.clock,
+                SendOutcomeView(review: review, success: model.success, stageHeight: compact ? 124 : 190, done: dismiss, clock: model.clock,
                                 unit: review.permit.unit, onLeave: dismiss)
             } else {
-                ShareSummary(review: review, confirm: model.confirm)
+                ShareSummary(review: review, compact: compact, confirm: model.confirm)
             }
         } else if let draft = model.draft, draft.needsInput, !model.preparing {
             ShareAmount(model: model, draft: draft)
@@ -127,8 +130,21 @@ struct ShareSheet: View {
     }
 }
 
+/// An extension's UIKit host has no SwiftUI scene. Drive the same animation pause
+/// rules as Send from the extension host's activation notifications.
+struct ExtensionScenePhase: ViewModifier {
+    @State private var phase = ScenePhase.active
+
+    func body(content: Content) -> some View {
+        content.environment(\.scenePhase, phase)
+            .onReceive(NotificationCenter.default.publisher(for: .NSExtensionHostWillResignActive)) { _ in phase = .inactive }
+            .onReceive(NotificationCenter.default.publisher(for: .NSExtensionHostDidBecomeActive)) { _ in phase = .active }
+    }
+}
+
 private struct ShareSummary: View {
     let review: SharePayment
+    let compact: Bool
     let confirm: () -> Void
     @Environment(\.locale) private var locale
 
@@ -151,26 +167,37 @@ private struct ShareSummary: View {
         fiat = nil
     }
 
+    /// The fiat amount, method and fee on one line, where there's no room for their rows.
+    private var compactDetails: String {
+        let fee = L10n.text(quote.approximate ? "Estimated fee" : "Fee", locale: locale.identifier)
+        let method = L10n.text(SendOutcomeView.railName(SendMotion.Rail(review.payment)), locale: locale.identifier)
+        return [fiat, method, "\(fee) \(format(quote.fee))"].compactMap(\.self).joined(separator: " · ")
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            ShareRecipient(request: review.recipient, detail: SendReview.invoiceDescription(review.payment))
+            // Messages' sheet has its close button beside the recipient.
+            ShareRecipient(request: review.recipient, detail: SendReview.invoiceDescription(review.payment)).padding(.trailing, compact ? 36 : 0)
             Text(verbatim: format(quote.amount)).noahText(SendText.summary)
-                .lineLimit(1).minimumScaleFactor(0.5).padding(.top, 20)
+                .lineLimit(1).minimumScaleFactor(0.5).padding(.top, compact ? 8 : 20)
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier("send-review-title")
             // Reserve the fiat line even when Noah has no price yet.
-            Text(verbatim: fiat ?? " ").noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted)
-                .accessibilityHidden(fiat == nil)
+            Text(verbatim: compact ? compactDetails : fiat ?? " ").noahText(NoahTokens.Typography.sub).foregroundStyle(NoahTokens.Colors.muted)
+                .multilineTextAlignment(.center)
+                .accessibilityHidden(!compact && fiat == nil)
                 .task { await showFiatUntilExpiry() }
-                .padding(.top, 6).padding(.bottom, 12)
-            let rail = SendMotion.Rail(review.payment)
-            SendDetailRow("Via", text: SendOutcomeView.railName(rail), glyph: SendOutcomeView.railGlyph(rail), wraps: true)
+                .padding(.top, compact ? 2 : 6).padding(.bottom, compact ? 4 : 12)
+            if !compact {
+                let rail = SendMotion.Rail(review.payment)
+                SendDetailRow("Via", text: SendOutcomeView.railName(rail), glyph: SendOutcomeView.railGlyph(rail), wraps: true)
+            }
             if !review.payment.comment.isEmpty { SendDetailRow("Note", text: review.payment.comment, verbatim: true, wraps: true) }
-            SendDetailRow(quote.approximate ? "Estimated fee" : "Fee", number: format(quote.fee), wraps: true)
+            if !compact { SendDetailRow(quote.approximate ? "Estimated fee" : "Fee", number: format(quote.fee), wraps: true) }
             SendDetailRow(quote.approximate ? "Estimated total" : "Total", number: format(quote.total), last: true, wraps: true)
             if let note = SendReview.fine(invoiceNote: nil, quote: quote, locale: locale.identifier) {
                 Text(verbatim: note).noahText(NoahTokens.Typography.caption).foregroundStyle(NoahTokens.Colors.muted).padding(.top, 8)
             }
-            Spacer(minLength: 20)
+            Spacer(minLength: compact ? 8 : 20)
             SendHoldButton(amount: format(quote.amount), onConfirm: confirm)
         }
     }

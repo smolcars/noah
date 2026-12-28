@@ -103,7 +103,7 @@ class PaymentLinksTest {
     @Test fun matchesSharedPaymentLinkFixturesAndParsesUnwrappedRequests() {
         val ready = send()
         val cases = SharedFixtures.load("payment-links")
-        assertEquals(38, cases.size)
+        assertEquals(43, cases.size)
         for (case in cases) {
             val url = case.input.jsonObject.getValue("url").jsonPrimitive.content
             val expected = case.expected.jsonObject["destination"]?.jsonPrimitive?.contentOrNull

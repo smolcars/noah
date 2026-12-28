@@ -79,6 +79,88 @@ packages:
     url: https://github.com/apple/swift-openapi-urlsession
     exactVersion: 1.3.2
 
+targetTemplates:
+  # Opens the shared wallet to review and send one payment, from the share sheet or iMessage.
+  PaymentExtension:
+    platform: iOS
+    sources:
+      - path: NoahShare
+        excludes: [NoahShare.entitlements, Info.plist]
+      - path: Noah/Features/Onboarding/OnboardingHaptics.swift
+      - path: Noah/Features/Onboarding/OnboardingLayout.swift
+      - path: Noah/Features/Home/HomeText.swift
+      - path: Noah/Features/History/RepeatPayment.swift
+      - path: Noah/DesignSystem/GlassCompat.swift
+      - path: Noah/DesignSystem/NoahColor.swift
+      - path: Noah/DesignSystem/IdentifierText.swift
+      - path: Noah/Formatting/FiatCurrency.swift
+      - path: Noah/Formatting/BitcoinAmount.swift
+      - path: Noah/Resources/Fonts/SpaceGrotesk-SemiBold.ttf
+        buildPhase: resources
+      - path: Noah/Features/Share
+      - path: Noah/Widget/WidgetSnapshot.swift
+      - path: Noah/Widget/WidgetWave.swift
+      - path: Noah/App/AppVariant.swift
+      - path: Noah/App/String+JSON.swift
+      - path: Noah/App/URL+Literal.swift
+      - path: Noah/Services/Server/ServerEndpoint.swift
+      - path: Noah/Services/Storage/KeychainPassword.swift
+      - path: Noah/Services/Storage/WalletDataLocation.swift
+      - path: Noah/Services/Launch/StoredSeed.swift
+      - path: Noah/Services/Background/RecurringSubmissionBudget.swift
+      - path: Noah/Services/Wallet
+        includes:
+          - WalletSession.swift
+          - WalletSession+Send.swift
+          - WalletSession+PreparedSend.swift
+          - WalletSession+ReceiveAddresses.swift
+          - WalletMutationGate.swift
+          - WalletConfiguration.swift
+          - WalletSync.swift
+          - WalletDatabase.swift
+          - ChainTransactionStatus.swift
+          - EsploraEndpoint.swift
+          - ReviewClock.swift
+      - path: Noah/Services/Logging/AppLog.swift
+      # AppLog hides recovery words and stops the process without this list.
+      - path: Noah/Resources/bip39-english.txt
+        buildPhase: resources
+      - path: Noah/Services/Logging/EndpointLogPrivacy.swift
+      - path: Noah/Features/Receive/ReceiveRequest.swift
+      - path: Noah/Features/Send
+        includes:
+          - PaymentEncoding.swift
+          - SendFlow.swift
+          - SendHoldButton.swift
+          - SendKeypad.swift
+          - SendConfirmation.swift
+          - SendOutcomeView.swift
+          - SendMotion.swift
+          - SendStageView.swift
+          - MotionCanvas.swift
+          - SendPayment.swift
+          - SendPreparedTransaction.swift
+          - SendDestination.swift
+          - SendRecipientService.swift
+          - SendOverrideAudit.swift
+          - SendReconciliation.swift
+          - SendLightningCheckpoint.swift
+          - LnurlPayReport.swift
+          - LnurlPayImage.swift
+      - path: Noah/Localization/L10n.swift
+      - path: Noah/Services/Storage/LegacyLocale.swift
+      - path: Noah/DesignSystem/NoahTokens.swift
+      - path: Noah/Resources/Localizable.xcstrings
+        buildPhase: resources
+    dependencies:
+      - package: BarkBoltFFI
+        product: BarkBoltFFI
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: NoahShare/NoahShare.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NOAH_SHARE"
+
 targets:
   Noah:
     type: application
@@ -183,6 +265,7 @@ targets:
       - target: NoahWidget
       - target: NoahNotificationService
       - target: NoahShare
+      - target: NoahMessages
       - package: Sentry
         product: Sentry
       - package: MapLibre
@@ -259,80 +342,11 @@ targets:
 
   NoahShare:
     type: app-extension
-    platform: iOS
-    sources:
-      - path: NoahShare
-        excludes: [NoahShare.entitlements]
-      - path: Noah/Features/Onboarding/OnboardingHaptics.swift
-      - path: Noah/Features/Onboarding/OnboardingLayout.swift
-      - path: Noah/Features/Home/HomeText.swift
-      - path: Noah/Features/History/RepeatPayment.swift
-      - path: Noah/DesignSystem/GlassCompat.swift
-      - path: Noah/DesignSystem/NoahColor.swift
-      - path: Noah/DesignSystem/IdentifierText.swift
-      - path: Noah/Formatting/FiatCurrency.swift
-      - path: Noah/Formatting/BitcoinAmount.swift
-      - path: Noah/Resources/Fonts/SpaceGrotesk-SemiBold.ttf
-        buildPhase: resources
-      - path: Noah/Features/Share
-      - path: Noah/Widget/WidgetSnapshot.swift
-      - path: Noah/Widget/WidgetWave.swift
-      - path: Noah/App/AppVariant.swift
-      - path: Noah/App/String+JSON.swift
-      - path: Noah/App/URL+Literal.swift
-      - path: Noah/Services/Server/ServerEndpoint.swift
-      - path: Noah/Services/Storage/KeychainPassword.swift
-      - path: Noah/Services/Storage/WalletDataLocation.swift
-      - path: Noah/Services/Launch/StoredSeed.swift
-      - path: Noah/Services/Background/RecurringSubmissionBudget.swift
-      - path: Noah/Services/Wallet
-        includes:
-          - WalletSession.swift
-          - WalletSession+Send.swift
-          - WalletSession+PreparedSend.swift
-          - WalletMutationGate.swift
-          - WalletConfiguration.swift
-          - WalletSync.swift
-          - WalletDatabase.swift
-          - ChainTransactionStatus.swift
-          - EsploraEndpoint.swift
-          - ReviewClock.swift
-      - path: Noah/Services/Logging/AppLog.swift
-      - path: Noah/Services/Logging/EndpointLogPrivacy.swift
-      - path: Noah/Features/Send
-        includes:
-          - PaymentEncoding.swift
-          - SendFlow.swift
-          - SendHoldButton.swift
-          - SendKeypad.swift
-          - SendConfirmation.swift
-          - SendOutcomeView.swift
-          - SendMotion.swift
-          - SendStageView.swift
-          - MotionCanvas.swift
-          - SendPayment.swift
-          - SendPreparedTransaction.swift
-          - SendDestination.swift
-          - SendRecipientService.swift
-          - SendOverrideAudit.swift
-          - SendReconciliation.swift
-          - SendLightningCheckpoint.swift
-          - LnurlPayReport.swift
-      - path: Noah/Localization/L10n.swift
-      - path: Noah/Services/Storage/LegacyLocale.swift
-      - path: Noah/DesignSystem/NoahTokens.swift
-      - path: Noah/Resources/Localizable.xcstrings
-        buildPhase: resources
-    dependencies:
-      - package: BarkBoltFFI
-        product: BarkBoltFFI
+    templates: [PaymentExtension]
     settings:
       base:
         PRODUCT_NAME: NoahShare
         PRODUCT_BUNDLE_IDENTIFIER: $(NOAH_BUNDLE_ID).Share
-        CODE_SIGN_ENTITLEMENTS: NoahShare/NoahShare.entitlements
-        APPLICATION_EXTENSION_API_ONLY: YES
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NOAH_SHARE"
     info:
       path: NoahShare/Info.plist
       properties:
@@ -357,6 +371,34 @@ targets:
               NSExtensionActivationSupportsImageWithMaxCount: 1
               NSExtensionActivationSupportsText: true
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
+
+  NoahMessages:
+    type: app-extension.messages
+    templates: [PaymentExtension]
+    sources:
+      - path: NoahMessages
+    settings:
+      base:
+        PRODUCT_NAME: NoahMessages
+        PRODUCT_BUNDLE_IDENTIFIER: $(NOAH_BUNDLE_ID).Messages
+        ASSETCATALOG_COMPILER_APPICON_NAME: iMessage App Icon
+    info:
+      path: NoahMessages/Info.plist
+      properties:
+        CFBundleDisplayName: "$(NOAH_DISPLAY_NAME)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NoahAppGroup: "$(NOAH_APP_GROUP)"
+        NoahAppVariant: "$(NOAH_APP_VARIANT)"
+        NoahRegtestHost: "$(NOAH_REGTEST_HOST)"
+        NoahRegtestArkURL: "$(NOAH_REGTEST_ARK_URL)"
+        NoahRegtestBitcoindURL: "$(NOAH_REGTEST_BITCOIND_URL)"
+        NSAppTransportSecurity: {"NSAllowsLocalNetworking": true}
+        NSFaceIDUsageDescription: "Allow $(NOAH_DISPLAY_NAME) to use Face ID."
+        UIAppFonts: ["SpaceGrotesk-SemiBold.ttf"]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.message-payload-provider
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).MessagesController
 
   NoahTests:
     type: bundle.unit-test

@@ -15,6 +15,7 @@ struct SendOutcomeView: View {
     // receipt. Rendering the result must never open the wallet or write that journal.
     let review: SharePayment
     let success: SharePayment.Success?
+    var stageHeight: CGFloat = 190
     @Environment(\.scenePhase) private var phase
     private var receipt: SendReceipt? { success?.receipt }
     private var state: SendPaymentController.State { receipt.map(SendPaymentController.State.succeeded) ?? .submitting }
@@ -108,7 +109,7 @@ struct SendOutcomeView: View {
             // The timeline can settle offscreen. Resample the same clock when the host returns.
             SendStageView(rail: rail, clock: motion, recipient: label, tip: tip, nextLabel: L10n.text("next", locale: locale.identifier))
                 .id(phase)
-                .frame(height: 190).padding(.top, 4)
+                .frame(height: stageHeight).padding(.top, 4)
             phaseLine
             Spacer(minLength: 0)
             actions.padding(.bottom, 6).frame(minHeight: 58).padding(.top, 20)
@@ -251,8 +252,8 @@ struct SendOutcomeView: View {
                     SendStageView(rail: rail, clock: motion, recipient: label, tip: tip, nextLabel: L10n.text("next", locale: locale.identifier))
                         .frame(width: proxy.size.width, height: proxy.size.height)
                 }
-                .frame(height: stageHeight)
-                .animation(NoahTokens.Motion.travel(reduceMotion, NoahTokens.Motion.soft), value: stageHeight)
+                .frame(height: columnStageHeight)
+                .animation(NoahTokens.Motion.travel(reduceMotion, NoahTokens.Motion.soft), value: columnStageHeight)
                 .padding(.top, isWide ? 40 : 8)
                 phaseLine.padding(.top, 4)
                 stillWorking
@@ -291,7 +292,7 @@ struct SendOutcomeView: View {
 
     private var isShort: Bool { !isWide && window.size.height > 0 && window.size.height < 760 }
 
-    private var stageHeight: CGFloat {
+    private var columnStageHeight: CGFloat {
         if isWide { return 330 }
         let height = window.size.height > 0 ? window.size.height : 852
         // The result's To block and rows get the room once they show (and short windows, the Duo closed, always);

@@ -2509,6 +2509,42 @@
         }
       }
     },
+    "Any amount": {
+      "comment": "GT gt_2f897a0163c33ea4; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any amount"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cualquier cantidad"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "金額は自由"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "금액 자유"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valfritt belopp"
+          }
+        }
+      }
+    },
     "Anyone with this phone could see your phrase. Set a screen lock in Settings to protect it.": {
       "comment": "GT gt_75ff3fb1ac6ce5d1; arguments: none",
       "extractionState": "manual",
@@ -25681,6 +25717,42 @@
         }
       }
     },
+    "Marked as paid": {
+      "comment": "GT gt_019e3fa14f79c02f; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marked as paid"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcado como pagado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支払い済みとしてマーク済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "결제됨으로 표시됨"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markerad som betald"
+          }
+        }
+      }
+    },
     "Max": {
       "comment": "GT gt_a1a5936d3b0f8a69; arguments: none",
       "extractionState": "manual",
@@ -33457,6 +33529,78 @@
         }
       }
     },
+    "Open Noah to check that the payment arrived.": {
+      "comment": "GT gt_8edf40987d7017e7; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Noah to check that the payment arrived."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Noah para comprobar que el pago ha llegado."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noahを開いて、支払いが届いたか確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noah를 열어 결제가 도착했는지 확인하세요."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öppna Noah och kontrollera att betalningen har kommit fram."
+          }
+        }
+      }
+    },
+    "Open Noah to see when it's paid.": {
+      "comment": "GT gt_bd36fb3911afcb9f; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Noah to see when it's paid."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abre Noah para ver cuándo se paga."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支払われたかどうかはNoahで確認できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "결제되었는지 Noah에서 확인하세요."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öppna Noah för att se när den är betald."
+          }
+        }
+      }
+    },
     "Open Noah to send {amount} to {recipient}.": {
       "comment": "GT gt_e2abf2ae09785e85; arguments: amount, recipient",
       "extractionState": "manual",
@@ -40129,6 +40273,78 @@
         }
       }
     },
+    "Request": {
+      "comment": "GT gt_59f03d642b41e22f; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solicitar"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リクエスト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Begär"
+          }
+        }
+      }
+    },
+    "Request any amount": {
+      "comment": "GT gt_a33adde5c78f71a8; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request any amount"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solicitar cualquier cantidad"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "金額を指定せずにリクエスト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "금액 없이 요청"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Begär valfritt belopp"
+          }
+        }
+      }
+    },
     "Requesting camera access…": {
       "comment": "GT gt_fae09a4a2a5c48bb; arguments: none",
       "extractionState": "manual",
@@ -42969,6 +43185,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Skicka ungefär %1$@ hit. Uttag använder det när det har bekräftats."
+          }
+        }
+      }
+    },
+    "Send as link": {
+      "comment": "GT gt_746f76b8aa4b5dfe; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send as link"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar como enlace"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リンクとして送信"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "링크로 보내기"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skicka som länk"
           }
         }
       }
@@ -56269,6 +56521,42 @@
         }
       }
     },
+    "You can see this payment in Noah.": {
+      "comment": "GT gt_2c77c1db6ce6d494; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can see this payment in Noah."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes ver este pago en Noah."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この支払いはNoahで確認できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 결제는 Noah에서 확인할 수 있습니다."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kan se betalningen i Noah."
+          }
+        }
+      }
+    },
     "You can still browse the full map. Enable location in Settings to see nearby places.": {
       "comment": "GT gt_c863d86963f48c57; arguments: none",
       "extractionState": "manual",
@@ -58089,6 +58377,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ditt namn delas med den här mottagaren."
+          }
+        }
+      }
+    },
+    "Your payment request": {
+      "comment": "GT gt_5b640efd710263b7; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your payment request"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu solicitud de pago"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたの支払いリクエスト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "내 결제 요청"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Din betalningsbegäran"
           }
         }
       }

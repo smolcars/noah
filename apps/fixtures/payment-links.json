@@ -1,5 +1,5 @@
 {
-  "description": "OS deep-link extraction for bitcoin:, lightning:, lnurlp: and noahwallet: links. Shared by iOS PaymentLinkRoute.destination(for:) and Android PaymentLinks.destination(raw).",
+  "description": "OS deep-link extraction for bitcoin:, lightning:, lnurlp: and noahwallet: links and payment page links. Shared by iOS PaymentLinkRoute.destination(for:) and Android PaymentLinks.destination(raw).",
   "cases": [
     {
       "name": "bitcoin URI passes through verbatim",
@@ -338,6 +338,51 @@
       "name": "https scheme is ignored",
       "input": {
         "url": "https://example.com/pay"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "payment page link unwraps the bitcoin URI after its #",
+      "input": {
+        "url": "https://noahwallet.io/pay#bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd&label=alice%40noahwallet.io"
+      },
+      "expected": {
+        "destination": "bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd&label=alice%40noahwallet.io"
+      }
+    },
+    {
+      "name": "local payment page link unwraps too",
+      "input": {
+        "url": "http://localhost:3000/pay#bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd&label=alice%40noahwallet.io"
+      },
+      "expected": {
+        "destination": "bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd&label=alice%40noahwallet.io"
+      }
+    },
+    {
+      "name": "payment page link marked as paid is ignored",
+      "input": {
+        "url": "https://noahwallet.io/pay#paid:bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd&label=alice%40noahwallet.io"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "payment page link without a request is ignored",
+      "input": {
+        "url": "https://noahwallet.io/pay"
+      },
+      "expected": {
+        "destination": null
+      }
+    },
+    {
+      "name": "another page's # is ignored",
+      "input": {
+        "url": "https://example.com/news#bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.0001&ark=tark1pwh9vsmezqqpjy9akejayl2vvcse6he97rn40g84xrlvrlnhayuuyefrp9nse2yspqqkm2rpd&label=alice%40noahwallet.io"
       },
       "expected": {
         "destination": null

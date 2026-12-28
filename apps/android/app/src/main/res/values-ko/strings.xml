@@ -72,6 +72,7 @@
   <string name="gt_a4ae750b610e875e">"앵커"</string>
   <string name="gt_15ea390b9d935697">"다른 Lightning 결제가 아직 진행 중입니다. 완료된 후 다시 시도하세요."</string>
   <string name="gt_c4e9b3d10877c72c">"다른 지갑"</string>
+  <string name="gt_2f897a0163c33ea4">"금액 자유"</string>
   <string name="gt_75ff3fb1ac6ce5d1">"이 휴대폰을 가진 사람은 누구나 문구를 볼 수 있어요. 보호하려면 설정에서 화면 잠금을 설정하세요."</string>
   <string name="gt_b7cd1d2238e7a9f5">"Anyone with your Lightning address can see this picture."</string>
   <string name="gt_0d04bfeb7d64b71c">"앱"</string>
@@ -729,6 +730,7 @@
   <string name="gt_17ccfa5b681e3e7b">"유지 관리"</string>
   <string name="gt_2f59b03b1a5e43b2">"유지 관리 갱신"</string>
   <string name="gt_6c2f89a9a33e0770">"유지 관리 완료"</string>
+  <string name="gt_019e3fa14f79c02f">"결제됨으로 표시됨"</string>
   <string name="gt_a1a5936d3b0f8a69">"최대"</string>
   <string name="gt_f62bb082d169c40c">"사용 가능한 최대 금액"</string>
   <string name="gt_ae878140e63d1e46">"최대 %1$s"</string>
@@ -949,6 +951,8 @@
   <string name="gt_fb1380365fbac65c">"Open Lightning links in Noah"</string>
   <string name="gt_57ab1984b9e8105a">"Noah를 열고 필요한 경우 지갑을 다시 활성화하세요. 10분 이내에 인보이스가 만료되기 전에 확인하세요. 아직 결제되지 않았습니다."</string>
   <string name="gt_70fddf8df1a561da">"Noah를 열어 확인하세요"</string>
+  <string name="gt_8edf40987d7017e7">"Noah를 열어 결제가 도착했는지 확인하세요."</string>
+  <string name="gt_bd36fb3911afcb9f">"결제되었는지 Noah에서 확인하세요."</string>
   <string name="gt_e2abf2ae09785e85">"Noah를 열어 %2$s에게 %1$s 보내세요."</string>
   <string name="gt_f9d77f6cb2f252e8">"프로필 열기"</string>
   <string name="gt_3f940108cb1ecd9c">"설정 열기"</string>
@@ -1137,6 +1141,8 @@
   <string name="gt_dc11f56227629a10">"중복 방지가 해제되었습니다. 기존 시도 기록은 그대로 저장되어 있습니다. 다시 제출하기 전에 현재 지갑 상태를 확인하세요."</string>
   <string name="gt_92ee0233f01396ac">"반복"</string>
   <string name="gt_8b535099834c9d05">"오류를 신고하거나 아이디어를 공유하세요."</string>
+  <string name="gt_59f03d642b41e22f">"요청"</string>
+  <string name="gt_a33adde5c78f71a8">"금액 없이 요청"</string>
   <string name="gt_fae09a4a2a5c48bb">"카메라 접근 권한 요청 중…"</string>
   <string name="gt_4850b174b713d88c">"필요"</string>
   <string name="gt_1f94843777aed851">"다시 보내기"</string>
@@ -1216,6 +1222,7 @@
   <string name="gt_3b18955703b2ebc3">"선택한 화면 캡처"</string>
   <string name="gt_f6f4688ff23d50c6">"보내기"</string>
   <string name="gt_b3080e138c3a73a8">"여기로 약 %1$s을 보내세요. 확정되면 출금에 사용돼요."</string>
+  <string name="gt_746f76b8aa4b5dfe">"링크로 보내기"</string>
   <string name="gt_66a5b4090d14cb41">"코드 보내기"</string>
   <string name="gt_dad3741faaf71ced">"%1$s 보내기"</string>
   <string name="gt_e595f17fac1d8384">"전송 중"</string>
@@ -1588,6 +1595,7 @@
   <string name="gt_85a39ab345d672ff">"예"</string>
   <string name="gt_566181254b293aa6">"어제"</string>
   <string name="gt_fa4312adf80ecd78">"마지막 거래가 전송되기 전까지 취소할 수 있습니다."</string>
+  <string name="gt_2c77c1db6ce6d494">"이 결제는 Noah에서 확인할 수 있습니다."</string>
   <string name="gt_c863d86963f48c57">"전체 지도는 계속 볼 수 있습니다. 주변 장소를 보려면 설정에서 위치 기능을 켜세요."</string>
   <string name="gt_b5f752b74adc1621">"전체 지도는 계속 볼 수 있습니다. 주변 장소를 보려면 Android 설정에서 위치 접근을 허용하세요."</string>
   <string name="gt_aaff5794a03433b0">"이중 결제가 발생할 수 있습니다"</string>
@@ -1648,6 +1656,7 @@
   <string name="gt_2c6b2e253c01fb2e">"내 이름"</string>
   <string name="gt_d963d9432bad9d0d">"회원님의 이름과 라이트닝 주소가 받는 사람에게 공유됩니다."</string>
   <string name="gt_0f869adfb2385187">"회원님의 이름이 받는 사람에게 공유됩니다."</string>
+  <string name="gt_5b640efd710263b7">"내 결제 요청"</string>
   <string name="gt_d9a846242ed7a22f">"복구 문구는 이 기기에 여전히 안전하게 저장되어 있습니다. 이 문구를 사용해 백업에서 지갑을 복원하세요."</string>
   <string name="gt_09233d973ee617bd">"지갑이 준비되었습니다."</string>
   <string name="gt_03a1be6d25f62f17">"지갑이 일시 중지되었습니다. Noah를 열어 다시 시작하세요."</string>

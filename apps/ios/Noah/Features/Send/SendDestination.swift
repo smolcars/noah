@@ -16,8 +16,16 @@ struct SendDestination: Equatable, Sendable {
         switch scheme {
         case "bitcoin", "lightning", "lnurlp": return raw
         case "noahwallet": return unwrap(raw)
+        case "https", "http": return web(raw)
         default: return nil
         }
+    }
+
+    /// A payment request sent as a web link, `https://<server>/pay#bitcoin:…`, for people without Noah.
+    private static func web(_ raw: String) -> String? {
+        guard let hash = raw.firstIndex(of: "#"), raw[..<hash].hasSuffix("/pay") else { return nil }
+        let request = String(raw[raw.index(after: hash)...])
+        return urlScheme(of: request) == "bitcoin" ? request : nil
     }
 
     private static func unwrap(_ raw: String) -> String? {

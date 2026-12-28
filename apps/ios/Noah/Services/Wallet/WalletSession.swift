@@ -255,7 +255,8 @@ actor WalletSession {
                 try await Task { try await self.closeSettled() }.value
                 #if !NOAH_SHARE
                 if borrowed, let released, case .closed = state {
-                    try? handoff?.publish(.init(id: UUID(), authenticate: released.authenticate, language: released.language, unit: released.unit))
+                    try? handoff?.publish(.init(id: UUID(), authenticate: released.authenticate, language: released.language, unit: released.unit,
+                                                profile: released.profile))
                 }
                 #endif
             }
@@ -748,21 +749,6 @@ extension WalletSession {
     }
 
     // MARK: Receive
-
-    func receiveInvoice(for request: ReceiveRequest, amountSat: Int64, description: String) async throws -> ReceiveRequest {
-        let description = description.trimmingCharacters(in: .whitespacesAndNewlines)
-        try ReceiveRequest.validate(amountSat: amountSat, description: description)
-        let invoice = try await withOpenWallet { handles in
-            try await handles.wallet.bolt11Invoice(
-                amountSats: UInt64(amountSat), description: description.isEmpty ? nil : description)
-        }
-        var updated = request
-        updated.amountSat = amountSat
-        updated.description = description
-        updated.lightningInvoice = invoice.invoice
-        updated.paymentHash = invoice.paymentHash
-        return updated
-    }
 
     /// Finishes with the payment of `request`, like RN's per-address and
     /// per-hash subscriptions (the FFI has one general stream; it is

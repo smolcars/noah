@@ -12,6 +12,23 @@ extension WalletSession {
         }
     }
 
+    func receiveInvoice(for request: ReceiveRequest, amountSat: Int64, description: String) async throws -> ReceiveRequest {
+        let description = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        try ReceiveRequest.validate(amountSat: amountSat, description: description)
+        let invoice = try await withOpenWallet { handles in
+            try await handles.wallet.bolt11Invoice(
+                amountSats: UInt64(amountSat), description: description.isEmpty ? nil : description)
+        }
+        var updated = request
+        updated.amountSat = amountSat
+        updated.description = description
+        updated.lightningInvoice = invoice.invoice
+        updated.paymentHash = invoice.paymentHash
+        return updated
+    }
+
+    // swiftformat:options --ifdef no-indent
+    #if !NOAH_SHARE
     /// The foreground pass's on-chain sync. A restored database misses payments to addresses revealed after its backup, and
     /// handing out each address until it's paid never reveals them, so a restore's first one is bark's full scan.
     nonisolated func syncOnchain(_ handles: Handles) async throws {
@@ -21,4 +38,5 @@ extension WalletSession {
         _ = try await handles.onchain.sync()
         try FileManager.default.removeItem(at: scan)
     }
+    #endif
 }

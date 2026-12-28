@@ -177,10 +177,11 @@ import Observation
     }
     func load() async {
         do {
-            let summary = try await session.summary()
-            arkBalance = summary?.balance.ark.spendable ?? 0
-            onchainBalance = summary?.balance.onchain.confirmed ?? 0
-            onchainTotal = summary?.balance.onchain.total ?? 0
+            // A link can open Send while the wallet reopens. Keep the last balance until then.
+            let balance = try await session.summary()?.balance
+            arkBalance = balance?.ark.spendable ?? arkBalance
+            onchainBalance = balance?.onchain.confirmed ?? onchainBalance
+            onchainTotal = balance?.onchain.total ?? onchainTotal
         } catch { self.error = "Unable to read available balances." }
         pendingLightningHashes = (try? await session.pendingSendLightningHashes()) ?? []
         if untilAutomaticCheck() == .zero { await automaticStatusCheck() }
