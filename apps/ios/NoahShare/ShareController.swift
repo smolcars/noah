@@ -132,7 +132,9 @@ extension WalletHandoff.Permit {
             try Task.checkCancellation()
             let location = WalletDataLocation(variant: .current)
             if !FileManager.default.fileExists(atPath: location.directory.path) {
-                try PendingSharedInvoice(root: root).save(invoice)
+                // Noah doesn't check that a bubble's address is unpaid. It does check an invoice.
+                let request = if case .bubble(let uri) = input { try SharedPaymentRequest(uri) } else { invoice }
+                try PendingSharedInvoice(root: root).save(request)
                 continueInApp = true
                 return
             }
