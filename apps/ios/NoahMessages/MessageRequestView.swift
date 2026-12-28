@@ -48,7 +48,11 @@ private struct InvoiceRefused: Error {}
             try await permit.unlock(authentication)
             created = try await SharePayment.withWallet(permit, sending: false) { session in
                 let request = try await session.receiveRequest(newAddress: true)
-                guard let sats else { return request }
+                guard let sats else {
+                    // Receive shows the newest address while it's unpaid. Leave it another one, as an invoice does.
+                    _ = try await session.receiveRequest(newAddress: true)
+                    return request
+                }
                 do { return try await session.receiveInvoice(for: request, amountSat: sats, description: "") }
                 catch { throw InvoiceRefused() }
             }

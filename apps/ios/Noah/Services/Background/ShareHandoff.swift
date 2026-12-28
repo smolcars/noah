@@ -71,7 +71,8 @@ import UIKit
                 guard UIApplication.shared.applicationState == .background, self.canShare(app, settings) else { return nil }
                 return self.permit(app)
             }
-            if closed == true { needsObservers = true } else { receive?.resume() }
+            // Still closed from last time: Receive waits for the wallet to open again.
+            if closed == true { needsObservers = true } else if !needsObservers { receive?.resume() }
         }
     }
 

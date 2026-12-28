@@ -9,6 +9,7 @@ struct SharedPaymentRequest: Sendable {
     let destination: String
     let method: String
     let amount: UInt64?
+    /// The invoice's, also for a bubble, which is paid over Ark.
     let hash: String?
     let expires: Date
     /// An iMessage bubble's Ark address takes one payment. Nothing else stops a second one.
@@ -49,7 +50,7 @@ struct SharedPaymentRequest: Sendable {
         } else {
             amount = nil
         }
-        hash = invoice?.hash
+        hash = invoice?.hash ?? (singleUse ? parsed.bip321?["lightningInvoice"].flatMap(PaymentEncoding.invoice)?.hash : nil)
         expires = invoice?.expires ?? .distantFuture
         guard expires > now else { throw Failure.expired }
     }

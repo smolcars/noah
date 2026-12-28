@@ -123,6 +123,7 @@ struct SharedInvoiceTests {
         // A bubble is always from Noah, so it's paid over Ark, and only once.
         let bubble = try SharedPaymentRequest(uri, bubble: true, network: "mainnet")
         #expect(bubble.destination == ark && bubble.method == "ark" && bubble.amount == 1500 && bubble.singleUse)
+        #expect(bubble.hash == request.hash)
         #expect(throws: SharedPaymentRequest.Failure.paid) { try SharedPaymentRequest.checkUnpaid(["failed", "successful"]) }
         #expect(throws: SharedPaymentRequest.Failure.pending) { try SharedPaymentRequest.checkUnpaid(["pending"]) }
         try SharedPaymentRequest.checkUnpaid(["failed", "canceled"])
