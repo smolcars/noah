@@ -52,9 +52,22 @@ final class MessagesController: MSMessagesAppViewController {
         if payment?.model.sending != true { dismiss() }
     }
 
-    private func showRequest() {
-        guard payment?.model.sending != true else { return }
+    /// The success screen counts, because closing it sends "Paid".
+    private var paying: Bool { payment.map { $0.model.sending || $0.model.success != nil } ?? false }
+
+    private func retirePayment() {
+        guard let model = payment?.model else { return }
+        model.invalidate()
         payment = nil
+        walletWork = Task { [walletWork] in
+            await walletWork?.value
+            await model.prepared()
+        }
+    }
+
+    private func showRequest() {
+        guard !paying else { return }
+        retirePayment()
         let model = MessageRequestModel()
         requesting = model
         present(.expanded)
@@ -85,12 +98,8 @@ final class MessagesController: MSMessagesAppViewController {
     }
 
     private func open(_ message: MSMessage, in conversation: MSConversation) {
-        guard payment?.model.sending != true else { return }
-        // Coming back to a payment that finished meanwhile. Its success screen still has to send "Paid".
-        if let payment, payment.model.success != nil, message.url == payment.request.url { return }
-        payment?.model.invalidate()
-        let previous = payment?.model
-        payment = nil
+        guard !paying else { return }
+        retirePayment()
         requesting = nil
         guard let url = message.url, let request = MessageRequest(url: url) else {
             showRequest()
@@ -101,11 +110,11 @@ final class MessagesController: MSMessagesAppViewController {
         case (true, true): show { _ in MessageNotice(title: "Paid", message: "You can see this payment in Noah.", close: close) }
         case (true, false): show { _ in MessageNotice(title: "Marked as paid", message: "Open Noah to check that the payment arrived.", close: close) }
         case (false, true): show { _ in MessageNotice(title: "Your payment request", message: "Open Noah to see when it's paid.", close: close) }
-        case (false, false): pay(request, session: message.session, in: conversation, after: previous)
+        case (false, false): pay(request, session: message.session, in: conversation)
         }
     }
 
-    private func pay(_ request: MessageRequest, session: MSSession?, in conversation: MSConversation, after previous: ShareReview?) {
+    private func pay(_ request: MessageRequest, session: MSSession?, in conversation: MSConversation) {
         let model = ShareReview()
         payment = Payment(model: model, request: request, session: session, conversation: conversation)
         let close = { [weak self] in
@@ -121,7 +130,6 @@ final class MessagesController: MSMessagesAppViewController {
         present(request.hasAmount ? .compact : .expanded)
         walletWork = Task { [walletWork] in
             await walletWork?.value
-            await previous?.prepared()
             await model.preview(.text(request.uri))
         }
     }

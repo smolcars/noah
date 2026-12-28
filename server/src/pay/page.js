@@ -43,13 +43,14 @@
     const hash = location.hash.slice(1);
     const paid = hash.startsWith("paid:");
     const uri = paid ? hash.slice(5) : hash;
-    // Only a bitcoin: link ever becomes a button's target. # and ; would end the Android link's own part.
-    const link = /^bitcoin:(?!.*[#;])([a-z0-9]*)\?([\x21-\x7e]*)$/i.exec(uri);
+    // Only a bitcoin: link ever becomes a button's target. # and ; would end the Android link's own part. Names are
+    // plain, because wallets differ on decoding them.
+    const link = /^bitcoin:(?!.*[#;])([a-z0-9]*)\?((?:[\w-]+=[\x21-\x25\x27-\x7e]*(?:&|$))+)$/i.exec(uri);
     const fields = new URLSearchParams(link ? link[2] : "");
     // Wallets read an unusual amount in different ways. Refuse the link instead of showing the wrong one.
     const amounts = [...fields].filter(([name]) => /^(req-)?amount$/i.test(name)).map(([, value]) => value);
     const sats = amounts.length && /^\d{1,8}(\.\d{1,8})?$/.test(amounts[0]) ? Math.round(Number(amounts[0]) * 1e8) : 0;
-    const match = amounts.length === (sats ? 1 : 0) ? link : null;
+    const match = amounts.length === (sats ? 1 : 0) && sats <= 21e14 ? link : null;
     $("rows").replaceChildren();
     $("request").hidden = !match || paid;
     $("get").hidden = paid;

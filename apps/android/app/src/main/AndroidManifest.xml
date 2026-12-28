@@ -136,8 +136,8 @@
                 <data android:sspPattern=".*" />
             </intent-filter>
             <!-- A payment request sent as a web link, which opens the server's page without Noah. The server vouches for Noah
-                 in /.well-known/assetlinks.json. -->
-            <intent-filter android:autoVerify="true">
+                 in /.well-known/assetlinks.json. Lint would ask that server, and refuses Regtest's localhost. -->
+            <intent-filter android:autoVerify="true" tools:ignore="AppLinkUrlError,AppLinksAutoVerify">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
