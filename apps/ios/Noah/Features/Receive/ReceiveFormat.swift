@@ -32,7 +32,7 @@ enum ReceiveFormat: String, CaseIterable, Identifiable, Sendable {
 
     /// What Share sends: a payment request as a web link, which chats make tappable; any other format as it is.
     func shared(request: ReceiveRequest?, address: String?) -> String? {
-        self == .request ? (try? request?.uri(label: address)).map(ServerEndpoint.paymentLink) : payload(request: request, address: address)
+        self == .request ? request?.shareLink(address: address) : payload(request: request, address: address)
     }
 
     /// The card's caption under the name.

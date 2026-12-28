@@ -59,6 +59,13 @@ class SendTapTest {
         assertEquals(request, links.pending)
     }
 
+    @Test fun aTapShowsTheShortLinksFixedAmount() = runTest {
+        val send = presentation()
+        send.tapped("${com.noahwallet.BuildConfig.REGTEST_SERVER_URL}/pay/maya/600", reduceMotion = false)
+        assertEquals(600L, send.tap?.sats)
+        advanceUntilIdle()
+    }
+
     @Test fun aTapShowsTheRequestThenTheStepItLedTo() = runTest {
         val send = presentation()
         send.tapped(request, reduceMotion = false)

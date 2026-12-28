@@ -5,16 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
-<title>Payment request</title>
+<title>__TITLE__</title>
 <meta name="description" content="Open to pay with Noah or any bitcoin wallet.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Noah">
-<meta property="og:title" content="Payment request">
+<meta property="og:title" content="__TITLE__">
 <meta property="og:description" content="Open to pay with Noah or any bitcoin wallet.">
-<meta property="og:image" content="__ORIGIN__/pay/card.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
+<meta property="og:image" content="__ORIGIN__/__IMAGE__">
+<meta property="og:image:width" content="__WIDTH__">
+<meta property="og:image:height" content="__HEIGHT__">
+<meta name="twitter:card" content="__CARD__">
 <style>
 :root { --bg: #fff; --fg: #000; --muted: #6b6b6b; --soft: #f2f2f2; --line: #0000001f; --orange: #f7931a; --copy: #a85800; }
 @media (prefers-color-scheme: dark) { :root { --bg: #000; --fg: #fff; --muted: #8f8f8f; --soft: #1c1c1e; --line: #ffffff29; --copy: #f7931a; } }
@@ -25,7 +25,13 @@ main { max-width: 440px; margin: 0 auto; padding: max(28px, env(safe-area-inset-
 header { text-align: center; }
 header p { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
 h1 { margin: 6px 0 0; font-size: 44px; line-height: 1.1; letter-spacing: -.03em; font-weight: 650; }
-#qr { display: block; width: 100%; max-width: 300px; margin: 24px auto; padding: 18px; border-radius: 30px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+#code { position: relative; width: 100%; max-width: 300px; margin: 24px auto; padding: 18px; border-radius: 30px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+#qr { display: block; width: 100%; }
+#logo { position: absolute; width: 17%; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 4px solid white; border-radius: 50%; background: white; }
+#status, #chain { text-align: center; color: var(--muted); }
+#entry { display: flex; margin: 24px 0; gap: 8px; }
+#entry input { min-width: 0; flex: 1; background: var(--soft); color: inherit; border: 1px solid var(--line); padding: 12px 16px; font: inherit; border-radius: 27px; }
+#entry .button { width: auto; margin: 0; }
 .button, .row { display: flex; width: 100%; align-items: center; font: inherit; color: inherit; text-decoration: none; cursor: pointer; }
 .button { justify-content: center; min-height: 54px; margin-top: 10px; padding: 0 20px; border: 1px solid var(--line); border-radius: 27px; background: var(--soft); font-weight: 600; }
 .primary { background: var(--fg); color: var(--bg); border-color: transparent; }
@@ -38,20 +44,29 @@ h1 { margin: 6px 0 0; font-size: 44px; line-height: 1.1; letter-spacing: -.03em;
 a:focus-visible, button:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 </style>
 </head>
-<body data-package="__PACKAGE__">
+<body data-package="__PACKAGE__" data-domain="__DOMAIN__">
 <main>
 <header>
 <p id="kind">Noah</p>
 <h1 id="amount">Payment request</h1>
 <p id="name" hidden></p>
 </header>
-<noscript><p>Turn on JavaScript to see this payment request. It stays on your device: Noah's server never receives it.</p></noscript>
+<noscript><p>Turn on JavaScript to see this payment request.</p></noscript>
 <p id="invalid" hidden>This link has no payment request in it. Ask for a new one.</p>
 <section id="request" hidden>
+<div id="entry" hidden>
+<input id="sats" aria-label="Amount in sats" placeholder="Amount in sats" inputmode="numeric" maxlength="7">
+<button class="button" id="generate" type="button">Show QR</button>
+</div>
+<p id="status" role="status" hidden></p>
+<div id="code" hidden>
 <canvas id="qr" role="img" aria-label="Payment request QR code"></canvas>
+<img id="logo" src="data:image/png;base64,__BOAT__" alt="">
+</div>
 <a class="button primary" id="noah">Open in Noah</a>
 <a class="button" id="wallet">Open in another wallet</a>
 <div class="rows" id="rows"></div>
+<p id="chain" hidden>Paying on-chain? Check the Bitcoin address with the recipient. It came from the link.</p>
 </section>
 <div class="get" id="get">
 <p>No bitcoin wallet yet?</p>

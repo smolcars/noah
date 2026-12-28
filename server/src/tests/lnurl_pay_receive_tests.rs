@@ -170,6 +170,12 @@ impl Recipient {
         }
     }
 
+    fn payment_pages(&self) -> Router {
+        crate::pay::router(bitcoin::Network::Regtest, self.state.clone()).layer(axum::Extension(
+            axum::extract::ConnectInfo(std::net::SocketAddr::from(([127, 0, 0, 1], 3000))),
+        ))
+    }
+
     /// The data of the next push the recipient got.
     fn next_push_data(&self) -> Value {
         let (_, push) = self.pushes.lock().unwrap().try_recv().expect("a push");
@@ -1339,4 +1345,85 @@ async fn ready_records_paginate_past_a_page() {
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn web_invoice_labels_the_forwarded_payment_and_never_wakes_a_device() {
+    for available in [true, false] {
+        let barkd = ForwardingBarkd::new(available.then(barkd_invoice));
+        let recipient = Recipient::new(barkd.clone()).await;
+        let path = format!("/pay/test/invoice?amount={AMOUNT_MSAT}");
+        let response = tokio::time::timeout(
+            Duration::from_secs(5),
+            recipient
+                .payment_pages()
+                .oneshot(Request::post(path).body(Body::empty()).unwrap()),
+        )
+        .await
+        .expect("must not wait for a device")
+        .unwrap();
+        let status = response.status();
+        let response: Value =
+            serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(barkd.invoice_calls(), 1);
+        assert!(recipient.pushes.lock().unwrap().try_recv().is_err());
+        if available {
+            assert_eq!(status, StatusCode::OK, "{response}");
+            assert!(response["ark"].is_string());
+            let invoice = response["pr"].as_str().unwrap();
+            barkd.report(forwarded(invoice, ForwardedReceiveStatus::Successful));
+            assert!(recipient.deliver(1).await.unwrap());
+            assert_eq!(
+                recipient.list().await["items"][0]["payer_data"],
+                json!({"name":"Payment link"})
+            );
+        } else {
+            assert!(status.is_server_error());
+            assert!(recipient.records().await.is_empty());
+        }
+    }
+}
+
+#[tokio::test]
+async fn payment_link_previews_show_the_profile_or_boat_without_creating_invoices() {
+    let barkd = ForwardingBarkd::new(Some(barkd_invoice()));
+    let recipient = Recipient::new(barkd.clone()).await;
+    let app = recipient.payment_pages();
+    for path in [
+        "/pay/test/10000",
+        "/pay/test",
+        "/pay/test/avatar.png",
+        "/pay/unknown/avatar.png",
+        "/pay",
+    ] {
+        let response = app
+            .clone()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        let policy = response.headers().get("content-security-policy").cloned();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        if path.ends_with(".png") {
+            assert!(body.starts_with(b"\x89PNG"));
+            assert_eq!(
+                body.as_ref() == include_bytes!("../pay/boat.png"),
+                path.contains("unknown")
+            );
+        } else if path != "/pay" {
+            assert!(
+                policy
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .contains("; connect-src 'self';")
+            );
+            let html = std::str::from_utf8(&body).unwrap();
+            assert!(html.contains("http://localhost:3000/pay/test/avatar.png"));
+            assert!(!html.contains("__"));
+        }
+    }
+    assert_eq!(barkd.invoice_calls(), 0);
+    assert!(recipient.pushes.lock().unwrap().try_recv().is_err());
 }

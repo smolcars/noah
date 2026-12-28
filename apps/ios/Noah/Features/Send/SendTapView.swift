@@ -9,7 +9,8 @@ struct SendTap: Equatable {
 
     mutating func read(_ value: String) {
         readAt = Date()
-        sats = SendDestination.parse(SendDestination.imported(value)).amount.flatMap { UInt64($0.description) }
+        sats = ServerEndpoint.shortPayment(value)?.sats
+            ?? SendDestination.parse(SendDestination.imported(value)).amount.flatMap { UInt64($0.description) }
     }
 }
 

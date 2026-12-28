@@ -646,7 +646,7 @@ private fun ToStep(presentation: SendPresentation, env: SendEnv, actions: SendAc
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun next() { focus.clearFocus(); scope.launch { model.continueStage() } }
     val typed = model.destination.isNotEmpty()
-    val parsed = remember(model.destination) { SendDestination.parse(model.destination, env.network) }
+    val parsed = remember(model.destination) { SendDestination.parse(model.recipientAddress, env.network) }
     // Another network's address can't be paid (acceptRecipient refuses any parse error): say so under the field, and Next waits.
     val otherNetwork = typed && wrongNetwork(parsed.error)
     StepPanes(nav = {
@@ -749,10 +749,11 @@ private fun Results(model: SendModel, env: SendEnv, type: String?, next: () -> U
     val palette = LocalPalette.current
     val haptics = rememberHaptics()
     Section(tr("Results"))
-    val kind = SendWhoRules.kind(type, model.destination, env.ownDomain)
+    val recipient = model.recipientAddress
+    val kind = SendWhoRules.kind(type, recipient, env.ownDomain)
     val suggestions = model.suggestions.filter { it.lowercase(Locale.ROOT) != SendDestination.cleaned(model.destination).lowercase(Locale.ROOT) }
     if (kind != null) {
-        val who = SendWhoRules.of(model.destination, type, env.ownDomain)
+        val who = SendWhoRules.of(recipient, type, env.ownDomain)
         val subtitle = listOfNotNull(tr(kind), if (model.matchingRoute != null) tr("Recipient verified") else null).joinToString(" · ")
         WhoRow(who.copy(name = tr(who.name), image = env.recipientImage), subtitle, divider = suggestions.isNotEmpty(), enabled = !model.busy,
             busy = model.resolvingRecipient || model.busy, modifier = Modifier.testTag("send-result")) { haptics.light(); next() }

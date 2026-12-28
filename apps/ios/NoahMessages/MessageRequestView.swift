@@ -29,15 +29,20 @@ private struct InvoiceRefused: Error {}
         BitcoinAmount.format(sats: sats, unit: unit, locale: Locale(identifier: language))
     }
 
+    func shareLink() async -> String? {
+        guard !creating, let request = await receiveRequest(forLink: true) else { return nil }
+        return request.shareLink(address: profile?.address)
+    }
+
     func create() async -> (request: MessageRequest, amount: String)? {
         guard !creating else { return nil }
         guard let uri = try? await receiveRequest()?.uri(label: profile?.address) else { return nil }
         return (MessageRequest(uri: uri), sats.map(format) ?? L10n.text("Any amount", locale: language))
     }
 
-    private func receiveRequest() async -> ReceiveRequest? {
+    private func receiveRequest(forLink: Bool = false) async -> ReceiveRequest? {
         let sats = sats
-        if let created, created.amountSat == sats { return created }
+        if let created, created.amountSat == sats, forLink || sats == nil || created.lightningInvoice != nil { return created }
         creating = true
         defer { creating = false }
         do {
@@ -46,7 +51,13 @@ private struct InvoiceRefused: Error {}
             // Noah can finish closing after this sheet opens.
             use(permit)
             try await permit.unlock(authentication)
+            let address = profile?.address
             created = try await SharePayment.withWallet(permit, sending: false) { session in
+                if forLink {
+                    var request = try await session.receiveRequest()
+                    request.amountSat = sats
+                    if let link = request.shareLink(address: address), ServerEndpoint.shortPayment(link) != nil { return request }
+                }
                 let request = try await session.receiveRequest(newAddress: true)
                 guard let sats else {
                     // Receive shows the newest address while it's unpaid. Leave it another one, as an invoice does.

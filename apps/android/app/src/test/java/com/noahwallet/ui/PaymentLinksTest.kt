@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import com.noahwallet.fixtures.SharedFixtures
 import com.noahwallet.send.*
 import com.noahwallet.services.launch.LaunchState
+import com.noahwallet.services.server.ServerEndpoint
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -97,6 +98,21 @@ class PaymentLinksTest {
         links.receive(Intent(Intent.ACTION_SEND, Uri.parse("bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22")))
         links.receive(Intent(Intent.ACTION_SEND, Uri.parse("noahwallet:alice@example.com")))
         assertNull(links.pending)
+    }
+
+    @Test fun shortPaymentLinks() {
+        for (case in SharedFixtures.load("short-payment-links")) {
+            val url = case.input.jsonObject.getValue("url").jsonPrimitive.content
+            if (url.startsWith("noahwallet:")) {
+                val local = url.replace("https://signet.noahwallet.io", com.noahwallet.BuildConfig.REGTEST_SERVER_URL)
+                val expected = local.removePrefix("noahwallet:").takeIf { "address" in case.expected.jsonObject }
+                assertEquals(case.name, expected, PaymentLinks.destination(local))
+                continue
+            }
+            val link = ServerEndpoint.shortPayment(url, "signet")
+            assertEquals(case.name, case.expected.jsonObject["address"]?.jsonPrimitive?.contentOrNull, link?.address)
+            assertEquals(case.name, case.expected.jsonObject["sats"]?.jsonPrimitive?.longOrNull, link?.sats)
+        }
     }
 
     /** apps/fixtures/payment-links.json: scheme extraction and `noahwallet:` unwrapping, shared with iOS. */

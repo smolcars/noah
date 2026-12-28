@@ -3,6 +3,7 @@ package com.noahwallet.send
 import androidx.compose.runtime.*
 import com.noahwallet.formatting.FiatCurrency
 import com.noahwallet.history.RepeatPayment
+import com.noahwallet.services.server.ServerEndpoint
 import kotlinx.coroutines.*
 
 @Suppress("LongParameterList") // dependency seams: tests inject recipient, quote, discard and offer fakes
@@ -30,6 +31,8 @@ class SendModel(val controller: SendController, private val network: String,
         }
     var destination by mutableStateOf("")
         private set
+    val recipientAddress get() = ServerEndpoint.shortPayment(destination)?.address ?: destination
+    private var linkAmount: Long? = null
     private var recipientRevision = 0
     /** Stopped on To for a note after Amount's paste or scan: To's Next then keeps the keypad's turn, as the paste would have. */
     private var keypadAfterNote = false
@@ -74,7 +77,7 @@ class SendModel(val controller: SendController, private val network: String,
     /** For Amount's error, the limit an amount outside an LNURL-pay recipient's limits broke: (true, minimum) below it, else (false, maximum). */
     val brokenLimit: Pair<Boolean, Long>? get() {
         val accepted = matchingRoute?.acceptedSats?.takeIf { errorSource == amountLimit } ?: return null
-        return if (sats < accepted.first) true to accepted.first else false to accepted.last
+        return if ((linkAmount ?: sats) < accepted.first) true to accepted.first else false to accepted.last
     }
     /** What To's notice says Noah will share with this Lightning address (LUD-18); null when it asks for nothing Noah has saved,
      *  or for something Noah can't send. */
@@ -100,7 +103,7 @@ class SendModel(val controller: SendController, private val network: String,
         if (isMax) balance > 0 else sats > 0 && balance >= sats
     }
     fun setRecipient(value: String) {
-        destination = value; recipientRevision++; keypadAfterNote = false
+        destination = value; linkAmount = null; recipientRevision++; keypadAfterNote = false
         if (parsed.amount != null) amount = ""
         parsed = SendDestination(); route = null; comment = ""; suggestions = emptyList(); error = null; resolvingRecipient = false
         progress = progress.copy(recipientConfirmed = false, railConfirmed = false, selectedRail = null, rails = emptyList(), selectedRailAvailable = null,
@@ -140,6 +143,10 @@ class SendModel(val controller: SendController, private val network: String,
     }
     suspend fun acceptRecipient(keypad: Boolean = false) {
         if (busy || controller.locked) return
+        ServerEndpoint.shortPayment(destination)?.let { link ->
+            setRecipient(link.address)
+            linkAmount = link.sats
+        }
         busy = true; error = null
         val revision = recipientRevision; val reviewAtStart = reviewGeneration
         val unchanged = { revision == recipientRevision && reviewAtStart == reviewGeneration }
@@ -201,15 +208,21 @@ class SendModel(val controller: SendController, private val network: String,
             if (!unchanged()) return false
             route = resolved; requireSend(matchingRoute != null)
         }
-        val accepted = matchingRoute?.acceptedSats ?: run { error = subSatoshi; return false }
-        if (accepted.first == accepted.last) parsed = parsed.copy(amount = accepted.first.toBigDecimal(), isAmountEditable = false)
-        applyRequestAmount()
+        if (!applyLnurlAmount()) return false
         val failure = payerDataFailure
         failure?.let { error = it.message }
         val unseen = resolvingNow && (((matchingRoute?.commentAllowed ?: 0) > 0 && comment.isEmpty()) || payerShare != null)
         if (failure == null && !unseen) return true
         keypadAfterNote = keypad; stage = SendStage.recipient
         return false
+    }
+    private fun applyLnurlAmount(): Boolean {
+        val accepted = matchingRoute?.acceptedSats ?: run { error = subSatoshi; return false }
+        val fixed = linkAmount ?: accepted.first.takeIf { it == accepted.last }
+        if (fixed != null && fixed !in accepted) { error = amountLimit; return false }
+        if (fixed != null) parsed = parsed.copy(amount = fixed.toBigDecimal(), isAmountEditable = false)
+        applyRequestAmount()
+        return true
     }
     suspend fun continueStage() {
         if (busy || controller.locked) return

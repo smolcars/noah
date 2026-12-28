@@ -29,6 +29,22 @@ import Testing
         return model
     }
 
+    @Test func toFieldAndPasteUseTheLinkAmountEvenForLimitErrors() async {
+        let base = "\(ServerEndpoint.baseURL(for: .current))/pay/maya"
+        let model = model(min: 1_000_000, max: 1_500_000)
+        model.recipientFirst()
+        model.destination = "\(base)/2000"
+        await model.continueStage()
+        #expect(SendView.errorText(model.error ?? "", model, locale: "en", format: String.init).contains("1500"))
+        model.amount = "2000"
+        await model.importRecipient(" \(base)/500\n")
+        #expect(SendView.errorText(model.error ?? "", model, locale: "en", format: String.init).contains("1000"))
+        #expect(!model.showReview)
+        model.destination = " \(base)/1200\n"
+        await model.continueStage()
+        #expect(model.payment?.amount == 1200 && !model.parsed.isAmountEditable)
+    }
+
     @Test func sharedLimits() throws {
         for fixture in try Fixtures.load("lnurl-pay-amounts", input: Input.self, expected: Expected.self) {
             let route = Self.route("a@example.com", fixture.input.minSendable, fixture.input.maxSendable)

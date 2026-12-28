@@ -112,6 +112,15 @@ struct SharedInvoiceTests {
         }
     }
 
+    @Test func shortLinkKeepsItsAmountInTheExtensionAndAfterUpgrade() throws {
+        let link = "\(ServerEndpoint.baseURL(for: .current))/pay/maya/600"
+        let request = try SharedPaymentRequest(link + "#ignored")
+        #expect(request.handoff == link)
+        let route = SendRecipientRoute(destination: request.destination, minMsat: 1000, maxMsat: 1_000_000, commentAllowed: 10)
+        let draft = try SharedPaymentDraft(request, available: 2000, route: route)
+        #expect(draft.fixed == 600 && draft.noteLimit == 10)
+    }
+
     @Test func unifiedRequestsPreserveAmountAndRequiredMethod() async throws {
         let bolt = try fixture("lnbc15u1")
         let ark = try fixture("ark1")

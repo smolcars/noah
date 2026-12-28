@@ -91,6 +91,22 @@ class PaymentSheetLayoutTest {
         compose.waitUntil(5_000) { closed }
     }
 
+    @Test fun aShortLinkFixesTheAmountAndKeepsTheNote() {
+        val presentation = SendFixtures.presentation()
+        val model = presentation.model
+        mount(presentation)
+        scope.launch { model.importRecipient("${com.noahwallet.BuildConfig.REGTEST_SERVER_URL}/pay/maya/2100") }
+        compose.waitUntil(5_000) { compose.runOnIdle { model.sheetPhase() } == PaymentSheetPhase.amount }
+        compose.onNodeWithTag("payment-sheet-fixed-amount").assertIsDisplayed()
+        compose.onNodeWithTag("payment-sheet-note").performTextInput("hello")
+        compose.onNodeWithTag("payment-sheet-review").performClick()
+        compose.waitUntil(5_000) { compose.runOnIdle { model.showReview } }
+        compose.runOnIdle {
+            assertEquals(2100L, model.payment?.amount)
+            assertEquals("hello", model.payment?.comment)
+        }
+    }
+
     @Test fun aLightningAddressAsksForTheAmountAndItsOptionalNoteThenSummarises() {
         val presentation = SendFixtures.presentation()
         val model = presentation.model

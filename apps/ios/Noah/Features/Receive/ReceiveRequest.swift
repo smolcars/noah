@@ -17,6 +17,16 @@ struct ReceiveRequest: Equatable, Sendable {
         }
     }
 
+    /// Keep a self-contained request when this address or amount cannot be paid through Noah's LNURL endpoint.
+    func shareLink(address: String?) -> String? {
+        if description.isEmpty, let address, let name = address.split(separator: "@").first {
+            let base = ServerEndpoint.baseURL(for: .current).appending(path: "pay")
+            let link = "\(base)/\(name)\(amountSat.map { "/\($0)" } ?? "")#\(onchainAddress)"
+            if ServerEndpoint.shortPayment(link)?.address == address { return link }
+        }
+        return (try? uri(label: address)).map(ServerEndpoint.paymentLink)
+    }
+
     /// `label`, your Lightning address, names you in any wallet and on the web page.
     func uri(label: String? = nil) throws -> String {
         var parameters: [String] = []

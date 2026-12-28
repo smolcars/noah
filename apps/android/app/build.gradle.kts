@@ -133,16 +133,18 @@ android {
         ndkVersion = it
     }
 
+    val regtestHost = providers.gradleProperty("noahRegtestHost").orElse("10.0.2.2").get()
+    val regtestServer = regtestEndpoint("noahRegtestServerURL", providers.gradleProperty("noahRegtestServerURL").orElse("http://$regtestHost:3000").get())
+
     defaultConfig {
+        manifestPlaceholders["paymentLinkScheme"] = "https"
         minSdk = 24
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Regtest stack host: the emulator's alias for the Mac by default; a
         // phone uses 127.0.0.1 with `adb reverse` (-PnoahRegtestHost=127.0.0.1).
-        val regtestHost = providers.gradleProperty("noahRegtestHost").orElse("10.0.2.2").get()
         require(regtestHost.matches(Regex("[a-zA-Z0-9.-]+"))) { "Invalid regtest host" }
         buildConfigField("String", "REGTEST_HOST", "\"$regtestHost\"")
-        val regtestServer = regtestEndpoint("noahRegtestServerURL", providers.gradleProperty("noahRegtestServerURL").orElse("http://$regtestHost:3000").get())
         buildConfigField("String", "REGTEST_SERVER_URL", "\"$regtestServer\"")
         // Set only by the regtest flavor below; empty keeps the host's :3535 / :18443.
         buildConfigField("String", "REGTEST_ARK_URL", "\"\"")
@@ -196,7 +198,8 @@ android {
             resValue("string", "app_name", "Noah (Regtest)")
             buildConfigField("String", "APP_VARIANT", "\"regtest\"")
             // Android can't verify the local server, so Regtest links open its page. That page's button opens the sheet.
-            manifestPlaceholders["paymentLinkHost"] = "localhost"
+            manifestPlaceholders["paymentLinkHost"] = URI(regtestServer).host
+            manifestPlaceholders["paymentLinkScheme"] = URI(regtestServer).scheme
             // Optional Ark server / bitcoind URLs replacing the host's :3535 / :18443, e.g. a second stack:
             // -PnoahRegtestArkURL=http://10.0.2.2:13535 -PnoahRegtestBitcoindURL=http://10.0.2.2:28443
             for ((property, field) in listOf("noahRegtestArkURL" to "REGTEST_ARK_URL", "noahRegtestBitcoindURL" to "REGTEST_BITCOIND_URL")) {

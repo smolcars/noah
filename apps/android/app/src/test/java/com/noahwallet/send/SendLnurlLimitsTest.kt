@@ -17,6 +17,23 @@ class SendLnurlLimitsTest {
         SendModel(controller(FakeSendWallet(), TestJournal(), scope), "regtest", { route(it, min, max, note) },
             { reviewed.add(it); SendQuote(it.amount, 0, it.amount) }, {}, scope).apply { arkBalance = 500_000 }
 
+    @Test fun toFieldAndPasteUseTheLinkAmountEvenForLimitErrors() = runBlocking {
+        val base = "${com.noahwallet.BuildConfig.REGTEST_SERVER_URL}/pay/maya"
+        val m = model(this, 1_000_000, 1_500_000)
+        m.recipientFirst()
+        m.setRecipient("$base/2000")
+        m.continueStage()
+        assertEquals(false to 1500L, m.brokenLimit)
+        m.amount = "2000"
+        m.importRecipient(" $base/500\n")
+        assertEquals(true to 1000L, m.brokenLimit)
+        assertFalse(m.showReview)
+        m.setRecipient(" $base/1200\n")
+        m.continueStage()
+        assertEquals(1200L, m.payment?.amount)
+        assertFalse(m.parsed.isAmountEditable)
+    }
+
     @Test fun sharedLimits() {
         for (case in SharedFixtures.load("lnurl-pay-amounts")) {
             val input = case.input.jsonObject; val expected = case.expected.jsonObject
