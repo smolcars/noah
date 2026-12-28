@@ -556,7 +556,7 @@ struct WalletSessionTests {
         #expect(await gate.calls == 0)
     }
 
-    @Test func ensureOpenWaitsForAnOpenInProgress() async throws {
+    @Test(.timeLimit(.minutes(1))) func ensureOpenWaitsForAnOpenInProgress() async throws {
         try writeBarkProperties(network: "regtest")
         let gate = Gate()
         let session = session(gate: gate)
