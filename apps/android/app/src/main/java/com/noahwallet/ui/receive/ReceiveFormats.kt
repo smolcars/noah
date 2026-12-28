@@ -32,7 +32,7 @@ internal object ReceiveFormats {
             val name = address?.substringBefore('@')
             val amount = it.amountSat?.let { sats -> "/$sats" }.orEmpty()
             val link = "${server.trimEnd('/')}/pay/$name$amount#${it.onchainAddress}"
-            if (address != null && ServerEndpoint.shortPayment(link)?.address == address) link
+            if (it.description.isEmpty() && address != null && ServerEndpoint.shortPayment(link)?.address == address) link
             else runCatching { ServerEndpoint.paymentLink(server, it.uri(address)) }.getOrNull()
         }
 

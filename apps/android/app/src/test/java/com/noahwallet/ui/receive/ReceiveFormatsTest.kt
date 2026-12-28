@@ -32,7 +32,8 @@ class ReceiveFormatsTest {
 
     @Test fun shareSendsAPaymentRequestAsALinkNoahOpens() {
         val base = com.noahwallet.BuildConfig.REGTEST_SERVER_URL
-        val link = ReceiveFormats.shared(ReceiveFormat.request, withAmount, address, base)
+        val link = ReceiveFormats.shared(ReceiveFormat.request, withAmount.copy(description = ""), address, base)
+        assertEquals("$base/pay#${withAmount.uri(address)}", ReceiveFormats.shared(ReceiveFormat.request, withAmount, address, base))
         assertEquals("$base/pay/maya/2100#bcrt1qpayme", link)
         assertEquals(link, PaymentLinks.destination(checkNotNull(link)))
         val shared = checkNotNull(ReceiveFormats.shared(ReceiveFormat.request, withAmount, address, "https://noahwallet.io"))

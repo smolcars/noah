@@ -24,6 +24,7 @@ import com.noahwallet.api.generated.client.V0PricesClient
 import com.noahwallet.api.generated.models.LightningAddressSuggestionsPayload
 import com.noahwallet.send.*
 import com.noahwallet.services.server.LightningIdentity
+import com.noahwallet.services.server.ServerEndpoint
 import com.noahwallet.services.server.value
 import com.noahwallet.services.wallet.WalletConfiguration
 import com.noahwallet.ui.send.*
@@ -348,10 +349,13 @@ internal class SendPresentation(val model: SendModel) : ViewModel() {
         if (waiting?.readAt != null || !model.takesRequest) return
         if (request == null) { tap = waiting?.copy(misses = waiting.misses + 1); return }
         // The same phone found again, still touching.
-        if (waiting == null && model.progress.recipientConfirmed && SendDestination.imported(request) == model.destination) return
-        val sats = SendDestination.parse(SendDestination.imported(request), BuildConfig.APP_VARIANT).amount
+        val link = ServerEndpoint.shortPayment(request)
+        val destination = link?.address ?: SendDestination.imported(request)
+        val sameRequest = destination == model.destination && (link == null || link.sats == model.parsed.amount?.toLong())
+        if (waiting == null && model.progress.recipientConfirmed && sameRequest) return
+        val sats = link?.sats ?: runCatching { SendDestination.parse(destination, BuildConfig.APP_VARIANT).amount?.longValueExact() }.getOrNull()
         val shown = SystemClock.elapsedRealtime() + SendTapMotion.millis(reduceMotion)
-        tap = SendTap(SystemClock.elapsedRealtime(), runCatching { sats?.longValueExact() }.getOrNull(), waiting?.misses ?: 0)
+        tap = SendTap(SystemClock.elapsedRealtime(), sats, waiting?.misses ?: 0)
         viewModelScope.launch {
             try {
                 model.importRecipient(request)

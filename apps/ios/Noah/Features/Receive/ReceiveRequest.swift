@@ -19,7 +19,7 @@ struct ReceiveRequest: Equatable, Sendable {
 
     /// Keep a self-contained request when this address or amount cannot be paid through Noah's LNURL endpoint.
     func shareLink(address: String?) -> String? {
-        if let address, let name = address.split(separator: "@").first {
+        if description.isEmpty, let address, let name = address.split(separator: "@").first {
             let base = ServerEndpoint.baseURL(for: .current).appending(path: "pay")
             let link = "\(base)/\(name)\(amountSat.map { "/\($0)" } ?? "")#\(onchainAddress)"
             if ServerEndpoint.shortPayment(link)?.address == address { return link }

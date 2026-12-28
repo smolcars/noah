@@ -107,7 +107,7 @@
   function shortLink() {
     const path = /^\/pay\/([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)(?:\/([1-9][0-9]{0,6}))?$/.exec(location.pathname);
     const prefix = { mainnet: "bc", signet: "tb", regtest: "bcrt" }[document.body.dataset.package.split(".").pop()];
-    if (!path || Number(path[2]) > 1000000 || location.search) return;
+    if (!path || Number(path[2]) > 1000000) return;
 
     const name = path[1];
     const address = name + "@" + document.body.dataset.domain;
@@ -123,9 +123,15 @@
       const valid = !bitcoin || (bitcoin.startsWith(prefix + "1") && /^[a-z0-9]{14,90}$/.test(bitcoin));
       $("request").hidden = !valid;
       $("invalid").hidden = valid;
-      if (!valid || !fields) return;
-      showWallet("bitcoin:" + bitcoin + "?" + fields, bitcoin, fields);
+      if (!valid || fields === undefined) return;
       $("chain").hidden = !bitcoin;
+      if (fields) {
+        showWallet("bitcoin:" + bitcoin + "?" + fields, bitcoin, fields);
+      } else {
+        // With no invoice, offer the link's unverified address for manual checking only.
+        $("rows").replaceChildren();
+        if (bitcoin) row("Bitcoin address", bitcoin);
+      }
     }
     addEventListener("hashchange", render);
     render();
@@ -163,6 +169,8 @@
         render();
         $("status").hidden = true;
       } catch {
+        fields = null;
+        render();
         $("status").textContent = "Couldn’t prepare this payment. Reload the page to try again.";
       }
     }

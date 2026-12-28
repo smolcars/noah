@@ -24,6 +24,8 @@ struct SendTapTests {
 
     @Test func showsTheRequestsOwnAmount() {
         var tap = SendTap()
+        tap.read("\(ServerEndpoint.baseURL(for: .current))/pay/maya/600")
+        #expect(tap.sats == 600)
         tap.read("bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22?amount=0.000021")
         #expect(tap.sats == 2_100)
         tap.read("bitcoin:bcrt1q5mq29kaq9kq660m3eepqy8pkv7jhefd69klc22")

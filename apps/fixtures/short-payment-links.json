@@ -8,7 +8,7 @@
     {"name": "slark/1000001", "input": {"url": "https://signet.noahwallet.io/pay/slark/1000001"}, "expected": {}},
     {"name": "slark/5.1", "input": {"url": "https://signet.noahwallet.io/pay/slark/5.1"}, "expected": {}},
     {"name": "slark/001", "input": {"url": "https://signet.noahwallet.io/pay/slark/001"}, "expected": {}},
-    {"name": "slark/600?amount=1", "input": {"url": "https://signet.noahwallet.io/pay/slark/600?amount=1"}, "expected": {}},
+    {"name": "slark/600?amount=1", "input": {"url": "https://signet.noahwallet.io/pay/slark/600?amount=1"}, "expected": {"address": "slark@signet.noahwallet.io", "sats": 600}},
     {"name": "slark/600/1", "input": {"url": "https://signet.noahwallet.io/pay/slark/600/1"}, "expected": {}},
     {"name": "slark%2Ftest", "input": {"url": "https://signet.noahwallet.io/pay/slark%2Ftest"}, "expected": {}},
     {"name": "slark@elsewhere", "input": {"url": "https://signet.noahwallet.io/pay/slark@elsewhere"}, "expected": {}},

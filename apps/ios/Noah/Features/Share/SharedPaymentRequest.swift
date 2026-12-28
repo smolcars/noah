@@ -36,7 +36,7 @@ struct SharedPaymentRequest: Sendable {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let original = SendDestination.link(trimmed) ?? trimmed
         if let variant = AppVariant(rawValue: network), let link = ServerEndpoint.shortPayment(original, variant: variant) {
-            shortLink = String(original.prefix { $0 != "#" })
+            shortLink = String(original.prefix { $0 != "#" && $0 != "?" })
             destination = link.address
             method = "lnurl"
             amount = link.sats

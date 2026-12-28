@@ -15,7 +15,7 @@ enum ServerEndpoint {
     static func shortPayment(_ value: String, variant: AppVariant = .current) -> (address: String, sats: UInt64?)? {
         let base = baseURL(for: variant).appending(path: "pay").absoluteString + "/"
         guard value.hasPrefix(base) else { return nil }
-        let path = value.dropFirst(base.count).prefix { $0 != "#" }
+        let path = value.dropFirst(base.count).prefix { $0 != "#" && $0 != "?" }
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         guard let name = parts.first, parts.count <= 2,
               name.wholeMatch(of: /[a-z0-9_-]+(?:\.[a-z0-9_-]+)*/) != nil else { return nil }

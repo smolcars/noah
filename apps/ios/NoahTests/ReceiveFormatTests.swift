@@ -48,6 +48,10 @@ struct ReceiveFormatTests {
         let link = try #require(ReceiveFormat.request.shared(request: Self.priced, address: address))
         #expect(link.hasSuffix("/pay/maya/1500#\(Fixtures.sampleBitcoin)"))
         #expect(SendDestination.link("noahwallet:" + link) == link)
+        var noted = Self.priced
+        noted.description = "Dinner"
+        let notedLink = try #require(noted.shareLink(address: address))
+        #expect(SendDestination.link(notedLink) == (try noted.uri(label: address)))
         let shared = try #require(ReceiveFormat.request.shared(request: Self.priced, address: "maya@other.example"))
         let request = try Self.priced.uri() + "&label=maya%40other.example"
         #expect(shared.hasSuffix("/pay#\(request)") && URL(string: shared) != nil)
