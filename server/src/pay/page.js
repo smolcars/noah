@@ -106,19 +106,29 @@
 
   function shortLink() {
     const path = /^\/pay\/([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)(?:\/([1-9][0-9]{0,6}))?$/.exec(location.pathname);
-    const bitcoin = location.hash.slice(1);
     const prefix = { mainnet: "bc", signet: "tb", regtest: "bcrt" }[document.body.dataset.package.split(".").pop()];
-    if (!path || Number(path[2]) > 1000000 || location.search ||
-        (bitcoin && (!bitcoin.startsWith(prefix + "1") || !/^[a-z0-9]{14,90}$/.test(bitcoin)))) return;
+    if (!path || Number(path[2]) > 1000000 || location.search) return;
 
     const name = path[1];
-    const address = name + "@" + location.hostname;
+    const address = name + "@" + document.body.dataset.domain;
     const base = "/pay/" + name;
     const boat = $("logo").src;
     $("logo").addEventListener("error", () => { $("logo").src = boat; }, { once: true });
     $("logo").src = base + "/avatar.png";
-    $("request").hidden = false;
-    $("invalid").hidden = true;
+    // Only the on-chain destination varies on a fragment change. Keep the same invoice,
+    // even when the address changes while the invoice is being generated.
+    let fields;
+    function render() {
+      const bitcoin = location.hash.slice(1);
+      const valid = !bitcoin || (bitcoin.startsWith(prefix + "1") && /^[a-z0-9]{14,90}$/.test(bitcoin));
+      $("request").hidden = !valid;
+      $("invalid").hidden = valid;
+      if (!valid || !fields) return;
+      showWallet("bitcoin:" + bitcoin + "?" + fields, bitcoin, fields);
+      $("chain").hidden = !bitcoin;
+    }
+    addEventListener("hashchange", render);
+    render();
     $("wallet").hidden = true;
     $("name").hidden = false;
     $("name").textContent = address;
@@ -149,9 +159,8 @@
         const { pr, ark } = await response.json();
         if (!pr || !ark) throw Error();
         const amount = (sats / 1e8).toFixed(8).replace(/0+$/, "");
-        const fields = new URLSearchParams({ amount, lightning: pr, ark, label: address });
-        showWallet("bitcoin:" + bitcoin + "?" + fields, bitcoin, fields);
-        $("chain").hidden = !bitcoin;
+        fields = new URLSearchParams({ amount, lightning: pr, ark, label: address });
+        render();
         $("status").hidden = true;
       } catch {
         $("status").textContent = "Couldn’t prepare this payment. Reload the page to try again.";
@@ -161,10 +170,12 @@
     recipient(Number(path[2]));
     if (path[2]) {
       const ready = () => {
-        if (document.visibilityState !== "visible") return;
+        if (document.visibilityState !== "visible" || $("request").hidden) return;
+        removeEventListener("hashchange", ready);
         document.removeEventListener("visibilitychange", ready);
         generate(Number(path[2]));
       };
+      addEventListener("hashchange", ready);
       document.addEventListener("visibilitychange", ready);
       ready();
     } else {

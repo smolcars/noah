@@ -20,6 +20,7 @@ use serde_json::json;
 const ANDROID_CERTIFICATE: &str = "C0:89:C2:05:EB:07:4A:90:C4:BA:5E:28:8A:2E:CC:1C:40:4A:C6:D9:CA:4F:02:2B:A6:16:B1:13:EC:69:99:E0";
 
 pub fn router(network: Network, state: crate::AppState) -> Router {
+    let pages = pages(network, &state.lnurl_domain);
     Router::new()
         .route(
             "/pay/{username}/avatar.png",
@@ -31,10 +32,10 @@ pub fn router(network: Network, state: crate::AppState) -> Router {
                 .layer(crate::rate_limit::create_lnurl_rate_limiter()),
         )
         .with_state(state)
-        .merge(pages(network))
+        .merge(pages)
 }
 
-fn pages(network: Network) -> Router {
+fn pages(network: Network, domain: &str) -> Router {
     let (package, origin, testflight) = match network {
         Network::Bitcoin => (
             "com.noahwallet.mainnet",
@@ -56,11 +57,15 @@ fn pages(network: Network) -> Router {
     let template = include_str!("page.html")
         .replace("__PACKAGE__", package)
         .replace("__ORIGIN__", origin)
+        .replace(
+            "__DOMAIN__",
+            &domain.replace('&', "&amp;").replace('"', "&quot;"),
+        )
         .replace("__TESTFLIGHT__", testflight)
         .replace("__BOAT__", &STANDARD.encode(include_bytes!("boat.png")))
         .replace("__SCRIPT__", script);
     let page: Arc<str> = template
-        .replace("__IMAGE__", "card.jpg")
+        .replace("__IMAGE__", "pay-card.jpg")
         .replace("__TITLE__", "Payment request")
         .replace("__WIDTH__", "1200")
         .replace("__HEIGHT__", "630")
@@ -72,7 +77,7 @@ fn pages(network: Network) -> Router {
     );
     let short_policy = format!("{policy} connect-src 'self'; img-src 'self' data:;");
     let short_page: Arc<str> = template
-        .replace("__IMAGE__", "__NAME__/avatar.png")
+        .replace("__IMAGE__", "pay/__NAME__/avatar.png")
         .replace("__TITLE__", "Pay __NAME__ on Noah")
         .replace("__WIDTH__", "512")
         .replace("__HEIGHT__", "512")
@@ -120,7 +125,7 @@ fn pages(network: Network) -> Router {
                 async move { (headers, Html(page)) }
             }),
         )
-        .route("/pay/card.jpg", get(card))
+        .route("/pay-card.jpg", get(card))
         .route(
             "/.well-known/assetlinks.json",
             get(move || async move {
@@ -181,7 +186,11 @@ mod tests {
 
     async fn fetch(network: Network, path: &str) -> (axum::http::response::Parts, String) {
         let request = Request::get(path).body(Body::empty()).unwrap();
-        let (parts, body) = pages(network).oneshot(request).await.unwrap().into_parts();
+        let (parts, body) = pages(network, "wallet.example")
+            .oneshot(request)
+            .await
+            .unwrap()
+            .into_parts();
         let body = body.collect().await.unwrap().to_bytes();
         (parts, String::from_utf8_lossy(&body).into_owned())
     }
@@ -203,6 +212,15 @@ mod tests {
             .unwrap();
         assert!(policy.contains(&format!("script-src 'sha256-{hash}'")));
         assert!(!page.contains("__"), "a placeholder is left");
+    }
+
+    #[tokio::test]
+    async fn preview_asset_does_not_shadow_a_username() {
+        let (_, page) = fetch(Network::Bitcoin, "/pay/card.jpg").await;
+        assert!(page.contains("https://noahwallet.io/pay/card.jpg/avatar.png"));
+        assert!(page.contains(r#"data-domain="wallet.example""#));
+        let (asset, _) = fetch(Network::Bitcoin, "/pay-card.jpg").await;
+        assert_eq!(asset.headers[header::CONTENT_TYPE], "image/jpeg");
     }
 
     #[tokio::test]
