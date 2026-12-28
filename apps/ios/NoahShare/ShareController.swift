@@ -53,11 +53,12 @@ final class ShareController: UIViewController {
     }
 
     enum Input: Sendable {
-        case text(String), image(Data)
+        case text(String), bubble(String), image(Data)
 
         func request() throws -> SharedPaymentRequest {
             switch self {
             case .text(let text): try SharedPaymentRequest(text)
+            case .bubble(let uri): try SharedPaymentRequest(uri, bubble: true)
             case .image(let data): try SharedPaymentRequest.read(data)
             }
         }
@@ -135,7 +136,7 @@ extension WalletHandoff.Permit {
                 continueInApp = true
                 return
             }
-            let permit = try WalletHandoff(root: root).read()
+            let permit = try await WalletHandoff(root: root).readWhenReleased()
             language = permit.language
             try await permit.unlock(authentication)
             try Task.checkCancellation()
@@ -188,7 +189,7 @@ extension WalletHandoff.Permit {
         switch error {
         case SharedPaymentRequest.Failure.unsupported: message = "Unsupported recipient"
         case SharedPaymentRequest.Failure.expired: message = "This Lightning invoice has expired. Request a new invoice."
-        case SharedPaymentRequest.Failure.paid: message = "Invoice already paid"
+        case SharedPaymentRequest.Failure.paid: message = "Already paid"
         case SharedPaymentRequest.Failure.failed(let reason): message = reason
         case SharedPaymentRequest.Failure.pending:
             title = "Payment may have been sent"

@@ -68,7 +68,6 @@ struct RootView: View {
             if shown && lock.policy.locked && scenePhase == .active { Task { await lock.unlock() } }
         }
         .onChange(of: lock.policy) { Task { await model.prepareShareAfterExit() } }
-        .onChange(of: model.activeReceive?.hasActiveRequest == true) { Task { await model.prepareShareAfterExit() } }
         .onChange(of: scenePhase, initial: true) { previous, phase in
             // A background wake can mount the root view. Leave the legacy wallet in place until the user opens Noah.
             if phase == .active { Task { await model.start() } }

@@ -13,6 +13,10 @@ struct SharePayment: Sendable {
         try await withWallet(permit) { session in
             let balance = try await session.withOpenWallet { handles in
                 try await handles.wallet.sync()
+                if request.singleUse {
+                    let payments = try await handles.wallet.historyByPaymentMethod(paymentMethodType: "ark", paymentMethodValue: request.destination)
+                    try SharedPaymentRequest.checkUnpaid(payments.map(\.status))
+                }
                 return try await handles.wallet.balance().spendableSats
             }
             try Task.checkCancellation()

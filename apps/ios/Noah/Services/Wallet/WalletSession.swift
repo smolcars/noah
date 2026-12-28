@@ -197,7 +197,6 @@ actor WalletSession {
     private struct Observer {
         let task: Task<Void, Never>
         let stop: WalletObserverStop
-        var receiving = false
     }
 
     #endif
@@ -308,7 +307,7 @@ actor WalletSession {
     }
 
     private var canReleaseForSharing: Bool {
-        !Task.isCancelled && isOpen && backgroundOwner == nil && !sendReserved && !observers.values.contains(where: \.receiving)
+        !Task.isCancelled && isOpen && backgroundOwner == nil && !sendReserved
             && sendPreparations.isEmpty && boardPreparations.isEmpty && unsubmittedBoardReviews.isEmpty
     }
 
@@ -782,7 +781,7 @@ extension WalletSession {
             stop.finish()
             await self?.observerEnded(id)
         }
-        observers[id] = Observer(task: task, stop: stop, receiving: true)
+        observers[id] = Observer(task: task, stop: stop)
         continuation.onTermination = { _ in
             stop.requestStop()
             Task.detached { await stop.stop() }

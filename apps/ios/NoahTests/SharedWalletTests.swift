@@ -209,4 +209,21 @@ struct SharedWalletTests {
         try host.publish(.init(id: UUID(), authenticate: true, language: "en", unit: .bip177))
         #expect(try share.read() != original)
     }
+
+    @Test func anExtensionWaitsForNoahToFinishClosing() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
+        let handoff = WalletHandoff(root: group)
+        let staged = WalletHandoff.Permit(id: UUID(), authenticate: false, language: "en", unit: .bip177)
+        let published = WalletHandoff.Permit(id: UUID(), authenticate: false, language: "en", unit: .bip177)
+        try handoff.prepareForExit(staged)
+        await #expect(throws: WalletSession.OpenError.busy) { try await handoff.readWhenReleased(within: .milliseconds(50)) }
+        async let permit = handoff.readWhenReleased()
+        try await Task.sleep(for: .milliseconds(150))
+        try handoff.publish(published)
+        #expect(try await permit == published)
+        // Nothing to wait for once Noah has let go without a permit.
+        try handoff.reclaim()
+        await #expect(throws: CocoaError.self) { try await handoff.readWhenReleased() }
+    }
 }

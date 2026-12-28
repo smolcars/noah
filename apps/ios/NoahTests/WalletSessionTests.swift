@@ -625,7 +625,7 @@ extension WalletSessionTests {
         #expect(await !session.isOpen)
     }
 
-    @Test(.regtestStack, .timeLimit(.minutes(1))) func sharingLeavesAnActiveReceiveRequestAlone() async throws {
+    @Test(.regtestStack, .timeLimit(.minutes(1))) func sharingEndsAReceiveObserver() async throws {
         defer { try? FileManager.default.removeItem(at: documents) }
         let session = offlineSession()
         try await session.createNew(mnemonic: try generateMnemonic(), appVersion: "test")
@@ -634,9 +634,8 @@ extension WalletSessionTests {
         let permit = try await session.closeForSharing {
             .init(id: UUID(), authenticate: false, language: "en", unit: .bip177)
         }
-        #expect(permit == nil)
-        #expect(await session.isOpen)
-        try await session.close()
+        #expect(permit != nil)
+        #expect(await !session.isOpen)
         for try await _ in completions { Issue.record("Unexpected payment") }
     }
 

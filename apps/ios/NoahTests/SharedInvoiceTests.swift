@@ -119,7 +119,13 @@ struct SharedInvoiceTests {
         let uri = "bitcoin:\(chain)?amount=0.000015&lightning=\(bolt)&ark=\(ark)"
         let request = try SharedPaymentRequest("noahwallet://\(uri)", network: "mainnet", now: .distantPast)
         #expect(request.destination == bolt)
-        #expect(request.amount == 1500)
+        #expect(request.amount == 1500 && !request.singleUse)
+        // A bubble is always from Noah, so it's paid over Ark, and only once.
+        let bubble = try SharedPaymentRequest(uri, bubble: true, network: "mainnet")
+        #expect(bubble.destination == ark && bubble.method == "ark" && bubble.amount == 1500 && bubble.singleUse)
+        #expect(throws: SharedPaymentRequest.Failure.paid) { try SharedPaymentRequest.checkUnpaid(["failed", "successful"]) }
+        #expect(throws: SharedPaymentRequest.Failure.pending) { try SharedPaymentRequest.checkUnpaid(["pending"]) }
+        try SharedPaymentRequest.checkUnpaid(["failed", "canceled"])
         let open = try SharedPaymentRequest("bitcoin:\(chain)?ark=\(ark)", network: "mainnet")
         let draft = try SharedPaymentDraft(open, available: 2400)
         #expect(draft.needsInput)

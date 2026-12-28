@@ -100,6 +100,19 @@ struct WalletHandoff: Sendable {
 
     func read() throws -> Permit { try JSONDecoder().decode(Permit.self, from: Data(contentsOf: file)) }
 
+    /// Noah holds the lock until its last wallet call ends, which can be a few seconds after you leave it.
+    func readWhenReleased(within limit: Duration = .seconds(10)) async throws -> Permit {
+        let deadline = ContinuousClock.now + limit
+        while true {
+            if let lock = try? lock() {
+                defer { try? lock.close() }
+                return try read()
+            }
+            guard ContinuousClock.now < deadline else { throw WalletSession.OpenError.busy }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     // A permit can outlive a change in Settings. Match the app's physical-device notification gate.
     static func notificationsAllowed() async -> Bool {
         #if targetEnvironment(simulator)
@@ -167,7 +180,8 @@ struct WalletHandoff: Sendable {
                       wallet?.isBiometricsEnabled != true || permit.authenticate,
                       !EsploraSettings(storage: .shared).mayUseCustom(for: .current) else { throw WalletSession.OpenError.busy }
             }
-            try JSONEncoder().encode(permit).write(to: file, options: [.atomic, .completeFileProtection])
+            // Like the wallet's own files: a push can borrow the wallet and put it back while the phone is locked.
+            try JSONEncoder().encode(permit).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             var item = file
             var values = URLResourceValues()
             values.isExcludedFromBackup = true

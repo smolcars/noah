@@ -42,12 +42,12 @@ private struct InvoiceRefused: Error {}
         defer { creating = false }
         do {
             guard let root = SharedWallet.container else { throw SharedPaymentRequest.Failure.unavailable }
-            let permit = try WalletHandoff(root: root).read()
+            let permit = try await WalletHandoff(root: root).readWhenReleased()
             // Noah can finish closing after this sheet opens.
             use(permit)
             try await permit.unlock(authentication)
             created = try await SharePayment.withWallet(permit, sending: false) { session in
-                let request = try await session.receiveRequest()
+                let request = try await session.receiveRequest(newAddress: true)
                 guard let sats else { return request }
                 do { return try await session.receiveInvoice(for: request, amountSat: sats, description: "") }
                 catch { throw InvoiceRefused() }

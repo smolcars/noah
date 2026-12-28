@@ -11,6 +11,8 @@ struct SharedPaymentRequest: Sendable {
     let amount: UInt64?
     let hash: String?
     let expires: Date
+    /// An iMessage bubble's Ark address takes one payment. Nothing else stops a second one.
+    let singleUse: Bool
     static let amounts: ClosedRange<UInt64> = 1...2_100_000_000_000_000
 
     enum Failure: Error, Equatable {
@@ -27,14 +29,15 @@ struct SharedPaymentRequest: Sendable {
         }
     }
 
-    init(_ input: String, network: String = AppVariant.current.rawValue, now: Date = Date()) throws {
+    init(_ input: String, bubble: Bool = false, network: String = AppVariant.current.rawValue, now: Date = Date()) throws {
         guard input.utf8.count <= 8192 else { throw Failure.unsupported }
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let original = SendDestination.link(trimmed) ?? trimmed
         let parsed = SendDestination.parse(original, network: network)
         guard parsed.error == nil, let type = parsed.destinationType else { throw Failure.unsupported }
-        let target = try Self.target(original, type: type, parsed: parsed)
+        let target = try Self.target(original, type: type, parsed: parsed, prefersArk: bubble)
         method = target.method
+        singleUse = bubble && method == "ark"
         let value = SendDestination.cleaned(target.value)
         destination = method == "offer" ? value : value.lowercased()
         let invoice = PaymentEncoding.invoice(destination)
@@ -51,6 +54,12 @@ struct SharedPaymentRequest: Sendable {
         guard expires > now else { throw Failure.expired }
     }
 
+    /// The statuses of this wallet's earlier payments to a single-use address.
+    static func checkUnpaid(_ statuses: [String]) throws {
+        if statuses.contains("successful") { throw Failure.paid }
+        if statuses.contains("pending") { throw Failure.pending }
+    }
+
     /// Preserve a URI's fixed amount even for destinations without one of their own.
     /// Send must not treat that constraint as an editable keypad prefill.
     var handoff: String {
@@ -61,7 +70,8 @@ struct SharedPaymentRequest: Sendable {
 
     /// Prefer the invoice as before, so sharing the same unified request twice still
     /// checks the same payment hash. Never switch rails after a refusal or a failed quote.
-    private static func target(_ text: String, type: String, parsed: SendDestination) throws -> (method: String, value: String) {
+    /// A bubble is from Noah, so its Ark address works and doesn't need the requester's phone to claim the payment.
+    private static func target(_ text: String, type: String, parsed: SendDestination, prefersArk: Bool) throws -> (method: String, value: String) {
         guard let methods = parsed.bip321 else {
             guard ["ark", "lightning", "offer", "lnurl"].contains(type) else { throw Failure.unsupported }
             return (type, text)
@@ -71,7 +81,7 @@ struct SharedPaymentRequest: Sendable {
         let keys = names.filter { ["lightning", "lno", "ark", "req-ark"].contains($0) }.map { $0 == "req-ark" ? "ark" : $0 }
         guard Set(keys).count == keys.count,
               parsed.amount != nil || !names.contains(where: { ["amount", "req-amount"].contains($0) }) else { throw Failure.unsupported }
-        if names.contains("req-ark") {
+        if names.contains("req-ark") || (prefersArk && names.contains("ark")) {
             guard let ark = methods["arkAddress"] else { throw Failure.unsupported }
             return ("ark", ark)
         }
