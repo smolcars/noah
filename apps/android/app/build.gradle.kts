@@ -195,7 +195,8 @@ android {
             versionNameSuffix = "-regtest"
             resValue("string", "app_name", "Noah (Regtest)")
             buildConfigField("String", "APP_VARIANT", "\"regtest\"")
-            manifestPlaceholders["paymentLinkHost"] = "localhost"
+            // Android can't verify the local server, so Regtest links open its page. That page's button opens the sheet.
+            manifestPlaceholders["paymentLinkHost"] = "regtest.noahwallet.io"
             // Optional Ark server / bitcoind URLs replacing the host's :3535 / :18443, e.g. a second stack:
             // -PnoahRegtestArkURL=http://10.0.2.2:13535 -PnoahRegtestBitcoindURL=http://10.0.2.2:28443
             for ((property, field) in listOf("noahRegtestArkURL" to "REGTEST_ARK_URL", "noahRegtestBitcoindURL" to "REGTEST_BITCOIND_URL")) {

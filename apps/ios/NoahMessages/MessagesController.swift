@@ -86,6 +86,8 @@ final class MessagesController: MSMessagesAppViewController {
 
     private func open(_ message: MSMessage, in conversation: MSConversation) {
         guard payment?.model.sending != true else { return }
+        // Coming back to a payment that finished meanwhile. Its success screen still has to send "Paid".
+        if let payment, payment.model.success != nil, message.url == payment.request.url { return }
         payment?.model.invalidate()
         let previous = payment?.model
         payment = nil

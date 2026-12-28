@@ -109,7 +109,7 @@ import Observation
         self.session = session
         self.controller = controller
         self.resolveRecipient = resolveRecipient ?? { try await SendRecipientService.resolve($0, session: session) }
-        self.quotePayment = quotePayment ?? { try await session.quoteSend($0) }
+        self.quotePayment = quotePayment ?? { try await session.quoteSendOnceOpen($0) }
         self.discardQuote = discardQuote ?? { await session.discardSend($0) }
         self.offerAmount = offerAmount ?? { try await session.sendOfferAmount($0) }
         self.payerIdentity = payerIdentity ?? { .stored() }
