@@ -70,6 +70,15 @@ struct PaymentLinkTests {
         }
     }
 
+    @Test func shortPaymentLinks() throws {
+        struct Input: Decodable { let url: String }
+        struct Expected: Decodable { let address: String?; let sats: UInt64? }
+        for item in try Fixtures.load("short-payment-links", input: Input.self, expected: Expected.self) {
+            let link = ServerEndpoint.shortPayment(item.input.url, variant: .signet)
+            #expect(link?.address == item.expected.address && link?.sats == item.expected.sats, "\(item.name)")
+        }
+    }
+
     /// `apps/fixtures/payment-links.json`: scheme extraction and `noahwallet:` unwrapping, shared with Android.
     @Test func matchesSharedPaymentLinkFixtures() throws {
         struct Input: Decodable { let url: String }

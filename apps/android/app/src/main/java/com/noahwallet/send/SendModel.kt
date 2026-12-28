@@ -3,6 +3,7 @@ package com.noahwallet.send
 import androidx.compose.runtime.*
 import com.noahwallet.formatting.FiatCurrency
 import com.noahwallet.history.RepeatPayment
+import com.noahwallet.services.server.ServerEndpoint
 import kotlinx.coroutines.*
 
 @Suppress("LongParameterList") // dependency seams: tests inject recipient, quote, discard and offer fakes
@@ -30,6 +31,7 @@ class SendModel(val controller: SendController, private val network: String,
         }
     var destination by mutableStateOf("")
         private set
+    private var linkAmount: Long? = null
     private var recipientRevision = 0
     /** Stopped on To for a note after Amount's paste or scan: To's Next then keeps the keypad's turn, as the paste would have. */
     private var keypadAfterNote = false
@@ -100,7 +102,7 @@ class SendModel(val controller: SendController, private val network: String,
         if (isMax) balance > 0 else sats > 0 && balance >= sats
     }
     fun setRecipient(value: String) {
-        destination = value; recipientRevision++; keypadAfterNote = false
+        destination = value; linkAmount = null; recipientRevision++; keypadAfterNote = false
         if (parsed.amount != null) amount = ""
         parsed = SendDestination(); route = null; comment = ""; suggestions = emptyList(); error = null; resolvingRecipient = false
         progress = progress.copy(recipientConfirmed = false, railConfirmed = false, selectedRail = null, rails = emptyList(), selectedRailAvailable = null,
@@ -119,7 +121,9 @@ class SendModel(val controller: SendController, private val network: String,
     /** Scan, paste and recents. [stay]: Amount's Paste keeps you on Amount until the recipient is accepted, so one it can't accept shows today's error there.
      *  From Amount only a request's own amount skips the keypad; a typed one waits for Next (send-receive.md, Amount). */
     suspend fun importRecipient(value: String, stay: Boolean = false) {
-        setRecipient(SendDestination.imported(value))
+        val link = ServerEndpoint.shortPayment(value)
+        setRecipient(link?.address ?: SendDestination.imported(value))
+        linkAmount = link?.sats
         val keypad = stage == SendStage.amount
         if (keypad) progress = progress.copy(entry = if (sats > 0) "amount-first" else "recipient-first", amountConfirmed = false)
         if (!stay) stage = SendStage.recipient
@@ -201,15 +205,21 @@ class SendModel(val controller: SendController, private val network: String,
             if (!unchanged()) return false
             route = resolved; requireSend(matchingRoute != null)
         }
-        val accepted = matchingRoute?.acceptedSats ?: run { error = subSatoshi; return false }
-        if (accepted.first == accepted.last) parsed = parsed.copy(amount = accepted.first.toBigDecimal(), isAmountEditable = false)
-        applyRequestAmount()
+        if (!applyLnurlAmount()) return false
         val failure = payerDataFailure
         failure?.let { error = it.message }
         val unseen = resolvingNow && (((matchingRoute?.commentAllowed ?: 0) > 0 && comment.isEmpty()) || payerShare != null)
         if (failure == null && !unseen) return true
         keypadAfterNote = keypad; stage = SendStage.recipient
         return false
+    }
+    private fun applyLnurlAmount(): Boolean {
+        val accepted = matchingRoute?.acceptedSats ?: run { error = subSatoshi; return false }
+        val fixed = linkAmount ?: accepted.first.takeIf { it == accepted.last }
+        if (fixed != null && fixed !in accepted) { error = amountLimit; return false }
+        if (fixed != null) parsed = parsed.copy(amount = fixed.toBigDecimal(), isAmountEditable = false)
+        applyRequestAmount()
+        return true
     }
     suspend fun continueStage() {
         if (busy || controller.locked) return

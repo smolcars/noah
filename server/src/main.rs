@@ -336,7 +336,7 @@ async fn start_server(config: Config) -> anyhow::Result<()> {
         None
     };
 
-    let app = app_router(app_state).merge(pay::router(config.network()?));
+    let app = app_router(app_state.clone()).merge(pay::router(config.network()?, app_state));
 
     let addr = SocketAddr::from((host, config.port));
     tracing::debug!("server started listening on {}", addr);

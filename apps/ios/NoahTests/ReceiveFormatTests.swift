@@ -44,8 +44,12 @@ struct ReceiveFormatTests {
     }
 
     @Test func shareSendsAPaymentRequestAsALinkNoahOpens() throws {
-        let shared = try #require(ReceiveFormat.request.shared(request: Self.priced, address: Self.address))
-        let request = try Self.priced.uri() + "&label=maya%40noahwallet.io"
+        let address = "maya@\(LightningIdentity.domain(for: .current))"
+        let link = try #require(ReceiveFormat.request.shared(request: Self.priced, address: address))
+        #expect(link.hasSuffix("/pay/maya/1500#\(Fixtures.sampleBitcoin)"))
+        #expect(SendDestination.link("noahwallet:" + link) == link)
+        let shared = try #require(ReceiveFormat.request.shared(request: Self.priced, address: "maya@other.example"))
+        let request = try Self.priced.uri() + "&label=maya%40other.example"
         #expect(shared.hasSuffix("/pay#\(request)") && URL(string: shared) != nil)
         #expect(SendDestination.link(shared) == request)
         #expect(ReceiveFormat.lightningAddress.shared(request: Self.plain, address: Self.address) == Self.address)

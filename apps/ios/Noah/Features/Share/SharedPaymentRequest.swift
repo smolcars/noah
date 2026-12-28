@@ -6,6 +6,7 @@ import Vision
 /// One off-chain payment destination. Both text and QR shares take this path before
 /// opening a wallet, saving an upgrade handoff or contacting a recipient.
 struct SharedPaymentRequest: Sendable {
+    private var shortLink: String?
     let destination: String
     let method: String
     let amount: UInt64?
@@ -34,6 +35,16 @@ struct SharedPaymentRequest: Sendable {
         guard input.utf8.count <= 8192 else { throw Failure.unsupported }
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let original = SendDestination.link(trimmed) ?? trimmed
+        if let variant = AppVariant(rawValue: network), let link = ServerEndpoint.shortPayment(original, variant: variant) {
+            shortLink = String(original.prefix { $0 != "#" })
+            destination = link.address
+            method = "lnurl"
+            amount = link.sats
+            singleUse = false
+            hash = nil
+            expires = .distantFuture
+            return
+        }
         let parsed = SendDestination.parse(original, network: network)
         guard parsed.error == nil, let type = parsed.destinationType else { throw Failure.unsupported }
         let target = try Self.target(original, type: type, parsed: parsed, prefersArk: bubble)
@@ -64,6 +75,7 @@ struct SharedPaymentRequest: Sendable {
     /// Preserve a URI's fixed amount even for destinations without one of their own.
     /// Send must not treat that constraint as an editable keypad prefill.
     var handoff: String {
+        if let shortLink { return shortLink }
         guard let amount, PaymentEncoding.invoice(destination)?.sats == nil else { return destination }
         let key = method == "offer" ? "lno" : method
         return "bitcoin:?amount=\(Decimal(amount) / 100_000_000)&\(key)=\(destination)"

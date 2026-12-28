@@ -214,6 +214,21 @@ import Testing
         #expect(!model.rails.contains(.ark) && model.noteSendsOverLightning)
     }
 
+    @Test func shortLinkKeepsTheAmountThroughThePayerNotice() async throws {
+        let model = SendModel(controller: freshController(), resolveRecipient: {
+            .init(destination: $0, minMsat: 1000, maxMsat: 1_000_000_000, commentAllowed: 10, payerData: ["name": .init(mandatory: false)])
+        }, quotePayment: { .init(amount: $0.amount, fee: 0, total: $0.amount) }, payerIdentity: { .init(name: "Maya") })
+        model.arkBalance = 10000
+        let url = "\(ServerEndpoint.baseURL(for: .current))/pay/slark/600"
+        let request = try #require(PaymentLinkRoute.destination(for: "noahwallet:" + url))
+        #expect(await QRScanRoute.apply(request, to: model))
+        #expect(model.payerShare == .nameOnly && model.stage == .recipient && !model.parsed.isAmountEditable)
+        model.comment = "hi"
+        await model.continueStage()
+        #expect(model.payment?.amount == 600 && model.payment?.payerData == ["name": "Maya"])
+        #expect(model.payment?.comment == "hi")
+    }
+
     @Test func noteTakingAddressStopsOnToBeforeReview() async {
         var reviewed: SendPayment?
         let model = SendModel(

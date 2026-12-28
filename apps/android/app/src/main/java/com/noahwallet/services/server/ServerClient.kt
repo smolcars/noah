@@ -1,8 +1,10 @@
 package com.noahwallet.services.server
 
+import com.noahwallet.BuildConfig
 import com.noahwallet.api.generated.PublicOperations
 import com.noahwallet.api.generated.client.*
 import com.noahwallet.api.generated.models.*
+import com.noahwallet.send.SendDestination
 import com.noahwallet.services.storage.StoredMnemonic
 import com.noahwallet.services.wallet.WalletConfiguration
 import io.github.niteshbalusu11.bark.derivePublicKeyFromMnemonic
@@ -34,6 +36,20 @@ object ServerEndpoint {
 
     /** The web link for a `bitcoin:` request (docs/native-rewrite/deep-links.md). Browsers never send the part after the #. */
     fun paymentLink(base: String, request: String): String = "${base.trimEnd('/')}/pay#$request"
+
+    data class ShortPayment(val address: String, val sats: Long?)
+
+    /** The host selects the network. The fragment is for other wallets only. */
+    fun shortPayment(value: String, variant: String = BuildConfig.APP_VARIANT): ShortPayment? {
+        val base = baseURL(variant, BuildConfig.REGTEST_SERVER_URL).trimEnd('/') + "/pay/"
+        if (!value.startsWith(base)) return null
+        val parts = value.removePrefix(base).substringBefore('#').split('/')
+        val name = parts.first()
+        val address = "$name@${LightningIdentity.domain(variant)}"
+        if (parts.size > 2 || !name.matches(Regex("[a-z0-9_.-]+")) || !SendDestination.isLightningAddress(address)) return null
+        if (parts.size == 1) return ShortPayment(address, null)
+        return parts[1].toLongOrNull()?.takeIf { it in 1..1_000_000 && it.toString() == parts[1] }?.let { ShortPayment(address, it) }
+    }
 
     fun baseURL(variant: String, regtestOverride: String? = null): String = when (variant) {
         "mainnet" -> "https://noahwallet.io"

@@ -9,7 +9,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 // eyes, mouth, themed emblem and trim a saved boat_v1 seed selects.
 const RADICES: [u32; 11] = [7, 6, 8, 16, 5, 8, 4, 10, 7, 31, 4];
 
-fn render(mut seed: i64) -> Option<Vec<u8>> {
+fn render(mut seed: i64, size: u32) -> Option<Vec<u8>> {
     if !(0..BOAT_SEEDS).contains(&seed) {
         return None;
     }
@@ -18,12 +18,12 @@ fn render(mut seed: i64) -> Option<Vec<u8>> {
         seed /= i64::from(count);
         digit as u32
     });
-    let mut canvas = draw::Canvas::new(128)?;
+    let mut canvas = draw::Canvas::new(size)?;
     scene::paint(&mut canvas, digits);
 
     // The sky is opaque, so premultiplied RGBA already holds straight RGBA.
     let mut bytes = Vec::with_capacity(8192);
-    let mut encoder = png::Encoder::new(&mut bytes, 128, 128);
+    let mut encoder = png::Encoder::new(&mut bytes, size, size);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_filter(png::Filter::NoFilter);
     encoder.set_deflate_compression(png::DeflateCompression::Level(1));
@@ -33,13 +33,21 @@ fn render(mut seed: i64) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+/// Chat clients need a larger image than LNURL discovery allows.
+pub async fn preview(seed: i64) -> Option<Vec<u8>> {
+    tokio::task::spawn_blocking(move || render(seed, 512))
+        .await
+        .ok()
+        .flatten()
+}
+
 /// A picture is optional on registration, profile reads and payment discovery.
 pub async fn profile(kind: &str, seed: i64) -> Option<ProfileAvatar> {
     if kind != BOAT_TYPE {
         return None;
     }
     let result = tokio::task::spawn_blocking(move || {
-        let png = render(seed)?;
+        let png = render(seed, 128)?;
         // Leave ample room for the rest of discovery on clients capped at 64 KiB.
         (png.len() <= 32 * 1024).then(|| ProfileAvatar {
             avatar_type: BOAT_TYPE.to_owned(),
@@ -59,6 +67,10 @@ pub async fn profile(kind: &str, seed: i64) -> Option<ProfileAvatar> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn render(seed: i64) -> Option<Vec<u8>> {
+        super::render(seed, 128)
+    }
 
     #[test]
     fn each_emblem_draws_a_distinct_boat() {

@@ -28,7 +28,13 @@ internal object ReceiveFormats {
     /** What Share sends: a payment request as a web link, which chats make tappable; any other format as it is. */
     fun shared(format: ReceiveFormat, request: ReceiveRequest?, address: String?, server: String): String? =
         if (format != ReceiveFormat.request) payload(format, request, address)
-        else request?.let { runCatching { ServerEndpoint.paymentLink(server, it.uri(address)) }.getOrNull() }
+        else request?.let {
+            val name = address?.substringBefore('@')
+            val amount = it.amountSat?.let { sats -> "/$sats" }.orEmpty()
+            val link = "${server.trimEnd('/')}/pay/$name$amount#${it.onchainAddress}"
+            if (address != null && ServerEndpoint.shortPayment(link)?.address == address) link
+            else runCatching { ServerEndpoint.paymentLink(server, it.uri(address)) }.getOrNull()
+        }
 
     /** H keeps the logo safest; long payloads (the request with its invoice) use M so the modules stay large. */
     fun correction(payload: String): ErrorCorrectionLevel = if (payload.length > 90) ErrorCorrectionLevel.M else ErrorCorrectionLevel.H

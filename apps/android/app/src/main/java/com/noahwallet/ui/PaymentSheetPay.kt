@@ -275,7 +275,7 @@ private fun ColumnScope.SheetAmount(presentation: SendPresentation, env: SendEnv
     val route = model.matchingRoute
     val allowed = route?.commentAllowed ?: 0
     val focus = remember { FocusRequester() }
-    val fixed = PaymentSheetRules.fixedSats(route)
+    val fixed = model.parsed.amount?.longValueExact() ?: PaymentSheetRules.fixedSats(route)
     LaunchedEffect(fixed) { fixed?.let { model.amount = it.toString() } }
     // The keyboard opens on an amount to enter; an optional note waits for a tap, so a fixed amount shows its Review at once.
     if (fixed == null) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }

@@ -20,7 +20,12 @@ struct SharedPaymentDraft: Sendable {
             guard let route, route.destination == request.destination,
                   let accepted = route.acceptedSats, accepted.overlaps(SharedPaymentRequest.amounts) else { throw SendFailure.invalid }
             _ = try route.sharePayerData()
-            limits = accepted.clamped(to: SharedPaymentRequest.amounts)
+            if let amount = request.amount {
+                guard accepted.contains(amount) else { throw SendFailure.invalid }
+                limits = amount...amount
+            } else {
+                limits = accepted.clamped(to: SharedPaymentRequest.amounts)
+            }
         } else if let amount = offerAmount ?? request.amount {
             guard SharedPaymentRequest.amounts.contains(amount),
                   request.amount == nil || request.amount == amount else { throw SendFailure.invalid }

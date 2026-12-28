@@ -18,6 +18,7 @@ import Observation
         didSet {
             guard destination != oldValue else { return }
             recipientRevision += 1
+            linkAmount = nil
             sharedRecipient = false
             sharedInvoice = nil
             keypadAfterNote = false
@@ -39,6 +40,7 @@ import Observation
             showReview = false
         }
     }
+    private var linkAmount: UInt64?
     private var recipientRevision = 0
     /// A request carried through upgrade keeps the extension's LNURL policy until the recipient changes.
     private var sharedRecipient = false
@@ -237,17 +239,6 @@ import Observation
     func nextFromAmount() async {
         if amount.isEmpty && !progress.recipientConfirmed { recipientFirst() } else { await continueStage() }
     }
-    /// A scanned or pasted recipient. From Amount it's checked there: a request with its own
-    /// amount fills both and goes on to Method or Review, one without keeps the keypad's turn
-    /// (with any amount typed) and shows the recipient, and one that isn't a destination keeps
-    /// today's error on Amount.
-    func importRecipient(_ value: String, fromShare: Bool = false) async {
-        destination = SendDestination.imported(value)
-        sharedRecipient = fromShare
-        let fromAmount = stage == .amount
-        if fromAmount { progress.entry = .recipientFirst } else { stage = .recipient }
-        await acceptRecipient(keepingKeypad: fromAmount)
-    }
     func previewRecipient() async {
         let candidate = destination
         let revision = recipientRevision
@@ -304,8 +295,12 @@ import Observation
             error = Self.subSatoshiError
             return false
         }
-        if accepted.lowerBound == accepted.upperBound {
-            parsed.amount = Decimal(accepted.lowerBound)
+        if let linkAmount, !accepted.contains(linkAmount) {
+            error = Self.amountLimitError
+            return false
+        }
+        if linkAmount != nil || accepted.lowerBound == accepted.upperBound {
+            parsed.amount = Decimal(linkAmount ?? accepted.lowerBound)
             parsed.isAmountEditable = false
         }
         return true
@@ -573,5 +568,21 @@ import Observation
             // Leave empty when the amount rounds to zero (e.g. 1 sat -> "0.00") so typing doesn't append to "0.00".
             amount = (Double(converted) ?? 0) == 0 ? "" : converted
         }
+    }
+}
+
+extension SendModel {
+    /// A scanned or pasted recipient. From Amount it's checked there: a request with its own
+    /// amount fills both and goes on to Method or Review, one without keeps the keypad's turn
+    /// (with any amount typed) and shows the recipient, and one that isn't a destination keeps
+    /// today's error on Amount.
+    func importRecipient(_ value: String, fromShare: Bool = false) async {
+        let link = ServerEndpoint.shortPayment(value)
+        destination = link?.address ?? SendDestination.imported(value)
+        linkAmount = link?.sats
+        sharedRecipient = fromShare
+        let fromAmount = stage == .amount
+        if fromAmount { progress.entry = .recipientFirst } else { stage = .recipient }
+        await acceptRecipient(keepingKeypad: fromAmount)
     }
 }

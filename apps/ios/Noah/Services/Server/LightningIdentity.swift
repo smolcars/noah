@@ -28,11 +28,7 @@ enum LightningIdentity {
     }
 
     static func domain(for variant: AppVariant) -> String {
-        switch variant {
-        case .mainnet: "noahwallet.io"
-        case .signet: "signet.noahwallet.io"
-        case .regtest: Bundle.main.object(forInfoDictionaryKey: "NOAH_LNURL_DOMAIN") as? String ?? "localhost.com"
-        }
+        ServerEndpoint.lightningDomain(for: variant)
     }
 }
 

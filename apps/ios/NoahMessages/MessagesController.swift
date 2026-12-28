@@ -86,13 +86,13 @@ final class MessagesController: MSMessagesAppViewController {
         walletWork = Task { [walletWork] in
             await walletWork?.value
             // An invoice takes a moment. By then the sheet can be closed, or show a payment.
-            guard let created = await model.create(), requesting === model, viewIfLoaded?.window != nil else { return }
-            // A second tap finds nothing left to send.
-            requesting = nil
             if link {
-                guard let url = created.request.url else { return }
-                try? await conversation.insertText(url.absoluteString)
+                guard let url = await model.shareLink(), requesting === model, viewIfLoaded?.window != nil else { return }
+                requesting = nil
+                try? await conversation.insertText(url)
             } else {
+                guard let created = await model.create(), requesting === model, viewIfLoaded?.window != nil else { return }
+                requesting = nil
                 try? await conversation.insert(created.request.message(amount: created.amount, profile: model.profile, language: model.language, session: nil))
             }
             dismiss()

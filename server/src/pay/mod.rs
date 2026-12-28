@@ -1,12 +1,13 @@
-//! What a payment link shows outside Noah. The request follows the link's `#`, so this server never receives it.
+//! Short links resolve a Lightning address. The optional on-chain address stays after the #.
 //! Web pages for people, kept out of the API contract that the apps' clients are generated from.
 use std::sync::Arc;
 
 use axum::{
     Json, Router,
+    extract::{Path, State},
     http::{HeaderName, header},
     response::{Html, IntoResponse},
-    routing::get,
+    routing::{get, post},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use bitcoin::{
@@ -18,7 +19,22 @@ use serde_json::json;
 /// The certificate that signs Noah's Android releases. Android opens payment links in Noah only for apps it signed.
 const ANDROID_CERTIFICATE: &str = "C0:89:C2:05:EB:07:4A:90:C4:BA:5E:28:8A:2E:CC:1C:40:4A:C6:D9:CA:4F:02:2B:A6:16:B1:13:EC:69:99:E0";
 
-pub fn router(network: Network) -> Router {
+pub fn router(network: Network, state: crate::AppState) -> Router {
+    Router::new()
+        .route(
+            "/pay/{username}/avatar.png",
+            get(avatar).layer(crate::rate_limit::create_public_rate_limiter()),
+        )
+        .route(
+            "/pay/{username}/invoice",
+            post(crate::routes::public_api_v0::lnurlp_request)
+                .layer(crate::rate_limit::create_lnurl_rate_limiter()),
+        )
+        .with_state(state)
+        .merge(pages(network))
+}
+
+fn pages(network: Network) -> Router {
     let (package, origin, testflight) = match network {
         Network::Bitcoin => (
             "com.noahwallet.mainnet",
@@ -37,24 +53,65 @@ pub fn router(network: Network) -> Router {
         ),
     };
     let script = concat!(include_str!("qrcode.js"), include_str!("page.js"));
-    let page: Arc<str> = include_str!("page.html")
+    let template = include_str!("page.html")
         .replace("__PACKAGE__", package)
         .replace("__ORIGIN__", origin)
         .replace("__TESTFLIGHT__", testflight)
-        .replace("__SCRIPT__", script)
+        .replace("__BOAT__", &STANDARD.encode(include_bytes!("boat.png")))
+        .replace("__SCRIPT__", script);
+    let page: Arc<str> = template
+        .replace("__IMAGE__", "card.jpg")
+        .replace("__TITLE__", "Payment request")
+        .replace("__WIDTH__", "1200")
+        .replace("__HEIGHT__", "630")
+        .replace("__CARD__", "summary_large_image")
         .into();
-    let policy: Arc<str> = format!(
-        "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    let policy = format!(
+        "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';",
         STANDARD.encode(sha256::Hash::hash(script.as_bytes()))
-    )
-    .into();
+    );
+    let short_policy = format!("{policy} connect-src 'self'; img-src 'self' data:;");
+    let short_page: Arc<str> = template
+        .replace("__IMAGE__", "__NAME__/avatar.png")
+        .replace("__TITLE__", "Pay __NAME__ on Noah")
+        .replace("__WIDTH__", "512")
+        .replace("__HEIGHT__", "512")
+        .replace("__CARD__", "summary")
+        .into();
+    let short = move |uri: axum::http::Uri| {
+        let policy = short_policy.clone();
+        let page = short_page.clone();
+        async move {
+            let name = uri.path().split('/').nth(2).unwrap_or_default();
+            if name.len() > 64
+                || !crate::types::is_valid_ln_username(name)
+                || matches!(name, "." | "..")
+            {
+                return axum::http::StatusCode::NOT_FOUND.into_response();
+            }
+            let html = page.replace("__NAME__", name);
+            (
+                [
+                    (header::CONTENT_SECURITY_POLICY, policy),
+                    (header::REFERRER_POLICY, "no-referrer".into()),
+                ],
+                Html(html),
+            )
+                .into_response()
+        }
+    };
 
     Router::new()
+        .route("/pay/{username}", get(short.clone()))
+        .route("/pay/{username}/{amount}", get(short))
         .route(
             "/pay",
             get(move || {
                 let headers = [
-                    (header::CONTENT_SECURITY_POLICY, policy.to_string()),
+                    (
+                        header::CONTENT_SECURITY_POLICY,
+                        format!("{policy} img-src data:;"),
+                    ),
                     (header::REFERRER_POLICY, "no-referrer".into()),
                     (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
                     (header::CACHE_CONTROL, "public, max-age=300".into()),
@@ -79,6 +136,34 @@ pub fn router(network: Network) -> Router {
         )
 }
 
+async fn avatar(
+    State(state): State<crate::AppState>,
+    Path(name): Path<String>,
+) -> impl IntoResponse {
+    let address = format!("{name}@{}", state.lnurl_domain);
+    let user = crate::db::user_repo::UserRepository::new(&state.db_pool)
+        .find_by_lightning_address(&address)
+        .await
+        .ok()
+        .flatten();
+    let preview = match user {
+        Some(user)
+            if user.status == crate::types::UserStatus::Active
+                && user.avatar_type == crate::types::BOAT_TYPE =>
+        {
+            crate::avatar::preview(user.avatar_seed).await
+        }
+        _ => None,
+    };
+    (
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=300"),
+        ],
+        preview.unwrap_or_else(|| include_bytes!("boat.png").to_vec()),
+    )
+}
+
 async fn card() -> impl IntoResponse {
     let headers: [(HeaderName, &str); 2] = [
         (header::CONTENT_TYPE, "image/jpeg"),
@@ -96,7 +181,7 @@ mod tests {
 
     async fn fetch(network: Network, path: &str) -> (axum::http::response::Parts, String) {
         let request = Request::get(path).body(Body::empty()).unwrap();
-        let (parts, body) = router(network).oneshot(request).await.unwrap().into_parts();
+        let (parts, body) = pages(network).oneshot(request).await.unwrap().into_parts();
         let body = body.collect().await.unwrap().to_bytes();
         (parts, String::from_utf8_lossy(&body).into_owned())
     }

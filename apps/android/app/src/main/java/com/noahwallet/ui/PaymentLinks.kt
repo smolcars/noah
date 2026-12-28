@@ -14,6 +14,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.noahwallet.send.SendController
 import com.noahwallet.send.SendDestination
+import com.noahwallet.services.server.ServerEndpoint
 import kotlinx.coroutines.launch
 
 /**
@@ -128,8 +129,9 @@ class PaymentLinks : ViewModel() {
         fun destination(raw: String): String? = if (raw.equals(defaultCheck, ignoreCase = true)) null else when (schemeOf(raw)) {
             in paymentSchemes -> raw
             "noahwallet" -> unwrap(raw)
-            // A payment request sent as a web link, `https://<server>/pay#bitcoin:…`, for people without Noah.
-            "https", "http" -> raw.substringAfter('#', "").takeIf { raw.substringBefore('#').endsWith("/pay") && schemeOf(it) == "bitcoin" }
+            "https", "http" -> if (ServerEndpoint.shortPayment(raw) != null) raw else {
+                raw.substringAfter('#', "").takeIf { raw.substringBefore('#').endsWith("/pay") && schemeOf(it) == "bitcoin" }
+            }
             else -> null
         }
 

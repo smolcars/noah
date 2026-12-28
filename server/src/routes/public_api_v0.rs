@@ -765,12 +765,20 @@ async fn lnurl_pay_metadata(
     ),
 )]
 pub async fn lnurlp_request(
+    method: axum::http::Method,
     State(state): State<AppState>,
     Path(username): Path<String>,
     Query(query): Query<LnurlpRequestQuery>,
     sensitive: Option<Extension<LnurlPaySensitiveQuery>>,
     event: Option<Extension<WideEventHandle>>,
 ) -> anyhow::Result<axum::response::Json<serde_json::Value>, ApiError> {
+    // Only the web page POSTs. Its QR needs both destinations and must never wake a phone.
+    let web = method == axum::http::Method::POST;
+    if web && (query.amount.is_none() || query.ark.is_some() || query.payment_option.is_some()) {
+        return Err(ApiError::InvalidArgument(
+            "Expected a payment link amount".into(),
+        ));
+    }
     let lnurl_domain = &state.lnurl_domain;
     let lightning_address = format!("{}@{}", username, lnurl_domain);
 
@@ -942,6 +950,13 @@ pub async fn lnurlp_request(
     let metadata_store =
         receive_metadata_store(&state, &pubkey, user.ark_address.as_deref()).await?;
     let (payer_data, comment) = match metadata_store {
+        Some(_) if web && state.config.lnurl_pay_receive_metadata_advertised => (
+            Some(LnurlPayReceivePayerData {
+                name: Some("Payment link".into()),
+                identifier: None,
+            }),
+            None,
+        ),
         Some(_) => validate_sensitive_lnurl_pay_query(&sensitive)?,
         None => (None, None),
     };
@@ -1043,7 +1058,7 @@ pub async fn lnurlp_request(
                     pubkey = %pubkey,
                     amount_msats = amount,
                     error = %error,
-                    "Failed to create forwarded Lightning invoice with barkd; falling back to device"
+                    "Failed to create forwarded Lightning invoice with barkd"
                 );
                 if let Some(Extension(event)) = &event {
                     event.add_context("barkd_fallback", true);
@@ -1052,6 +1067,9 @@ pub async fn lnurlp_request(
         }
     }
 
+    if web {
+        return Err(ApiError::ServerErr("Lightning invoice unavailable".into()));
+    }
     if !has_push_token(&state, &pubkey).await? {
         tracing::warn!(
             pubkey = %pubkey,

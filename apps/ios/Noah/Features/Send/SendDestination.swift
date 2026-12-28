@@ -23,6 +23,7 @@ struct SendDestination: Equatable, Sendable {
 
     /// A payment request sent as a web link, `https://<server>/pay#bitcoin:…`, for people without Noah.
     private static func web(_ raw: String) -> String? {
+        if ServerEndpoint.shortPayment(raw) != nil { return raw }
         guard let hash = raw.firstIndex(of: "#"), raw[..<hash].hasSuffix("/pay") else { return nil }
         let request = String(raw[raw.index(after: hash)...])
         return urlScheme(of: request) == "bitcoin" ? request : nil
@@ -33,6 +34,7 @@ struct SendDestination: Equatable, Sendable {
         if rest.hasPrefix("//") { rest = rest.dropFirst(2) }
         let trimmed = rest.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !trimmed.allSatisfy({ $0 == "/" }) else { return nil }
+        if ServerEndpoint.shortPayment(trimmed) != nil { return trimmed }
         if let inner = urlScheme(of: trimmed) {
             return ["bitcoin", "lightning", "lnurlp"].contains(inner) ? trimmed : nil
         }
