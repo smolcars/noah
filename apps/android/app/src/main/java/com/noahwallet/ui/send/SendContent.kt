@@ -1068,7 +1068,7 @@ private fun SendingStep(presentation: SendPresentation, env: SendEnv, actions: S
     val motion = live ?: SendMotion(route, 0, staticMilestones(ending, receipt?.broadcastRetryPending == true))
     MotionHaptics(presentation, live, SendTimeline.started(motion, elapsed, reduceMotion), elapsed)
     val amount = sentAmount(receipt, attempt, payment)
-    val who = sentTo(payment, env).copy(image = env.recipientImage)
+    val who = sentTo(payment, env)
     val confirmedAt = receipt?.chainStatus?.takeIf { it.kind == com.noahwallet.services.wallet.ChainStatus.Kind.confirmed }?.height
     val tip = shownTip(env.tip, confirmedAt)
     // Ark's swap waits for its confirmations; everything else for one.
@@ -1202,7 +1202,7 @@ internal fun MotionHaptics(presentation: SendPresentation, live: SendMotion?, st
 }
 
 internal fun sentTo(payment: SendPayment?, env: SendEnv): SendWho =
-    payment?.let { SendWhoRules.of(it.destination, it.method, env.ownDomain) } ?: SendWho("")
+    (payment?.let { SendWhoRules.of(it.destination, it.method, env.ownDomain) } ?: SendWho("")).copy(image = env.recipientImage)
 
 /** The wallet's tip, never below the block the payment confirmed in. */
 internal fun shownTip(tip: Long?, confirmedAt: Long?): Long? = tip?.let { current -> confirmedAt?.let { maxOf(current, it) } ?: current } ?: confirmedAt

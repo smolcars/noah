@@ -22,7 +22,7 @@ struct SendOutcomeView: View {
     private var payment: SendPayment? { review.payment }
     private var reviewedQuote: SendQuote? { review.quote }
     private var tip: UInt32? { nil }
-    private var label: SendRecipientLabel { review.recipient.label }
+    private var label: SendRecipientLabel { recipient ?? review.recipient.label }
     private var attempt: SendPaymentController.Attempt? { nil }
     private var checking: Bool { false }
     private var message: String? { nil }

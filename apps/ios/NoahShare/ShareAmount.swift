@@ -11,15 +11,23 @@ extension SharedPaymentRequest {
         if let host = endpoint?.encodedHost { return .init(name: host, nameIsVerbatim: true, avatar: .lightning) }
         return .of(destination: destination, ownDomain: "")
     }
+
+    /// The label with the LNURL recipient's picture, as Send shows it.
+    func label(picture: UIImage?) -> SendRecipientLabel {
+        var shown = label
+        shown.image = picture
+        return shown
+    }
 }
 
 struct ShareRecipient: View {
     let request: SharedPaymentRequest
     var detail: String?
+    var picture: UIImage?
     @State private var expanded = false
 
     var body: some View {
-        let label = request.label
+        let label = request.label(picture: picture)
         HStack(spacing: 12) {
             SendAvatar(label: label, size: 40)
             VStack(alignment: .leading, spacing: 2) {
@@ -79,7 +87,7 @@ struct ShareAmount: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            ShareRecipient(request: draft.request, detail: PaymentEncoding.offerDescription(draft.request.destination))
+            ShareRecipient(request: draft.request, detail: PaymentEncoding.offerDescription(draft.request.destination), picture: model.picture)
             Text(verbatim: format(sats)).noahText(SendText.summary).lineLimit(1).minimumScaleFactor(0.5)
                 .accessibilityIdentifier("send-amount").padding(.top, 4)
             if let hint {
