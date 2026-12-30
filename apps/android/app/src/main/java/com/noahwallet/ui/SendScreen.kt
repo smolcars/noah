@@ -312,6 +312,8 @@ internal class SendPresentation(val model: SendModel) : ViewModel() {
     var submitting by mutableStateOf(false)
     /** The journaled attempt this presentation submitted; a different window's result cannot close this sheet. */
     var submittedAttemptAt by mutableStateOf<Long?>(null)
+    /** Whether [attempt] is this presentation's own payment (none yet, or the one it submitted), not one such as a recurring payment. */
+    fun submitted(attempt: SendAttempt?) = attempt == null || submitting || attempt.startedAt == submittedAttemptAt
     /** The motion time whose haptics have already played, so a recreation never repeats them. */
     var hapticsAt = 0L
     /** The amount typed before a recipient (an invoice) set its own, for the review's note. */

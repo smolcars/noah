@@ -412,7 +412,7 @@ private fun ColumnScope.SheetPaying(presentation: SendPresentation, env: SendEnv
     val started = SendTimeline.started(motion, elapsed, reduceMotion)
     MotionHaptics(presentation, live, started, elapsed)
     val amount = sentAmount(receipt, attempt, payment)
-    val who = sentTo(payment, env)
+    val who = sentTo(payment, env, presentation.submitted(attempt))
     val confirmedAt = receipt?.chainStatus?.takeIf { it.kind == com.noahwallet.services.wallet.ChainStatus.Kind.confirmed }?.height
     val tip = shownTip(env.tip, confirmedAt)
     val line = sheetPhaseLine(motion, elapsed, formatted(amount, env), tip, confirmedAt, env, attempt, live != null)
