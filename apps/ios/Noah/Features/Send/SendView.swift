@@ -98,6 +98,7 @@ struct SendView: View {
         .onChange(of: model.stage) { _, _ in focus = nil }
         .onChange(of: model.controller.state) { _, state in if state != .ready { focus = nil } }
         .onChange(of: scenePhase) { _, phase in if phase != .active { cancelReview() } }
+        .payingOnScreen(model.controller, visible && (!model.destination.isEmpty || !model.amount.isEmpty || model.busy))
         .onDisappear { cancelReview() }
         .fullScreenCover(isPresented: $model.scanning) {
             SendScanner { value in

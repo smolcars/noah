@@ -261,6 +261,8 @@ import Observation
         await reload()
         await d.notifications(schedules, nil)
     }
+    /// An automatic payment stays due while someone makes a payment, for a later pass. One asked for ("Run due payments now", an approval) goes.
+    private func waits(_ pass: Pass) -> Bool { d.controller.paying && !pass.manual && pass.approval == nil }
     /// One schedule's turn in `run`. False ends the run: out of budget, in the background or canceled.
     private func runSchedule(_ id: String, _ pass: Pass) async throws -> Bool {
         let manual = pass.manual, approval = pass.approval
@@ -289,7 +291,7 @@ import Observation
             }
             return true
         }
-        guard plan.kind == "pay", !d.controller.locked else { return true }
+        guard plan.kind == "pay", !d.controller.locked, !waits(pass) else { return true }
         try ForegroundExecution.checkActiveNow()
         try BackgroundExecution.checkActive()
         let turn = Turn(id: id, plan: plan, planning: planning, original: original)
@@ -340,6 +342,8 @@ import Observation
         guard let latest = state.schedules[id], latest == schedule, let owner = state.binding,
               planning.plan(now: d.now(), zone: d.zone(), ignoreBackoff: manual) == plan,
               quote.walletIdentity == state.binding?.wallet else { return true }
+        // Checked again after the quote: someone may have started a payment meanwhile.
+        guard !waits(pass) else { return true }
         let decision = RecurringFeePolicy.evaluate(amount: payment.amount, method: payment.method, quoteFee: quote.fee, schedule: fees)
         if approval == nil, let reason = decision.approvalIssue(quoteFee: quote.fee) {
             try await holdForApproval(turn, schedule: &schedule, issue: reason, message: decision.approvalMessage(quoteFee: quote.fee))

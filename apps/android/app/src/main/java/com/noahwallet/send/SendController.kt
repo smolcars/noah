@@ -28,6 +28,10 @@ class SendController(private val dependencies: Dependencies,
     private var unboundJournal: SendAttempt? = null
     private var unreadableJournal = false
     val locked get() = state != State.ready
+    private val payers: MutableSet<Any> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** Someone is making a payment on a screen in front. An automatic recurring payment waits: it would take over that screen. */
+    val paying get() = payers.isNotEmpty()
+    fun paying(screen: Any, active: Boolean) { if (active) payers += screen else payers -= screen }
     /** A Lightning payment of Send's own (never a recurring one) that bark was still paying: what a `lightning_send_finished` push checks. */
     val lightningSendPending get() = state == State.uncertain && attempt?.pending != null && attempt?.recurringOccurrenceKey == null
     /** This wallet's saved payment isn't read yet (every settled storageBlocked carries a message): Send is neither free nor holding one. */

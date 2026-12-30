@@ -229,6 +229,12 @@ struct SendLightningProgress: Codable, Equatable, Sendable {
     }
     static let shared = SendPaymentController(dependencies: .live())
     private let dependencies: Dependencies
+    @ObservationIgnored private var payers: Set<String> = []
+    /// Someone is making a payment on a screen in front. An automatic recurring payment waits: it would take over that screen.
+    var paying: Bool { !payers.isEmpty }
+    func paying(_ screen: String, _ active: Bool) {
+        if active { payers.insert(screen) } else { payers.remove(screen) }
+    }
     private(set) var state: State = .ready
     private(set) var attempt: Attempt?
     private(set) var message: String?

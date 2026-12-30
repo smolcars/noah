@@ -240,7 +240,7 @@ class RecurringExecutor(private val d: Dependencies,
         }
         if (plan.kind == "complete") { storage { d.store.updateIf(schedule, schedule.copy(status = "completed", nextRunAt = null)) }; return true }
         val approved = approval == null || approval.plan == plan
-        if (plan.kind != "pay" || controller.locked || !approved) return true
+        if (plan.kind != "pay" || sendBusy(pass) || !approved) return true
         requireStage(pass.budget, pass.caller)
         touchedPayment = true
         return try {
@@ -258,9 +258,14 @@ class RecurringExecutor(private val d: Dependencies,
         if (!pass.live) return false
         val unchanged = state.schedules[schedule.id] == schedule && planning.plan(d.now(), d.zone(), pass.manual) == plan &&
             quoted.second.walletIdentity == state.binding!!.wallet
-        if (unchanged) submit(pass, schedule, plan, quoted, state.binding)
+        // Checked again after the quote: someone may have started a payment meanwhile.
+        if (unchanged && !waits(pass)) submit(pass, schedule, plan, quoted, state.binding)
         return true
     }
+    /** An automatic payment stays due while someone makes a payment, for a later pass. One asked for ("Run due payments now", an approval) goes. */
+    private fun waits(pass: Pass) = controller.paying && !pass.manual && pass.approval == null
+    /** Send holds a payment, or this one [waits]. */
+    private fun sendBusy(pass: Pass) = controller.locked || waits(pass)
     private suspend fun submit(pass: Pass, schedule: RecurringPayment, plan: RecurringPayment.Plan, quoted: Pair<SendPayment, SendQuote>,
         binding: RecurringStore.Binding) {
         val (payment, quote) = quoted

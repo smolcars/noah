@@ -143,3 +143,11 @@ struct SendChipStyle: ButtonStyle {
             .animation(NoahTokens.Motion.tap, value: configuration.isPressed)
     }
 }
+
+extension View {
+    /// While Send is in front with a payment started ([active]), automatic recurring payments wait rather than take it over.
+    func payingOnScreen(_ controller: SendPaymentController, _ active: Bool) -> some View {
+        onChange(of: active, initial: true) { _, active in controller.paying("send", active) }
+            .onDisappear { controller.paying("send", false) }
+    }
+}
