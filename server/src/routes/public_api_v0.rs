@@ -25,7 +25,7 @@ use crate::{
     barkd_client::InvoiceSettlement,
     cache::{
         email_verification_store::EmailVerificationStore,
-        invoice_store::InvoiceSource,
+        invoice_store::VerificationSource,
         lnurl_pay_receive_store::{CORRELATION_TTL, LnurlPayReceiveStore, ReportOutcome},
     },
     db::{
@@ -465,6 +465,17 @@ pub enum LnurlPayVerifyResponse {
         preimage: Option<String>,
         pr: String,
     },
+    #[serde(rename = "OK")]
+    Ark {
+        settled: bool,
+        #[serde(rename = "paymentOption")]
+        payment_option: String,
+        #[serde(rename = "paymentDestination")]
+        payment_destination: String,
+        #[serde(rename = "paymentReference")]
+        #[schema(required = true)]
+        payment_reference: Option<String>,
+    },
     Error {
         reason: String,
     },
@@ -482,6 +493,9 @@ pub struct LnurlpDestinationResponse {
     /// after paying. A capability: keep it, and what is reported to it, out of logs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
+    /// Private read-only URL for checking whether this report matched a mailbox delivery.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verify: Option<String>,
 }
 
 /// The VTXOs an Ark payment created for its recipient, which the payer reports.
@@ -919,7 +933,7 @@ pub async fn lnurlp_request(
             } else {
                 None
             };
-            let token = match metadata_store {
+            let reservation = match metadata_store {
                 Some(store) => {
                     store
                         .reserve_report(&pubkey, amount, payer_data, comment, &ark_address)
@@ -927,14 +941,20 @@ pub async fn lnurlp_request(
                 }
                 None => None,
             };
-            if token.is_none() && metadata_submitted {
-                return Err(metadata_unavailable());
-            }
+            let (report, verify) = match reservation {
+                Some((token, id)) => (
+                    Some(format!("https://{lnurl_domain}/v0/lnurlp/report/{token}")),
+                    verification_url(&state, VerificationSource::ReportedArk, &id.to_string())
+                        .await,
+                ),
+                None if metadata_submitted => return Err(metadata_unavailable()),
+                None => (None, None),
+            };
             let response = LnurlpDestinationResponse {
                 payment_option: PAYMENT_OPTION_SECOND.to_string(),
                 payment_destination: ark_address,
-                report: token
-                    .map(|token| format!("https://{lnurl_domain}/v0/lnurlp/report/{token}")),
+                report,
+                verify,
             };
             return Ok(Json(
                 serde_json::to_value(response)
@@ -1061,7 +1081,7 @@ pub async fn lnurlp_request(
                 let verify = if web {
                     None
                 } else {
-                    verification_url(&state, InvoiceSource::Barkd, &invoice.invoice).await
+                    verification_url(&state, VerificationSource::Barkd, &invoice.invoice).await
                 };
                 let response = LnurlpInvoiceResponse {
                     pr: invoice.invoice,
@@ -1209,7 +1229,7 @@ pub async fn lnurlp_request(
     }
 
     let response = LnurlpInvoiceResponse {
-        verify: verification_url(&state, InvoiceSource::Device, &invoice).await,
+        verify: verification_url(&state, VerificationSource::Device, &invoice).await,
         pr: invoice,
         routes: vec![],
         ark: user.ark_address,
@@ -1222,25 +1242,25 @@ pub async fn lnurlp_request(
 
 async fn verification_url(
     state: &AppState,
-    source: InvoiceSource,
-    invoice: &str,
+    source: VerificationSource,
+    target: &str,
 ) -> Option<String> {
     state
         .invoice_store
-        .issue_verification(source, invoice)
+        .issue_verification(source, target)
         .await
         .inspect_err(|_| tracing::warn!("Could not store LNURL-pay verification URL"))
         .ok()
         .map(|token| format!("https://{}/v0/lnurlp/verify/{token}", state.lnurl_domain))
 }
 
-/// Checks settlement of the Lightning invoice issued with this LUD-21 URL.
+/// Checks settlement of the callback's Lightning invoice or reported Ark payment.
 #[utoipa::path(
     get, path = "/v0/lnurlp/verify/{token}",
-    description = "Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours.",
+    description = "Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours, or after one hour for unmatched Ark payments.",
     params(("token" = String, Path, description = "The verification URL's token")),
     responses(
-        (status = 200, description = "Invoice status or LNURL error", body = LnurlPayVerifyResponse),
+        (status = 200, description = "Payment status or LNURL error", body = LnurlPayVerifyResponse),
         (status = 429, description = "IP rate limit exceeded", body = String, content_type = "text/plain"),
     ),
 )]
@@ -1253,26 +1273,45 @@ pub async fn lnurlp_verify(
             reason: "Verification unavailable".into(),
         })
     };
-    let (source, pr) = match state.invoice_store.verification_invoice(&token).await {
+    let not_found = || {
+        Json(LnurlPayVerifyResponse::Error {
+            reason: "Not found".into(),
+        })
+    };
+    let (source, target) = match state.invoice_store.verification_target(&token).await {
         Ok(Some(record)) => record,
-        Ok(None) => {
-            return Json(LnurlPayVerifyResponse::Error {
-                reason: "Not found".into(),
-            });
-        }
+        Ok(None) => return not_found(),
         Err(_) => return unavailable(),
     };
     let (settled, preimage) = match source {
-        InvoiceSource::Device => match crate::ark_client::device_invoice_settled(&state, &pr).await
-        {
-            Ok(settled) => (settled, None),
-            Err(_) => return unavailable(),
-        },
-        InvoiceSource::Barkd => {
+        VerificationSource::ReportedArk => {
+            let Ok(id) = Uuid::parse_str(&target) else {
+                return unavailable();
+            };
+            return match state.lnurl_pay_receive_store.reported_settlement(id).await {
+                Ok(Some((payment_destination, payment_reference))) => {
+                    Json(LnurlPayVerifyResponse::Ark {
+                        settled: payment_reference.is_some(),
+                        payment_option: PAYMENT_OPTION_SECOND.to_string(),
+                        payment_destination,
+                        payment_reference,
+                    })
+                }
+                Ok(None) => not_found(),
+                Err(_) => unavailable(),
+            };
+        }
+        VerificationSource::Device => {
+            match crate::ark_client::device_invoice_settled(&state, &target).await {
+                Ok(settled) => (settled, None),
+                Err(_) => return unavailable(),
+            }
+        }
+        VerificationSource::Barkd => {
             let Some(provider) = &state.barkd_invoice_provider else {
                 return unavailable();
             };
-            match provider.invoice_settlement(&pr).await {
+            match provider.invoice_settlement(&target).await {
                 Ok(InvoiceSettlement::Unsettled) => (false, None),
                 Ok(InvoiceSettlement::Settled { preimage }) => (true, preimage),
                 Err(_) => return unavailable(),
@@ -1282,7 +1321,7 @@ pub async fn lnurlp_verify(
     Json(LnurlPayVerifyResponse::Ok {
         settled,
         preimage,
-        pr,
+        pr: target,
     })
 }
 

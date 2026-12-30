@@ -12704,9 +12704,9 @@ internal enum Operations {
             }
         }
     }
-    /// Checks settlement of the Lightning invoice issued with this LUD-21 URL.
+    /// Checks settlement of the callback's Lightning invoice or reported Ark payment.
     ///
-    /// Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours.
+    /// Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours, or after one hour for unmatched Ark payments.
     ///
     /// - Remark: HTTP `GET /v0/lnurlp/verify/{token}`.
     /// - Remark: Generated from `#/paths//v0/lnurlp/verify/{token}/get(lnurlp_verify)`.
@@ -12782,7 +12782,7 @@ internal enum Operations {
                     self.body = body
                 }
             }
-            /// Invoice status or LNURL error
+            /// Payment status or LNURL error
             ///
             /// - Remark: Generated from `#/paths//v0/lnurlp/verify/{token}/get(lnurlp_verify)/responses/200`.
             ///

@@ -105,8 +105,9 @@ option. It is left out until the server knows the key. Noah's apps skip a `bark`
 5. `paymentOption=second` returns the recipient's Ark address,
    `{"paymentOption": "second", "paymentDestination": "<address>"}`, for a whole number of sats.
    With `reportMethod=vtxo`, while the recipient qualifies as above, the server also reserves an
-   `awaiting_report` record (with or without payer data) and adds `"report": "<url>"`; see
-   [Reported Ark payments](#reported-ark-payments). Without a report nothing ties the Ark payment
+   `awaiting_report` record (with or without payer data) and returns a `report` URL and, when
+   available, a separate `verify` URL. See [Reported Ark payments](#reported-ark-payments).
+   Without a report nothing ties the Ark payment
    to its callback, so payer data and a comment are checked as above and then refused, never
    dropped unseen. Another `reportMethod` gets `Unsupported reportMethod`.
    `paymentOption=lightning`, or none, gets an invoice as above (with
@@ -148,12 +149,11 @@ notifications are suppressed too. The mailbox worker never receives the payment 
 A record not matched within an hour of its callback expires, so a late payment arrives without
 metadata. A matched one is listed for seven days after its callback.
 
-## Lightning invoice verification
+## Payment verification
 
-The LNURL-pay callback includes a private [LUD-21](https://github.com/lnurl/luds/blob/luds/21.md)
-URL in `verify` for Lightning invoices. The checkout polls `GET /v0/lnurlp/verify/{token}`.
-An `OK` response includes the original `pr`, a boolean `settled` and a nullable `preimage`.
-Direct Ark payments have no Lightning invoice and omit `verify`.
+When the LNURL-pay callback includes a private `verify` URL, the checkout polls
+`GET /v0/lnurlp/verify/{token}`. For Lightning invoices, the [LUD-21](https://github.com/lnurl/luds/blob/luds/21.md)
+`OK` response includes the original `pr`, a boolean `settled` and a nullable `preimage`.
 
 - For a **barkd invoice**, Noah checks barkd history for a successful receive of the exact
   invoice. Noah checks any preimage against the invoice's payment hash before returning it.
@@ -162,13 +162,27 @@ Direct Ark payments have no Lightning invoice and omit `verify`.
   the exact invoice counts as paid. The mailbox notification comes before the phone claims
   the payment. The RPC supplies no preimage, so `preimage` stays `null` even after settlement.
 
+For **direct Bark payments**, Noah follows the [draft payment options extension](https://github.com/lnurl/luds/pull/303)
+when it reserves a [reported Ark payment](#reported-ark-payments). The response echoes the
+callback's `paymentOption` (`second`) and `paymentDestination`. It omits `pr` and `preimage`.
+Unreported payments and legacy `ark=` callbacks have no verification URL for direct Ark payments.
+
+- While waiting for a match, `settled` is `false` and `paymentReference` is `null`. An accepted
+  report alone leaves the payment pending.
+- Once the reported VTXOs match a mailbox delivery for this address, Ark server and exact amount,
+  `settled` becomes `true`. Either the report or the delivery can arrive first. Noah returns a
+  stable `paymentReference` for the whole payment by hashing the compact JSON array of sorted
+  recipient VTXO IDs with SHA-256 and encoding it as lowercase hex. This is a Noah reference
+  for reconciliation, with no raw output IDs or payer data.
+
 An unknown or expired URL returns `ERROR` with reason `Not found`. A failed lookup, a different
 invoice or an invalid proof returns `ERROR` with reason `Verification unavailable`.
 
-Anyone with the URL can check payment and retrieve the proof. Keep it out of access logs.
+Anyone with the URL can check payment and retrieve any available preimage. Keep it out of access logs.
 Noah redacts the token before tracing and Sentry. Redis maps the hash of a random 32-byte token
-to the invoice and its source under `lnurl_verify:` for 24 hours from issuance. Polling never extends that
-window. If storing the mapping fails, the callback still returns the invoice without `verify`.
+to the invoice and its source or the Ark record ID under `lnurl_verify:` for 24 hours from issuance.
+Unmatched Ark records expire after one hour. Polling never extends either window. If storing the
+mapping fails, the callback still returns the invoice or destination without `verify`.
 
 ## Reported Ark payments
 
@@ -363,7 +377,7 @@ Methods:
    for released apps.
 2. **Callback.** `paymentOption=second&reportMethod=vtxo`, with `amount`, `payerdata` and `comment`
    as today. The server reserves a record for the recipient and returns the Ark address as
-   `paymentDestination` plus `report`.
+   `paymentDestination` plus `report` and, when available, `verify`.
 3. **Payment.** The app keeps the report URL with the payment in the send journal before paying,
    as it keeps the invoice on the Lightning rail, then pays with `send_arkoor_payment`.
 4. **Report.** Right after `send_arkoor_payment` (or the check that later proves the payment), while
@@ -390,16 +404,15 @@ that takes a report; otherwise over Lightning, as before.
   payer data to someone else's payment. The recipient and our server learn them on delivery.
 - The payer's spent VTXOs would need no bark change, but whoever paid those VTXOs to the payer also
   knows their IDs and could report the payment as theirs, or block its payer data.
-- It is not a cryptographic proof: a payer with two callbacks to the same recipient could swap
-  their reports. It can only mislabel its own payments, whose payer data it chose anyway.
+- The mailbox confirms delivery. The payer chooses which callback to credit when two callbacks
+  have the same destination and amount. Each delivery can settle only one callback, and
+  `paymentReference` does not prove the payer's identity.
 
-### Why not LNURL-verify
+### Why report and verify use separate URLs
 
-[LUD-21](https://github.com/lnurl/luds/blob/luds/21.md)'s `verify` lets the payer ask whether a
-payment settled. A report goes the other way: the payer tells the service which delivery was its
-payment. LUD-21's `pr` and `preimage` don't exist for Ark, other wallets would read a `verify`
-field as plain LUD-21, and the name promises more than knowing the VTXO IDs proves. So the report
-gets its own URL.
+The payer posts the recipient's VTXO IDs to `report` so Noah can identify the delivery.
+A checkout can independently [check settlement](#payment-verification) with `verify`.
+The URLs have independent tokens, so a checkout with the read-only URL cannot submit a report.
 
 ### bark change
 
@@ -451,7 +464,6 @@ including in payments to other Noah users.
   data.
 - **Sending callbacks with payer data to the phone instead of barkd.** Those payments would need
   the phone to answer, and lose barkd's forwarding while it is offline.
-- **Extending LNURL-verify, or using the spent VTXOs, for Ark payments.** See
-  [Why not LNURL-verify](#why-not-lnurl-verify) and
+- **Using the spent VTXOs for Ark payments.** See
   [Why report the recipient's VTXOs](#why-report-the-recipients-vtxos).
 - **Deriving Ark addresses on the server.** See [Later: an address pool](#later-an-address-pool).
