@@ -58,6 +58,10 @@ jobs:
         run: |
           set -uo pipefail
           : "${SIGN_WITH:?Missing ZAPSTORE_SIGN_WITH}"
+          if [[ "$SIGN_WITH" != nsec1* ]]; then
+            echo 'ZAPSTORE_SIGN_WITH must be a delegate nsec1... key; bunker:// URLs are not supported on ephemeral runners.' >&2
+            exit 1
+          fi
           status=0
           zsp publish -q --json --release-filter "$RELEASE_FILTER" > "$RUNNER_TEMP/zsp.out" 2> "$RUNNER_TEMP/zsp.err" || status=$?
           cat "$RUNNER_TEMP/zsp.err" >&2

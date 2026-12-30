@@ -66,14 +66,15 @@ After the GitHub Release exists, `Native Zapstore` publishes `noah-mainnet.apk`
 from it to [Zapstore](https://zapstore.dev) with `zsp`, using the root
 `zapstore.yaml`. That file also holds the listing's summary, description,
 website and tags; the icon and name come from the APK. Signet is not published
-there. It signs with the `ZAPSTORE_SIGN_WITH` secret, a NIP-46 `bunker://` URL
-(or an `nsec`).
+there. It signs with the `ZAPSTORE_SIGN_WITH` secret, a delegate `nsec1...`
+key (`bunker://` URLs are not supported on ephemeral runners because `zsp`
+persists a per-client bunker key on disk).
 
 One-time setup, done by hand: run the `zsp` wizard with the release keystore to
-link the signing certificate to Noah's Nostr key (the C1 proof). If the CI key
-is not that Nostr key, name it as a delegate under CI/CD publishing. Then add
-the `ZAPSTORE_SIGN_WITH` secret. Until then the Zapstore job fails; the GitHub
-Release is unaffected.
+link the signing certificate to Noah's Nostr key (the C1 proof), and name a
+separate CI key as a delegate under CI/CD publishing. Then add that delegate's
+`nsec` as the `ZAPSTORE_SIGN_WITH` secret. Until then the Zapstore job fails;
+the GitHub Release is unaffected.
 
 To publish an existing release, such as one made before setup, run `Native
 Zapstore` manually with its `vX.Y.Z` tag. A version code Zapstore already has
