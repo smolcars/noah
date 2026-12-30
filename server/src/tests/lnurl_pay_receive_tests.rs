@@ -703,6 +703,82 @@ async fn a_barkd_failure_discards_the_reservation() {
 }
 
 #[tokio::test]
+async fn device_fallback_verifies_the_exact_invoice_on_ark_even_with_barkd_configured() {
+    use crate::types::NotificationData;
+    use server_rpc::protos::{CheckLightningReceiveResponse, LightningReceiveStatus as Status};
+
+    let barkd = ForwardingBarkd::new(None);
+    let mut recipient = Recipient::new(barkd.clone()).await;
+    let invoice = test_invoice(bitcoin::Network::Regtest, AMOUNT_MSAT, 7);
+    let request = Request::get(format!("/.well-known/lnurlp/test?amount={AMOUNT_MSAT}"))
+        .body(Body::empty())
+        .unwrap();
+    let callback = tokio::spawn(recipient.app.clone().oneshot(request));
+    let (_, push) = tokio::time::timeout(
+        Duration::from_secs(3),
+        recipient.pushes.get_mut().unwrap().recv(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let NotificationData::LightningInvoiceRequest(wanted) =
+        serde_json::from_str(&push.data).unwrap()
+    else {
+        panic!("expected a device invoice request");
+    };
+    recipient
+        .state
+        .invoice_store
+        .store(&recipient.pubkey, &wanted.transaction_id, &invoice)
+        .await
+        .unwrap();
+    let body = callback
+        .await
+        .unwrap()
+        .unwrap()
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes();
+    let response: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(barkd.invoice_calls(), 1);
+    assert_eq!(response["pr"], invoice);
+    let verify = response["verify"].as_str().unwrap();
+
+    let unavailable = json!({"status":"ERROR", "reason":"Verification unavailable"});
+    assert_eq!(recipient.get(verify).await.1, unavailable);
+    let receive =
+        crate::tests::mailbox_transport_tests::mock_lightning_receive(&recipient.state).await;
+    assert_eq!(recipient.get(verify).await.1, unavailable);
+    for status in [
+        Status::Created,
+        Status::Accepted,
+        Status::HtlcsReady,
+        Status::Canceled,
+        Status::Settled,
+    ] {
+        *receive.lock().unwrap() = Some(CheckLightningReceiveResponse {
+            invoice: invoice.clone(),
+            amount_sat: AMOUNT_MSAT / 1000,
+            status: status as i32,
+            ..Default::default()
+        });
+        assert_eq!(
+            recipient.get(verify).await.1,
+            json!({
+                "status":"OK", "settled":status == Status::Settled, "preimage":null, "pr":invoice,
+            }),
+            "{status:?}"
+        );
+    }
+    // Even a settled response for the same payment hash must match the full invoice.
+    receive.lock().unwrap().as_mut().unwrap().invoice =
+        test_invoice(bitcoin::Network::Regtest, AMOUNT_MSAT + 1000, 7);
+    assert_eq!(recipient.get(verify).await.1, unavailable);
+}
+
+#[tokio::test]
 async fn a_full_quota_refuses_payer_data_but_not_the_payment() {
     let invoice = barkd_invoice();
     let barkd = ForwardingBarkd::new(Some(invoice.clone()));

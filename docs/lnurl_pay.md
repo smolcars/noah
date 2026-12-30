@@ -150,24 +150,24 @@ metadata. A matched one is listed for seven days after its callback.
 
 ## Lightning invoice verification
 
-For a barkd invoice the LNURL-pay callback includes a private
-[LUD-21](https://github.com/lnurl/luds/blob/luds/21.md) URL in `verify`. This works independently
-of the receive metadata flags. Direct Ark payments have no Lightning invoice and omit `verify`.
+The LNURL-pay callback includes a private [LUD-21](https://github.com/lnurl/luds/blob/luds/21.md)
+URL in `verify` for Lightning invoices. The checkout polls `GET /v0/lnurlp/verify/{token}`.
+An `OK` response includes the original `pr`, a boolean `settled` and a nullable `preimage`.
+Direct Ark payments have no Lightning invoice and omit `verify`.
 
-Device-generated invoices also omit `verify`. The mailbox notification asks the phone to claim
-the payment before settlement. Neither app reports the result to Noah. Ark's
-`CheckLightningReceive` RPC can confirm `SETTLED` for a matching invoice on that Ark server,
-but it returns no preimage. Noah does not yet use that RPC for verification.
+- For a **barkd invoice**, Noah checks barkd history for a successful receive of the exact
+  invoice. Noah checks any preimage against the invoice's payment hash before returning it.
+- For a **device invoice**, including after a barkd failure, Noah calls `CheckLightningReceive`
+  on the configured Ark server with the payment hash and `wait=false`. Only `SETTLED` for
+  the exact invoice counts as paid. The mailbox notification comes before the phone claims
+  the payment. The RPC supplies no preimage, so `preimage` stays `null` even after settlement.
 
-`GET /v0/lnurlp/verify/{token}` checks barkd history for the exact invoice. An `OK` response
-includes the original `pr`, a boolean `settled` and a nullable `preimage`. Only a successful
-receive counts as settled. If barkd supplies a preimage, Noah checks it against the invoice's
-payment hash before returning it. An unknown or expired URL returns `ERROR` with reason
-`Not found`. A failed lookup or invalid proof returns `ERROR` with reason `Verification unavailable`.
+An unknown or expired URL returns `ERROR` with reason `Not found`. A failed lookup, a different
+invoice or an invalid proof returns `ERROR` with reason `Verification unavailable`.
 
 Anyone with the URL can check payment and retrieve the proof. Keep it out of access logs.
 Noah redacts the token before tracing and Sentry. Redis maps the hash of a random 32-byte token
-to the invoice under `lnurl_verify:` for 24 hours from issuance. Polling never extends that
+to the invoice and its source under `lnurl_verify:` for 24 hours from issuance. Polling never extends that
 window. If storing the mapping fails, the callback still returns the invoice without `verify`.
 
 ## Reported Ark payments

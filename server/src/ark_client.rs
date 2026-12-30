@@ -5,12 +5,41 @@ use crate::{
     types::NotificationRequestData,
 };
 
-use bitcoin::hex::DisplayHex;
+use anyhow::{Context, ensure};
+use bitcoin::{hashes::Hash, hex::DisplayHex};
 use expo_push_notification_client::Priority;
-use server_rpc::protos::Empty;
+use lightning_invoice::Bolt11Invoice;
+use server_rpc::protos::{CheckLightningReceiveRequest, Empty, LightningReceiveStatus};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(30);
+
+/// A claim push can arrive before settlement. Ask the Ark server for the final receive status.
+pub async fn device_invoice_settled(state: &AppState, invoice: &str) -> anyhow::Result<bool> {
+    let parsed: Bolt11Invoice = invoice.parse()?;
+    let mut client = state
+        .ark_connection
+        .read()
+        .await
+        .as_ref()
+        .context("Ark server unavailable")?
+        .client
+        .clone();
+    let receive = tokio::time::timeout(
+        Duration::from_secs(5),
+        client.check_lightning_receive(CheckLightningReceiveRequest {
+            hash: parsed.payment_hash().to_byte_array().to_vec(),
+            wait: false,
+        }),
+    )
+    .await??
+    .into_inner();
+    ensure!(
+        receive.invoice.eq_ignore_ascii_case(invoice),
+        "Ark returned a different invoice"
+    );
+    Ok(LightningReceiveStatus::try_from(receive.status)? == LightningReceiveStatus::Settled)
+}
 
 pub async fn connect_to_ark_server(
     app_state: AppState,
@@ -62,7 +91,7 @@ async fn establish_connection_and_process(
     let connection = connect_ark_server(ark_server_url, network)
         .await
         .map_err(|e| anyhow::anyhow!("Failed to connect: {e:#}"))?;
-    let mut client = connection.client;
+    let mut client = connection.client.clone();
 
     tracing::info!(
         service = "ark_client",
@@ -74,6 +103,8 @@ async fn establish_connection_and_process(
     let server_pubkey = info.server_pubkey.to_lower_hex_string();
 
     *app_state.ark_server_pubkey.write().await = Some(server_pubkey.clone());
+    // Share this negotiated channel across verification polls and replace it on reconnect.
+    *app_state.ark_connection.write().await = Some(connection);
 
     tracing::info!(
         service = "ark_client",

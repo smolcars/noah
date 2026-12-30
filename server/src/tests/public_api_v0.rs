@@ -1287,7 +1287,12 @@ async fn test_lnurlp_any_push_token_gate_and_invoice_delivery() {
             let body = response.into_body().collect().await.unwrap().to_bytes();
             let invoice: LnurlpInvoiceResponse = serde_json::from_slice(&body).unwrap();
             assert_eq!(invoice.pr, device_invoice);
-            assert!(invoice.verify.is_none());
+            assert!(
+                invoice
+                    .verify
+                    .unwrap()
+                    .starts_with("https://localhost/v0/lnurlp/verify/")
+            );
         } else {
             let response = app.clone().oneshot(request).await.unwrap();
             assert_eq!(response.status(), StatusCode::BAD_REQUEST);
