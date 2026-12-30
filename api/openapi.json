@@ -937,39 +937,6 @@
           },
           {
             "properties": {
-              "paymentDestination": {
-                "type": "string"
-              },
-              "paymentOption": {
-                "type": "string"
-              },
-              "paymentReference": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "settled": {
-                "type": "boolean"
-              },
-              "status": {
-                "enum": [
-                  "OK"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "settled",
-              "paymentOption",
-              "paymentDestination",
-              "paymentReference",
-              "status"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
               "reason": {
                 "type": "string"
               },
@@ -1081,13 +1048,6 @@
           },
           "report": {
             "description": "With `reportMethod=vtxo`: where to post the VTXOs the payment created for the recipient,\nafter paying. A capability: keep it, and what is reported to it, out of logs.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "verify": {
-            "description": "Private read-only URL for checking whether this report matched a mailbox delivery.",
             "type": [
               "string",
               "null"
@@ -4886,7 +4846,7 @@
     },
     "/v0/lnurlp/verify/{token}": {
       "get": {
-        "description": "Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours, or after one hour for unmatched Ark payments.",
+        "description": "Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours.",
         "operationId": "lnurlp_verify",
         "parameters": [
           {
@@ -4908,7 +4868,7 @@
                 }
               }
             },
-            "description": "Payment status or LNURL error"
+            "description": "Invoice status or LNURL error"
           },
           "429": {
             "content": {
@@ -4921,7 +4881,7 @@
             "description": "IP rate limit exceeded"
           }
         },
-        "summary": "Checks settlement of the callback's Lightning invoice or reported Ark payment.",
+        "summary": "Checks settlement of the Lightning invoice issued with this LUD-21 URL.",
         "tags": [
           "public_api_v0"
         ]

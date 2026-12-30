@@ -5867,9 +5867,9 @@ internal struct Client: APIProtocol {
             }
         )
     }
-    /// Checks settlement of the callback's Lightning invoice or reported Ark payment.
+    /// Checks settlement of the Lightning invoice issued with this LUD-21 URL.
     ///
-    /// Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours, or after one hour for unmatched Ark payments.
+    /// Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours.
     ///
     /// - Remark: HTTP `GET /v0/lnurlp/verify/{token}`.
     /// - Remark: Generated from `#/paths//v0/lnurlp/verify/{token}/get(lnurlp_verify)`.

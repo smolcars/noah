@@ -10,7 +10,6 @@ use async_trait::async_trait;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{self, Request, StatusCode};
-use bitcoin::hashes::{Hash, sha256};
 use chrono::Utc;
 use http_body_util::BodyExt;
 use lightning_invoice::Bolt11Invoice;
@@ -932,6 +931,7 @@ async fn a_reported_ark_payment_carries_payer_data_to_the_recipient() {
         .await;
     assert_eq!(status, StatusCode::OK, "{response}");
     assert_eq!(response["paymentOption"], "second");
+    assert_eq!(response.get("verify"), None);
     assert_eq!(
         response["paymentDestination"],
         recipient_address(delivered_vtxo()).to_string()
@@ -939,28 +939,6 @@ async fn a_reported_ark_payment_carries_payer_data_to_the_recipient() {
     let report_url = response["report"].as_str().unwrap().to_string();
     assert!(report_url.starts_with("https://"));
     let token = report_url.rsplit('/').next().unwrap();
-    let verify = response["verify"].as_str().unwrap();
-    let verify_token = verify.rsplit('/').next().unwrap();
-    assert_ne!(verify_token, token);
-    assert_eq!(
-        recipient
-            .report(&verify.replace("/verify/", "/report/"), &delivered_ids())
-            .await
-            .0,
-        StatusCode::NOT_FOUND
-    );
-    assert_eq!(
-        recipient
-            .get(&report_url.replace("/report/", "/verify/"))
-            .await
-            .1["status"],
-        "ERROR"
-    );
-    let mut expected = json!({
-        "status": "OK", "settled": false, "paymentOption": "second",
-        "paymentDestination": response["paymentDestination"], "paymentReference": null
-    });
-    assert_eq!(recipient.get(verify).await.1, expected);
     let [(record_id, state)] = recipient.records().await.try_into().unwrap();
     assert_eq!(state, "awaiting_report");
     let ttl = recipient
@@ -973,7 +951,6 @@ async fn a_reported_ark_payment_carries_payer_data_to_the_recipient() {
     let (status, response) = recipient.report(&report_url, &delivered_ids()).await;
     assert_eq!(status, StatusCode::OK, "{response}");
     assert_eq!(response, json!({"status": "OK"}));
-    assert_eq!(recipient.get(verify).await.1, expected);
     // Before matching, reported VTXO bindings live only for the record's one-hour correlation window.
     let binding_ttl = recipient
         .store()
@@ -992,10 +969,6 @@ async fn a_reported_ark_payment_carries_payer_data_to_the_recipient() {
 
     assert!(recipient.deliver(9).await.unwrap());
     assert_eq!(recipient.checkpoint().await, 9);
-    let reference = sha256::Hash::hash(&serde_json::to_vec(&delivered_ids()).unwrap());
-    expected["settled"] = json!(true);
-    expected["paymentReference"] = json!(reference.to_string());
-    assert_eq!(recipient.get(verify).await.1, expected);
     assert_eq!(
         recipient.records().await,
         vec![(record_id, "ready".to_string())]
@@ -1026,12 +999,10 @@ async fn a_reported_ark_payment_carries_payer_data_to_the_recipient() {
         StatusCode::OK
     );
 
-    assert_eq!(recipient.get(verify).await.1, expected);
-    // Neither the payer data nor either capability reached the logs.
+    // Neither the payer data nor the report URL's capability reached the logs.
     assert!(!logs_contain("Alice"));
     assert!(!logs_contain("coffee"));
     assert!(!logs_contain(token));
-    assert!(!logs_contain(verify_token));
 }
 
 #[tokio::test]
@@ -1067,8 +1038,6 @@ async fn a_late_report_still_labels_the_payment() {
 
     // No report in time: the payment goes out as a plain receive and the mailbox moves on.
     assert!(recipient.deliver(4).await.unwrap());
-    let verify = response["verify"].as_str().unwrap();
-    assert_eq!(recipient.get(verify).await.1["settled"], false);
     assert_eq!(recipient.checkpoint().await, 4);
     assert_eq!(recipient.next_push_data().get("lnurl_pay_receive"), None);
     assert_eq!(recipient.records().await[0].1, "awaiting_report");
@@ -1089,7 +1058,6 @@ async fn a_late_report_still_labels_the_payment() {
         StatusCode::OK
     );
     assert_eq!(recipient.records().await[0].1, "ready");
-    assert_eq!(recipient.get(verify).await.1["settled"], true);
     assert_eq!(
         recipient.list().await["items"][0]["payer_data"]["name"],
         "Alice Payer"
@@ -1187,10 +1155,9 @@ async fn a_report_binds_only_the_payment_it_names() {
     let (_, first) = recipient
         .ark_callback(Some("vtxo"), Some(PAYER_DATA), None)
         .await;
-    let first_verify = first["verify"].as_str().unwrap();
     let first = first["report"].as_str().unwrap().to_string();
     let (_, second) = recipient.ark_callback(Some("vtxo"), None, None).await;
-    let second_verify = second["verify"].as_str().unwrap();
+    assert_eq!(second.get("verify"), None);
     let second = second["report"].as_str().unwrap().to_string();
 
     // A report for some other payment leaves this delivery unlabeled.
@@ -1216,8 +1183,6 @@ async fn a_report_binds_only_the_payment_it_names() {
         StatusCode::OK
     );
     assert_eq!(recipient.states().await, ["awaiting_report", "ready"]);
-    assert_eq!(recipient.get(first_verify).await.1["settled"], false);
-    assert_eq!(recipient.get(second_verify).await.1["settled"], true);
     assert_eq!(recipient.list().await["items"][0].get("payer_data"), None);
 
     // Unknown URLs, and reports that aren't VTXO IDs.
@@ -1257,17 +1222,6 @@ async fn a_delivery_for_another_amount_does_not_match_its_report() {
     assert!(recipient.deliver(3).await.unwrap());
     assert_eq!(recipient.next_push_data().get("lnurl_pay_receive"), None);
     assert_eq!(recipient.records().await[0].1, "awaiting_report");
-    let verify = response["verify"].as_str().unwrap();
-    assert_eq!(recipient.get(verify).await.1["settled"], false);
-    recipient
-        .store()
-        .expire_for_test(recipient.records().await[0].0)
-        .await
-        .unwrap();
-    assert_eq!(
-        recipient.get(verify).await.1,
-        json!({"status":"ERROR", "reason":"Not found"})
-    );
 }
 
 #[tokio::test]
@@ -1282,7 +1236,6 @@ async fn the_ark_option_refuses_payer_data_it_cannot_tie_to_a_payment() {
     let (status, response) = recipient.ark_callback(None, None, Some("")).await;
     assert_eq!(status, StatusCode::OK, "{response}");
     assert_eq!(response.get("report"), None);
-    assert_eq!(response.get("verify"), None);
     let (status, response) = recipient
         .ark_callback(Some("tx"), Some(PAYER_DATA), None)
         .await;
@@ -1304,7 +1257,6 @@ async fn the_ark_option_refuses_payer_data_it_cannot_tie_to_a_payment() {
     let (status, response) = recipient.ark_callback(Some("vtxo"), None, None).await;
     assert_eq!(status, StatusCode::OK, "{response}");
     assert_eq!(response.get("report"), None);
-    assert_eq!(response.get("verify"), None);
     assert!(recipient.records().await.is_empty());
 }
 

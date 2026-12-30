@@ -582,7 +582,6 @@ struct ReportedRecord {
     created_ms: i64,
     amount_msat: u64,
     ark_address: Option<String>,
-    target_vtxo_ids: Option<String>,
 }
 
 #[derive(Clone)]
@@ -636,8 +635,8 @@ impl LnurlPayReceiveStore {
         Ok((reserved == 1).then_some(id))
     }
 
-    /// Returns the report token and the internal record ID for a separate verification URL.
-    /// `None` when the recipient already has the maximum number of pending records.
+    /// Reserves a record for an Ark payment its payer will report, and returns the token for the
+    /// report URL. `None` when the recipient already has the maximum number of pending records.
     pub async fn reserve_report(
         &self,
         recipient: &str,
@@ -645,7 +644,7 @@ impl LnurlPayReceiveStore {
         payer_data: Option<LnurlPayReceivePayerData>,
         comment: Option<String>,
         ark_address: &str,
-    ) -> anyhow::Result<Option<(String, Uuid)>> {
+    ) -> anyhow::Result<Option<String>> {
         let id = Uuid::new_v4();
         let now = now_ms();
         let mut token = [0u8; REPORT_TOKEN_BYTES];
@@ -682,7 +681,7 @@ impl LnurlPayReceiveStore {
                 &args,
             )
             .await?;
-        Ok((reserved == 1).then_some((token, id)))
+        Ok((reserved == 1).then_some(token))
     }
 
     /// Binds barkd's invoice to a reservation, which then waits for the payment.
@@ -968,31 +967,6 @@ impl LnurlPayReceiveStore {
         Ok(ReportOutcome::Accepted)
     }
 
-    /// Only MARK_READY binds the reported outputs to a matching mailbox delivery. Hash its
-    /// sorted output list so a checkout gets one stable reference without the raw VTXO IDs.
-    pub async fn reported_settlement(
-        &self,
-        id: Uuid,
-    ) -> anyhow::Result<Option<(String, Option<String>)>> {
-        let Some(record) = self.reported_record(id).await? else {
-            return Ok(None);
-        };
-        let address = record
-            .ark_address
-            .context("reported record has no Ark address")?;
-        let reference = match record.state.as_str() {
-            "awaiting_report" => None,
-            "ready" => {
-                let ids = record
-                    .target_vtxo_ids
-                    .context("ready record has no outputs")?;
-                Some(sha256::Hash::hash(ids.as_bytes()).to_string())
-            }
-            _ => anyhow::bail!("unexpected reported record state"),
-        };
-        Ok(Some((address, reference)))
-    }
-
     async fn reported_record(&self, id: Uuid) -> anyhow::Result<Option<ReportedRecord>> {
         let [row] = self
             .client
@@ -1004,20 +978,12 @@ impl LnurlPayReceiveStore {
                     "created_ms",
                     "amount_msat",
                     "ark_address",
-                    "target_vtxo_ids",
                 ],
             )
             .await?
             .try_into()
             .map_err(|_| anyhow!("unexpected record reply"))?;
-        let [
-            recipient,
-            state,
-            created_ms,
-            amount_msat,
-            ark_address,
-            target_vtxo_ids,
-        ]: [Option<String>; 6] = row
+        let [recipient, state, created_ms, amount_msat, ark_address]: [Option<String>; 5] = row
             .try_into()
             .map_err(|_| anyhow!("unexpected record reply"))?;
         let (Some(recipient), Some(state)) = (recipient, state) else {
@@ -1029,7 +995,6 @@ impl LnurlPayReceiveStore {
             created_ms: parse_i64(created_ms.as_deref())?,
             amount_msat: parse_u64(amount_msat.as_deref())?,
             ark_address,
-            target_vtxo_ids,
         }))
     }
 

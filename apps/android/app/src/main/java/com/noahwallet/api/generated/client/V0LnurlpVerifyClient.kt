@@ -19,8 +19,8 @@ public class V0LnurlpVerifyClient(
   private val httpClient: HttpClient,
 ) {
   /**
-   * Checks settlement of the callback's Lightning invoice or reported Ark payment.
-   * Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours, or after one hour for unmatched Ark payments.
+   * Checks settlement of the Lightning invoice issued with this LUD-21 URL.
+   * Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours.
    *
    * Parameters:
    * 	 @param token The verification URL's token

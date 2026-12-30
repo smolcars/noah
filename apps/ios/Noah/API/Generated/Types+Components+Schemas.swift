@@ -1354,69 +1354,22 @@ extension Components {
             case case1(Components.Schemas.LnurlPayVerifyResponse.Case1Payload)
             /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2`.
             internal struct Case2Payload: Codable, Hashable, Sendable {
-                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2/paymentDestination`.
-                internal var paymentDestination: Swift.String
-                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2/paymentOption`.
-                internal var paymentOption: Swift.String
-                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2/paymentReference`.
-                internal var paymentReference: Swift.String?
-                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2/settled`.
-                internal var settled: Swift.Bool
+                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2/reason`.
+                internal var reason: Swift.String
                 /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2/status`.
                 internal enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
-                    case ok = "OK"
+                    case error = "ERROR"
                 }
                 /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2/status`.
                 internal var status: Components.Schemas.LnurlPayVerifyResponse.Case2Payload.StatusPayload
                 /// Creates a new `Case2Payload`.
                 ///
                 /// - Parameters:
-                ///   - paymentDestination:
-                ///   - paymentOption:
-                ///   - paymentReference:
-                ///   - settled:
-                ///   - status:
-                internal init(
-                    paymentDestination: Swift.String,
-                    paymentOption: Swift.String,
-                    paymentReference: Swift.String? = nil,
-                    settled: Swift.Bool,
-                    status: Components.Schemas.LnurlPayVerifyResponse.Case2Payload.StatusPayload
-                ) {
-                    self.paymentDestination = paymentDestination
-                    self.paymentOption = paymentOption
-                    self.paymentReference = paymentReference
-                    self.settled = settled
-                    self.status = status
-                }
-                internal enum CodingKeys: String, CodingKey {
-                    case paymentDestination
-                    case paymentOption
-                    case paymentReference
-                    case settled
-                    case status
-                }
-            }
-            /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2`.
-            case case2(Components.Schemas.LnurlPayVerifyResponse.Case2Payload)
-            /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case3`.
-            internal struct Case3Payload: Codable, Hashable, Sendable {
-                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case3/reason`.
-                internal var reason: Swift.String
-                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case3/status`.
-                internal enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
-                    case error = "ERROR"
-                }
-                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case3/status`.
-                internal var status: Components.Schemas.LnurlPayVerifyResponse.Case3Payload.StatusPayload
-                /// Creates a new `Case3Payload`.
-                ///
-                /// - Parameters:
                 ///   - reason:
                 ///   - status:
                 internal init(
                     reason: Swift.String,
-                    status: Components.Schemas.LnurlPayVerifyResponse.Case3Payload.StatusPayload
+                    status: Components.Schemas.LnurlPayVerifyResponse.Case2Payload.StatusPayload
                 ) {
                     self.reason = reason
                     self.status = status
@@ -1426,8 +1379,8 @@ extension Components {
                     case status
                 }
             }
-            /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case3`.
-            case case3(Components.Schemas.LnurlPayVerifyResponse.Case3Payload)
+            /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2`.
+            case case2(Components.Schemas.LnurlPayVerifyResponse.Case2Payload)
             internal init(from decoder: any Swift.Decoder) throws {
                 var errors: [any Swift.Error] = []
                 do {
@@ -1438,12 +1391,6 @@ extension Components {
                 }
                 do {
                     self = .case2(try .init(from: decoder))
-                    return
-                } catch {
-                    errors.append(error)
-                }
-                do {
-                    self = .case3(try .init(from: decoder))
                     return
                 } catch {
                     errors.append(error)
@@ -1459,8 +1406,6 @@ extension Components {
                 case let .case1(value):
                     try value.encode(to: encoder)
                 case let .case2(value):
-                    try value.encode(to: encoder)
-                case let .case3(value):
                     try value.encode(to: encoder)
                 }
             }
@@ -1597,33 +1542,25 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlpDestinationResponse/report`.
             internal var report: Swift.String?
-            /// Private read-only URL for checking whether this report matched a mailbox delivery.
-            ///
-            /// - Remark: Generated from `#/components/schemas/LnurlpDestinationResponse/verify`.
-            internal var verify: Swift.String?
             /// Creates a new `LnurlpDestinationResponse`.
             ///
             /// - Parameters:
             ///   - paymentDestination: Where to pay: for `second`, the user's Ark address.
             ///   - paymentOption: The `paymentOption` the wallet chose.
             ///   - report: With `reportMethod=vtxo`: where to post the VTXOs the payment created for the recipient,
-            ///   - verify: Private read-only URL for checking whether this report matched a mailbox delivery.
             internal init(
                 paymentDestination: Swift.String,
                 paymentOption: Swift.String,
-                report: Swift.String? = nil,
-                verify: Swift.String? = nil
+                report: Swift.String? = nil
             ) {
                 self.paymentDestination = paymentDestination
                 self.paymentOption = paymentOption
                 self.report = report
-                self.verify = verify
             }
             internal enum CodingKeys: String, CodingKey {
                 case paymentDestination
                 case paymentOption
                 case report
-                case verify
             }
         }
         /// Represents the second response in the LNURL-pay protocol.

@@ -25,9 +25,4 @@ public data class LnurlpDestinationResponse(
    */
   @SerialName("report")
   public val report: String? = null,
-  /**
-   * Private read-only URL for checking whether this report matched a mailbox delivery.
-   */
-  @SerialName("verify")
-  public val verify: String? = null,
 ) : LnurlpResponse
