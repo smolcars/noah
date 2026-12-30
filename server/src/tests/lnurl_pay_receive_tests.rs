@@ -703,6 +703,50 @@ async fn a_barkd_failure_discards_the_reservation() {
 }
 
 #[tokio::test]
+async fn a_barkd_failure_returns_the_device_invoice_without_verification() {
+    use crate::types::NotificationData;
+
+    let barkd = ForwardingBarkd::new(None);
+    let mut recipient = Recipient::new(barkd.clone()).await;
+    let invoice = test_invoice(bitcoin::Network::Regtest, AMOUNT_MSAT, 7);
+    let request = Request::get(format!("/.well-known/lnurlp/test?amount={AMOUNT_MSAT}"))
+        .body(Body::empty())
+        .unwrap();
+    let callback = tokio::spawn(recipient.app.clone().oneshot(request));
+    let (_, push) = tokio::time::timeout(
+        Duration::from_secs(3),
+        recipient.pushes.get_mut().unwrap().recv(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let NotificationData::LightningInvoiceRequest(wanted) =
+        serde_json::from_str(&push.data).unwrap()
+    else {
+        panic!("expected a device invoice request");
+    };
+    recipient
+        .state
+        .invoice_store
+        .store(&recipient.pubkey, &wanted.transaction_id, &invoice)
+        .await
+        .unwrap();
+    let body = callback
+        .await
+        .unwrap()
+        .unwrap()
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes();
+    let response: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(barkd.invoice_calls(), 1);
+    assert_eq!(response["pr"], invoice);
+    assert_eq!(response.get("verify"), None);
+}
+
+#[tokio::test]
 async fn a_full_quota_refuses_payer_data_but_not_the_payment() {
     let invoice = barkd_invoice();
     let barkd = ForwardingBarkd::new(Some(invoice.clone()));
@@ -887,6 +931,7 @@ async fn a_reported_ark_payment_carries_payer_data_to_the_recipient() {
         .await;
     assert_eq!(status, StatusCode::OK, "{response}");
     assert_eq!(response["paymentOption"], "second");
+    assert_eq!(response.get("verify"), None);
     assert_eq!(
         response["paymentDestination"],
         recipient_address(delivered_vtxo()).to_string()
@@ -1112,6 +1157,7 @@ async fn a_report_binds_only_the_payment_it_names() {
         .await;
     let first = first["report"].as_str().unwrap().to_string();
     let (_, second) = recipient.ark_callback(Some("vtxo"), None, None).await;
+    assert_eq!(second.get("verify"), None);
     let second = second["report"].as_str().unwrap().to_string();
 
     // A report for some other payment leaves this delivery unlabeled.

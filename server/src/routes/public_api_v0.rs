@@ -18,10 +18,11 @@ use serde::{Deserialize, Serialize};
 use tokio::time::sleep;
 use validator::Validate;
 
-use super::lnurl_pay_privacy::{LnurlPayReportToken, LnurlPaySensitiveQuery};
+use super::lnurl_pay_privacy::{LnurlPaySensitiveQuery, LnurlPayToken};
 use crate::{
     AppState,
     auth::mint_access_token,
+    barkd_client::InvoiceSettlement,
     cache::{
         email_verification_store::EmailVerificationStore,
         lnurl_pay_receive_store::{CORRELATION_TTL, LnurlPayReceiveStore, ReportOutcome},
@@ -442,6 +443,9 @@ pub struct LnurlPayPayerDataFieldSpec {
 pub struct LnurlpInvoiceResponse {
     /// The BOLT11 payment request (invoice).
     pub pr: String,
+    /// Private LUD-21 URL for checking settlement of this Lightning invoice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verify: Option<String>,
     /// A list of routes for the payment, typically empty.
     pub routes: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -449,6 +453,20 @@ pub struct LnurlpInvoiceResponse {
     /// `lightning` when the wallet chose it as its `paymentOption` (lnurl/luds#303).
     #[serde(rename = "paymentOption", skip_serializing_if = "Option::is_none")]
     pub payment_option: Option<String>,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+#[serde(tag = "status", rename_all = "UPPERCASE")]
+pub enum LnurlPayVerifyResponse {
+    Ok {
+        settled: bool,
+        #[schema(required = true)]
+        preimage: Option<String>,
+        pr: String,
+    },
+    Error {
+        reason: String,
+    },
 }
 
 /// The callback response for a `paymentOption` paid without an invoice (lnurl/luds#303).
@@ -938,6 +956,7 @@ pub async fn lnurlp_request(
         }
         let response = LnurlpInvoiceResponse {
             pr: "".to_string(),
+            verify: None,
             routes: vec![],
             ark: Some(ark_address),
             payment_option: None,
@@ -1037,8 +1056,23 @@ pub async fn lnurlp_request(
                 if let Some(Extension(event)) = &event {
                     event.add_context("invoice_source", "barkd");
                 }
+                // Only the LNURL callback needs a verification URL.
+                let verify = if web {
+                    None
+                } else {
+                    state
+                        .invoice_store
+                        .issue_verification(&invoice.invoice)
+                        .await
+                        .inspect_err(|_| {
+                            tracing::warn!("Could not store LNURL-pay verification URL")
+                        })
+                        .ok()
+                        .map(|token| format!("https://{lnurl_domain}/v0/lnurlp/verify/{token}"))
+                };
                 let response = LnurlpInvoiceResponse {
                     pr: invoice.invoice,
+                    verify,
                     routes: vec![],
                     ark: user.ark_address,
                     payment_option,
@@ -1183,6 +1217,7 @@ pub async fn lnurlp_request(
 
     let response = LnurlpInvoiceResponse {
         pr: invoice,
+        verify: None,
         routes: vec![],
         ark: user.ark_address,
         payment_option,
@@ -1190,6 +1225,53 @@ pub async fn lnurlp_request(
     Ok(Json(
         serde_json::to_value(response).map_err(|e| ApiError::SerializeErr(e.to_string()))?,
     ))
+}
+
+/// Checks settlement of the Lightning invoice issued with this LUD-21 URL.
+#[utoipa::path(
+    get, path = "/v0/lnurlp/verify/{token}",
+    description = "Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours.",
+    params(("token" = String, Path, description = "The verification URL's token")),
+    responses(
+        (status = 200, description = "Invoice status or LNURL error", body = LnurlPayVerifyResponse),
+        (status = 429, description = "IP rate limit exceeded", body = String, content_type = "text/plain"),
+    ),
+)]
+pub async fn lnurlp_verify(
+    State(state): State<AppState>,
+    Extension(LnurlPayToken(token)): Extension<LnurlPayToken>,
+    event: Option<Extension<WideEventHandle>>,
+) -> Json<LnurlPayVerifyResponse> {
+    let unavailable = |failure: &'static str| {
+        if let Some(Extension(event)) = &event {
+            event.add_context("verification_failure", failure);
+        }
+        Json(LnurlPayVerifyResponse::Error {
+            reason: "Verification unavailable".into(),
+        })
+    };
+    let pr = match state.invoice_store.verification_invoice(&token).await {
+        Ok(Some(pr)) => pr,
+        Ok(None) => {
+            return Json(LnurlPayVerifyResponse::Error {
+                reason: "Not found".into(),
+            });
+        }
+        Err(_) => return unavailable("redis_lookup_failed"),
+    };
+    let Some(provider) = &state.barkd_invoice_provider else {
+        return unavailable("barkd_unavailable");
+    };
+    let (settled, preimage) = match provider.invoice_settlement(&pr).await {
+        Ok(InvoiceSettlement::Unsettled) => (false, None),
+        Ok(InvoiceSettlement::Settled { preimage }) => (true, preimage),
+        Err(_) => return unavailable("barkd_verification_failed"),
+    };
+    Json(LnurlPayVerifyResponse::Ok {
+        settled,
+        preimage,
+        pr,
+    })
 }
 
 /// Takes the VTXOs an Ark payment created for its recipient, from the payer who called back with
@@ -1214,7 +1296,7 @@ pub async fn lnurlp_request(
 )]
 pub async fn lnurlp_report(
     State(state): State<AppState>,
-    Extension(LnurlPayReportToken(token)): Extension<LnurlPayReportToken>,
+    Extension(LnurlPayToken(token)): Extension<LnurlPayToken>,
     Json(payload): Json<LnurlPayReportPayload>,
 ) -> Result<Response, ApiError> {
     let unknown = || ApiError::NotFound("Unknown or expired report".to_string());

@@ -1,7 +1,7 @@
 use axum::{
     Router,
     extract::DefaultBodyLimit,
-    http::{Method, StatusCode},
+    http::{Method, StatusCode, header},
     middleware,
     routing::{get, post},
 };
@@ -52,8 +52,8 @@ use crate::{
         lnurl_pay_privacy::redact_lnurl_pay_query_middleware,
         public_api_v0::{
             auth_login, check_app_version, fiat_prices, get_k1, historical_fiat_price,
-            lnurlp_report, lnurlp_request, nip05_request, register, send_verification_email,
-            verify_email,
+            lnurlp_report, lnurlp_request, lnurlp_verify, nip05_request, register,
+            send_verification_email, verify_email,
         },
     },
 };
@@ -128,6 +128,16 @@ fn lnurlp_router() -> Router<AppState> {
             "/.well-known/lnurlp/{username}",
             get(lnurlp_request).layer(rate_limit::create_lnurl_rate_limiter()),
         )
+        .route(
+            "/v0/lnurlp/verify/{token}",
+            get(lnurlp_verify).layer(rate_limit::create_lnurl_rate_limiter()),
+        )
+        // Neither a callback's private URL nor its changing settlement status may be cached.
+        .layer(middleware::map_response(
+            |response: axum::response::Response| async move {
+                ([(header::CACHE_CONTROL, "no-store")], response)
+            },
+        ))
         .layer(
             CorsLayer::new()
                 .allow_origin(Any)
@@ -493,6 +503,6 @@ fn app_router(app_state: AppState) -> Router {
         .layer(middleware::from_fn(trace_layer::trace_middleware))
         .layer(SentryHttpLayer::new().enable_transaction())
         .layer(NewSentryLayer::new_from_top())
-        // Outermost, so LNURL-pay payer data and comments never reach tracing or Sentry.
+        // Outermost, so LNURL-pay payer data, comments and tokens never reach tracing or Sentry.
         .layer(middleware::from_fn(redact_lnurl_pay_query_middleware))
 }

@@ -8,6 +8,7 @@ object PublicOperations {
         "GET /.well-known/nostr.json",
         "GET /health",
         "GET /v0/getk1",
+        "GET /v0/lnurlp/verify/{token}",
         "POST /v0/app_version",
         "POST /v0/auth/login",
         "POST /v0/lnurlp/report/{token}",

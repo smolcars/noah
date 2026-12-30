@@ -29,4 +29,9 @@ public data class LnurlpInvoiceResponse(
    */
   @SerialName("routes")
   public val routes: List<String>,
+  /**
+   * Private LUD-21 URL for checking settlement of this Lightning invoice.
+   */
+  @SerialName("verify")
+  public val verify: String? = null,
 ) : LnurlpResponse

@@ -46,7 +46,7 @@ deleting them. Signet has both set (2026-12-03). Mainnet has neither yet.
 
 ## Storage
 
-Everything here lives in Redis under `lnurl_pay_receive:` (`server/src/cache/lnurl_pay_receive_store.rs`),
+Receive metadata lives in Redis under `lnurl_pay_receive:` (`server/src/cache/lnurl_pay_receive_store.rs`),
 not in Postgres, unencrypted, and every key expires on its own; there is no cleanup job. A
 record holds the recipient, its state, the amount, the Ark address, the payer data and comment,
 and the invoice or report it waits for. It expires 2 minutes after the callback while it waits
@@ -105,9 +105,9 @@ option. It is left out until the server knows the key. Noah's apps skip a `bark`
 5. `paymentOption=second` returns the recipient's Ark address,
    `{"paymentOption": "second", "paymentDestination": "<address>"}`, for a whole number of sats.
    With `reportMethod=vtxo`, while the recipient qualifies as above, the server also reserves an
-   `awaiting_report` record (with or without payer data) and adds `"report": "<url>"`; see
-   [Reported Ark payments](#reported-ark-payments). Without a report nothing ties the Ark payment
-   to its callback, so payer data and a comment are checked as above and then refused, never
+   `awaiting_report` record (with or without payer data) and returns a `report` URL.
+   See [Reported Ark payments](#reported-ark-payments). Without a report nothing ties the Ark
+   payment to its callback, so payer data and a comment are checked as above and then refused, never
    dropped unseen. Another `reportMethod` gets `Unsupported reportMethod`.
    `paymentOption=lightning`, or none, gets an invoice as above (with
    `"paymentOption": "lightning"` when it was asked for); any other value gets
@@ -143,11 +143,30 @@ mailbox, Lightning claims included, waits behind it, so the first retry two minu
 the delivery's first read lets it go through as an ordinary payment without payer data (or with the
 record it did match): with the default backoff, about two and a half minutes in. More waiting records than one page
 end the session without advancing, and the replay checks the next page. This runs while catch-up
-notifications are suppressed too. barkd's movement metadata also holds the payment preimage; the
-server never reads or logs it.
+notifications are suppressed too. The mailbox worker never receives the payment preimage.
 
 A record not matched within an hour of its callback expires, so a late payment arrives without
 metadata. A matched one is listed for seven days after its callback.
+
+## Payment verification
+
+Only **barkd-issued Lightning invoices** are eligible for a private `verify` URL. This applies
+to both the default LNURL-pay callback and `paymentOption=lightning`, independently of the
+receive metadata flags. Phone-created invoices omit `verify`, including after a barkd failure.
+[Direct Ark payments](#why-direct-ark-payments-omit-verify) also omit it.
+
+The checkout polls `GET /v0/lnurlp/verify/{token}`. The [LUD-21](https://github.com/lnurl/luds/blob/luds/21.md) `OK` response
+includes the original `pr`, a boolean `settled` and a nullable `preimage`. Noah checks barkd
+history for a successful receive of the exact invoice and checks any preimage against the
+invoice's payment hash before returning it.
+
+An unknown or expired URL returns `ERROR` with reason `Not found`. A failed lookup, a different
+invoice or an invalid proof returns `ERROR` with reason `Verification unavailable`.
+
+Anyone with the URL can check payment and retrieve any available preimage. Keep it out of access logs.
+Noah redacts the token before tracing and Sentry. Redis maps the hash of a random 32-byte token
+to the invoice under `lnurl_verify:` for 24 hours from issuance. Polling never extends that
+window. If storing the mapping fails, the callback still returns the invoice without `verify`.
 
 ## Reported Ark payments
 
@@ -162,8 +181,8 @@ the 128-record quota like any other.
 for the same report again. It answers `{"status": "ERROR", "reason": …}` when the URL is unknown
 or its record can no longer be matched, when the record already has a different report, or when
 another record's report named one of these VTXOs (the first report that names a VTXO binds it,
-for an hour while unmatched and seven days once matched). Both settle the report. As LUD-01 says, only the body counts: the
-server also sets 200, 404 or 409, but clients ignore status codes. Anything else (no answer, a
+for an hour while unmatched and seven days once matched). Either response stops report retries.
+Under LUD-01, clients use the response body and ignore HTTP status codes. Anything else (no answer, a
 timeout, a body that isn't one of these, such as a proxy's error page or a rate limiter's plain
 text) is worth retrying. So when the server can't record a report (Redis failing, say),
 it answers in plain text rather than with `ERROR`, and the same report sent again records it.
@@ -319,8 +338,8 @@ fields, named apart in the way #303's proposed `verifiable` sits beside `verify`
   means. It may become a list if a service needs to accept an old and a new method at once.
 - **The callback request** repeats it, `reportMethod=vtxo`: the wallet promises to report, so the
   service keeps the comment and payer data for the match instead of dropping them.
-- **The callback response** carries `"report": "<url>"` beside `paymentDestination` (and `verify`,
-  if any). The URL holds at least 128 random bits and names that one callback. It is a capability:
+- **The callback response** carries `"report": "<url>"` beside `paymentDestination`.
+  The URL holds at least 128 random bits and names that one callback. It is a capability:
   keep it, and what is reported to it, out of logs.
 
 Methods:
@@ -349,15 +368,14 @@ Methods:
    the wallet that paid is open, the app reads the VTXOs the send created for the recipient from
    its movement (`metadata.destination_vtxos`, see [bark change](#bark-change)) and journals them
    with the receipt. It then saves the report and posts it (`LnurlPayReports` on each platform);
-   a paid attempt restored from the journal saves it again, in case Noah stopped in between. Only
-   an `OK` or `ERROR` body settles a report (LUD-01); after anything else it is posted again on
-   later foreground passes, outside the wallet locks, for an hour. A failed report never makes the
-   payment fail.
+   a paid attempt restored from the journal saves it again, in case Noah stopped in between.
+   Unless the response body says `OK` or `ERROR` (LUD-01), the app retries on later foreground
+   passes, outside the wallet locks, for an hour. A failed report never makes the payment fail.
 5. **Match.** The server matches the reported set against one delivery to the recipient that the
-   mailbox worker saw, in either order. It also checks that every VTXO pays the recipient's
-   address on our Ark server, that they add up to the callback's amount, and that no other
-   report bound any of them. The first valid report binds the set; the same set again is
-   accepted, a different one refused. The record then becomes ready and follows the existing
+   mailbox worker saw, in either order. It checks the recipient and Ark server keys, sums
+   the amounts in the mailbox message, compares the total with the callback amount and checks
+   that no other report bound those VTXOs. The first valid report binds the set. The server
+   accepts the same set again and refuses a different one. The metadata then follows the existing
    push and list path, so the recipient's app needs no change.
 
 Recurring payments do the same. A payment with a comment goes over Ark only through an option
@@ -369,16 +387,20 @@ that takes a report; otherwise over Lightning, as before.
   payer data to someone else's payment. The recipient and our server learn them on delivery.
 - The payer's spent VTXOs would need no bark change, but whoever paid those VTXOs to the payer also
   knows their IDs and could report the payment as theirs, or block its payer data.
-- It is not a cryptographic proof: a payer with two callbacks to the same recipient could swap
-  their reports. It can only mislabel its own payments, whose payer data it chose anyway.
+- When two callbacks have the same destination and amount, the payer chooses which one to
+  associate with the delivery. Each delivery can label only one record.
 
-### Why not LNURL-verify
+### Why direct Ark payments omit verify
 
-[LUD-21](https://github.com/lnurl/luds/blob/luds/21.md)'s `verify` lets the payer ask whether a
-payment settled. A report goes the other way: the payer tells the service which delivery was its
-payment. LUD-21's `pr` and `preimage` don't exist for Ark, other wallets would read a `verify`
-field as plain LUD-21, and the name promises more than knowing the VTXO IDs proves. So the report
-gets its own URL.
+The [payment options draft](https://github.com/lnurl/luds/pull/303) makes `verify` optional.
+For direct Bark payments, an `OK` response from `report` acknowledges the payer's report.
+Matching its VTXO IDs, destination and amount to a mailbox delivery makes the metadata
+`ready` for the recipient. Neither event confirms settlement to a checkout.
+
+Bark's receiving wallet validates each VTXO against its chain anchor before accepting it.
+Noah's server sees the mailbox delivery but does not receive the wallet's validation result.
+Direct Ark verification is deferred until the server can independently establish the value
+of the outputs and confirm the exact requested amount, even when the report arrives late.
 
 ### bark change
 
@@ -430,7 +452,6 @@ including in payments to other Noah users.
   data.
 - **Sending callbacks with payer data to the phone instead of barkd.** Those payments would need
   the phone to answer, and lose barkd's forwarding while it is offline.
-- **Extending LNURL-verify, or using the spent VTXOs, for Ark payments.** See
-  [Why not LNURL-verify](#why-not-lnurl-verify) and
+- **Using the spent VTXOs for Ark payments.** See
   [Why report the recipient's VTXOs](#why-report-the-recipients-vtxos).
 - **Deriving Ark addresses on the server.** See [Later: an address pool](#later-an-address-pool).

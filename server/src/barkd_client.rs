@@ -5,6 +5,7 @@ use anyhow::{Context, Result};
 use ark::VtxoId;
 use async_trait::async_trait;
 use bitcoin::Network;
+use bitcoin::hashes::{Hash, sha256};
 use lightning_invoice::Bolt11Invoice;
 use reqwest::header::{AUTHORIZATION, HeaderValue};
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,11 @@ const HISTORY_PATH: &str = "api/v1/history";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForwardingInvoice {
     pub invoice: String,
+}
+
+pub enum InvoiceSettlement {
+    Unsettled,
+    Settled { preimage: Option<String> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,6 +70,10 @@ pub trait ForwardingInvoiceProvider: Send + Sync {
         _invoice: &str,
     ) -> Result<Option<ForwardedReceiveHistory>> {
         Ok(None)
+    }
+
+    async fn invoice_settlement(&self, _invoice: &str) -> Result<InvoiceSettlement> {
+        anyhow::bail!("invoice verification unavailable")
     }
 }
 
@@ -191,12 +201,11 @@ struct BarkdMovementSubsystem {
     kind: String,
 }
 
-/// The movement's Lightning metadata. It also holds the payment preimage, which is
-/// deliberately not read.
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 struct BarkdLightningMetadata {
     payment_hash: String,
     htlc_vtxos: Vec<VtxoId>,
+    payment_preimage: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -212,7 +221,7 @@ struct BarkdMovementDestination {
     amount_sat: u64,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 struct BarkdHistoryMovement {
     status: BarkdMovementStatus,
     subsystem: BarkdMovementSubsystem,
@@ -313,6 +322,39 @@ impl ForwardingInvoiceProvider for BarkdClient {
         &self,
         invoice: &str,
     ) -> Result<Option<ForwardedReceiveHistory>> {
+        Ok(self
+            .forwarded_receive(invoice)
+            .await?
+            .map(|(history, _)| history))
+    }
+
+    async fn invoice_settlement(&self, invoice: &str) -> Result<InvoiceSettlement> {
+        let Some((history, preimage)) = self.forwarded_receive(invoice).await? else {
+            return Ok(InvoiceSettlement::Unsettled);
+        };
+        // barkd knows the preimage even before the payer has paid.
+        if history.status != ForwardedReceiveStatus::Successful {
+            return Ok(InvoiceSettlement::Unsettled);
+        }
+        if let Some(value) = &preimage {
+            let mut bytes = [0; 32];
+            hex::decode_to_slice(value, &mut bytes).context("invalid barkd preimage")?;
+            if !sha256::Hash::hash(&bytes)
+                .to_string()
+                .eq_ignore_ascii_case(&history.payment_hash)
+            {
+                anyhow::bail!("barkd preimage did not match its invoice");
+            }
+        }
+        Ok(InvoiceSettlement::Settled { preimage })
+    }
+}
+
+impl BarkdClient {
+    async fn forwarded_receive(
+        &self,
+        invoice: &str,
+    ) -> Result<Option<(ForwardedReceiveHistory, Option<String>)>> {
         let parsed_invoice: Bolt11Invoice = invoice
             .parse()
             .context("stored barkd invoice was not a valid BOLT11 invoice")?;
@@ -390,12 +432,13 @@ impl ForwardingInvoiceProvider for BarkdClient {
             None
         };
 
-        Ok(Some(ForwardedReceiveHistory {
+        let history = ForwardedReceiveHistory {
             status,
             payment_hash: metadata.payment_hash,
             htlc_vtxos,
             destination,
-        }))
+        };
+        Ok(Some((history, metadata.payment_preimage)))
     }
 }
 
