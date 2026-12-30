@@ -1240,8 +1240,12 @@ pub async fn lnurlp_request(
 pub async fn lnurlp_verify(
     State(state): State<AppState>,
     Extension(LnurlPayToken(token)): Extension<LnurlPayToken>,
+    event: Option<Extension<WideEventHandle>>,
 ) -> Json<LnurlPayVerifyResponse> {
-    let unavailable = || {
+    let unavailable = |failure: &'static str| {
+        if let Some(Extension(event)) = &event {
+            event.add_context("verification_failure", failure);
+        }
         Json(LnurlPayVerifyResponse::Error {
             reason: "Verification unavailable".into(),
         })
@@ -1253,15 +1257,15 @@ pub async fn lnurlp_verify(
                 reason: "Not found".into(),
             });
         }
-        Err(_) => return unavailable(),
+        Err(_) => return unavailable("redis_lookup_failed"),
     };
     let Some(provider) = &state.barkd_invoice_provider else {
-        return unavailable();
+        return unavailable("barkd_unavailable");
     };
     let (settled, preimage) = match provider.invoice_settlement(&pr).await {
         Ok(InvoiceSettlement::Unsettled) => (false, None),
         Ok(InvoiceSettlement::Settled { preimage }) => (true, preimage),
-        Err(_) => return unavailable(),
+        Err(_) => return unavailable("barkd_verification_failed"),
     };
     Json(LnurlPayVerifyResponse::Ok {
         settled,

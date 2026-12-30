@@ -587,6 +587,7 @@ async fn lnurlp_get(app: axum::Router, uri: &str) -> (StatusCode, serde_json::Va
     (status, serde_json::from_slice(&body).unwrap())
 }
 
+#[tracing_test::traced_test]
 #[tokio::test]
 async fn lnurlp_verify_tracks_only_the_issued_invoice_and_withholds_unsettled_preimages() {
     use axum::{
@@ -655,12 +656,21 @@ async fn lnurlp_verify_tracks_only_the_issued_invoice_and_withholds_unsettled_pr
         *history.lock().unwrap() = movement(status, Some(&preimage));
         assert_eq!(lnurlp_get(app.clone(), verify).await.1, unpaid);
     }
-    *history.lock().unwrap() = movement("successful", Some(&"00".repeat(32)));
-    let (_, invalid) = lnurlp_get(app.clone(), verify).await;
+    assert!(!logs_contain("verification_failure"));
+    let invalid_preimage = "ab".repeat(32);
+    *history.lock().unwrap() = movement("successful", Some(&invalid_preimage));
+    let (status, invalid) = lnurlp_get(app.clone(), verify).await;
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(
         invalid,
         json!({"status":"ERROR", "reason":"Verification unavailable"})
     );
+    assert!(logs_contain(
+        r#""verification_failure":"barkd_verification_failed""#
+    ));
+    assert!(!logs_contain(verify.rsplit('/').next().unwrap()));
+    assert!(!logs_contain(&invoice));
+    assert!(!logs_contain(&invalid_preimage));
 
     *history.lock().unwrap() = movement("successful", None);
     assert_eq!(
