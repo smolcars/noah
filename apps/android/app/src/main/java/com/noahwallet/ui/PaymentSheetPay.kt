@@ -75,6 +75,7 @@ internal fun PaymentSheetPay(app: AppModel, request: PaymentSheetRequest, dismis
     SendAutoRefresh(app, presentation)
     ReviewOpen(app.openReviews, model.stage == SendStage.review)
     ReviewOpen(app.sendBusy, model.busy || model.stage == SendStage.review)
+    PayingOnScreen(presentation, true)
     // The result stays until the sheet is down: clearing it first would show the next step on the way.
     // Another window's payment, shown through the shared controller, is left as it is: the sheet just closes.
     fun done() = dismiss {

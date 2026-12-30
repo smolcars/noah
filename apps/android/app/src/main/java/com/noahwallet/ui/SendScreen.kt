@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
@@ -64,6 +65,7 @@ fun SendScreen(app: AppModel, tabBar: (Boolean) -> Unit = {}, onDone: () -> Unit
     // Preparing or showing a review: an OS link can't replace it.
     ReviewOpen(app.openReviews, model.stage == SendStage.review)
     ReviewOpen(app.sendBusy, model.busy || model.stage == SendStage.review)
+    PayingOnScreen(presentation, model.started)
     if (scanner) {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().avoidHinge()) {
             SendScanner(onClose = { scanner = false }) { value -> scanner = false; scope.launch { model.importRecipient(value) } }
@@ -302,6 +304,19 @@ internal fun rememberSendProgress(presentation: SendPresentation, movements: sus
         }
     }
     return refund
+}
+
+/** A recipient or amount entered, or a review being prepared: a payment someone has started on Send. */
+private val SendModel.started get() = destination.isNotBlank() || amount.isNotEmpty() || busy
+
+/** While this screen is in front and [active], automatic recurring payments wait rather than take it over (see [SendController.paying]). */
+@Composable
+internal fun PayingOnScreen(presentation: SendPresentation, active: Boolean) {
+    val controller = presentation.model.controller
+    LifecycleResumeEffect(controller, active) {
+        controller.paying(presentation, active)
+        onPauseOrDispose { controller.paying(presentation, false) }
+    }
 }
 
 /** Configuration recreation retains only presentation; SendRuntime still owns every submission. */

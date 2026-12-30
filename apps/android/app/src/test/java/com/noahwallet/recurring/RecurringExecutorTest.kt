@@ -139,6 +139,25 @@ class RecurringExecutorTest {
         assertEquals("needs_attention", w.schedule!!.status)
     }
 
+    @Test fun anAutomaticPaymentWaitsWhileSomeoneIsPayingAndARunAskedForGoes() = runBlocking {
+        val w = RecurringWorld(this); w.add()
+        w.controller.paying(Any(), true)
+        w.executor.execute()
+        assertEquals(0, w.wallet.calls); assertEquals("active", w.schedule!!.status); assertNull(w.schedule!!.inFlight)
+        w.executor.execute(manual = true)
+        assertEquals(1, w.wallet.calls)
+    }
+
+    @Test fun aPaymentStartedDuringTheQuoteKeepsTheAutomaticOneDue() = runBlocking {
+        val w = RecurringWorld(this); w.add(); val screen = Any()
+        w.beforeQuote = { w.controller.paying(screen, true) }
+        w.executor.execute()
+        assertEquals(1, w.quotes); assertEquals(0, w.wallet.calls); assertNull(w.schedule!!.inFlight)
+        w.beforeQuote = {}; w.controller.paying(screen, false)
+        w.executor.execute()
+        assertEquals(1, w.wallet.calls)
+    }
+
     @Test fun recoveredMMKVRollbackWaitsForHealthyStorageAndCannotPayTwice() = runBlocking {
         val w = RecurringWorld(this); w.add(); val lastConfirmed = w.raw
         w.executor.execute(); assertEquals(1, w.wallet.calls)
