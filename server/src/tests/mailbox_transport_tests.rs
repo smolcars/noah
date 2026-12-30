@@ -56,7 +56,6 @@ struct MockArkServer {
     connections: Arc<AtomicUsize>,
     subscriptions: Arc<AtomicUsize>,
     sockets: Arc<Mutex<Vec<std::net::TcpStream>>>,
-    receive: Arc<Mutex<Option<protos::CheckLightningReceiveResponse>>>,
 }
 
 impl MockArkServer {
@@ -81,7 +80,7 @@ impl MockArkServer {
             }
         });
         let router = Server::builder()
-            .add_service(ArkStub(server.clone()))
+            .add_service(ArkStub)
             .add_service(MailboxStub(server.clone()));
         tokio::spawn(router.serve_with_incoming(incoming));
         (server, addr)
@@ -131,7 +130,7 @@ fn regtest_ark_info() -> protos::ArkInfo {
 }
 
 #[derive(Clone)]
-struct ArkStub(MockArkServer);
+struct ArkStub;
 
 impl NamedService for ArkStub {
     const NAME: &'static str = "bark_server.ArkService";
@@ -147,7 +146,6 @@ impl Service<http::Request<Body>> for ArkStub {
     }
 
     fn call(&mut self, request: http::Request<Body>) -> Self::Future {
-        let receive = self.0.receive.clone();
         Box::pin(async move {
             Ok(match request.uri().path() {
                 "/bark_server.ArkService/Handshake" => {
@@ -170,45 +168,10 @@ impl Service<http::Request<Body>> for ArkStub {
                         .unary(service_fn(ark_info), request)
                         .await
                 }
-                "/bark_server.ArkService/CheckLightningReceive" => {
-                    let check = move |request: Request<protos::CheckLightningReceiveRequest>| {
-                        let reply = receive.lock().unwrap().clone();
-                        async move {
-                            let request = request.into_inner();
-                            let reply =
-                                reply.ok_or_else(|| Status::not_found("unknown invoice"))?;
-                            let invoice: lightning_invoice::Bolt11Invoice =
-                                reply.invoice.parse().unwrap();
-                            if request.wait || request.hash != invoice.payment_hash()[..] {
-                                return Err(Status::invalid_argument(
-                                    "expected a poll for the invoice hash",
-                                ));
-                            }
-                            Ok(Response::new(reply))
-                        }
-                    };
-                    Grpc::new(ProstCodec::default())
-                        .unary(service_fn(check), request)
-                        .await
-                }
                 _ => Status::unimplemented("not mocked").into_http(),
             })
         })
     }
-}
-
-pub(super) async fn mock_lightning_receive(
-    state: &AppState,
-) -> Arc<Mutex<Option<protos::CheckLightningReceiveResponse>>> {
-    let (server, addr) = MockArkServer::start().await;
-    let connection = crate::mailbox_worker::connect_ark_server(
-        &format!("http://{addr}"),
-        bitcoin::Network::Regtest,
-    )
-    .await
-    .unwrap();
-    *state.ark_connection.write().await = Some(connection);
-    server.receive
 }
 
 #[derive(Clone)]

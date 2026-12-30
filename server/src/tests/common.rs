@@ -519,7 +519,6 @@ pub async fn setup_test_app_with_push(
         direct_push: TEST_DIRECT_PUSH.clone(),
         lnurl_domain: "localhost".to_string(),
         ark_server_pubkey: Arc::new(tokio::sync::RwLock::new(None)),
-        ark_connection: Default::default(),
         db_pool: db_pool.clone(),
         redis: redis.clone(),
         k1_cache: k1_cache.clone(),

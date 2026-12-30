@@ -1229,7 +1229,7 @@ pub async fn lnurlp_request(
     }
 
     let response = LnurlpInvoiceResponse {
-        verify: verification_url(&state, VerificationSource::Device, &invoice).await,
+        verify: None,
         pr: invoice,
         routes: vec![],
         ark: user.ark_address,
@@ -1300,12 +1300,6 @@ pub async fn lnurlp_verify(
                 Ok(None) => not_found(),
                 Err(_) => unavailable(),
             };
-        }
-        VerificationSource::Device => {
-            match crate::ark_client::device_invoice_settled(&state, &target).await {
-                Ok(settled) => (settled, None),
-                Err(_) => return unavailable(),
-            }
         }
         VerificationSource::Barkd => {
             let Some(provider) = &state.barkd_invoice_provider else {

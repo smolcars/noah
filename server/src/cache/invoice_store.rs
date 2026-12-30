@@ -7,11 +7,10 @@ const INVOICE_TTL_SECONDS: u64 = 60;
 // Keep the URL usable for reconciliation after the invoice itself expires.
 const VERIFY_TTL_SECONDS: u64 = 24 * 60 * 60;
 
-/// The callback fixes which source can confirm settlement, even if barkd later becomes available.
+/// The callback fixes which source can confirm settlement.
 #[derive(Serialize, Deserialize)]
 pub enum VerificationSource {
     Barkd,
-    Device,
     ReportedArk,
 }
 

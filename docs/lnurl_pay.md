@@ -152,15 +152,13 @@ metadata. A matched one is listed for seven days after its callback.
 ## Payment verification
 
 When the LNURL-pay callback includes a private `verify` URL, the checkout polls
-`GET /v0/lnurlp/verify/{token}`. For Lightning invoices, the [LUD-21](https://github.com/lnurl/luds/blob/luds/21.md)
-`OK` response includes the original `pr`, a boolean `settled` and a nullable `preimage`.
+`GET /v0/lnurlp/verify/{token}`. **Phone-created invoices** omit `verify`, including when
+the phone takes over after a barkd failure.
 
-- For a **barkd invoice**, Noah checks barkd history for a successful receive of the exact
-  invoice. Noah checks any preimage against the invoice's payment hash before returning it.
-- For a **device invoice**, including after a barkd failure, Noah calls `CheckLightningReceive`
-  on the configured Ark server with the payment hash and `wait=false`. Only `SETTLED` for
-  the exact invoice counts as paid. The mailbox notification comes before the phone claims
-  the payment. The RPC supplies no preimage, so `preimage` stays `null` even after settlement.
+For **barkd invoices**, the [LUD-21](https://github.com/lnurl/luds/blob/luds/21.md) `OK` response
+includes the original `pr`, a boolean `settled` and a nullable `preimage`. Noah checks barkd
+history for a successful receive of the exact invoice and checks any preimage against the
+invoice's payment hash before returning it.
 
 For **direct Bark payments**, Noah follows the [draft payment options extension](https://github.com/lnurl/luds/pull/303)
 when it reserves a [reported Ark payment](#reported-ark-payments). The response echoes the
