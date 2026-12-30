@@ -46,7 +46,7 @@ deleting them. Signet has both set (2026-12-03). Mainnet has neither yet.
 
 ## Storage
 
-Everything here lives in Redis under `lnurl_pay_receive:` (`server/src/cache/lnurl_pay_receive_store.rs`),
+Receive metadata lives in Redis under `lnurl_pay_receive:` (`server/src/cache/lnurl_pay_receive_store.rs`),
 not in Postgres, unencrypted, and every key expires on its own; there is no cleanup job. A
 record holds the recipient, its state, the amount, the Ark address, the payer data and comment,
 and the invoice or report it waits for. It expires 2 minutes after the callback while it waits
@@ -143,11 +143,32 @@ mailbox, Lightning claims included, waits behind it, so the first retry two minu
 the delivery's first read lets it go through as an ordinary payment without payer data (or with the
 record it did match): with the default backoff, about two and a half minutes in. More waiting records than one page
 end the session without advancing, and the replay checks the next page. This runs while catch-up
-notifications are suppressed too. barkd's movement metadata also holds the payment preimage; the
-server never reads or logs it.
+notifications are suppressed too. The mailbox worker never receives the payment preimage.
 
 A record not matched within an hour of its callback expires, so a late payment arrives without
 metadata. A matched one is listed for seven days after its callback.
+
+## Lightning invoice verification
+
+For a barkd invoice the LNURL-pay callback includes a private
+[LUD-21](https://github.com/lnurl/luds/blob/luds/21.md) URL in `verify`. This works independently
+of the receive metadata flags. Direct Ark payments have no Lightning invoice and omit `verify`.
+
+Device-generated invoices also omit `verify`. The mailbox notification asks the phone to claim
+the payment before settlement. Neither app reports the result to Noah. Ark's
+`CheckLightningReceive` RPC can confirm `SETTLED` for a matching invoice on that Ark server,
+but it returns no preimage. Noah does not yet use that RPC for verification.
+
+`GET /v0/lnurlp/verify/{token}` checks barkd history for the exact invoice. An `OK` response
+includes the original `pr`, a boolean `settled` and a nullable `preimage`. Only a successful
+receive counts as settled. If barkd supplies a preimage, Noah checks it against the invoice's
+payment hash before returning it. An unknown or expired URL returns `ERROR` with reason
+`Not found`. A failed lookup or invalid proof returns `ERROR` with reason `Verification unavailable`.
+
+Anyone with the URL can check payment and retrieve the proof. Keep it out of access logs.
+Noah redacts the token before tracing and Sentry. Redis maps the hash of a random 32-byte token
+to the invoice under `lnurl_verify:` for 24 hours from issuance. Polling never extends that
+window. If storing the mapping fails, the callback still returns the invoice without `verify`.
 
 ## Reported Ark payments
 

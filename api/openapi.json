@@ -904,6 +904,57 @@
         ],
         "type": "object"
       },
+      "LnurlPayVerifyResponse": {
+        "oneOf": [
+          {
+            "properties": {
+              "pr": {
+                "type": "string"
+              },
+              "preimage": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "settled": {
+                "type": "boolean"
+              },
+              "status": {
+                "enum": [
+                  "OK"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "settled",
+              "preimage",
+              "pr",
+              "status"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "reason": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "ERROR"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "status"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "LnurlpDefaultResponse": {
         "description": "Represents the first response in the LNURL-pay protocol.\n\nThis response provides the necessary details for a wallet to make a payment,\nsuch as the callback URL, sendable amounts, and metadata.",
         "properties": {
@@ -1035,6 +1086,13 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "verify": {
+            "description": "Private LUD-21 URL for checking settlement of this Lightning invoice.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4783,6 +4841,49 @@
         "summary": "Receives and processes a BOLT11 invoice from a user's device.",
         "tags": [
           "gated_api_v0"
+        ]
+      }
+    },
+    "/v0/lnurlp/verify/{token}": {
+      "get": {
+        "description": "Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours.",
+        "operationId": "lnurlp_verify",
+        "parameters": [
+          {
+            "description": "The verification URL's token",
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LnurlPayVerifyResponse"
+                }
+              }
+            },
+            "description": "Invoice status or LNURL error"
+          },
+          "429": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "IP rate limit exceeded"
+          }
+        },
+        "summary": "Checks settlement of the Lightning invoice issued with this LUD-21 URL.",
+        "tags": [
+          "public_api_v0"
         ]
       }
     },

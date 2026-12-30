@@ -51,6 +51,7 @@ use crate::types::NotificationData;
         public_api_v0::historical_fiat_price,
         public_api_v0::lnurlp_report,
         public_api_v0::lnurlp_request,
+        public_api_v0::lnurlp_verify,
         public_api_v0::nip05_request,
         public_api_v0::register,
         public_api_v0::send_verification_email,

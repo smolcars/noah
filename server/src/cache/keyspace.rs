@@ -1,12 +1,13 @@
 //! Every Redis key the server uses. Only the cache module can build a `RedisKey`, and each one
 //! starts with a prefix from `NAMESPACES`, so text from a caller is only ever the part after it.
 
-const NAMESPACES: [&str; 5] = [
+const NAMESPACES: [&str; 6] = [
     "k1:",
     "lnurl_invoice:",
     "email_verification:",
     "maintenance:",
     "lnurl_pay_receive:",
+    "lnurl_verify:",
 ];
 #[cfg(test)]
 pub(super) const TEST_NAMESPACES: &[&str] = &NAMESPACES;
@@ -15,6 +16,7 @@ const LNURL_INVOICE: &str = NAMESPACES[1];
 const EMAIL_VERIFICATION: &str = NAMESPACES[2];
 const MAINTENANCE: &str = NAMESPACES[3];
 const LNURL_PAY_RECEIVE: &str = NAMESPACES[4];
+const LNURL_VERIFY: &str = NAMESPACES[5];
 
 /// Prefixes an older server version may still write while it runs beside this one in a deploy.
 #[cfg(test)]
@@ -47,6 +49,10 @@ impl RedisKey {
     /// Keyed by the payee as well, so only the account the request was pushed to can answer it.
     pub(super) fn lnurl_invoice(payee: &str, transaction_id: &str) -> Self {
         Self(format!("{LNURL_INVOICE}{payee}:{transaction_id}"))
+    }
+
+    pub(super) fn lnurl_verify(token_hash: &str) -> Self {
+        Self(format!("{LNURL_VERIFY}{token_hash}"))
     }
 
     pub(super) fn email_verification_code(pubkey: &str) -> Self {

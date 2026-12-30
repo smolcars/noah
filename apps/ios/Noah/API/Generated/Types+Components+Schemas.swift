@@ -1309,6 +1309,107 @@ extension Components {
                 case status
             }
         }
+        /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse`.
+        internal enum LnurlPayVerifyResponse: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case1`.
+            internal struct Case1Payload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case1/pr`.
+                internal var pr: Swift.String
+                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case1/preimage`.
+                internal var preimage: Swift.String?
+                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case1/settled`.
+                internal var settled: Swift.Bool
+                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case1/status`.
+                internal enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case ok = "OK"
+                }
+                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case1/status`.
+                internal var status: Components.Schemas.LnurlPayVerifyResponse.Case1Payload.StatusPayload
+                /// Creates a new `Case1Payload`.
+                ///
+                /// - Parameters:
+                ///   - pr:
+                ///   - preimage:
+                ///   - settled:
+                ///   - status:
+                internal init(
+                    pr: Swift.String,
+                    preimage: Swift.String? = nil,
+                    settled: Swift.Bool,
+                    status: Components.Schemas.LnurlPayVerifyResponse.Case1Payload.StatusPayload
+                ) {
+                    self.pr = pr
+                    self.preimage = preimage
+                    self.settled = settled
+                    self.status = status
+                }
+                internal enum CodingKeys: String, CodingKey {
+                    case pr
+                    case preimage
+                    case settled
+                    case status
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case1`.
+            case case1(Components.Schemas.LnurlPayVerifyResponse.Case1Payload)
+            /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2`.
+            internal struct Case2Payload: Codable, Hashable, Sendable {
+                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2/reason`.
+                internal var reason: Swift.String
+                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2/status`.
+                internal enum StatusPayload: String, Codable, Hashable, Sendable, CaseIterable {
+                    case error = "ERROR"
+                }
+                /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2/status`.
+                internal var status: Components.Schemas.LnurlPayVerifyResponse.Case2Payload.StatusPayload
+                /// Creates a new `Case2Payload`.
+                ///
+                /// - Parameters:
+                ///   - reason:
+                ///   - status:
+                internal init(
+                    reason: Swift.String,
+                    status: Components.Schemas.LnurlPayVerifyResponse.Case2Payload.StatusPayload
+                ) {
+                    self.reason = reason
+                    self.status = status
+                }
+                internal enum CodingKeys: String, CodingKey {
+                    case reason
+                    case status
+                }
+            }
+            /// - Remark: Generated from `#/components/schemas/LnurlPayVerifyResponse/case2`.
+            case case2(Components.Schemas.LnurlPayVerifyResponse.Case2Payload)
+            internal init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self = .case1(try .init(from: decoder))
+                    return
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self = .case2(try .init(from: decoder))
+                    return
+                } catch {
+                    errors.append(error)
+                }
+                throw Swift.DecodingError.failedToDecodeOneOfSchema(
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            internal func encode(to encoder: any Swift.Encoder) throws {
+                switch self {
+                case let .case1(value):
+                    try value.encode(to: encoder)
+                case let .case2(value):
+                    try value.encode(to: encoder)
+                }
+            }
+        }
         /// Represents the first response in the LNURL-pay protocol.
         ///
         /// This response provides the necessary details for a wallet to make a payment,
@@ -1482,6 +1583,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/LnurlpInvoiceResponse/routes`.
             internal var routes: [Swift.String]
+            /// Private LUD-21 URL for checking settlement of this Lightning invoice.
+            ///
+            /// - Remark: Generated from `#/components/schemas/LnurlpInvoiceResponse/verify`.
+            internal var verify: Swift.String?
             /// Creates a new `LnurlpInvoiceResponse`.
             ///
             /// - Parameters:
@@ -1489,22 +1594,26 @@ extension Components {
             ///   - paymentOption: `lightning` when the wallet chose it as its `paymentOption` (lnurl/luds#303).
             ///   - pr: The BOLT11 payment request (invoice).
             ///   - routes: A list of routes for the payment, typically empty.
+            ///   - verify: Private LUD-21 URL for checking settlement of this Lightning invoice.
             internal init(
                 ark: Swift.String? = nil,
                 paymentOption: Swift.String? = nil,
                 pr: Swift.String,
-                routes: [Swift.String]
+                routes: [Swift.String],
+                verify: Swift.String? = nil
             ) {
                 self.ark = ark
                 self.paymentOption = paymentOption
                 self.pr = pr
                 self.routes = routes
+                self.verify = verify
             }
             internal enum CodingKeys: String, CodingKey {
                 case ark
                 case paymentOption
                 case pr
                 case routes
+                case verify
             }
         }
         /// Defines the query parameters for an LNURL-pay request.

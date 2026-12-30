@@ -431,6 +431,7 @@ async fn test_lnurlp_invoice_request_uses_barkd_without_waking_device() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[http::header::CACHE_CONTROL], "no-store");
     assert_eq!(
         response
             .headers()
@@ -489,6 +490,7 @@ async fn test_lnurlp_invoice_request_prefers_negotiated_ark_over_barkd() {
 
     assert_eq!(res.pr, "");
     assert_eq!(res.ark.as_deref(), Some(ark_address.as_str()));
+    assert!(res.verify.is_none());
     assert!(barkd.calls().is_empty());
 }
 
@@ -583,6 +585,99 @@ async fn lnurlp_get(app: axum::Router, uri: &str) -> (StatusCode, serde_json::Va
     let status = response.status();
     let body = response.into_body().collect().await.unwrap().to_bytes();
     (status, serde_json::from_slice(&body).unwrap())
+}
+
+#[tokio::test]
+async fn lnurlp_verify_tracks_only_the_issued_invoice_and_withholds_unsettled_preimages() {
+    use axum::{
+        Json, Router,
+        routing::{get, post},
+    };
+    use bitcoin::{
+        Network,
+        hashes::{Hash, sha256},
+    };
+    use serde_json::json;
+
+    let invoice = crate::tests::common::test_invoice(Network::Regtest, 330_000, 7);
+    let preimage = hex::encode([7; 32]);
+    let history = Arc::new(Mutex::new(json!([])));
+    let barkd = Router::new()
+        .route(
+            "/api/v1/lightning/receives/invoice/for-address",
+            post({
+                let response = Json(json!({"invoice": invoice}));
+                move || std::future::ready(response.clone())
+            }),
+        )
+        .route(
+            "/api/v1/history",
+            get({
+                let history = history.clone();
+                move || std::future::ready(Json(history.lock().unwrap().clone()))
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, barkd).await.unwrap() });
+    let provider = crate::barkd_client::BarkdClient::new(
+        &url,
+        "test-token",
+        Network::Regtest,
+        std::time::Duration::from_secs(2),
+    )
+    .unwrap();
+    let (app, state, _guard) = setup_test_app_with_barkd(Some(Arc::new(provider))).await;
+    let (_, address) = test_ark_address(0x11);
+    create_test_user(&state, &TestUser::new(), Some(&address)).await;
+    let (_, callback) = lnurlp_get(app.clone(), "/.well-known/lnurlp/test?amount=330000").await;
+    assert_eq!(callback["pr"], invoice);
+    let verify = callback["verify"].as_str().unwrap();
+    assert!(verify.starts_with("https://localhost/v0/lnurlp/verify/"));
+    let (_, missing) = lnurlp_get(app.clone(), &format!("{verify}x")).await;
+    assert_eq!(missing, json!({"status":"ERROR", "reason":"Not found"}));
+
+    let unpaid = json!({"status":"OK", "settled":false, "preimage":null, "pr":invoice});
+    assert_eq!(lnurlp_get(app.clone(), verify).await.1, unpaid);
+    let movement = |status: &str, proof: Option<&str>| {
+        json!([{
+            "status": status,
+            "subsystem": {"name":"bark.lightning_receive", "kind":"receive"},
+            "metadata": {
+                "payment_hash": sha256::Hash::hash(&[7; 32]).to_string(),
+                "payment_preimage": proof,
+                "htlc_vtxos": [format!("{}:0", "11".repeat(32))]
+            },
+            "sent_to": [{"destination":{"type":"ark", "value":address}, "amount_sat":329}]
+        }])
+    };
+    for status in ["pending", "failed", "canceled"] {
+        *history.lock().unwrap() = movement(status, Some(&preimage));
+        assert_eq!(lnurlp_get(app.clone(), verify).await.1, unpaid);
+    }
+    *history.lock().unwrap() = movement("successful", Some(&"00".repeat(32)));
+    let (_, invalid) = lnurlp_get(app.clone(), verify).await;
+    assert_eq!(
+        invalid,
+        json!({"status":"ERROR", "reason":"Verification unavailable"})
+    );
+
+    *history.lock().unwrap() = movement("successful", None);
+    assert_eq!(
+        lnurlp_get(app.clone(), verify).await.1,
+        json!({"status":"OK", "settled":true, "preimage":null, "pr":invoice})
+    );
+    *history.lock().unwrap() = movement("successful", Some(&preimage));
+    let response = app
+        .oneshot(Request::get(verify).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.headers()[http::header::CACHE_CONTROL], "no-store");
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        json!({"status":"OK", "settled":true, "preimage":preimage, "pr":invoice})
+    );
 }
 
 #[tracing_test::traced_test]
@@ -712,6 +807,12 @@ async fn test_lnurlp_callback_with_lightning_option_ignores_ark_negotiation() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(res["pr"], "lnbc-forwarded");
+    assert!(
+        res["verify"]
+            .as_str()
+            .unwrap()
+            .starts_with("https://localhost/v0/lnurlp/verify/")
+    );
     assert_eq!(res["paymentOption"], "lightning");
     assert_eq!(barkd.calls().len(), 1);
 }
@@ -1186,6 +1287,7 @@ async fn test_lnurlp_any_push_token_gate_and_invoice_delivery() {
             let body = response.into_body().collect().await.unwrap().to_bytes();
             let invoice: LnurlpInvoiceResponse = serde_json::from_slice(&body).unwrap();
             assert_eq!(invoice.pr, device_invoice);
+            assert!(invoice.verify.is_none());
         } else {
             let response = app.clone().oneshot(request).await.unwrap();
             assert_eq!(response.status(), StatusCode::BAD_REQUEST);

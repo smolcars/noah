@@ -127,7 +127,7 @@ async fn every_operation_is_served_behind_its_documented_gates() {
             .values()
             .map(|item| item.as_object().unwrap().len())
             .sum::<usize>(),
-        41
+        42
     );
 
     for (path, item) in paths {
@@ -139,7 +139,12 @@ async fn every_operation_is_served_behind_its_documented_gates() {
                     // Axum serves HEAD from the GET handler with the body dropped; the document lists only GET.
                     let (get, _, _) = send(&app, "get", path, Some(&registered), &mut peer).await;
                     assert_eq!(status, get, "{method} {path} answers as GET does");
-                } else if method == "options" && path == "/.well-known/lnurlp/{username}" {
+                } else if method == "options"
+                    && matches!(
+                        path.as_str(),
+                        "/.well-known/lnurlp/{username}" | "/v0/lnurlp/verify/{token}"
+                    )
+                {
                     // Browser wallets fetch LNURL cross-origin, so the CORS layer answers the preflight, not a handler.
                     assert_eq!(status, StatusCode::OK, "{method} {path}");
                     assert_eq!(
@@ -1290,7 +1295,7 @@ fn all_schema_types_and_unsigned_fields_have_schemas() {
             }
         }
     }
-    assert_eq!(schema_types, 82);
+    assert_eq!(schema_types, 83);
     let amount = &doc["paths"]["/.well-known/lnurlp/{username}"]["get"]["parameters"][1]["schema"];
     assert_eq!(amount["format"], "int64");
     assert_eq!(amount["minimum"].as_f64(), Some(0.0));

@@ -170,6 +170,13 @@ internal protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v0/lnurlp/submit_invoice`.
     /// - Remark: Generated from `#/paths//v0/lnurlp/submit_invoice/post(submit_invoice)`.
     func submitInvoice(_ input: Operations.SubmitInvoice.Input) async throws -> Operations.SubmitInvoice.Output
+    /// Checks settlement of the Lightning invoice issued with this LUD-21 URL.
+    ///
+    /// Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours.
+    ///
+    /// - Remark: HTTP `GET /v0/lnurlp/verify/{token}`.
+    /// - Remark: Generated from `#/paths//v0/lnurlp/verify/{token}/get(lnurlp_verify)`.
+    func lnurlpVerify(_ input: Operations.LnurlpVerify.Input) async throws -> Operations.LnurlpVerify.Output
     /// Stores or refreshes mailbox authorization for a user.
     ///
     /// Requires a bearer JWT and a registered user (user-exists middleware). Email verification is not required.
@@ -615,6 +622,21 @@ extension APIProtocol {
         try await submitInvoice(Operations.SubmitInvoice.Input(
             headers: headers,
             body: body
+        ))
+    }
+    /// Checks settlement of the Lightning invoice issued with this LUD-21 URL.
+    ///
+    /// Public endpoint; no bearer token required. Use the private verify URL from the LNURL-pay callback. URLs expire after 24 hours.
+    ///
+    /// - Remark: HTTP `GET /v0/lnurlp/verify/{token}`.
+    /// - Remark: Generated from `#/paths//v0/lnurlp/verify/{token}/get(lnurlp_verify)`.
+    internal func lnurlpVerify(
+        path: Operations.LnurlpVerify.Input.Path,
+        headers: Operations.LnurlpVerify.Input.Headers = .init()
+    ) async throws -> Operations.LnurlpVerify.Output {
+        try await lnurlpVerify(Operations.LnurlpVerify.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// Stores or refreshes mailbox authorization for a user.

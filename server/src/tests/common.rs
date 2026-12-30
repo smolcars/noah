@@ -541,7 +541,7 @@ pub async fn setup_test_app_with_push(
 }
 
 // Helper function to create a test user in the database
-/// A signed BOLT11 invoice; `seed` sets the payment hash, so two seeds give two invoices.
+/// A signed BOLT11 invoice with payment preimage `[seed; 32]`.
 pub fn test_invoice(network: bitcoin::Network, amount_msat: u64, seed: u8) -> String {
     use bitcoin::hashes::{Hash, sha256};
     use bitcoin::secp256k1::SecretKey;
@@ -550,7 +550,7 @@ pub fn test_invoice(network: bitcoin::Network, amount_msat: u64, seed: u8) -> St
     let private_key = SecretKey::from_slice(&[3; 32]).unwrap();
     InvoiceBuilder::new(Currency::from(network))
         .description("Test invoice".to_string())
-        .payment_hash(sha256::Hash::from_byte_array([seed; 32]))
+        .payment_hash(sha256::Hash::hash(&[seed; 32]))
         .payment_secret(PaymentSecret([2; 32]))
         .current_timestamp()
         .min_final_cltv_expiry_delta(18)
