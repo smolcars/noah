@@ -114,9 +114,9 @@ struct ShareSteps: View {
         } else if let review = model.review {
             if model.sending || model.success != nil {
                 SendOutcomeView(review: review, success: model.success, stageHeight: compact ? 124 : 190, done: dismiss, clock: model.clock,
-                                unit: review.permit.unit, onLeave: dismiss)
+                                unit: review.permit.unit, recipient: review.recipient.label(picture: model.picture), onLeave: dismiss)
             } else {
-                ShareSummary(review: review, compact: compact, confirm: model.confirm)
+                ShareSummary(review: review, picture: model.picture, compact: compact, confirm: model.confirm)
             }
         } else if let draft = model.draft, draft.needsInput, !model.preparing {
             ShareAmount(model: model, draft: draft)
@@ -144,6 +144,7 @@ struct ExtensionScenePhase: ViewModifier {
 
 private struct ShareSummary: View {
     let review: SharePayment
+    let picture: UIImage?
     let compact: Bool
     let confirm: () -> Void
     @Environment(\.locale) private var locale
@@ -177,7 +178,8 @@ private struct ShareSummary: View {
     var body: some View {
         VStack(spacing: 0) {
             // Messages' sheet has its close button beside the recipient.
-            ShareRecipient(request: review.recipient, detail: SendReview.invoiceDescription(review.payment)).padding(.trailing, compact ? 36 : 0)
+            ShareRecipient(request: review.recipient, detail: SendReview.invoiceDescription(review.payment), picture: picture)
+                .padding(.trailing, compact ? 36 : 0)
             Text(verbatim: format(quote.amount)).noahText(SendText.summary)
                 .lineLimit(1).minimumScaleFactor(0.5).padding(.top, compact ? 8 : 20)
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier("send-review-title")

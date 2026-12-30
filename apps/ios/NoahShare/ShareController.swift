@@ -106,6 +106,8 @@ extension WalletHandoff.Permit {
     var unit: BitcoinAmountUnit { permit?.unit ?? .bip177 }
     var preparing = false
     var review: SharePayment?
+    /// The LNURL recipient's picture, decoded once for the recipient row and the stage.
+    var picture: UIImage?
     private var permit: WalletHandoff.Permit?
     private var preparation: Task<Void, Never>?
     var success: SharePayment.Success?
@@ -147,6 +149,9 @@ extension WalletHandoff.Permit {
             self.draft = draft
             if let fixed = draft.fixed { amount = String(fixed) }
             if !draft.needsInput { prepare() }
+            if let metadata = draft.route?.metadata {
+                picture = await Task.detached(priority: .utility) { LnurlPayImage.decode(metadata) }.value
+            }
         } catch { fail(error) }
     }
 

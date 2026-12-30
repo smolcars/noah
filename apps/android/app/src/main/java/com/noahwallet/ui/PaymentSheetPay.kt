@@ -225,15 +225,17 @@ internal const val PAYMENT_SHEET_SUCCESS_MILLIS = 1_500L
 @Composable
 internal fun PaymentSheetContent(presentation: SendPresentation, env: SendEnv, actions: SendActions, close: () -> Unit) {
     val model = presentation.model
+    // Decoded once here, so moving between steps doesn't flash the initial before the picture.
+    val shown = env.copy(recipientImage = rememberLnurlPayImage(model.matchingRoute?.metadata))
     PaymentSheetAdvance(presentation)
     // A step shorter than the sheet keeps its height; a taller one grows it at once (an animated resize slid the content up inside the sheet).
     Column(Modifier.then(LocalSheetFloor.current).fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp)) {
         when (model.sheetPhase()) {
             PaymentSheetPhase.loading -> PaymentSheetLoading(Modifier.weight(1f))
-            PaymentSheetPhase.amount -> SheetAmount(presentation, env)
-            PaymentSheetPhase.review -> SheetReview(presentation, env)
+            PaymentSheetPhase.amount -> SheetAmount(presentation, shown)
+            PaymentSheetPhase.review -> SheetReview(presentation, shown)
             PaymentSheetPhase.unavailable -> SheetUnavailable(presentation, close)
-            PaymentSheetPhase.paying -> SheetPaying(presentation, env, actions)
+            PaymentSheetPhase.paying -> SheetPaying(presentation, shown, actions)
         }
     }
 }
@@ -259,7 +261,7 @@ private fun SheetRecipient(model: SendModel, env: SendEnv, modifier: Modifier = 
     val who = PaymentSheetRules.who(model.destination, type, env.ownDomain)
     Row(modifier.fillMaxWidth().testTag("payment-sheet-recipient"), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        WhoAvatar(who, 40.dp)
+        WhoAvatar(who.copy(image = env.recipientImage), 40.dp)
         Column(Modifier.weight(1f)) {
             Text(tr(recipient.title), style = SendType.strong, color = palette.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             recipient.detail?.let { Text(it, style = SendType.line, color = palette.muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -410,7 +412,7 @@ private fun ColumnScope.SheetPaying(presentation: SendPresentation, env: SendEnv
     val started = SendTimeline.started(motion, elapsed, reduceMotion)
     MotionHaptics(presentation, live, started, elapsed)
     val amount = sentAmount(receipt, attempt, payment)
-    val who = sentTo(payment, env)
+    val who = sentTo(payment, env, presentation.submitted(attempt))
     val confirmedAt = receipt?.chainStatus?.takeIf { it.kind == com.noahwallet.services.wallet.ChainStatus.Kind.confirmed }?.height
     val tip = shownTip(env.tip, confirmedAt)
     val line = sheetPhaseLine(motion, elapsed, formatted(amount, env), tip, confirmedAt, env, attempt, live != null)
