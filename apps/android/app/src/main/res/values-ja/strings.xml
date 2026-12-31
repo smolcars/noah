@@ -671,6 +671,7 @@
   <string name="gt_ec3b8bf1e0261664">"前回成功したバックアップ %1$s"</string>
   <string name="gt_0a8ccec012d4283f">"最後に確認した残高"</string>
   <string name="gt_3cabad147b110e3e">"最後の支払い"</string>
+  <string name="gt_43dab569c17e4eb0">"Leave demo mode"</string>
   <string name="gt_e85039a1d8fa0011">"Arkから出金中"</string>
   <string name="gt_58eb9032e3bb83f0">"残り"</string>
   <string name="gt_4f14b3e9b20d43a4">"除外: 価値より手数料が高い%1$s。それでも出金するには個別に選択してください。"</string>

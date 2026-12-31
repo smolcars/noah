@@ -180,8 +180,9 @@ internal fun DemoModeHost(model: AppModel) {
 }
 
 @Stable
-private class DemoLedger(val data: DemoModeData, currency: String) {
+internal class DemoLedger(val data: DemoModeData, currency: String) {
     private val seq = AtomicInteger(100)
+    private val recordedKeys = mutableSetOf<String>()
     var balance by mutableStateOf(data.balance); private set
     var rows by mutableStateOf(data.history(Date(), currency)); private set
     var displayName by mutableStateOf("Noah")
@@ -189,134 +190,185 @@ private class DemoLedger(val data: DemoModeData, currency: String) {
     val price: (String) -> Double = data::btcPrice
 
     fun recordSent(payment: SendPayment, receipt: SendReceipt, currency: String) {
+        val key = receipt.movementID?.toString() ?: receipt.txid
+        if (key != null && !recordedKeys.add(key)) return
         val fee = receipt.fee ?: 0L
-        val debit = (receipt.amount + fee).coerceAtLeast(0L).toULong()
-        balance = if (payment.source == SendSource.onchain) {
+        debitBalance(payment.source, (receipt.amount + fee).coerceAtLeast(0L).toULong())
+        rows = listOf(buildSentRow(payment, receipt, fee, currency)) + rows
+    }
+
+    private fun debitBalance(source: SendSource?, debit: ULong) {
+        balance = if (source == SendSource.onchain) {
             val left = if (balance.onchain.confirmed > debit) balance.onchain.confirmed - debit else 0uL
             balance.copy(onchain = WalletBalance.Onchain(left, 0u, left))
         } else {
             val left = if (balance.ark.spendable > debit) balance.ark.spendable - debit else 0uL
             balance.copy(ark = balance.ark.copy(spendable = left, total = left))
         }
+    }
+
+    private fun buildSentRow(payment: SendPayment, receipt: SendReceipt, fee: Long, currency: String): HistoryTransaction {
         val now = Date()
         val repeat = parseRepeatMetadata(payment.repeatMetadata)?.copy(amountSat = receipt.amount)
-        val destination = repeat?.destination ?: payment.destination
-        val type = when {
-            repeat != null || payment.method == "lnurl" -> "Lnurl"
-            payment.method == "ark" -> "Arkoor"
-            payment.method == "onchain" -> "Onchain"
-            else -> "Bolt11"
-        }
-        val row = HistoryTransaction(
+        val onchainSource = payment.source == SendSource.onchain
+        val total = receipt.amount + fee
+        return HistoryTransaction(
             id = "demo-sent-${seq.incrementAndGet()}",
-            type = type,
+            type = sentRowType(payment.method, repeat != null),
             amount = receipt.amount,
             date = HistoryRules.isoDate(now),
             direction = "outgoing",
             sortTimestamp = now.time.toDouble(),
-            source = if (payment.source == SendSource.onchain) "onchain-wallet" else "ark",
+            source = if (onchainSource) "onchain-wallet" else "ark",
             txid = receipt.txid,
-            destination = destination,
+            destination = repeat?.destination ?: payment.destination,
             btcPrice = price(currency),
-            movementId = receipt.movementID,
-            movementStatus = if (payment.source == SendSource.onchain) null else "successful",
-            movementKind = if (payment.method == "onchain" && payment.source == SendSource.offchain) "offboard" else null,
+            movementId = receipt.movementID.takeUnless { onchainSource },
+            movementStatus = "successful".takeUnless { onchainSource },
+            movementKind = "offboard".takeIf { payment.method == "onchain" && !onchainSource },
             intendedBalanceSat = -receipt.amount,
-            effectiveBalanceSat = -(receipt.amount + fee),
-            offchainFeeSat = fee.takeIf { payment.source != SendSource.onchain },
-            onchainFeeSat = fee.takeIf { payment.source == SendSource.onchain },
-            balanceChangeSat = (-(receipt.amount + fee)).takeIf { payment.source == SendSource.onchain },
-            hasConfirmation = true.takeIf { payment.source == SendSource.onchain },
+            effectiveBalanceSat = -total,
+            offchainFeeSat = fee.takeUnless { onchainSource },
+            onchainFeeSat = fee.takeIf { onchainSource },
+            balanceChangeSat = (-total).takeIf { onchainSource },
+            hasConfirmation = true.takeIf { onchainSource },
             repeatPayment = repeat,
         )
-        rows = listOf(row) + rows
+    }
+
+    private fun sentRowType(method: String, hasRepeat: Boolean): String = when {
+        hasRepeat || method == "lnurl" -> "Lnurl"
+        method == "ark" -> "Arkoor"
+        method == "onchain" -> "Onchain"
+        else -> "Bolt11"
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-private fun DemoModeTabs(model: AppModel, data: DemoModeData) {
-    var tab by rememberSaveable { mutableStateOf(Destination.Home) }
-    var overlay by rememberSaveable { mutableStateOf<String?>(null) }
-    var hidden by rememberSaveable { mutableStateOf(model.hidden) }
-    var showExit by rememberSaveable { mutableStateOf(false) }
-    var sendBarHidden by remember { mutableStateOf(false) }
-    var activityBarHidden by remember { mutableStateOf(false) }
-    val currency = model.preferredCurrency.takeIf { it in FiatCurrency.supported } ?: "USD"
-    val locale = Locale.forLanguageTag(model.localeIdentifier)
-    val price = data.btcPrice(currency)
-    val ledger = remember(data) { DemoLedger(data, currency) }
-    val homeMemory = remember { HomeMemory() }
-    val homeToasts = remember { HomeToasts() }
-    val homeDetail = rememberActivityState()
-    val activityState = rememberActivityState()
-    val activityToasts = remember { HomeToasts() }
-    val receiveFormat = rememberSaveable { mutableStateOf(ReceiveFormat.lightningAddress) }
-    val receiveRequest = remember(data) { mutableStateOf(data.receiveRequest()) }
-    val currentCurrency by rememberUpdatedState(currency)
-    val sendPresentation = remember(data, ledger) { demoSendPresentation(data, ledger) { currentCurrency } }
-    LaunchedEffect(currency, price, ledger.balance) {
-        sendPresentation.model.fiatCurrency = currency
-        sendPresentation.model.btcPrice = price
-        sendPresentation.model.arkBalance = ledger.balance.ark.spendable.toLong()
-        sendPresentation.model.onchainBalance = ledger.balance.onchain.confirmed.toLong()
-    }
-    BackHandler(enabled = overlay != null || tab != Destination.Home) {
+@Stable
+private class DemoShellState(
+    val model: AppModel,
+    val data: DemoModeData,
+    val ledger: DemoLedger,
+    val sendPresentation: SendPresentation,
+) {
+    var tab by mutableStateOf(Destination.Home)
+    var overlay by mutableStateOf<String?>(null)
+    var hidden by mutableStateOf(model.hidden)
+    var showExit by mutableStateOf(false)
+    var sendBarHidden by mutableStateOf(false)
+    var activityBarHidden by mutableStateOf(false)
+
+    val barHidden: Boolean
+        get() = overlay != null || (tab == Destination.Send && sendBarHidden) || (tab == Destination.History && activityBarHidden)
+
+    fun handleBack() {
         when (overlay) {
             "qr" -> overlay = "profile"
             "profile" -> overlay = null
             else -> tab = Destination.Home
         }
     }
-    val repeat: (RepeatPayment) -> Unit = { payment -> sendPresentation.model.prefill(payment, currency); tab = Destination.Send }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun DemoModeTabs(model: AppModel, data: DemoModeData) {
+    val currency = model.preferredCurrency.takeIf { it in FiatCurrency.supported } ?: "USD"
+    val locale = Locale.forLanguageTag(model.localeIdentifier)
+    val price = data.btcPrice(currency)
+    val ledger = remember(data) { DemoLedger(data, currency) }
+    val currentCurrency by rememberUpdatedState(currency)
+    val sendPresentation = remember(data, ledger) { demoSendPresentation(data, ledger) { currentCurrency } }
+    val shell = remember(model, data, ledger, sendPresentation) { DemoShellState(model, data, ledger, sendPresentation) }
+    LaunchedEffect(currency, price, ledger.balance) {
+        sendPresentation.model.fiatCurrency = currency
+        sendPresentation.model.btcPrice = price
+        sendPresentation.model.arkBalance = ledger.balance.ark.spendable.toLong()
+        sendPresentation.model.onchainBalance = ledger.balance.onchain.confirmed.toLong()
+    }
+    BackHandler(enabled = shell.overlay != null || shell.tab != Destination.Home, onBack = shell::handleBack)
     val accountAvatar = rememberAvatar(ledger.accountAvatarBase64)
-    val reduceMotion = com.noahwallet.ui.onboarding.rememberReduceMotion()
-    val barHidden = overlay != null || (tab == Destination.Send && sendBarHidden) || (tab == Destination.History && activityBarHidden)
     Box(Modifier.fillMaxSize()) {
-        AdaptiveNavigation(tab, { overlay = null; tab = it }, fullWindow = true, showBar = !barHidden) { padding ->
+        AdaptiveNavigation(shell.tab, { shell.overlay = null; shell.tab = it }, fullWindow = true, showBar = !shell.barHidden) { padding ->
             SharedTransitionLayout {
                 CompositionLocalProvider(LocalAppShared provides this, LocalAccountAvatar provides accountAvatar) {
-                    AnimatedContent(
-                        targetState = overlay,
-                        modifier = Modifier.fillMaxSize().padding(padding),
-                        transitionSpec = {
-                            if (reduceMotion) {
-                                fadeIn(tween(com.noahwallet.ui.design.NoahTokens.Motion.REDUCE_MOTION_FADE_MS)) togetherWith
-                                    fadeOut(tween(com.noahwallet.ui.design.NoahTokens.Motion.REDUCE_MOTION_FADE_MS))
-                            } else {
-                                val depth = { screen: String? -> when (screen) { "profile" -> 1; "qr" -> 2; else -> 0 } }
-                                horizontalSlide(forward = depth(targetState) >= depth(initialState), predictive = false)
-                            }
-                        },
-                        label = "demo-overlay",
-                    ) { currentOverlay ->
-                        CompositionLocalProvider(LocalEntryScope provides this) {
-                            when (currentOverlay) {
-                                "profile" -> DemoProfilePage(data, ledger, onBack = { overlay = null }, onMyCode = { overlay = "qr" })
-                                "qr" -> QRHubScreen(data.address, ledger.displayName, onBack = { overlay = "profile" },
-                                    onProfile = { overlay = "profile" }, onScan = { overlay = null }, startScanning = false)
-                                else -> when (tab) {
-                                    Destination.Home -> DemoHomeTab(model, data, ledger, price, currency, locale, hidden, homeMemory, homeToasts, homeDetail,
-                                        onToggleHidden = { hidden = !hidden }, onSeeAll = { tab = Destination.History },
-                                        onRepeat = repeat, onProfile = { overlay = "profile" }, onSettings = { showExit = true })
-                                    Destination.History -> DemoActivityTab(model, data, ledger.rows, price, currency, locale, hidden, activityState,
-                                        activityToasts, onReceive = { tab = Destination.Receive }, onRepeat = repeat,
-                                        onBarHidden = { activityBarHidden = it })
-                                    Destination.Receive -> DemoReceiveTab(model, data, receiveRequest, receiveFormat, price, currency, locale) {
-                                        overlay = "profile"
-                                    }
-                                    Destination.Send -> DemoSendTab(model, data, ledger.rows, sendPresentation, locale, { sendBarHidden = it }) {
-                                        tab = Destination.Home
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    DemoOverlayHost(Modifier.fillMaxSize().padding(padding), shell, price, currency, locale)
                 }
             }
         }
     }
-    if (showExit) ExitDemoDialog(onDismiss = { showExit = false }, onExit = { showExit = false; model.isDemoMode = false })
+    if (shell.showExit) ExitDemoDialog(onDismiss = { shell.showExit = false }, onExit = { shell.showExit = false; model.isDemoMode = false })
+}
+
+@Composable
+private fun DemoOverlayHost(modifier: Modifier, shell: DemoShellState, price: Double, currency: String, locale: Locale) {
+    val homeMemory = remember { HomeMemory() }
+    val homeToasts = remember { HomeToasts() }
+    val homeDetail = rememberActivityState()
+    val activityState = rememberActivityState()
+    val activityToasts = remember { HomeToasts() }
+    val receiveFormat = rememberSaveable { mutableStateOf(ReceiveFormat.lightningAddress) }
+    val receiveRequest = remember(shell.data) { mutableStateOf(shell.data.receiveRequest()) }
+    val reduceMotion = com.noahwallet.ui.onboarding.rememberReduceMotion()
+    val repeat: (RepeatPayment) -> Unit = { payment -> shell.sendPresentation.model.prefill(payment, currency); shell.tab = Destination.Send }
+    AnimatedContent(
+        targetState = shell.overlay,
+        modifier = modifier,
+        transitionSpec = { demoOverlayTransition(initialState, targetState, reduceMotion) },
+        label = "demo-overlay",
+    ) { currentOverlay ->
+        CompositionLocalProvider(LocalEntryScope provides this) {
+            when (currentOverlay) {
+                "profile" -> DemoProfilePage(shell.data, shell.ledger, onBack = { shell.overlay = null }, onMyCode = { shell.overlay = "qr" })
+                "qr" -> QRHubScreen(shell.data.address, shell.ledger.displayName, onBack = { shell.overlay = "profile" },
+                    onProfile = { shell.overlay = "profile" }, onScan = { shell.overlay = null }, startScanning = false)
+                else -> DemoTabContent(shell, price, currency, locale, homeMemory, homeToasts, homeDetail,
+                    activityState, activityToasts, receiveRequest, receiveFormat, repeat)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DemoTabContent(
+    shell: DemoShellState,
+    price: Double,
+    currency: String,
+    locale: Locale,
+    homeMemory: HomeMemory,
+    homeToasts: HomeToasts,
+    homeDetail: ActivityState,
+    activityState: ActivityState,
+    activityToasts: HomeToasts,
+    receiveRequest: MutableState<ReceiveRequest>,
+    receiveFormat: MutableState<ReceiveFormat>,
+    repeat: (RepeatPayment) -> Unit,
+) = when (shell.tab) {
+    Destination.Home -> DemoHomeTab(shell.model, shell.data, shell.ledger, price, currency, locale, shell.hidden,
+        homeMemory, homeToasts, homeDetail, onToggleHidden = { shell.hidden = !shell.hidden },
+        onSeeAll = { shell.tab = Destination.History }, onRepeat = repeat,
+        onProfile = { shell.overlay = "profile" }, onSettings = { shell.showExit = true })
+    Destination.History -> DemoActivityTab(shell.model, shell.data, shell.ledger.rows, price, currency, locale, shell.hidden,
+        activityState, activityToasts, onReceive = { shell.tab = Destination.Receive }, onRepeat = repeat,
+        onBarHidden = { shell.activityBarHidden = it })
+    Destination.Receive -> DemoReceiveTab(shell.model, shell.data, receiveRequest, receiveFormat, price, currency, locale) {
+        shell.overlay = "profile"
+    }
+    Destination.Send -> DemoSendTab(shell.model, shell.data, shell.ledger.rows, shell.sendPresentation, locale,
+        { shell.sendBarHidden = it }) { shell.tab = Destination.Home }
+}
+
+private fun demoOverlayTransition(initial: String?, target: String?, reduceMotion: Boolean) = if (reduceMotion) {
+    fadeIn(tween(com.noahwallet.ui.design.NoahTokens.Motion.REDUCE_MOTION_FADE_MS)) togetherWith
+        fadeOut(tween(com.noahwallet.ui.design.NoahTokens.Motion.REDUCE_MOTION_FADE_MS))
+} else {
+    horizontalSlide(forward = demoOverlayDepth(target) >= demoOverlayDepth(initial), predictive = false)
+}
+
+private fun demoOverlayDepth(screen: String?): Int = when (screen) {
+    "profile" -> 1
+    "qr" -> 2
+    else -> 0
 }
 
 @Composable
@@ -400,7 +452,7 @@ private fun ExitDemoDialog(onDismiss: () -> Unit, onExit: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(tr("Exit demo mode?")) },
         text = { Text(tr("Returns to your wallet without saving any demo data.")) },
-        confirmButton = { TextButton(onClick = onExit) { Text(tr("Exit")) } },
+        confirmButton = { TextButton(onClick = onExit) { Text(tr("Leave demo mode")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
@@ -616,7 +668,7 @@ private fun demoSendPresentation(data: DemoModeData, ledger: DemoLedger, current
             return demoReceipt(payment, quote, nextMovementId.incrementAndGet().toUInt())
         }
         override suspend fun refreshReceipt(payment: SendPayment, receipt: SendReceipt) = receipt
-        override suspend fun reconcile(attempt: SendAttempt) = SendResolution.Uncertain
+        override suspend fun reconcile(attempt: SendAttempt) = attempt.receipt?.let(SendResolution::Paid) ?: SendResolution.Failed
         override suspend fun discard(quote: SendQuote, includingClaimed: Boolean) = Unit
         override suspend fun discardAll() = Unit
     }
@@ -647,9 +699,15 @@ private fun demoSendFee(payment: SendPayment): Long = when (payment.method) {
     else -> maxOf(1L, payment.amount / 1_000L)
 }
 
-private fun demoReceipt(payment: SendPayment, quote: SendQuote, movementId: UInt): SendReceipt = when (payment.method) {
-    "ark" -> SendReceipt(quote.amount, fee = 0L, proof = SendReceipt.Proof.submitReturnedArkSuccess)
-    "onchain" -> SendReceipt(quote.amount, txid = "d".repeat(64), fee = quote.fee, proof = SendReceipt.Proof.submitReturnedTxid)
+internal fun demoReceipt(payment: SendPayment, quote: SendQuote, movementId: UInt): SendReceipt = when (payment.method) {
+    "ark" -> SendReceipt(quote.amount, movementID = movementId, fee = 0L, proof = SendReceipt.Proof.submitReturnedArkSuccess)
+    "onchain" -> SendReceipt(
+        amount = quote.amount,
+        txid = "d".repeat(56) + "%08x".format(Locale.ROOT, movementId.toInt()),
+        movementID = movementId,
+        fee = quote.fee,
+        proof = SendReceipt.Proof.submitReturnedTxid,
+    )
     else -> SendReceipt(
         amount = quote.amount,
         paymentHash = PaymentEncoding.invoice(payment.destination)?.hash ?: "e".repeat(64),

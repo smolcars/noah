@@ -134,7 +134,10 @@ open class MainActivity : FragmentActivity() {
             if (!invalidatedBeforeReady && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) current.walletLock.resumed()
             else current.walletLock.background()
             if (intent.getBooleanExtra("recurring", false)) current.recurringNotification = true
-            if (BuildConfig.DEBUG && intent.getBooleanExtra("demo_mode", false)) current.isDemoMode = true
+            if (BuildConfig.DEBUG && savedInstanceState == null && intent.getBooleanExtra("demo_mode", false)) {
+                intent.removeExtra("demo_mode")
+                current.isDemoMode = true
+            }
             current.walletLock.applySecure(window)
             val recurring = withContext(Dispatchers.IO) { com.noahwallet.recurring.RecurringRuntime.shared(this@MainActivity) }
             lifecycle.addObserver(recurring.syncForegroundAdmission)

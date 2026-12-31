@@ -98,7 +98,7 @@ struct HomeView: View {
         .overlay(alignment: .top) { settingsToastLayer }
         // Activity's links and a recurring payment notification open their page with Settings beneath.
         .onChange(of: settingsRoute.page != nil && isActive, initial: true) { _, ready in
-            guard ready else { return }
+            guard ready, fixture == nil else { return }
             let next = settingsRoute.take()
             guard !next.isEmpty else { return }
             sheet = nil
@@ -125,7 +125,7 @@ struct HomeView: View {
         // The one automatic-boarding host: outside the compact and wide layouts, so a pose
         // change never rebuilds it (and its claimed deposit review) mid-flow.
         .background {
-            if !model.isWalletSuspended { AutoBoardingService(message: $autoBoardMessage) }
+            if fixture == nil && !model.isWalletSuspended { AutoBoardingService(message: $autoBoardMessage) }
         }
         .onChange(of: window.wide) { _, wide in scrollMemory.layoutChanged(toWide: wide) }
         .onboardingHaptics(haptics)
@@ -754,49 +754,5 @@ extension HomeView {
     /// Today's refresh moments: Home appearing, wallet events, round checks, banner expiry.
     private var observation: HomeObservation {
         HomeObservation(home: home, observationWalletID: observationWalletID, isActive: isActive, checkVersion: fixture == nil)
-    }
-}
-
-private extension HomeView {
-    struct HomeObservation: ViewModifier {
-        let home: HomeModel
-        let observationWalletID: String?
-        let isActive: Bool
-        let checkVersion: Bool
-        @Environment(AppModel.self) private var model
-
-        func body(content: Content) -> some View {
-            content
-                .task { if checkVersion { await model.versionCheck.checkOnce() } }
-                .task(id: observationWalletID) {
-                    guard observationWalletID != nil else { return }
-                    await home.refresh(currency: model.preferredCurrency)
-                }
-                .task(id: observationWalletID) {
-                    guard observationWalletID != nil else { return }
-                    await home.observeActivity()
-                }
-                .task(id: observationWalletID) {
-                    guard observationWalletID != nil else { return }
-                    await home.observeWallet()
-                }
-                .task(id: observationWalletID) {
-                    guard observationWalletID != nil else { return }
-                    await home.observeBackup()
-                }
-                .task(id: observationWalletID) {
-                    guard observationWalletID != nil else { return }
-                    await home.observeBoarding()
-                }
-                .task(id: observationWalletID == nil ? nil : home.nextRoundCheck) {
-                    guard observationWalletID != nil else { return }
-                    await home.waitForRoundCheck()
-                }
-                .task(id: observationWalletID == nil ? nil : home.nextBannerExpiry) {
-                    guard observationWalletID != nil else { return }
-                    await home.waitForBannerExpiry()
-                }
-                .task(id: model.preferredCurrency) { await home.loadPrice(currency: model.preferredCurrency) }
-        }
     }
 }

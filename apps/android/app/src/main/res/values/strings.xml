@@ -671,6 +671,7 @@
   <string name="gt_ec3b8bf1e0261664">"Last good backup %1$s"</string>
   <string name="gt_0a8ccec012d4283f">"Last known balance"</string>
   <string name="gt_3cabad147b110e3e">"Last payment"</string>
+  <string name="gt_43dab569c17e4eb0">"Leave demo mode"</string>
   <string name="gt_e85039a1d8fa0011">"Leaving Ark"</string>
   <string name="gt_58eb9032e3bb83f0">"Left"</string>
   <string name="gt_4f14b3e9b20d43a4">"Left out: %1$s that costs more in fees than it’s worth. Choose it to exit anyway."</string>

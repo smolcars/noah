@@ -671,6 +671,7 @@
   <string name="gt_ec3b8bf1e0261664">"마지막 정상 백업 %1$s"</string>
   <string name="gt_0a8ccec012d4283f">"마지막으로 확인된 잔액"</string>
   <string name="gt_3cabad147b110e3e">"마지막 결제"</string>
+  <string name="gt_43dab569c17e4eb0">"Leave demo mode"</string>
   <string name="gt_e85039a1d8fa0011">"Ark에서 나가는 중"</string>
   <string name="gt_58eb9032e3bb83f0">"왼쪽"</string>
   <string name="gt_4f14b3e9b20d43a4">"제외: 가치보다 수수료가 더 드는 %1$s. 그래도 출금하려면 직접 선택하세요."</string>

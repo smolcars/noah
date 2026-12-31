@@ -1,7 +1,11 @@
 package com.noahwallet.ui
 
 import com.noahwallet.history.HistoryFilter
+import com.noahwallet.send.SendPayment
+import com.noahwallet.send.SendQuote
+import com.noahwallet.send.SendSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
@@ -9,10 +13,7 @@ import java.util.Date
 class DemoModeTest {
     @Test
     fun `shared demo fixture decodes into valid balance and history`() {
-        val raw = checkNotNull(javaClass.classLoader?.getResource("demo-mode.json")) {
-            "Missing demo-mode.json test resource"
-        }.readText()
-        val data = DemoModeData.decode(raw)
+        val data = loadFixture()
 
         assertEquals("noah@noahwallet.io", data.address)
         assertEquals("noahwallet.io", data.ownDomain)
@@ -31,5 +32,39 @@ class DemoModeTest {
         assertEquals("Bitrefill", rows.first { it.id == "demo-7" }.description)
         assertEquals("Dinner split", rows.first { it.id == "demo-5" }.description)
         assertTrue(rows.all { it.btcPrice != null && it.sortTimestamp != null })
+    }
+
+    @Test
+    fun `onchain demo send debits ledger once across receipt refreshes`() {
+        val data = loadFixture()
+        val ledger = DemoLedger(data, "USD")
+        val initialRows = ledger.rows.size
+        val payment = SendPayment(
+            method = "onchain",
+            destination = data.onchainAddress,
+            amount = 1_000L,
+            source = SendSource.onchain,
+        )
+        val quote = SendQuote(amount = 1_000L, fee = 420L, total = 1_420L)
+        val firstReceipt = demoReceipt(payment, quote, 901u)
+
+        ledger.recordSent(payment, firstReceipt, "USD")
+        ledger.recordSent(payment, firstReceipt, "USD")
+
+        assertEquals((data.onchainConfirmedSats - 1_420L).toULong(), ledger.balance.onchain.confirmed)
+        assertEquals(initialRows + 1, ledger.rows.size)
+
+        val secondReceipt = demoReceipt(payment, quote, 902u)
+        assertNotEquals(firstReceipt.txid, secondReceipt.txid)
+        ledger.recordSent(payment, secondReceipt, "USD")
+        assertEquals((data.onchainConfirmedSats - 2_840L).toULong(), ledger.balance.onchain.confirmed)
+        assertEquals(initialRows + 2, ledger.rows.size)
+    }
+
+    private fun loadFixture(): DemoModeData {
+        val raw = checkNotNull(javaClass.classLoader?.getResource("demo-mode.json")) {
+            "Missing demo-mode.json test resource"
+        }.readText()
+        return DemoModeData.decode(raw)
     }
 }

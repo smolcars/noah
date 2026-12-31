@@ -51,6 +51,8 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun LaunchGateView(model: AppModel) {
+    val activity = LocalActivity.current as androidx.fragment.app.FragmentActivity
+    WalletLockEffects(model.walletLock, activity, autoUnlock = !model.isDemoMode)
     if (model.isDemoMode) {
         androidx.compose.runtime.CompositionLocalProvider(LocalWindowChrome provides remember { WindowChrome() }) {
             LaunchWindow(LaunchRoute.app, covered = false, loading = false) { DemoModeHost(model) }
@@ -58,9 +60,7 @@ fun LaunchGateView(model: AppModel) {
         return
     }
     val state = model.launchState
-    val activity = LocalActivity.current as androidx.fragment.app.FragmentActivity
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    WalletLockEffects(model.walletLock, activity)
     val gate = rememberPlatformGate(model, activity)
     ForegroundStart(model)
     val checking = !gate.ready && PlatformGateRules.launchResolved(state) && !model.customServerUnresponsive
@@ -115,12 +115,16 @@ private fun LaunchRouteContent(route: LaunchRoute, model: AppModel, gate: Platfo
 
 /** App lock follows the activity: it locks when the app leaves the screen, and the window stays secure while it's on. */
 @Composable
-internal fun WalletLockEffects(lock: com.noahwallet.ui.settings.WalletLock, activity: androidx.fragment.app.FragmentActivity) {
+internal fun WalletLockEffects(
+    lock: com.noahwallet.ui.settings.WalletLock,
+    activity: androidx.fragment.app.FragmentActivity,
+    autoUnlock: Boolean = true,
+) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    LaunchedEffect(lock, lifecycleState, lock.locked, lock.automaticUnlockPending, lock.authenticating) {
-        if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED && lock.takeAutomaticUnlock()) {
+    LaunchedEffect(autoUnlock, lock, lifecycleState, lock.locked, lock.automaticUnlockPending, lock.authenticating) {
+        if (autoUnlock && lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED && lock.takeAutomaticUnlock()) {
             // Device-credential fallback can pause/stop the activity. Keep its request alive across that hop.
             scope.launch { lock.unlock(activity) }
         }

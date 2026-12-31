@@ -126,6 +126,44 @@ extension SendView {
     static func glyph(_ rail: SendRail) -> String {
         switch rail { case .ark: "sailboat"; case .lightning: "bolt"; case .onchain: "link" }
     }
+
+    static func railSubtitle(_ rail: SendRail, available: Bool, fee: UInt64?, locale: String, format: (UInt64) -> String) -> String {
+        guard available else { return L10n.text("Insufficient funds for this payment method.", locale: locale) }
+        // Today's estimates, marked as such; a rail without one (still loading or failed) shows only its speed.
+        let feeText = fee.map { "≈ " + format($0) }
+        switch rail {
+        case .ark:
+            guard let feeText else { return L10n.text("Instantly", locale: locale) }
+            return fee == 0 ? L10n.text("Instant · free", locale: locale) : L10n.text("Instant · {fee} fee", feeText, locale: locale)
+        case .lightning:
+            return feeText.map { L10n.text("Seconds · {fee} fee", $0, locale: locale) } ?? L10n.text("Usually in seconds", locale: locale)
+        case .onchain:
+            return feeText.map { L10n.text("About 20 min · {fee} fee", $0, locale: locale) } ?? L10n.text("In about 20 minutes", locale: locale)
+        }
+    }
+
+    static func sourceCard(_ source: SendSource, enabled: Bool, availableText: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: source == .offchain ? "sailboat" : "link").accessibilityHidden(true).font(.system(size: 18, weight: .medium))
+                    .frame(width: 40, height: 40)
+                    .background(NoahTokens.Colors.background, in: Circle())
+                    .opacity(enabled ? 1 : 0.4)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(LocalizedStringKey(source.label)).noahText(NoahTokens.Typography.button).opacity(enabled ? 1 : 0.4)
+                    Text(verbatim: availableText).noahText(HomeText.footnote).foregroundStyle(NoahTokens.Colors.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .foregroundStyle(NoahTokens.Colors.foreground)
+            .padding(.vertical, 14).padding(.horizontal, 16)
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .glassCompat(in: RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: enabled)
+        }
+        .buttonStyle(HomePressStyle(scale: 0.98))
+        .disabled(!enabled)
+        .accessibilityIdentifier("send-source-\(source.rawValue)")
+    }
 }
 
 /// A small Liquid Glass chip ("Max").

@@ -59,9 +59,10 @@ enum QRScanRoute {
 
 extension AppModel {
     var paymentLinkGate: PaymentLinkRoute.Gate {
-        .init(phase: phase, onboarding: holdsOnboardingAfterRestore,
-              gated: isWalletSuspended || pushPermission.blocksWallet(initialized: true) || (phase == .launching && customServerUnresponsive),
-              settling: !pushPermission.settled, locked: walletLock.policy.locked)
+        if isDemoMode { return .hold }
+        return .init(phase: phase, onboarding: holdsOnboardingAfterRestore,
+                     gated: isWalletSuspended || pushPermission.blocksWallet(initialized: true) || (phase == .launching && customServerUnresponsive),
+                     settling: !pushPermission.settled, locked: walletLock.policy.locked)
     }
 }
 

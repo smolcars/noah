@@ -23641,6 +23641,42 @@
         }
       }
     },
+    "Leave demo mode": {
+      "comment": "GT gt_43dab569c17e4eb0; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave demo mode"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave demo mode"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave demo mode"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave demo mode"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave demo mode"
+          }
+        }
+      }
+    },
     "Leaving Ark": {
       "comment": "GT gt_e85039a1d8fa0011; arguments: none",
       "extractionState": "manual",

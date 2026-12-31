@@ -16,31 +16,6 @@ final class AppModel {
         case restoreIncomplete
     }
 
-    /// Returning to the foreground catches the wallet up: a sync, then the balance read.
-    /// Leaving the foreground starts a catch-up and that read finishes it. Home's first
-    /// payment waits for it, so what it imports doesn't play as live. In memory only.
-    struct CatchUp: Equatable {
-        var started = 0
-        var finished = 0
-        /// `summaryRevision` just before the finished catch-up's balance read: any later
-        /// revision was read after its sync.
-        var summaryRevision = 0
-
-        var pending: Bool { finished < started }
-
-        /// An older return finishing late leaves a newer one pending.
-        mutating func finish(_ started: Int, summaryRevision: Int) {
-            guard started > finished else { return }
-            finished = started
-            self.summaryRevision = summaryRevision
-        }
-
-        /// The sync is done, a balance read after it has landed, and history has been reloaded since.
-        func isCaughtUp(summaryRevision: Int, historyReloadedFor reloaded: Int) -> Bool {
-            !pending && summaryRevision > self.summaryRevision && reloaded == finished
-        }
-    }
-
     private(set) var phase: Phase = .launching
     /// An existing wallet is opening at launch: the wallet shows read-only meanwhile, with the widget's last balance.
     private(set) var previewsLaunch = false

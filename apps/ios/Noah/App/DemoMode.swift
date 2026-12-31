@@ -86,10 +86,10 @@ struct DemoModeData: Decodable, Equatable, Sendable {
     static func load(from bundle: Bundle = .main) -> Self {
         if let url = bundle.url(forResource: "demo-mode", withExtension: "json"),
            let raw = try? Data(contentsOf: url),
-           let decoded = try? Self.decode(raw) {
+           let decoded = try? decode(raw) {
             return decoded
         }
-        return Self.fallback
+        return fallback
     }
 
     private static let fallback = Self(
@@ -132,7 +132,7 @@ struct DemoModeView: View {
             }
             .onChange(of: app.preferredCurrency) { _, next in demo.ledger.currency = next }
             .alert(L10n.text("Exit demo mode?", locale: app.localeIdentifier), isPresented: $showingExit) {
-                Button(L10n.text("Exit", locale: app.localeIdentifier), role: .destructive) {
+                Button(L10n.text("Leave demo mode", locale: app.localeIdentifier), role: .destructive) {
                     app.isBalanceHidden = savedBalanceHidden
                     app.isDemoMode = false
                 }
@@ -143,9 +143,77 @@ struct DemoModeView: View {
     }
 }
 
+/// Pure, nonisolated helpers for Demo Mode's simulated payments and LNURL resolution.
+enum DemoMode {
+    static func fee(for payment: SendPayment) -> UInt64 {
+        switch payment.method {
+        case "ark": 0
+        case "onchain": 420
+        default: max(1, payment.amount / 1_000)
+        }
+    }
+
+    static func receipt(payment: SendPayment, quote: SendQuote, movementID: UInt32) -> SendReceipt {
+        switch payment.method {
+        case "ark":
+            SendReceipt(amount: quote.amount, movementID: movementID, fee: 0, proof: .submitReturnedArkSuccess)
+        case "onchain":
+            SendReceipt(
+                amount: quote.amount,
+                txid: String(repeating: "d", count: 56) + String(format: "%08x", movementID),
+                movementID: movementID, fee: quote.fee, proof: .submitReturnedTxid)
+        default:
+            SendReceipt(
+                amount: quote.amount,
+                paymentHash: PaymentEncoding.invoice(payment.destination)?.hash ?? String(repeating: "e", count: 64),
+                movementID: movementID, fee: quote.fee, proof: .actualMovement)
+        }
+    }
+
+    static func reconcile(_ attempt: SendPaymentController.Attempt) -> SendPaymentController.Resolution {
+        attempt.receipt.map(SendPaymentController.Resolution.paid) ?? .failed
+    }
+
+    static func sentRowType(method: String, hasRepeat: Bool) -> String {
+        if hasRepeat || method == "lnurl" { return "Lnurl" }
+        switch method {
+        case "ark": return "Arkoor"
+        case "onchain": return "Onchain"
+        default: return "Bolt11"
+        }
+    }
+
+    static func resolve(_ destination: String, data: DemoModeData) async throws -> SendRecipientRoute {
+        try await Task.sleep(for: .milliseconds(180))
+        let cleaned = SendDestination.cleaned(destination).lowercased()
+        let parts = cleaned.split(separator: "@", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty }),
+              let callback = URL(string: "https://\(parts[1])/.well-known/lnurlp/\(parts[0])") else {
+            throw SendFailure.invalid
+        }
+        let arkAddress = parts[1] == data.ownDomain.lowercased() ? data.arkAddress : nil
+        let metadata = lnurlMetadata(address: cleaned, avatarBase64: data.avatars[cleaned])
+        return SendRecipientRoute(
+            destination: cleaned, minMsat: 1_000, maxMsat: 100_000_000_000, commentAllowed: 144,
+            arkAddress: arkAddress, callback: callback, metadata: metadata)
+    }
+
+    private static func lnurlMetadata(address: String, avatarBase64: String?) -> String? {
+        var entries: [[String]] = [
+            ["text/identifier", address],
+            ["text/plain", "Paying satoshis to \(address)"],
+        ]
+        if let avatarBase64, !avatarBase64.isEmpty {
+            entries.append(["image/png;base64", avatarBase64])
+        }
+        guard let encoded = try? JSONSerialization.data(withJSONObject: entries) else { return nil }
+        return String(data: encoded, encoding: .utf8)
+    }
+}
+
 @MainActor
 @Observable
-private final class DemoLedger {
+final class DemoLedger {
     let data: DemoModeData
     var currency = "USD"
     var displayName = "Noah"
@@ -153,6 +221,7 @@ private final class DemoLedger {
     private(set) var balance: WalletBalance
     private(set) var rows: [HistoryTransaction]
     private var nextMovementID: UInt32 = 900
+    private var recordedReceipts: Set<String> = []
     @ObservationIgnored weak var history: HistoryModel?
     @ObservationIgnored weak var send: SendModel?
 
@@ -173,7 +242,7 @@ private final class DemoLedger {
     }
 
     func quote(_ payment: SendPayment) throws -> SendQuote {
-        let fee = Self.fee(for: payment)
+        let fee = DemoMode.fee(for: payment)
         let available = payment.source == .onchain ? balance.onchain.confirmed : balance.ark.spendable
         let amount = payment.max ? (available > fee ? available - fee : 0) : payment.amount
         guard amount > 0, amount + fee <= available else { throw SendFailure.insufficient }
@@ -181,9 +250,16 @@ private final class DemoLedger {
     }
 
     func recordSent(payment: SendPayment, receipt: SendReceipt) {
+        let key = receipt.movementID.map(String.init) ?? receipt.txid
+        if let key, !recordedReceipts.insert(key).inserted { return }
         let fee = receipt.fee ?? 0
-        let debit = receipt.amount + fee
-        if payment.source == .onchain {
+        debitBalance(source: payment.source, debit: receipt.amount + fee)
+        rows.insert(sentRow(payment: payment, receipt: receipt, fee: fee), at: 0)
+        if let history { Task { await history.refresh() } }
+    }
+
+    private func debitBalance(source: SendSource?, debit: UInt64) {
+        if source == .onchain {
             let left = balance.onchain.confirmed > debit ? balance.onchain.confirmed - debit : 0
             balance = WalletBalance(ark: balance.ark, onchain: WalletBalance.Onchain(confirmed: left, pending: 0, total: left))
         } else {
@@ -197,76 +273,27 @@ private final class DemoLedger {
         send?.arkBalance = balance.ark.spendable
         send?.onchainBalance = balance.onchain.confirmed
         send?.onchainTotal = balance.onchain.total
+    }
+
+    private func sentRow(payment: SendPayment, receipt: SendReceipt, fee: UInt64) -> HistoryTransaction {
         let now = Date()
+        let onchainSource = payment.source == .onchain
         var repeatPayment = HistoryMetadata.parse(payment.repeatMetadata ?? "").repeatPayment
         repeatPayment?.amountSat = Int64(receipt.amount)
-        let destination = repeatPayment?.destination ?? payment.destination
-        let type = repeatPayment != nil || payment.method == "lnurl" ? "Lnurl"
-            : payment.method == "ark" ? "Arkoor" : payment.method == "onchain" ? "Onchain" : "Bolt11"
         let amount = Int64(receipt.amount)
         let feeSat = Int64(fee)
-        let row = HistoryTransaction(
-            id: "demo-sent-\(takeMovementID())", type: type, amount: amount, date: HistoryRules.isoDate(now), direction: "outgoing",
-            sortTimestamp: now.timeIntervalSince1970 * 1000, source: payment.source == .onchain ? "onchain-wallet" : "ark",
-            txid: receipt.txid, destination: destination, btcPrice: data.btcPrice(for: currency), movementId: receipt.movementID,
-            movementStatus: payment.source == .onchain ? nil : "successful",
-            movementKind: payment.method == "onchain" && payment.source == .offchain ? "offboard" : nil,
+        return HistoryTransaction(
+            id: "demo-sent-\(takeMovementID())", type: DemoMode.sentRowType(method: payment.method, hasRepeat: repeatPayment != nil),
+            amount: amount, date: HistoryRules.isoDate(now), direction: "outgoing",
+            sortTimestamp: now.timeIntervalSince1970 * 1000, source: onchainSource ? "onchain-wallet" : "ark",
+            txid: receipt.txid, destination: repeatPayment?.destination ?? payment.destination,
+            btcPrice: data.btcPrice(for: currency), movementId: onchainSource ? nil : receipt.movementID,
+            movementStatus: onchainSource ? nil : "successful",
+            movementKind: payment.method == "onchain" && !onchainSource ? "offboard" : nil,
             intendedBalanceSat: -amount, effectiveBalanceSat: -(amount + feeSat),
-            offchainFeeSat: payment.source == .onchain ? nil : feeSat,
-            onchainFeeSat: payment.source == .onchain ? feeSat : nil,
-            balanceChangeSat: payment.source == .onchain ? -(amount + feeSat) : nil,
-            hasConfirmation: payment.source == .onchain ? true : nil, repeatPayment: repeatPayment)
-        rows.insert(row, at: 0)
-        if let history { Task { await history.refresh() } }
-    }
-
-    static func fee(for payment: SendPayment) -> UInt64 {
-        switch payment.method {
-        case "ark": 0
-        case "onchain": 420
-        default: max(1, payment.amount / 1_000)
-        }
-    }
-
-    static func receipt(payment: SendPayment, quote: SendQuote, movementID: UInt32) -> SendReceipt {
-        switch payment.method {
-        case "ark":
-            SendReceipt(amount: quote.amount, fee: 0, proof: .submitReturnedArkSuccess)
-        case "onchain":
-            SendReceipt(amount: quote.amount, txid: String(repeating: "d", count: 64), fee: quote.fee, proof: .submitReturnedTxid)
-        default:
-            SendReceipt(
-                amount: quote.amount,
-                paymentHash: PaymentEncoding.invoice(payment.destination)?.hash ?? String(repeating: "e", count: 64),
-                movementID: movementID, fee: quote.fee, proof: .actualMovement)
-        }
-    }
-
-    static func resolve(_ destination: String, data: DemoModeData) async throws -> SendRecipientRoute {
-        try await Task.sleep(for: .milliseconds(180))
-        let cleaned = SendDestination.cleaned(destination).lowercased()
-        let parts = cleaned.split(separator: "@", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty }),
-              let callback = URL(string: "https://\(parts[1])/.well-known/lnurlp/\(parts[0])") else {
-            throw SendFailure.invalid
-        }
-        let arkAddress = parts[1] == data.ownDomain.lowercased() ? data.arkAddress : nil
-        let metadata = Self.lnurlMetadata(address: cleaned, avatarBase64: data.avatars[cleaned])
-        return SendRecipientRoute(
-            destination: cleaned, minMsat: 1_000, maxMsat: 100_000_000_000, commentAllowed: 144,
-            arkAddress: arkAddress, callback: callback, metadata: metadata)
-    }
-
-    private static func lnurlMetadata(address: String, avatarBase64: String?) -> String? {
-        var entries: [[String]] = [
-            ["text/identifier", address],
-            ["text/plain", "Paying satoshis to \(address)"],
-        ]
-        if let avatarBase64, !avatarBase64.isEmpty {
-            entries.append(["image/png;base64", avatarBase64])
-        }
-        guard let encoded = try? JSONSerialization.data(withJSONObject: entries) else { return nil }
-        return String(data: encoded, encoding: .utf8)
+            offchainFeeSat: onchainSource ? nil : feeSat, onchainFeeSat: onchainSource ? feeSat : nil,
+            balanceChangeSat: onchainSource ? -(amount + feeSat) : nil,
+            hasConfirmation: onchainSource ? true : nil, repeatPayment: repeatPayment)
     }
 }
 
@@ -316,9 +343,9 @@ private struct DemoModeState {
             pay: { payment, quote, _ in
                 try await Task.sleep(for: .milliseconds(650))
                 let movementID = await MainActor.run { ledger.takeMovementID() }
-                return DemoLedger.receipt(payment: payment, quote: quote, movementID: movementID)
+                return DemoMode.receipt(payment: payment, quote: quote, movementID: movementID)
             },
-            reconcile: { _ in .uncertain },
+            reconcile: { DemoMode.reconcile($0) },
             read: { nil },
             write: { _ in },
             paid: { payment, receipt in
@@ -326,7 +353,7 @@ private struct DemoModeState {
             }))
         let send = SendModel(
             controller: controller,
-            resolveRecipient: { destination in try await DemoLedger.resolve(destination, data: data) },
+            resolveRecipient: { destination in try await DemoMode.resolve(destination, data: data) },
             quotePayment: { payment in try await MainActor.run { try ledger.quote(payment) } },
             discardQuote: { _ in },
             offerAmount: { _ in nil },
@@ -351,6 +378,7 @@ private struct DemoProfileView: View {
     let onBack: () -> Void
     @Environment(\.locale) private var locale
     @State private var sheet: Sheet?
+    @State private var showingMyCode = false
     @State private var nameDraft = ""
     @State private var picturePreview: String?
     @State private var shuffleIndex = 0
@@ -367,51 +395,18 @@ private struct DemoProfileView: View {
 
     var body: some View {
         SettingsScroll {
-            VStack(alignment: .leading, spacing: 0) {
-                Button {
-                    picturePreview = nil
-                    shuffleIndex = pool.firstIndex(of: ledger.accountAvatarBase64 ?? "") ?? 0
-                    sheet = .picture
-                } label: {
-                    SettingsInitial(name: username, size: 84, avatarBase64: ledger.accountAvatarBase64)
-                        .overlay(alignment: .bottomTrailing) {
-                            Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(NoahTokens.Colors.background).frame(width: 28, height: 28)
-                                .background(NoahTokens.Colors.foreground, in: Circle())
-                        }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(verbatim: L10n.text("Profile picture", locale: language)))
-                .padding(.top, 6)
-                Text(verbatim: ledger.displayName.isEmpty ? username : ledger.displayName)
-                    .noahText(SettingsText.heroName).padding(.top, 16)
-                Text(verbatim: address).noahText(NoahTokens.Typography.sub)
-                    .foregroundStyle(NoahTokens.Colors.muted).padding(.top, 2)
-            }
-            VStack(spacing: 0) {
-                SettingsDetailRow(label: L10n.text("Name", locale: language),
-                                  value: ledger.displayName.isEmpty ? L10n.text("Add", locale: language) : ledger.displayName) {
-                    haptics.play(.light)
-                    nameDraft = ledger.displayName
-                    sheet = .name
-                }
-                SettingsDetailRow(label: L10n.text("Lightning address", locale: language), value: address, copy: address)
-                SettingsDetailRow(label: L10n.text("Email", locale: language), value: address, copy: address,
-                                  glyph: "checkmark.circle.fill", glyphColor: NoahTokens.Colors.orange)
-                SettingsDetailRow(label: L10n.text("Wallet key", locale: language), value: walletKey, mono: true, copy: walletKey)
-                SettingsDetailRow(label: L10n.text("My code", locale: language), value: "", glyph: "qrcode", hairline: false) {
-                    haptics.play(.light)
-                    onBack()
-                }
-            }
-            .padding(.top, 22)
+            header
+            details
             SettingsFine(text: L10n.text("Your email is only for urgent alerts about your wallet.", locale: language))
         }
         .settingsChrome(nil)
         .environment(\.settings, SettingsNavigator(
             live: true, wide: false, leadingWidth: 0, select: { _ in }, open: { _ in }, back: onBack,
-            swap: { _, _ in }, leave: { _ in }, close: onBack, myCode: onBack, map: {}, receive: onBack,
+            swap: { _, _ in }, leave: { _ in }, close: onBack, myCode: { showingMyCode = true }, map: {}, receive: onBack,
             toast: { showToast($0) }))
+        .navigationDestination(isPresented: $showingMyCode) {
+            DemoMyCodeView(address: address, displayName: ledger.displayName)
+        }
         .overlay(alignment: .top) {
             if let toast { HomeToastView(text: toast.text).padding(.top, 8).id(toast.id) }
         }
@@ -427,6 +422,50 @@ private struct DemoProfileView: View {
             case .name: nameSheet
             }
         }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                picturePreview = nil
+                shuffleIndex = pool.firstIndex(of: ledger.accountAvatarBase64 ?? "") ?? 0
+                sheet = .picture
+            } label: {
+                SettingsInitial(name: username, size: 84, avatarBase64: ledger.accountAvatarBase64)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(NoahTokens.Colors.background).frame(width: 28, height: 28)
+                            .background(NoahTokens.Colors.foreground, in: Circle())
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: L10n.text("Profile picture", locale: language)))
+            .padding(.top, 6)
+            Text(verbatim: ledger.displayName.isEmpty ? username : ledger.displayName)
+                .noahText(SettingsText.heroName).padding(.top, 16)
+            Text(verbatim: address).noahText(NoahTokens.Typography.sub)
+                .foregroundStyle(NoahTokens.Colors.muted).padding(.top, 2)
+        }
+    }
+
+    private var details: some View {
+        VStack(spacing: 0) {
+            SettingsDetailRow(label: L10n.text("Name", locale: language),
+                              value: ledger.displayName.isEmpty ? L10n.text("Add", locale: language) : ledger.displayName) {
+                haptics.play(.light)
+                nameDraft = ledger.displayName
+                sheet = .name
+            }
+            SettingsDetailRow(label: L10n.text("Lightning address", locale: language), value: address, copy: address)
+            SettingsDetailRow(label: L10n.text("Email", locale: language), value: address, copy: address,
+                              glyph: "checkmark.circle.fill", glyphColor: NoahTokens.Colors.orange)
+            SettingsDetailRow(label: L10n.text("Wallet key", locale: language), value: walletKey, mono: true, copy: walletKey)
+            SettingsDetailRow(label: L10n.text("My code", locale: language), value: "", glyph: "qrcode", hairline: false) {
+                haptics.play(.light)
+                showingMyCode = true
+            }
+        }
+        .padding(.top, 22)
     }
 
     private var pictureSheet: some View {
@@ -480,4 +519,54 @@ private struct DemoProfileView: View {
     }
 
     private func showToast(_ text: String) { toast = HomeToast(text: text) }
+}
+
+private struct DemoMyCodeView: View {
+    let address: String
+    let displayName: String
+    @Environment(\.locale) private var locale
+    @State private var copied = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            let qrSide = AdaptiveLayout.qrSide(availableHeight: geometry.size.height - 80)
+            ScrollView {
+                AdaptiveColumns { _ in
+                    StyledQRCode(content: address)
+                        .frame(maxWidth: qrSide, maxHeight: qrSide).padding(20)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 28))
+                        .frame(maxWidth: .infinity)
+                    details
+                }
+                .padding(24).frame(maxWidth: AdaptiveLayout.pairedWidth).frame(maxWidth: .infinity)
+            }
+        }
+        .navigationTitle("QR Code").navigationBarTitleDisplayMode(.inline)
+        .background(NoahColor.background.ignoresSafeArea())
+    }
+
+    private var details: some View {
+        VStack(spacing: 28) {
+            if !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(verbatim: displayName).font(NoahFont.title)
+            }
+            Button {
+                UIPasteboard.general.string = address
+                copied = true
+            } label: {
+                Text(verbatim: copied ? L10n.text("Copied", locale: locale.identifier) : QRHubModel.displayAddress(address))
+                    .multilineTextAlignment(.center).font(NoahFont.headline)
+            }
+            .accessibilityIdentifier("qr-copy-address")
+            .task(id: copied) {
+                guard copied else { return }
+                do { try await Task.sleep(for: .milliseconds(1_800)) } catch { return }
+                copied = false
+            }
+            Text("This QR contains only your Lightning address.")
+                .font(NoahFont.footnote).foregroundStyle(NoahColor.mutedForeground)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+    }
 }
