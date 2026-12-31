@@ -17,6 +17,10 @@ struct SendReceiveFixture {
     var invoiceExpanded = false
     /// Receive's fiat rate, in place of the server's.
     var btcPrice: Double?
+    /// Receive's Lightning address and Send's Noah domain, in place of the live server state.
+    var address: String?
+    var ownDomain: String?
+    var suggestions: [String] = []
 }
 
 extension EnvironmentValues {

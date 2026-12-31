@@ -13,6 +13,7 @@ struct NoahApp: App {
                     NavigationStack { BtcMapView() }
                 } else {
                     RootView().environment(model)
+                        .onAppear { if ProcessInfo.processInfo.arguments.contains("-demo-mode") { model.isDemoMode = true } }
                 }
             #else
                 RootView().environment(model)

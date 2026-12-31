@@ -51,6 +51,12 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun LaunchGateView(model: AppModel) {
+    if (model.isDemoMode) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalWindowChrome provides remember { WindowChrome() }) {
+            LaunchWindow(LaunchRoute.app, covered = false, loading = false) { DemoModeHost(model) }
+        }
+        return
+    }
     val state = model.launchState
     val activity = LocalActivity.current as androidx.fragment.app.FragmentActivity
     val scope = androidx.compose.runtime.rememberCoroutineScope()

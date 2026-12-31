@@ -58,6 +58,8 @@ class AppModel(application: Application, val settings: SettingsStorage = Setting
         private set
     /** The onboarding restore screen finishes its "Ready" moment before Home appears. */
     var holdRestoreCompletion by mutableStateOf(false)
+    /** Non-persistent in-memory Demo Mode for screenshots; never written to disk. */
+    var isDemoMode by mutableStateOf(false)
 
     private val restoreLocation = WalletDataLocation(application.filesDir, BuildConfig.APP_VARIANT)
     private val restoreCompletionJournal = RestoreCompletionJournal(restoreLocation)

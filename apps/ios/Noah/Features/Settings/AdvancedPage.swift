@@ -154,6 +154,10 @@ struct AdvancedPage: View {
             .disabled(busy || app.isWalletSuspended)
             if summary.debug {
                 row("Debug", icon: "ladybug", page: .debug, id: "settings-debug")
+                SettingsRow(icon: "play.circle", title: L10n.text("Demo mode", locale: language), id: "settings-demo-mode") {
+                    haptics.play(.light)
+                    app.isDemoMode = true
+                }
                 // Off hides Debug again; five taps on the version bring it back.
                 SettingsToggleRow(icon: "hammer", title: L10n.text("Debug mode", locale: language),
                                   isOn: Binding(get: { summary.debug }, set: setDebug), hairline: false, id: "settings-debug-mode")

@@ -373,6 +373,7 @@
   <string name="gt_472b52f016214da3">"Entregar con"</string>
   <string name="gt_906115657390f367">"Entregado"</string>
   <string name="gt_a0760d3dd093f263">"Entregando"</string>
+  <string name="gt_ee0a6711701f6192">"Demo mode"</string>
   <string name="gt_293d404a500f5f9a">"Destino"</string>
   <string name="gt_45989de49fb7f66d">"Detalles"</string>
   <string name="gt_268f14bbfe119c1e">"Diagnóstico"</string>
@@ -461,6 +462,7 @@
   <string name="gt_3a43bf4b2c39d1e6">"Salida cancelada"</string>
   <string name="gt_b17b4e5b1642d246">"Salida cancelada. El VTXO sigue disponible para gastar."</string>
   <string name="gt_1efedf4f4378da10">"Delta de salida"</string>
+  <string name="gt_eb260aefc8640612">"Exit demo mode?"</string>
   <string name="gt_22b3b7a335275593">"Profundidad de la salida"</string>
   <string name="gt_37566aa4ce592457">"Detalles de la salida"</string>
   <string name="gt_f889e0bd2f6e4ea8">"Comisión de salida"</string>
@@ -1182,6 +1184,7 @@
   <string name="gt_a97d32ddb6baca01">"Reanudado"</string>
   <string name="gt_942087cc2d41e013">"Reintentar"</string>
   <string name="gt_ffcac3158ccc4063">"Detalles del reintento"</string>
+  <string name="gt_20cf33edc0b3ab3e">"Returns to your wallet without saving any demo data."</string>
   <string name="gt_aff0766a5290e117">"Revisar"</string>
   <string name="gt_d4ea61c79c9b77d6">"Revisar de nuevo"</string>
   <string name="gt_25aa0f37b47607b3">"Revisar y pagar"</string>

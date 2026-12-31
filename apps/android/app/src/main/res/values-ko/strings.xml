@@ -370,6 +370,7 @@
   <string name="gt_472b52f016214da3">"전달 앱"</string>
   <string name="gt_906115657390f367">"전달됨"</string>
   <string name="gt_a0760d3dd093f263">"전달 중"</string>
+  <string name="gt_ee0a6711701f6192">"Demo mode"</string>
   <string name="gt_293d404a500f5f9a">"수신 주소"</string>
   <string name="gt_45989de49fb7f66d">"세부 정보"</string>
   <string name="gt_268f14bbfe119c1e">"진단"</string>
@@ -456,6 +457,7 @@
   <string name="gt_3a43bf4b2c39d1e6">"출금이 취소됐어요"</string>
   <string name="gt_b17b4e5b1642d246">"출금이 취소되었습니다. VTXO는 계속 사용할 수 있습니다."</string>
   <string name="gt_1efedf4f4378da10">"출금 대기 블록 수"</string>
+  <string name="gt_eb260aefc8640612">"Exit demo mode?"</string>
   <string name="gt_22b3b7a335275593">"출금 깊이"</string>
   <string name="gt_37566aa4ce592457">"출금 상세 정보"</string>
   <string name="gt_f889e0bd2f6e4ea8">"출금 수수료"</string>
@@ -1166,6 +1168,7 @@
   <string name="gt_a97d32ddb6baca01">"재개됨"</string>
   <string name="gt_942087cc2d41e013">"다시 시도"</string>
   <string name="gt_ffcac3158ccc4063">"재시도 세부 정보"</string>
+  <string name="gt_20cf33edc0b3ab3e">"Returns to your wallet without saving any demo data."</string>
   <string name="gt_aff0766a5290e117">"검토"</string>
   <string name="gt_d4ea61c79c9b77d6">"다시 검토"</string>
   <string name="gt_25aa0f37b47607b3">"확인하고 결제"</string>

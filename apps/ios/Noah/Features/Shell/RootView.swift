@@ -18,6 +18,15 @@ struct RootView: View {
     }
 
     var body: some View {
+        if model.isDemoMode {
+            DemoModeView()
+                .environment(\.locale, Locale(identifier: model.localeIdentifier))
+        } else {
+            liveBody
+        }
+    }
+
+    private var liveBody: some View {
         Group {
             if showsOnboarding {
                 OnboardingFlow(model: model, storedSeed: model.phase == .blocked(.seedWithoutWalletData))
@@ -249,12 +258,12 @@ struct WalletTabs: View {
         .environment(\.scanPayment, ScanPaymentAction(handle: scanned))
         // Activity's links and a recurring payment notification: Home opens the page with Settings beneath.
         .onChange(of: settingsRoute.page != nil, initial: true) { _, pending in if pending { selection = .home } }
-        .task(id: app.summary == nil || scenePhase != .active ? nil : app.walletSessionRevision) {
-            guard app.summary != nil, scenePhase == .active else { return }
+        .task(id: app.isDemoMode || app.summary == nil || scenePhase != .active ? nil : app.walletSessionRevision) {
+            guard !app.isDemoMode, app.summary != nil, scenePhase == .active else { return }
             await AppServices.shared.observeLnurlPayReceives()
         }
-        .task(id: app.summary == nil ? nil : app.walletSessionRevision) {
-            guard app.summary != nil else { return }
+        .task(id: app.isDemoMode ? -1 : (app.summary == nil ? nil : app.walletSessionRevision)) {
+            guard app.isDemoMode || app.summary != nil else { return }
             await history.observe()
         }
         .onChange(of: scenePhase) { _, phase in

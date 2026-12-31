@@ -75,6 +75,12 @@ struct HomeFixture {
     var walletError: String?
     var needsRecoveryPhraseBackup = false
     var updateRequired = false
+    var address: String?
+    var avatarBase64: String?
+    var hideVariantBadge = false
+    var hideEmailPrompt = false
+    var onProfile: (@MainActor () -> Void)?
+    var onSettings: (@MainActor () -> Void)?
 }
 
 extension EnvironmentValues {

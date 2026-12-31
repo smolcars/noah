@@ -6,8 +6,8 @@
     "ko",
     "sv"
   ],
-  "catalogEntries": 1683,
-  "sourceKeys": 1727,
+  "catalogEntries": 1686,
+  "sourceKeys": 1730,
   "coverage": {
     "ios": {
       "used": [
@@ -332,6 +332,7 @@
         "Deleting",
         "Delivered",
         "Delivering",
+        "Demo mode",
         "Destination",
         "Details",
         "Diagnostics",
@@ -407,6 +408,7 @@
         "Exit canceled",
         "Exit canceled. The VTXO remains spendable.",
         "Exit delta",
+        "Exit demo mode?",
         "Exit depth",
         "Exit details",
         "Exit fee",
@@ -1011,6 +1013,7 @@
         "Resume anyway",
         "Resumed",
         "Retry",
+        "Returns to your wallet without saving any demo data.",
         "Review",
         "Review again",
         "Review and pay",
@@ -1516,45 +1519,57 @@
           "gt_08384d8c9112a503",
           "gt_0defe7989b1d42e9",
           "gt_164bf72cb37c093a",
+          "gt_20cf33edc0b3ab3e",
           "gt_317cb3a7efadd989",
           "gt_80784fde9347b16b",
           "gt_a7acc4ebae2c0014",
           "gt_b7cd1d2238e7a9f5",
           "gt_d78c8d8079b2eb8f",
-          "gt_e294278b86d55aad"
+          "gt_e294278b86d55aad",
+          "gt_eb260aefc8640612",
+          "gt_ee0a6711701f6192"
         ],
         "ja": [
           "gt_08384d8c9112a503",
           "gt_0defe7989b1d42e9",
           "gt_164bf72cb37c093a",
+          "gt_20cf33edc0b3ab3e",
           "gt_317cb3a7efadd989",
           "gt_80784fde9347b16b",
           "gt_a7acc4ebae2c0014",
           "gt_b7cd1d2238e7a9f5",
           "gt_d78c8d8079b2eb8f",
-          "gt_e294278b86d55aad"
+          "gt_e294278b86d55aad",
+          "gt_eb260aefc8640612",
+          "gt_ee0a6711701f6192"
         ],
         "ko": [
           "gt_08384d8c9112a503",
           "gt_0defe7989b1d42e9",
           "gt_164bf72cb37c093a",
+          "gt_20cf33edc0b3ab3e",
           "gt_317cb3a7efadd989",
           "gt_80784fde9347b16b",
           "gt_a7acc4ebae2c0014",
           "gt_b7cd1d2238e7a9f5",
           "gt_d78c8d8079b2eb8f",
-          "gt_e294278b86d55aad"
+          "gt_e294278b86d55aad",
+          "gt_eb260aefc8640612",
+          "gt_ee0a6711701f6192"
         ],
         "sv": [
           "gt_08384d8c9112a503",
           "gt_0defe7989b1d42e9",
           "gt_164bf72cb37c093a",
+          "gt_20cf33edc0b3ab3e",
           "gt_317cb3a7efadd989",
           "gt_80784fde9347b16b",
           "gt_a7acc4ebae2c0014",
           "gt_b7cd1d2238e7a9f5",
           "gt_d78c8d8079b2eb8f",
-          "gt_e294278b86d55aad"
+          "gt_e294278b86d55aad",
+          "gt_eb260aefc8640612",
+          "gt_ee0a6711701f6192"
         ]
       }
     },
@@ -1892,6 +1907,7 @@
         "Deliver with",
         "Delivered",
         "Delivering",
+        "Demo mode",
         "Destination",
         "Details",
         "Diagnostics",
@@ -1963,6 +1979,7 @@
         "Exit canceled",
         "Exit canceled. The VTXO remains spendable.",
         "Exit delta",
+        "Exit demo mode?",
         "Exit depth",
         "Exit details",
         "Exit fee",
@@ -2573,6 +2590,7 @@
         "Resumed",
         "Retry",
         "Retry details",
+        "Returns to your wallet without saving any demo data.",
         "Review",
         "Review again",
         "Review and pay",
@@ -3089,6 +3107,7 @@
           "gt_0defe7989b1d42e9",
           "gt_13c1edbfc840aee0",
           "gt_164bf72cb37c093a",
+          "gt_20cf33edc0b3ab3e",
           "gt_317cb3a7efadd989",
           "gt_3b4f3048f9224655",
           "gt_3be0feca7417d031",
@@ -3106,7 +3125,9 @@
           "gt_d3435381a67cfade",
           "gt_d78c8d8079b2eb8f",
           "gt_e294278b86d55aad",
+          "gt_eb260aefc8640612",
           "gt_edf7bca7650048cf",
+          "gt_ee0a6711701f6192",
           "gt_fb1380365fbac65c",
           "gt_ffaa68b5b61ce242"
         ],
@@ -3115,6 +3136,7 @@
           "gt_0defe7989b1d42e9",
           "gt_13c1edbfc840aee0",
           "gt_164bf72cb37c093a",
+          "gt_20cf33edc0b3ab3e",
           "gt_317cb3a7efadd989",
           "gt_3b4f3048f9224655",
           "gt_3be0feca7417d031",
@@ -3132,7 +3154,9 @@
           "gt_d3435381a67cfade",
           "gt_d78c8d8079b2eb8f",
           "gt_e294278b86d55aad",
+          "gt_eb260aefc8640612",
           "gt_edf7bca7650048cf",
+          "gt_ee0a6711701f6192",
           "gt_fb1380365fbac65c",
           "gt_ffaa68b5b61ce242"
         ],
@@ -3141,6 +3165,7 @@
           "gt_0defe7989b1d42e9",
           "gt_13c1edbfc840aee0",
           "gt_164bf72cb37c093a",
+          "gt_20cf33edc0b3ab3e",
           "gt_317cb3a7efadd989",
           "gt_3b4f3048f9224655",
           "gt_3be0feca7417d031",
@@ -3158,7 +3183,9 @@
           "gt_d3435381a67cfade",
           "gt_d78c8d8079b2eb8f",
           "gt_e294278b86d55aad",
+          "gt_eb260aefc8640612",
           "gt_edf7bca7650048cf",
+          "gt_ee0a6711701f6192",
           "gt_fb1380365fbac65c",
           "gt_ffaa68b5b61ce242"
         ],
@@ -3167,6 +3194,7 @@
           "gt_0defe7989b1d42e9",
           "gt_13c1edbfc840aee0",
           "gt_164bf72cb37c093a",
+          "gt_20cf33edc0b3ab3e",
           "gt_317cb3a7efadd989",
           "gt_3b4f3048f9224655",
           "gt_3be0feca7417d031",
@@ -3184,7 +3212,9 @@
           "gt_d3435381a67cfade",
           "gt_d78c8d8079b2eb8f",
           "gt_e294278b86d55aad",
+          "gt_eb260aefc8640612",
           "gt_edf7bca7650048cf",
+          "gt_ee0a6711701f6192",
           "gt_fb1380365fbac65c",
           "gt_ffaa68b5b61ce242"
         ]

@@ -13141,6 +13141,42 @@
         }
       }
     },
+    "Demo mode": {
+      "comment": "GT gt_ee0a6711701f6192; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo mode"
+          }
+        }
+      }
+    },
     "Destination": {
       "comment": "GT gt_293d404a500f5f9a; arguments: none",
       "extractionState": "manual",
@@ -16137,6 +16173,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nöduttagsdelta"
+          }
+        }
+      }
+    },
+    "Exit demo mode?": {
+      "comment": "GT gt_eb260aefc8640612; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit demo mode?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit demo mode?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit demo mode?"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit demo mode?"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit demo mode?"
           }
         }
       }
@@ -41169,6 +41241,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Försök läsa in detaljer igen"
+          }
+        }
+      }
+    },
+    "Returns to your wallet without saving any demo data.": {
+      "comment": "GT gt_20cf33edc0b3ab3e; arguments: none",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Returns to your wallet without saving any demo data."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Returns to your wallet without saving any demo data."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Returns to your wallet without saving any demo data."
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Returns to your wallet without saving any demo data."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Returns to your wallet without saving any demo data."
           }
         }
       }

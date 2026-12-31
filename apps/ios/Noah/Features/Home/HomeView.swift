@@ -285,9 +285,12 @@ struct HomeView: View {
     }
 
     private func topBar(tucked: Bool) -> some View {
-        HomeTopBar(address: address, variant: model.variant, avatarBase64: model.server.state.avatarBase64,
+        HomeTopBar(address: address, variant: fixture?.hideVariantBadge == true ? .mainnet : model.variant,
+                   avatarBase64: fixture != nil ? fixture?.avatarBase64 : model.server.state.avatarBase64,
                    tucked: tucked && !model.isWalletSuspended ? tuckedBalance : nil, tuckShown: tuck > 0.7,
-                   onProfile: { open(.page(.profile)) }, onScan: { open(.codes(.scan)) }, onSettings: { open(.settings) },
+                   onProfile: { if let custom = fixture?.onProfile { custom() } else { open(.page(.profile)) } },
+                   onScan: { open(.codes(.scan)) },
+                   onSettings: { if let custom = fixture?.onSettings { custom() } else { open(.settings) } },
                    activity: activity, backedUpAt: backedUpAt)
     }
 
@@ -427,7 +430,7 @@ struct HomeView: View {
 /// Home's derived state, actions and Settings navigation.
 extension HomeView {
     private var address: String? {
-        model.server.state.lightningAddress.flatMap { $0.isEmpty ? nil : $0 }
+        fixture?.address ?? model.server.state.lightningAddress.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Payments to this domain are to other Noah users.
@@ -450,7 +453,8 @@ extension HomeView {
         HomeNudge.current(.init(
             upgradeNotices: upgradeNotices, renewal: home.renewal, awaitingMaintenance: fixture == nil && home.awaitingMaintenance,
             backup: backupBanner, needsRecoveryPhraseBackup: needsRecoveryPhraseBackup,
-            isEmailVerified: model.server.state.isEmailVerified, isEmailPromptDismissed: model.server.state.isEmailPromptDismissed,
+            isEmailVerified: fixture?.hideEmailPrompt == true ? true : model.server.state.isEmailVerified,
+            isEmailPromptDismissed: model.server.state.isEmailPromptDismissed,
             updateRequired: updateRequired, suspended: model.isWalletSuspended))
     }
 
@@ -583,7 +587,7 @@ extension HomeView {
 
     // shortcut: SwiftUI cancels Home's refresh task as the pull is released (also on master), before its sync starts, so each `.refreshable` runs this unstructured; upgrade once we know what cancels it.
     private func pullToRefresh() async {
-        guard !model.isWalletSuspended else { return }
+        guard !model.isWalletSuspended, fixture == nil else { return }
         await model.sync()
         guard !model.isWalletSuspended else { return }
         await history.refresh()
@@ -749,7 +753,7 @@ extension HomeView {
 
     /// Today's refresh moments: Home appearing, wallet events, round checks, banner expiry.
     private var observation: HomeObservation {
-        HomeObservation(home: home, observationWalletID: observationWalletID, isActive: isActive)
+        HomeObservation(home: home, observationWalletID: observationWalletID, isActive: isActive, checkVersion: fixture == nil)
     }
 }
 
@@ -758,11 +762,12 @@ private extension HomeView {
         let home: HomeModel
         let observationWalletID: String?
         let isActive: Bool
+        let checkVersion: Bool
         @Environment(AppModel.self) private var model
 
         func body(content: Content) -> some View {
             content
-                .task { await model.versionCheck.checkOnce() }
+                .task { if checkVersion { await model.versionCheck.checkOnce() } }
                 .task(id: observationWalletID) {
                     guard observationWalletID != nil else { return }
                     await home.refresh(currency: model.preferredCurrency)

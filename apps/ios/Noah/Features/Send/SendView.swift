@@ -40,7 +40,7 @@ struct SendView: View {
     private var receiptRefreshID: String? { visible ? model.controller.attempt?.receipt?.txid ?? model.pendingHash : nil }
     private var screen: SendScreen { SendScreen.of(model) }
     private var wide: Bool { window.wide }
-    private var ownDomain: String { LightningIdentity.domain(for: .current) }
+    private var ownDomain: String { fixture?.ownDomain ?? LightningIdentity.domain(for: .current) }
     private var unit: BitcoinAmountUnit { app.amountUnit }
 
     var body: some View {
@@ -65,19 +65,21 @@ struct SendView: View {
         }
         .task {
             model.fiatCurrency = app.preferredCurrency
-            await model.load()
+            if fixture == nil { await model.load() }
             if let summary = fixture?.summary {
                 model.arkBalance = summary.balance.ark.spendable
                 model.onchainBalance = summary.balance.onchain.confirmed
                 model.onchainTotal = summary.balance.onchain.total
             }
-            if let response = try? await AppServices.shared.client.fiatPrices(.init(body: .json(.init()))).ok.body.json {
+            if let price = fixture?.btcPrice {
+                model.btcPrice = price
+            } else if let response = try? await AppServices.shared.client.fiatPrices(.init(body: .json(.init()))).ok.body.json {
                 model.btcPrice = response.rates.additionalProperties[app.preferredCurrency]
             }
         }
         .task(id: visible) {
             // Arriving at Send checks a payment still to settle, on the 30 s clock it shares.
-            guard visible else { return }
+            guard visible, fixture == nil else { return }
             await model.entryStatusCheck()
         }
         .task(id: receiptRefreshID) {
@@ -90,9 +92,10 @@ struct SendView: View {
         }
         .task(id: visible ? model.pendingHash : nil) { if visible { await model.watchPending() } }
         .onChange(of: app.summary, initial: true) { _, summary in
-            model.arkBalance = summary?.balance.ark.spendable ?? 0
-            model.onchainBalance = summary?.balance.onchain.confirmed ?? 0
-            model.onchainTotal = summary?.balance.onchain.total ?? 0
+            let current = fixture?.summary ?? summary
+            model.arkBalance = current?.balance.ark.spendable ?? 0
+            model.onchainBalance = current?.balance.onchain.confirmed ?? 0
+            model.onchainTotal = current?.balance.onchain.total ?? 0
         }
         .onChange(of: screen) { _, new in lastScreen = new }
         .onChange(of: model.stage) { _, _ in focus = nil }
@@ -563,6 +566,11 @@ extension SendView {
     private func loadSuggestions() async {
         model.suggestions = []
         guard let query = SendRecipientService.suggestionQuery(model.destination, domain: ownDomain) else { return }
+        if let fixture {
+            let lower = query.lowercased()
+            model.suggestions = fixture.suggestions.filter { $0.lowercased().hasPrefix(lower) }
+            return
+        }
         do {
             try await Task.sleep(for: .milliseconds(200))
             let result = try await AppServices.shared.client.lnAddressSuggestions(.init(body: .json(.init(query: query)))).ok.body.json

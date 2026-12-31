@@ -73,6 +73,8 @@ final class AppModel {
     private(set) var preferredCurrency: String
     /// Settings → suspend: nothing opens the wallet until it is resumed.
     private(set) var isWalletSuspended: Bool
+    /// Non-persistent in-memory Demo Mode for screenshots; never written to disk.
+    var isDemoMode = false
     var localeIdentifier = LegacyLocale.resolved()
     private(set) var appearance: AppAppearance
 
@@ -792,6 +794,7 @@ extension AppModel {
     }
 
     private func saveIsBalanceHidden() {
+        guard !isDemoMode else { return }
         try? settings.setPersistedState(
             PersistedPrivacyState(isHomeBalanceHidden: isBalanceHidden),
             key: PersistedPrivacyState.key, version: PersistedPrivacyState.version)
