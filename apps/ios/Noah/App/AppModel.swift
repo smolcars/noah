@@ -139,11 +139,11 @@ final class AppModel {
         isWalletSuspended = settings.persistedState(PersistedWalletState.self, key: PersistedWalletState.key)?
             .isWalletSuspended == true
         recurringForeground = RecurringForegroundRunner { [weak self] in
-            guard let self, phase == .wallet, !isWalletSuspended, !pushPermission.blocksWallet(initialized: true) else { return }
+            guard let self, !isDemoMode, phase == .wallet, !isWalletSuspended, !pushPermission.blocksWallet(initialized: true) else { return }
             await AppServices.shared.syncInForeground()
-            guard !Task.isCancelled, phase == .wallet, !isWalletSuspended, await session.isOpen else { return }
+            guard !Task.isCancelled, !isDemoMode, phase == .wallet, !isWalletSuspended, await session.isOpen else { return }
             await refresh()
-            guard (try? await ForegroundExecution.checkActive()) != nil else { return }
+            guard !isDemoMode, (try? await ForegroundExecution.checkActive()) != nil else { return }
             await RecurringExecutor.shared.execute(refreshesWhenIdle: false)
         }
     }

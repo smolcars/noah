@@ -259,6 +259,7 @@ private class DemoShellState(
     var showExit by mutableStateOf(false)
     var sendBarHidden by mutableStateOf(false)
     var activityBarHidden by mutableStateOf(false)
+    val receiveRequest = mutableStateOf(data.receiveRequest())
 
     val overlayVisible: Boolean
         get() = tab == Destination.Home && backStack.size > 1
@@ -328,7 +329,6 @@ private fun DemoNavHost(modifier: Modifier, shell: DemoShellState, price: Double
     val activityState = rememberActivityState()
     val activityToasts = remember { HomeToasts() }
     val receiveFormat = rememberSaveable { mutableStateOf(ReceiveFormat.lightningAddress) }
-    val receiveRequest = remember(shell.data) { mutableStateOf(shell.data.receiveRequest()) }
     val reduceMotion = com.noahwallet.ui.onboarding.rememberReduceMotion()
     val repeat: (RepeatPayment) -> Unit = { payment -> shell.sendPresentation.model.prefill(payment, currency); shell.selectTab(Destination.Send) }
     NavDisplay(
@@ -352,7 +352,7 @@ private fun DemoNavHost(modifier: Modifier, shell: DemoShellState, price: Double
             entry<Destination> { destination ->
                 CompositionLocalProvider(LocalEntryScope provides LocalNavAnimatedContentScope.current) {
                     DemoTabContent(destination, shell, price, currency, locale, homeMemory, homeToasts, homeDetail,
-                        activityState, activityToasts, receiveRequest, receiveFormat, repeat)
+                        activityState, activityToasts, shell.receiveRequest, receiveFormat, repeat)
                 }
             }
         },
