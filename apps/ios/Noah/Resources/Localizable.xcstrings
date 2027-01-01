@@ -878,25 +878,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add a note (optional)"
+            "value": "Añadir una nota (opcional)"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add a note (optional)"
+            "value": "メモを追加（任意）"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add a note (optional)"
+            "value": "메모 추가(선택 사항)"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add a note (optional)"
+            "value": "Lägg till en anteckning (valfritt)"
           }
         }
       }
@@ -2594,25 +2594,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anyone with your Lightning address can see this picture."
+            "value": "Cualquiera que tenga tu dirección Lightning puede ver esta imagen."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anyone with your Lightning address can see this picture."
+            "value": "あなたのライトニングアドレスを知っている人なら誰でも、この画像を見ることができます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anyone with your Lightning address can see this picture."
+            "value": "내 라이트닝 주소를 아는 사람은 누구나 이 사진을 볼 수 있습니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anyone with your Lightning address can see this picture."
+            "value": "Alla som har din Lightning-adress kan se den här bilden."
           }
         }
       }
@@ -3602,25 +3602,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask each time"
+            "value": "Preguntar cada vez"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask each time"
+            "value": "毎回確認する"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask each time"
+            "value": "매번 묻기"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask each time"
+            "value": "Fråga varje gång"
           }
         }
       }
@@ -7814,25 +7814,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose Noah"
+            "value": "Elegir Noah"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose Noah"
+            "value": "Noahを選択"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose Noah"
+            "value": "Noah 선택"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose Noah"
+            "value": "Välj Noah"
           }
         }
       }
@@ -10754,25 +10754,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't generate a picture. Try again."
+            "value": "No se pudo generar una imagen. Inténtalo de nuevo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't generate a picture. Try again."
+            "value": "画像を生成できませんでした。もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't generate a picture. Try again."
+            "value": "사진을 생성하지 못했습니다. 다시 시도해 주세요."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't generate a picture. Try again."
+            "value": "Det gick inte att skapa en bild. Försök igen."
           }
         }
       }
@@ -11726,25 +11726,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't save your picture. Try again."
+            "value": "No se pudo guardar tu imagen. Inténtalo de nuevo."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't save your picture. Try again."
+            "value": "画像を保存できませんでした。もう一度お試しください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't save your picture. Try again."
+            "value": "사진을 저장하지 못했습니다. 다시 시도해 주세요."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't save your picture. Try again."
+            "value": "Det gick inte att spara din bild. Försök igen."
           }
         }
       }
@@ -24338,25 +24338,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning links"
+            "value": "Enlaces Lightning"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning links"
+            "value": "ライトニングリンク"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning links"
+            "value": "Lightning 링크"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning links"
+            "value": "Lightning-länkar"
           }
         }
       }
@@ -24410,25 +24410,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning payment"
+            "value": "Pago Lightning"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning payment"
+            "value": "ライトニング決済"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning payment"
+            "value": "Lightning 결제"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lightning payment"
+            "value": "Lightning-betalning"
           }
         }
       }
@@ -29714,25 +29714,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noah can't pay this request"
+            "value": "Noah no puede pagar esta solicitud"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noah can't pay this request"
+            "value": "このリクエストにはNoahで支払えません"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noah can't pay this request"
+            "value": "Noah로 결제할 수 없는 요청입니다"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noah can't pay this request"
+            "value": "Den här betalningsbegäran kan inte betalas med Noah"
           }
         }
       }
@@ -30758,25 +30758,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noah now opens Lightning links."
+            "value": "Ahora Noah abre los enlaces Lightning."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noah now opens Lightning links."
+            "value": "ライトニングリンクがNoahで開くようになりました。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noah now opens Lightning links."
+            "value": "이제 Noah에서 Lightning 링크를 엽니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noah now opens Lightning links."
+            "value": "Noah öppnar nu Lightning-länkar."
           }
         }
       }
@@ -30794,25 +30794,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noah opens Lightning links."
+            "value": "Noah abre los enlaces Lightning."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noah opens Lightning links."
+            "value": "ライトニングリンクはNoahで開きます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noah opens Lightning links."
+            "value": "Noah에서 Lightning 링크를 엽니다."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noah opens Lightning links."
+            "value": "Noah öppnar Lightning-länkar."
           }
         }
       }
@@ -31430,25 +31430,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not now"
+            "value": "Ahora no"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not now"
+            "value": "今はしない"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not now"
+            "value": "나중에"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not now"
+            "value": "Inte nu"
           }
         }
       }
@@ -33254,25 +33254,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "One more step"
+            "value": "Un paso más"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "One more step"
+            "value": "あと少しで完了"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "One more step"
+            "value": "이제 한 단계만 남았어요"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "One more step"
+            "value": "Ett steg till"
           }
         }
       }
@@ -33434,25 +33434,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Lightning links in Noah"
+            "value": "Abrir enlaces Lightning en Noah"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Lightning links in Noah"
+            "value": "ライトニングリンクをNoahで開く"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Lightning links in Noah"
+            "value": "Noah에서 Lightning 링크 열기"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open Lightning links in Noah"
+            "value": "Öppna Lightning-länkar i Noah"
           }
         }
       }
@@ -33866,25 +33866,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open %1$@ settings"
+            "value": "Abrir los ajustes de %1$@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open %1$@ settings"
+            "value": "%1$@の設定を開く"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open %1$@ settings"
+            "value": "%1$@ 설정 열기"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open %1$@ settings"
+            "value": "Öppna inställningarna för %1$@"
           }
         }
       }
@@ -35090,25 +35090,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pay with Noah"
+            "value": "Pagar con Noah"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pay with Noah"
+            "value": "Noahで支払う"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pay with Noah"
+            "value": "Noah로 결제하기"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pay with Noah"
+            "value": "Betala med Noah"
           }
         }
       }
@@ -36746,25 +36746,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Profile picture"
+            "value": "Foto de perfil"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Profile picture"
+            "value": "プロフィール画像"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Profile picture"
+            "value": "프로필 사진"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Profile picture"
+            "value": "Profilbild"
           }
         }
       }
@@ -37214,25 +37214,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reading payment request…"
+            "value": "Leyendo solicitud de pago…"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reading payment request…"
+            "value": "支払いリクエストを読み込み中…"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reading payment request…"
+            "value": "결제 요청을 읽는 중…"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reading payment request…"
+            "value": "Läser betalningsbegäran…"
           }
         }
       }
@@ -44858,25 +44858,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shuffle"
+            "value": "Elegir al azar"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shuffle"
+            "value": "シャッフル"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shuffle"
+            "value": "다시 뽑기"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shuffle"
+            "value": "Slumpa"
           }
         }
       }
@@ -47090,25 +47090,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap Choose Noah again. At the top, next to Open with Noah, tap Always."
+            "value": "Vuelve a tocar Elegir Noah. Arriba, junto a Abrir con Noah, toca Siempre."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap Choose Noah again. At the top, next to Open with Noah, tap Always."
+            "value": "もう一度「Noahを選択」をタップしてください。画面上部の「Noahで開く」の横にある「常時」をタップしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap Choose Noah again. At the top, next to Open with Noah, tap Always."
+            "value": "‘Noah 선택’을 다시 누르세요. 상단의 ‘Noah로 열기’ 옆에 있는 ‘항상’을 누르세요."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap Choose Noah again. At the top, next to Open with Noah, tap Always."
+            "value": "Tryck på Välj Noah igen. Tryck på Alltid högst upp, bredvid Öppna med Noah."
           }
         }
       }
@@ -47126,25 +47126,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap Choose Noah, pick Noah from the list, then tap Always."
+            "value": "Toca Elegir Noah, selecciona Noah en la lista y luego toca Siempre."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap Choose Noah, pick Noah from the list, then tap Always."
+            "value": "「Noahを選択」をタップし、一覧からNoahを選んで「常時」をタップしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap Choose Noah, pick Noah from the list, then tap Always."
+            "value": "‘Noah 선택’을 누르고 목록에서 Noah를 선택한 다음 ‘항상’을 누르세요."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap Choose Noah, pick Noah from the list, then tap Always."
+            "value": "Tryck på Välj Noah, välj Noah i listan och tryck sedan på Alltid."
           }
         }
       }
@@ -50678,25 +50678,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "This picture is already taken. Shuffle again."
+            "value": "Esta imagen ya está en uso. Elige otra al azar."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "This picture is already taken. Shuffle again."
+            "value": "この画像はすでに使用されています。もう一度シャッフルしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "This picture is already taken. Shuffle again."
+            "value": "이미 사용 중인 사진입니다. 다시 뽑아 주세요."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "This picture is already taken. Shuffle again."
+            "value": "Den här bilden används redan. Slumpa igen."
           }
         }
       }
@@ -51470,25 +51470,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "To use Noah, open %1$@'s settings, tap Open by default, then Clear default preferences. Then come back here."
+            "value": "Para usar Noah, abre los ajustes de %1$@, toca Abrir de forma predeterminada y luego Borrar preferencias predeterminadas. Después, vuelve aquí."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "To use Noah, open %1$@'s settings, tap Open by default, then Clear default preferences. Then come back here."
+            "value": "Noahを使うには、%1$@の設定を開き、「デフォルトで開く」→「デフォルトの設定をクリア」の順にタップしてください。その後、この画面に戻ってください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "To use Noah, open %1$@'s settings, tap Open by default, then Clear default preferences. Then come back here."
+            "value": "Noah를 사용하려면 %1$@ 설정을 열고 ‘기본으로 열기’를 누른 다음 ‘기본 설정 삭제’를 누르세요. 설정을 마치면 이 화면으로 돌아오세요."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "To use Noah, open %1$@'s settings, tap Open by default, then Clear default preferences. Then come back here."
+            "value": "För att använda Noah öppnar du inställningarna för %1$@, trycker på Öppna som standard och sedan på Rensa standardinställningar. Gå sedan tillbaka hit."
           }
         }
       }
@@ -60650,25 +60650,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ opens Lightning links"
+            "value": "%1$@ abre los enlaces Lightning"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ opens Lightning links"
+            "value": "ライトニングリンクは%1$@で開きます"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ opens Lightning links"
+            "value": "%1$@에서 Lightning 링크를 엽니다"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ opens Lightning links"
+            "value": "%1$@ öppnar Lightning-länkar"
           }
         }
       }
