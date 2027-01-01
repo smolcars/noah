@@ -14,6 +14,7 @@
 
 ## Table of Contents
 
+- [📱 Screenshots](#-screenshots)
 - [✨ Core Technologies](#-core-technologies)
 - [🗂️ Repository Layout](#️-repository-layout)
 - [🚀 Getting Started](#-getting-started)
@@ -24,6 +25,25 @@
 - [📦 Releasing](#-releasing)
 - [🔒 Security](#-security)
 - [📜 License](#-license)
+
+---
+
+## 📱 Screenshots
+
+<table>
+  <tr>
+    <th>Home</th>
+    <th>Receive</th>
+    <th>Send</th>
+    <th>Activity</th>
+  </tr>
+  <tr>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png"><img src="docs/screenshots/home-light.png" alt="Home" width="180"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/receive-dark.png"><img src="docs/screenshots/receive-light.png" alt="Receive" width="180"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/send-dark.png"><img src="docs/screenshots/send-light.png" alt="Send" width="180"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/activity-dark.png"><img src="docs/screenshots/activity-light.png" alt="Activity" width="180"></picture></td>
+  </tr>
+</table>
 
 ---
 
