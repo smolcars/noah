@@ -219,8 +219,8 @@ struct OnchainReviewSheet: View {
         let items = rows
         return VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, row in
-                SettingsDetailRow(label: row.label, value: row.value, mono: row.mono, numeric: row.numeric,
-                                  compact: row.compact, hairline: index < items.count - 1)
+                ReviewDetailRow(label: row.label, value: row.value, mono: row.mono, numeric: row.numeric,
+                                compact: row.compact, hairline: index < items.count - 1)
             }
         }
         .padding(.top, 8)
@@ -314,6 +314,96 @@ struct OnchainReviewSheet: View {
         }
     }
     // swiftlint:enable line_length
+}
+
+private struct ReviewDetailRow: View {
+    let label: String
+    let value: String
+    var mono = false
+    var numeric = true
+    var compact = false
+    var hairline = true
+
+    var body: some View {
+        Group {
+            if mono {
+                ViewThatFits(in: .horizontal) {
+                    inline(wrapLabel: false)
+                    stacked
+                }
+            } else {
+                // Keep amounts intact across locales and Dynamic Type sizes: fit on one line, wrap
+                // the label beside the value, or stack when accessibility text leaves no room.
+                ViewThatFits(in: .horizontal) {
+                    inline(wrapLabel: false)
+                    inline(wrapLabel: true)
+                    stacked
+                }
+            }
+        }
+        .overlay(alignment: .bottom) { if hairline { HomeHairline() } }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var labelText: some View {
+        Text(verbatim: label)
+            .noahText(compact ? NoahTokens.Typography.sub : NoahTokens.Typography.body)
+            .foregroundStyle(NoahTokens.Colors.muted)
+            .multilineTextAlignment(.leading)
+    }
+
+    @ViewBuilder private var valueText: some View {
+        if mono {
+            Text(verbatim: value)
+                .font(compact ? ActivityDetailText.monoSmall : ActivityDetailText.mono)
+                .foregroundStyle(NoahTokens.Colors.foreground)
+                .lineLimit(1)
+                .textSelection(.enabled)
+        } else {
+            Text(verbatim: value)
+                .noahText(numeric ? HomeText.amount : compact ? NoahTokens.Typography.control : NoahTokens.Typography.label)
+                .monospacedDigit()
+                .foregroundStyle(NoahTokens.Colors.foreground)
+                .lineLimit(1)
+                .textSelection(.enabled)
+        }
+    }
+
+    private func inline(wrapLabel: Bool) -> some View {
+        HStack(alignment: wrapLabel ? .firstTextBaseline : .center, spacing: 18) {
+            if wrapLabel {
+                labelText.fixedSize(horizontal: false, vertical: true)
+                    .frame(minWidth: 110, maxWidth: .infinity, alignment: .leading)
+            } else {
+                labelText.fixedSize()
+                Spacer(minLength: 0)
+            }
+            valueText.fixedSize()
+        }
+        .frame(minHeight: compact ? 44 : 48)
+        .padding(.vertical, wrapLabel ? 10 : 0)
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            labelText.fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+            Group {
+                if mono {
+                    IdentifierText(value: value, selectable: true)
+                } else {
+                    Text(verbatim: value)
+                        .noahText(numeric ? HomeText.amount : compact ? NoahTokens.Typography.control : NoahTokens.Typography.label)
+                        .monospacedDigit()
+                        .foregroundStyle(NoahTokens.Colors.foreground)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 10)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 /// Shared review presentation also invalidates quotes on backgrounding or navigation.

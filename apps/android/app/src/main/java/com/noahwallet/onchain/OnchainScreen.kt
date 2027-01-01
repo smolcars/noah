@@ -10,11 +10,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -26,16 +32,16 @@ import com.noahwallet.services.storage.PersistedWalletState
 import com.noahwallet.services.wallet.WalletBackgroundActivity
 import com.noahwallet.ui.AppModel
 import com.noahwallet.ui.WalletAlertDialog
+import com.noahwallet.ui.activity.ActivityType
 import com.noahwallet.ui.activity.ValueKind
+import com.noahwallet.ui.onboarding.LocalPalette
 import com.noahwallet.ui.onboarding.OnboardingTheme
 import com.noahwallet.ui.readableWidth
 import com.noahwallet.ui.settings.FinePrint
-import com.noahwallet.ui.settings.LocalSettingsToasts
 import com.noahwallet.ui.settings.SettingsSheet
 import com.noahwallet.ui.settings.SheetActions
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.drop
-import com.noahwallet.ui.activity.DetailRow as ActivityDetailRow
 
 fun onchainReady(app: AppModel) = onchainWallet(app, ExitRules::ready)
 private fun onchainWallet(app: AppModel, rule: (Boolean, Boolean, Boolean, Boolean) -> Boolean): Boolean {
@@ -280,11 +286,35 @@ private data class ReviewRowItem(val label: String, val value: String, val kind:
 
 @Composable
 private fun ReviewRows(app: AppModel, quote: OnchainQuote) {
-    val toasts = LocalSettingsToasts.current
     val rows = reviewAmountRows(app, quote) + reviewDetailRows(app, quote)
     Column(Modifier.padding(top = 8.dp)) {
-        rows.forEachIndexed { index, row ->
-            ActivityDetailRow(row.label, row.value, row.kind, small = row.small, toasts = toasts, last = index == rows.lastIndex, wraps = row.wraps)
+        rows.forEachIndexed { index, row -> ReviewDetailRow(row, last = index == rows.lastIndex) }
+    }
+}
+
+@Composable
+private fun ReviewDetailRow(row: ReviewRowItem, last: Boolean) {
+    val palette = LocalPalette.current
+    val labelStyle = ActivityType.label.let { if (row.small) it.copy(fontSize = 15.sp) else it }
+    val valueStyle = when (row.kind) {
+        ValueKind.text -> ActivityType.value
+        ValueKind.number -> ActivityType.number
+        ValueKind.mono -> ActivityType.mono
+    }.let { if (row.small) it.copy(fontSize = 15.sp) else it }
+    val hairline = Modifier.drawBehind {
+        if (!last) drawRect(palette.hairline, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx()))
+    }
+    if (row.wraps) {
+        Column(Modifier.fillMaxWidth().then(hairline).padding(vertical = 10.dp)) {
+            Text(tr(row.label), style = labelStyle, color = palette.muted)
+            SelectionContainer { Text(row.value, Modifier.padding(top = 4.dp), style = valueStyle, color = palette.foreground) }
+        }
+    } else {
+        // Label takes the flexible share and wraps; value keeps its natural width so amounts are never hidden.
+        Row(Modifier.fillMaxWidth().heightIn(min = if (row.small) 44.dp else 48.dp).then(hairline).padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text(tr(row.label), Modifier.weight(1f), style = labelStyle, color = palette.muted)
+            SelectionContainer { Text(row.value, style = valueStyle, color = palette.foreground, maxLines = 1, textAlign = TextAlign.End) }
         }
     }
 }
