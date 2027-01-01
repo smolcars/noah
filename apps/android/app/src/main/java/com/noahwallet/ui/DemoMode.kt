@@ -2,13 +2,8 @@ package com.noahwallet.ui
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,12 +16,19 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import androidx.navigation3.ui.NavDisplay
 import com.noahwallet.formatting.FiatCurrency
 import com.noahwallet.history.HistoryRules
 import com.noahwallet.history.HistoryTransaction
@@ -250,23 +252,37 @@ private class DemoShellState(
     val data: DemoModeData,
     val ledger: DemoLedger,
     val sendPresentation: SendPresentation,
+    val backStack: NavBackStack<NavKey>,
 ) {
     var tab by mutableStateOf(Destination.Home)
-    var overlay by mutableStateOf<String?>(null)
     var hidden by mutableStateOf(model.hidden)
     var showExit by mutableStateOf(false)
     var sendBarHidden by mutableStateOf(false)
     var activityBarHidden by mutableStateOf(false)
 
-    val barHidden: Boolean
-        get() = overlay != null || (tab == Destination.Send && sendBarHidden) || (tab == Destination.History && activityBarHidden)
+    val overlayVisible: Boolean
+        get() = tab == Destination.Home && backStack.size > 1
 
-    fun handleBack() {
-        when (overlay) {
-            "qr" -> overlay = "profile"
-            "profile" -> overlay = null
-            else -> tab = Destination.Home
-        }
+    val barHidden: Boolean
+        get() = overlayVisible || (tab == Destination.Send && sendBarHidden) || (tab == Destination.History && activityBarHidden)
+
+    fun selectTab(next: Destination) {
+        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+        tab = next
+    }
+
+    fun openProfile() {
+        tab = Destination.Home
+        if (backStack.lastOrNull() != SettingsDestination.Profile) backStack.add(SettingsDestination.Profile)
+    }
+
+    fun push(destination: NavKey) {
+        if (backStack.lastOrNull() != destination) backStack.add(destination)
+    }
+
+    fun pop() {
+        if (tab != Destination.Home) tab = Destination.Home
+        else if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     }
 }
 
@@ -279,20 +295,24 @@ private fun DemoModeTabs(model: AppModel, data: DemoModeData) {
     val ledger = remember(data) { DemoLedger(data, currency) }
     val currentCurrency by rememberUpdatedState(currency)
     val sendPresentation = remember(data, ledger) { demoSendPresentation(data, ledger) { currentCurrency } }
-    val shell = remember(model, data, ledger, sendPresentation) { DemoShellState(model, data, ledger, sendPresentation) }
+    val backStack = rememberNavBackStack(Destination.Home)
+    val shell = remember(model, data, ledger, sendPresentation, backStack) { DemoShellState(model, data, ledger, sendPresentation, backStack) }
     LaunchedEffect(currency, price, ledger.balance) {
         sendPresentation.model.fiatCurrency = currency
         sendPresentation.model.btcPrice = price
         sendPresentation.model.arkBalance = ledger.balance.ark.spendable.toLong()
         sendPresentation.model.onchainBalance = ledger.balance.onchain.confirmed.toLong()
     }
-    BackHandler(enabled = shell.overlay != null || shell.tab != Destination.Home, onBack = shell::handleBack)
+    BackHandler(enabled = shell.tab != Destination.Home) { shell.pop() }
     val accountAvatar = rememberAvatar(ledger.accountAvatarBase64)
+    val tabState = rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize()) {
-        AdaptiveNavigation(shell.tab, { shell.overlay = null; shell.tab = it }, fullWindow = true, showBar = !shell.barHidden) { padding ->
-            SharedTransitionLayout {
-                CompositionLocalProvider(LocalAppShared provides this, LocalAccountAvatar provides accountAvatar) {
-                    DemoOverlayHost(Modifier.fillMaxSize().padding(padding), shell, price, currency, locale)
+        AdaptiveNavigation(shell.tab, shell::selectTab, fullWindow = true, showBar = !shell.barHidden) { padding ->
+            tabState.SaveableStateProvider(shell.tab) {
+                SharedTransitionLayout {
+                    CompositionLocalProvider(LocalAppShared provides this, LocalAccountAvatar provides accountAvatar) {
+                        DemoNavHost(Modifier.fillMaxSize().padding(padding), shell, price, currency, locale)
+                    }
                 }
             }
         }
@@ -301,7 +321,7 @@ private fun DemoModeTabs(model: AppModel, data: DemoModeData) {
 }
 
 @Composable
-private fun DemoOverlayHost(modifier: Modifier, shell: DemoShellState, price: Double, currency: String, locale: Locale) {
+private fun DemoNavHost(modifier: Modifier, shell: DemoShellState, price: Double, currency: String, locale: Locale) {
     val homeMemory = remember { HomeMemory() }
     val homeToasts = remember { HomeToasts() }
     val homeDetail = rememberActivityState()
@@ -310,27 +330,38 @@ private fun DemoOverlayHost(modifier: Modifier, shell: DemoShellState, price: Do
     val receiveFormat = rememberSaveable { mutableStateOf(ReceiveFormat.lightningAddress) }
     val receiveRequest = remember(shell.data) { mutableStateOf(shell.data.receiveRequest()) }
     val reduceMotion = com.noahwallet.ui.onboarding.rememberReduceMotion()
-    val repeat: (RepeatPayment) -> Unit = { payment -> shell.sendPresentation.model.prefill(payment, currency); shell.tab = Destination.Send }
-    AnimatedContent(
-        targetState = shell.overlay,
+    val repeat: (RepeatPayment) -> Unit = { payment -> shell.sendPresentation.model.prefill(payment, currency); shell.selectTab(Destination.Send) }
+    NavDisplay(
+        backStack = mainTabEntries(shell.tab, shell.backStack),
         modifier = modifier,
-        transitionSpec = { demoOverlayTransition(initialState, targetState, reduceMotion) },
-        label = "demo-overlay",
-    ) { currentOverlay ->
-        CompositionLocalProvider(LocalEntryScope provides this) {
-            when (currentOverlay) {
-                "profile" -> DemoProfilePage(shell.data, shell.ledger, onBack = { shell.overlay = null }, onMyCode = { shell.overlay = "qr" })
-                "qr" -> QRHubScreen(shell.data.address, shell.ledger.displayName, onBack = { shell.overlay = "profile" },
-                    onProfile = { shell.overlay = "profile" }, onScan = { shell.overlay = null }, startScanning = false)
-                else -> DemoTabContent(shell, price, currency, locale, homeMemory, homeToasts, homeDetail,
-                    activityState, activityToasts, receiveRequest, receiveFormat, repeat)
+        onBack = shell::pop,
+        sizeTransform = null,
+        transitionSpec = { stackTransition(predictive = false, reduceMotion = reduceMotion) },
+        popTransitionSpec = { stackTransition(predictive = false, reduceMotion = reduceMotion) },
+        predictivePopTransitionSpec = { stackTransition(predictive = true, reduceMotion = reduceMotion) },
+        entryProvider = entryProvider {
+            entry<SettingsDestination> {
+                CompositionLocalProvider(LocalEntryScope provides LocalNavAnimatedContentScope.current) {
+                    DemoProfilePage(shell.data, shell.ledger, onBack = shell::pop, onMyCode = { shell.push(QRDestination(false)) })
+                }
             }
-        }
-    }
+            entry<QRDestination> {
+                QRHubScreen(shell.data.address, shell.ledger.displayName, onBack = shell::pop,
+                    onProfile = shell::pop, onScan = { shell.selectTab(Destination.Home) }, startScanning = false)
+            }
+            entry<Destination> { destination ->
+                CompositionLocalProvider(LocalEntryScope provides LocalNavAnimatedContentScope.current) {
+                    DemoTabContent(destination, shell, price, currency, locale, homeMemory, homeToasts, homeDetail,
+                        activityState, activityToasts, receiveRequest, receiveFormat, repeat)
+                }
+            }
+        },
+    )
 }
 
 @Composable
 private fun DemoTabContent(
+    tab: Destination,
     shell: DemoShellState,
     price: Double,
     currency: String,
@@ -343,32 +374,17 @@ private fun DemoTabContent(
     receiveRequest: MutableState<ReceiveRequest>,
     receiveFormat: MutableState<ReceiveFormat>,
     repeat: (RepeatPayment) -> Unit,
-) = when (shell.tab) {
+) = when (tab) {
     Destination.Home -> DemoHomeTab(shell.model, shell.data, shell.ledger, price, currency, locale, shell.hidden,
         homeMemory, homeToasts, homeDetail, onToggleHidden = { shell.hidden = !shell.hidden },
-        onSeeAll = { shell.tab = Destination.History }, onRepeat = repeat,
-        onProfile = { shell.overlay = "profile" }, onSettings = { shell.showExit = true })
+        onSeeAll = { shell.selectTab(Destination.History) }, onRepeat = repeat,
+        onProfile = shell::openProfile, onSettings = { shell.showExit = true })
     Destination.History -> DemoActivityTab(shell.model, shell.data, shell.ledger.rows, price, currency, locale, shell.hidden,
-        activityState, activityToasts, onReceive = { shell.tab = Destination.Receive }, onRepeat = repeat,
+        activityState, activityToasts, onReceive = { shell.selectTab(Destination.Receive) }, onRepeat = repeat,
         onBarHidden = { shell.activityBarHidden = it })
-    Destination.Receive -> DemoReceiveTab(shell.model, shell.data, receiveRequest, receiveFormat, price, currency, locale) {
-        shell.overlay = "profile"
-    }
+    Destination.Receive -> DemoReceiveTab(shell.model, shell.data, receiveRequest, receiveFormat, price, currency, locale, shell::openProfile)
     Destination.Send -> DemoSendTab(shell.model, shell.data, shell.ledger.rows, shell.sendPresentation, locale,
-        { shell.sendBarHidden = it }) { shell.tab = Destination.Home }
-}
-
-private fun demoOverlayTransition(initial: String?, target: String?, reduceMotion: Boolean) = if (reduceMotion) {
-    fadeIn(tween(com.noahwallet.ui.design.NoahTokens.Motion.REDUCE_MOTION_FADE_MS)) togetherWith
-        fadeOut(tween(com.noahwallet.ui.design.NoahTokens.Motion.REDUCE_MOTION_FADE_MS))
-} else {
-    horizontalSlide(forward = demoOverlayDepth(target) >= demoOverlayDepth(initial), predictive = false)
-}
-
-private fun demoOverlayDepth(screen: String?): Int = when (screen) {
-    "profile" -> 1
-    "qr" -> 2
-    else -> 0
+        { shell.sendBarHidden = it }) { shell.selectTab(Destination.Home) }
 }
 
 @Composable
