@@ -16,8 +16,11 @@ use bitcoin::{
 };
 use serde_json::json;
 
-/// The certificate that signs Noah's Android releases. Android opens payment links in Noah only for apps it signed.
-const ANDROID_CERTIFICATE: &str = "C0:89:C2:05:EB:07:4A:90:C4:BA:5E:28:8A:2E:CC:1C:40:4A:C6:D9:CA:4F:02:2B:A6:16:B1:13:EC:69:99:E0";
+/// Android opens payment links in Noah only for an app signed with a certificate listed here. Direct APKs carry our
+/// release key. Google Play re-signs each app with its own key, shown on Play Console's App signing page.
+const RELEASE_CERTIFICATE: &str = "C0:89:C2:05:EB:07:4A:90:C4:BA:5E:28:8A:2E:CC:1C:40:4A:C6:D9:CA:4F:02:2B:A6:16:B1:13:EC:69:99:E0";
+const PLAY_MAINNET_CERTIFICATE: &str = "70:DC:FA:EC:0E:E5:5B:1C:5A:47:A2:5A:E1:20:68:3B:9B:B7:1F:4B:B6:7E:D4:E1:FE:71:D8:A1:BF:4A:E8:FB";
+const PLAY_SIGNET_CERTIFICATE: &str = "10:5F:4A:BD:60:2C:70:FF:6D:E1:FB:A3:E6:5A:8A:6C:A2:E2:32:38:70:36:CC:32:E5:28:DF:3D:31:15:17:27";
 
 pub fn router(network: Network, state: crate::AppState) -> Router {
     let pages = pages(network, &state.lnurl_domain);
@@ -36,19 +39,22 @@ pub fn router(network: Network, state: crate::AppState) -> Router {
 }
 
 fn pages(network: Network, domain: &str) -> Router {
-    let (package, origin, testflight) = match network {
+    let (package, certificates, origin, testflight) = match network {
         Network::Bitcoin => (
             "com.noahwallet.mainnet",
+            &[RELEASE_CERTIFICATE, PLAY_MAINNET_CERTIFICATE][..],
             "https://noahwallet.io",
             "https://testflight.apple.com/join/YQW6fu9w",
         ),
         Network::Regtest => (
             "com.noahwallet.regtest",
+            &[RELEASE_CERTIFICATE][..],
             "http://localhost:3000",
             "https://testflight.apple.com/join/E4P44dXF",
         ),
         _ => (
             "com.noahwallet.signet",
+            &[RELEASE_CERTIFICATE, PLAY_SIGNET_CERTIFICATE][..],
             "https://signet.noahwallet.io",
             "https://testflight.apple.com/join/E4P44dXF",
         ),
@@ -134,7 +140,7 @@ fn pages(network: Network, domain: &str) -> Router {
                     "target": {
                         "namespace": "android_app",
                         "package_name": package,
-                        "sha256_cert_fingerprints": [ANDROID_CERTIFICATE],
+                        "sha256_cert_fingerprints": certificates,
                     },
                 }]))
             }),
@@ -225,14 +231,28 @@ mod tests {
 
     #[tokio::test]
     async fn each_network_vouches_for_its_own_android_app() {
-        for (network, package) in [
-            (Network::Bitcoin, "com.noahwallet.mainnet"),
-            (Network::Signet, "com.noahwallet.signet"),
-            (Network::Regtest, "com.noahwallet.regtest"),
+        // Each Play key belongs to one package: listing it under another leaves Play installs on the web page.
+        for (network, package, certificates) in [
+            (
+                Network::Bitcoin,
+                "com.noahwallet.mainnet",
+                json!([RELEASE_CERTIFICATE, PLAY_MAINNET_CERTIFICATE]),
+            ),
+            (
+                Network::Signet,
+                "com.noahwallet.signet",
+                json!([RELEASE_CERTIFICATE, PLAY_SIGNET_CERTIFICATE]),
+            ),
+            (
+                Network::Regtest,
+                "com.noahwallet.regtest",
+                json!([RELEASE_CERTIFICATE]),
+            ),
         ] {
             let (_, links) = fetch(network, "/.well-known/assetlinks.json").await;
             let links: serde_json::Value = serde_json::from_str(&links).unwrap();
             assert_eq!(links[0]["target"]["package_name"], package);
+            assert_eq!(links[0]["target"]["sha256_cert_fingerprints"], certificates);
         }
     }
 }
