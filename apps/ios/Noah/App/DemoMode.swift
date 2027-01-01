@@ -106,7 +106,6 @@ struct DemoModeData: Decodable, Equatable, Sendable {
 struct DemoModeView: View {
     @Environment(AppModel.self) private var app
     @State private var demo = DemoModeState()
-    @State private var showingProfile = false
     @State private var showingExit = false
     @State private var savedBalanceHidden = false
 
@@ -115,17 +114,15 @@ struct DemoModeView: View {
         let price = data.btcPrice(for: app.preferredCurrency)
         let summary = demo.summary
         WalletTabs(history: demo.history, home: demo.home, send: demo.send, receive: demo.receive)
+            .environment(demo.ledger)
             .environment(\.homeFixture, HomeFixture(
                 summary: summary, walletError: nil, needsRecoveryPhraseBackup: false, updateRequired: false,
                 address: data.address, avatarBase64: demo.ledger.accountAvatarBase64, hideVariantBadge: true, hideEmailPrompt: true,
-                onProfile: { showingProfile = true }, onSettings: { showingExit = true }))
+                onSettings: { showingExit = true }))
             .environment(\.sendReceiveFixture, SendReceiveFixture(
                 summary: summary, history: demo.rows, fees: [.ark: 0, .lightning: 3, .onchain: 420],
                 btcPrice: price, address: data.address, ownDomain: data.ownDomain, suggestions: data.suggestions))
             .environment(\.activityFixture, ActivityFixture(ownDomain: data.ownDomain))
-            .fullScreenCover(isPresented: $showingProfile) {
-                NavigationStack { DemoProfileView(ledger: demo.ledger) { showingProfile = false } }
-            }
             .onAppear {
                 savedBalanceHidden = app.isBalanceHidden
                 demo.ledger.currency = app.preferredCurrency
@@ -371,12 +368,13 @@ private struct DemoModeState {
     }
 }
 
-private struct DemoProfileView: View {
+struct DemoProfileView: View {
     private enum Sheet: String, Identifiable { case name, picture; var id: Self { self } }
 
     let ledger: DemoLedger
-    let onBack: () -> Void
     @Environment(\.locale) private var locale
+    @Environment(\.settings) private var parentSettings
+    @Environment(\.dismiss) private var dismiss
     @State private var sheet: Sheet?
     @State private var showingMyCode = false
     @State private var nameDraft = ""
@@ -400,10 +398,16 @@ private struct DemoProfileView: View {
             SettingsFine(text: L10n.text("Your email is only for urgent alerts about your wallet.", locale: language))
         }
         .settingsChrome(nil)
+        .background(NoahTokens.Colors.background.ignoresSafeArea())
+        .navigationBarBackButtonHidden(parentSettings.wide)
+        .environment(\.settingsSubpage, true)
         .environment(\.settings, SettingsNavigator(
-            live: true, wide: false, leadingWidth: 0, select: { _ in }, open: { _ in }, back: onBack,
-            swap: { _, _ in }, leave: { _ in }, close: onBack, myCode: { showingMyCode = true }, map: {}, receive: onBack,
+            live: parentSettings.live, wide: parentSettings.wide, leadingWidth: parentSettings.leadingWidth,
+            select: { _ in }, open: { _ in }, back: goBack,
+            swap: { _, _ in }, leave: { _ in }, close: goBack, myCode: { showingMyCode = true }, map: {}, receive: goBack,
             toast: { showToast($0) }))
+        .foregroundStyle(NoahTokens.Colors.foreground)
+        .tint(NoahTokens.Colors.foreground)
         .navigationDestination(isPresented: $showingMyCode) {
             DemoMyCodeView(address: address, displayName: ledger.displayName)
         }
@@ -516,6 +520,10 @@ private struct DemoProfileView: View {
                 sheet = nil
             }
         }
+    }
+
+    private func goBack() {
+        if parentSettings.live { parentSettings.back() } else { dismiss() }
     }
 
     private func showToast(_ text: String) { toast = HomeToast(text: text) }

@@ -121,7 +121,6 @@ struct HomeFixture {
     var avatarBase64: String?
     var hideVariantBadge = false
     var hideEmailPrompt = false
-    var onProfile: (@MainActor () -> Void)?
     var onSettings: (@MainActor () -> Void)?
 }
 

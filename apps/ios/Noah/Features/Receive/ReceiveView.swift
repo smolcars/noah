@@ -14,6 +14,7 @@ struct ReceiveView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.sendReceiveFixture) private var fixture
+    @Environment(DemoLedger.self) private var demoLedger: DemoLedger?
     let isActive: Bool
     @State private var model: ReceiveModel
     @State private var btcPrice: Double?
@@ -184,7 +185,9 @@ struct ReceiveView: View {
                     .presentationBackground(NoahTokens.Colors.sheet)
             }
         }
-        .navigationDestination(isPresented: $profile) { SettingsHost(page: .profile) }
+        .navigationDestination(isPresented: $profile) {
+            if let demoLedger { DemoProfileView(ledger: demoLedger) } else { SettingsHost(page: .profile) }
+        }
     }
 
     // MARK: Leading: the card

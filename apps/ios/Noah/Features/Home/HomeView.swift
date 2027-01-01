@@ -30,6 +30,7 @@ struct HomeView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.homeFixture) private var fixture
+    @Environment(DemoLedger.self) private var demoLedger: DemoLedger?
     @State private var home: HomeModel
     /// The "new" set, shared with Activity.
     @Environment(HomeActivityTracker.self) private var tracker
@@ -288,8 +289,7 @@ struct HomeView: View {
         HomeTopBar(address: address, variant: fixture?.hideVariantBadge == true ? .mainnet : model.variant,
                    avatarBase64: fixture != nil ? fixture?.avatarBase64 : model.server.state.avatarBase64,
                    tucked: tucked && !model.isWalletSuspended ? tuckedBalance : nil, tuckShown: tuck > 0.7,
-                   onProfile: { if let custom = fixture?.onProfile { custom() } else { open(.page(.profile)) } },
-                   onScan: { open(.codes(.scan)) },
+                   onProfile: { open(.page(.profile)) }, onScan: { open(.codes(.scan)) },
                    onSettings: { if let custom = fixture?.onSettings { custom() } else { open(.settings) } },
                    activity: activity, backedUpAt: backedUpAt)
     }
@@ -616,7 +616,8 @@ extension HomeView {
             SettingsHost(page: nil)
         case .codes(let mode): QRHubView(isActive: isActive, mode: mode, onScan: onScan)
         case .map: BtcMapView()
-        case .page(let page): SettingsHost(page: page)
+        case .page(let page):
+            if page == .profile, let demoLedger { DemoProfileView(ledger: demoLedger) } else { SettingsHost(page: page) }
         }
     }
 
