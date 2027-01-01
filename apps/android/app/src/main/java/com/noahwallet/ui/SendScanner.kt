@@ -71,8 +71,7 @@ private fun ColumnScope.CameraScan(onScan: (String) -> Unit, failed: (String) ->
         val displays = context.getSystemService(android.content.Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
         val displayListener = rotationFollower(view, analysis, cameraPreview)
         displays.registerDisplayListener(displayListener, android.os.Handler(android.os.Looper.getMainLooper()))
-        val reader = MultiFormatReader().apply { setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE, BarcodeFormat.EAN_13),
-            DecodeHintType.TRY_HARDER to true)) }
+        val reader = QRFrameDecoder.newReader()
         analysis.setAnalyzer(executor) { image ->
             try {
                 if (!active.get() || scanned.get()) return@setAnalyzer
@@ -135,7 +134,15 @@ private fun CameraDenied(ask: () -> Unit) {
 
 /** Y-plane only; respect row/pixel strides before calling. Rotation is testable without a camera. */
 internal object QRFrameDecoder {
-    fun decode(bytes: ByteArray, width: Int, height: Int, rotation: Int, reader: MultiFormatReader = MultiFormatReader()): String? {
+    fun newReader() = MultiFormatReader().apply {
+        setHints(mapOf(
+            DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE, BarcodeFormat.EAN_13),
+            DecodeHintType.TRY_HARDER to true,
+            DecodeHintType.ALSO_INVERTED to true
+        ))
+    }
+
+    fun decode(bytes: ByteArray, width: Int, height: Int, rotation: Int, reader: MultiFormatReader = newReader()): String? {
         require(width > 0 && height > 0 && bytes.size == width * height)
         val turns = ((rotation % 360 + 360) % 360) / 90
         var data = bytes; var w = width; var h = height
