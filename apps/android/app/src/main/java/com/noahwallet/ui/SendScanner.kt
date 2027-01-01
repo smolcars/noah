@@ -145,8 +145,14 @@ internal object QRFrameDecoder {
             data = next; val old = w; w = h; h = old
         }
         val source = PlanarYUVLuminanceSource(data, w, h, 0, 0, w, h, false)
-        return runCatching { reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text }.getOrNull()
+        return reader.decodeLightOrDark(source)
     }
+}
+
+/** Invert the luminance before binarizing so ZXing recomputes local thresholds for light-on-dark codes. */
+private fun MultiFormatReader.decodeLightOrDark(source: LuminanceSource): String? {
+    fun read(candidate: LuminanceSource) = runCatching { decodeWithState(BinaryBitmap(HybridBinarizer(candidate))).text }.getOrNull()
+    return read(source) ?: read(source.invert())
 }
 
 /** The QR code in an image shared with Noah ([PaymentLinks.readImage]). Never log what it reads. */
@@ -181,8 +187,7 @@ internal object SharedImageDecoder {
         }
         val opaque = pixels.all { it ushr 24 == 0xFF }
         val backgrounds = if (opaque) listOf(pixels) else listOf(WHITE, BLACK).map { under -> IntArray(pixels.size) { over(pixels[it], under) } }
-        return backgrounds.asSequence().map { RGBLuminanceSource(width, height, it) }.flatMap { sequenceOf(it, it.invert()) }
-            .firstNotNullOfOrNull { candidate -> runCatching { reader.decodeWithState(BinaryBitmap(HybridBinarizer(candidate))).text }.getOrNull() }
+        return backgrounds.firstNotNullOfOrNull { reader.decodeLightOrDark(RGBLuminanceSource(width, height, it)) }
     }
 
     private const val WHITE = 0xFFFFFFFF.toInt()
