@@ -43,16 +43,6 @@
       "comment": "Lunch at the harbor"
     },
     {
-      "id": "demo-4",
-      "type": "Lnurl",
-      "amount": 6500,
-      "minutesAgo": 310,
-      "direction": "outgoing",
-      "source": "ark",
-      "destination": "fiatjaf@ln.tips",
-      "offchainFeeSat": 3
-    },
-    {
       "id": "demo-5",
       "type": "Bolt11",
       "amount": 45000,
