@@ -322,6 +322,10 @@ down:
 stop:
     ./scripts/ark-dev.sh stop
 
+# Capture Demo Mode screenshots for iOS or Android (platform: ios | android)
+screenshots platform *args:
+    ./scripts/capture-screenshots.sh {{ platform }} "$@"
+
 # Stop idle Gradle/Kotlin daemons to reclaim RAM between tasks
 stop-daemons:
     cd apps/android && ./gradlew --stop

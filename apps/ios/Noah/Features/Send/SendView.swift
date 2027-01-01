@@ -438,6 +438,7 @@ extension SendView {
                     .noahText(NoahTokens.Typography.body)
                     .lineLimit(1...3)
                     .focused($focus, equals: .note)
+                    .accessibilityIdentifier("send-note")
                 Text(verbatim: "\(model.comment.utf16.count)/\(route.commentAllowed)")
                     .noahText(HomeText.footnote).monospacedDigit()
                     .foregroundStyle(model.comment.utf16.count > route.commentAllowed ? NoahTokens.Colors.failure : NoahTokens.Colors.muted)

@@ -637,6 +637,8 @@ private fun DemoSendTab(
     LaunchedEffect(sendModel.destination) {
         val query = SendRecipientService.suggestionQuery(sendModel.destination, data.ownDomain)?.lowercase(Locale.ROOT)
         sendModel.suggestions = if (query == null) emptyList() else data.suggestions.filter { it.lowercase(Locale.ROOT).startsWith(query) }
+        delay(200L)
+        sendModel.previewRecipient()
     }
     BackHandler(enabled = !controller.locked && !sendModel.busy && (sendModel.stage != SendStage.amount || sendModel.progress.recipientConfirmed)) {
         sendModel.back()
