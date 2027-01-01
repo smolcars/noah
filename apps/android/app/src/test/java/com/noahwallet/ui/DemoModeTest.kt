@@ -4,8 +4,11 @@ import com.noahwallet.history.HistoryFilter
 import com.noahwallet.send.SendPayment
 import com.noahwallet.send.SendQuote
 import com.noahwallet.send.SendSource
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Date
@@ -59,6 +62,17 @@ class DemoModeTest {
         ledger.recordSent(payment, secondReceipt, "USD")
         assertEquals((data.onchainConfirmedSats - 2_840L).toULong(), ledger.balance.onchain.confirmed)
         assertEquals(initialRows + 2, ledger.rows.size)
+    }
+
+    @Test
+    fun `own domain recipient supports Ark with comment`() = runBlocking {
+        val data = loadFixture()
+        val route = demoResolveRecipient("satoshi@noahwallet.io", data)
+        assertTrue(route.arkReports(1_000L))
+        assertNotNull(route.arkRail(1_000L, "Have some sats!", emptyMap()))
+
+        val external = demoResolveRecipient("alex@getalby.com", data)
+        assertNull(external.arkRail(1_000L, "", emptyMap()))
     }
 
     private fun loadFixture(): DemoModeData {

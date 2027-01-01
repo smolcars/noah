@@ -49,6 +49,16 @@ struct DemoModeTests {
         #expect(DemoMode.reconcile(attempt) == .paid(first))
     }
 
+    @Test func ownDomainRecipientSupportsArkWithComment() async throws {
+        let data = try loadFixture()
+        let route = try await DemoMode.resolve("satoshi@noahwallet.io", data: data)
+        #expect(route.arkReports(sats: 1_000))
+        #expect(route.arkRail(sats: 1_000, comment: "Have some sats!", payerData: [:]) != nil)
+
+        let external = try await DemoMode.resolve("alex@getalby.com", data: data)
+        #expect(external.arkRail(sats: 1_000, comment: "", payerData: [:]) == nil)
+    }
+
     private func loadFixture() throws -> DemoModeData {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

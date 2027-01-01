@@ -188,11 +188,13 @@ enum DemoMode {
               let callback = URL(string: "https://\(parts[1])/.well-known/lnurlp/\(parts[0])") else {
             throw SendFailure.invalid
         }
-        let arkAddress = parts[1] == data.ownDomain.lowercased() ? data.arkAddress : nil
+        let isOwn = parts[1] == data.ownDomain.lowercased()
+        let arkAddress = isOwn ? data.arkAddress : nil
+        let arkOption = isOwn ? SendArkOption(id: "bark", minMsat: 1_000, maxMsat: 100_000_000_000, reportMethod: LnurlPayReport.method) : nil
         let metadata = lnurlMetadata(address: cleaned, avatarBase64: data.avatars[cleaned])
         return SendRecipientRoute(
             destination: cleaned, minMsat: 1_000, maxMsat: 100_000_000_000, commentAllowed: 144,
-            arkAddress: arkAddress, callback: callback, metadata: metadata)
+            arkAddress: arkAddress, callback: callback, metadata: metadata, arkOption: arkOption)
     }
 
     private static func lnurlMetadata(address: String, avatarBase64: String?) -> String? {
@@ -356,8 +358,10 @@ private struct DemoModeState {
             offerAmount: { _ in nil },
             payerIdentity: { LnurlPayerIdentity() },
             arkDestination: { rail, _, _, _, _ in
-                guard case .address(let address) = rail else { throw SendFailure.invalid }
-                return SendArkDestination(address: address)
+                switch rail {
+                case .address(let address): SendArkDestination(address: address)
+                case .option: SendArkDestination(address: data.arkAddress)
+                }
             })
         send.arkBalance = ledger.balance.ark.spendable
         send.onchainBalance = ledger.balance.onchain.confirmed

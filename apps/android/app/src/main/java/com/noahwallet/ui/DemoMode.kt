@@ -686,6 +686,12 @@ private fun demoSendPresentation(data: DemoModeData, ledger: DemoLedger, current
         resolveRecipient = { destination -> demoResolveRecipient(destination, data) },
         quotePayment = demoWallet::quote,
         discardQuote = {},
+        arkDestination = { rail, _, _, _, _ ->
+            when (rail) {
+                is SendArkRail.Address -> SendArkDestination(rail.address)
+                is SendArkRail.Option -> SendArkDestination(data.arkAddress)
+            }
+        },
     ).apply {
         arkBalance = ledger.balance.ark.spendable.toLong()
         onchainBalance = ledger.balance.onchain.confirmed.toLong()
@@ -717,16 +723,18 @@ internal fun demoReceipt(payment: SendPayment, quote: SendQuote, movementId: UIn
     )
 }
 
-private suspend fun demoResolveRecipient(destination: String, data: DemoModeData): SendRecipientRoute {
+internal suspend fun demoResolveRecipient(destination: String, data: DemoModeData): SendRecipientRoute {
     delay(180L)
     val cleaned = SendDestination.cleaned(destination).lowercase(Locale.ROOT)
     val parts = cleaned.split('@')
     requireSend(parts.size == 2 && parts.all(String::isNotEmpty))
     val domain = parts[1]
     val callback = "https://$domain/.well-known/lnurlp/${parts[0]}".toHttpUrlOrNull() ?: throw SendFailure(SendFailure.Reason.invalid)
-    val ark = if (domain == data.ownDomain.lowercase(Locale.ROOT)) data.arkAddress else null
+    val isOwn = domain == data.ownDomain.lowercase(Locale.ROOT)
+    val ark = if (isOwn) data.arkAddress else null
+    val arkOption = if (isOwn) SendArkOption("bark", 1_000L, 100_000_000_000L, LnurlPayReport.METHOD) else null
     val metadata = demoLnurlMetadata(cleaned, data.avatars[cleaned])
-    return SendRecipientRoute(cleaned, 1_000L, 100_000_000_000L, 144, ark, callback, metadata)
+    return SendRecipientRoute(cleaned, 1_000L, 100_000_000_000L, 144, ark, callback, metadata, arkOption = arkOption)
 }
 
 private fun demoLnurlMetadata(address: String, avatarBase64: String?): String {
