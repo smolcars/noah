@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -25,10 +26,16 @@ import com.noahwallet.services.storage.PersistedWalletState
 import com.noahwallet.services.wallet.WalletBackgroundActivity
 import com.noahwallet.ui.AppModel
 import com.noahwallet.ui.WalletAlertDialog
-import com.noahwallet.ui.WalletModalBottomSheet
+import com.noahwallet.ui.activity.ValueKind
+import com.noahwallet.ui.onboarding.OnboardingTheme
 import com.noahwallet.ui.readableWidth
+import com.noahwallet.ui.settings.FinePrint
+import com.noahwallet.ui.settings.LocalSettingsToasts
+import com.noahwallet.ui.settings.SettingsSheet
+import com.noahwallet.ui.settings.SheetActions
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.drop
+import com.noahwallet.ui.activity.DetailRow as ActivityDetailRow
 
 fun onchainReady(app: AppModel) = onchainWallet(app, ExitRules::ready)
 private fun onchainWallet(app: AppModel, rule: (Boolean, Boolean, Boolean, Boolean) -> Boolean): Boolean {
@@ -249,68 +256,86 @@ private fun OverrideDialog(dismiss: () -> Unit, confirm: () -> Unit) {
         confirmButton = { TextButton(confirm) { Text(tr(OnchainOperationJournal.overrideConfirmation)) } })
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun OnchainReview(app: AppModel, quote: OnchainQuote, onDismiss: () -> Unit, confirm: () -> Unit,
     cancelTitle: String = "Cancel", cancel: () -> Unit = onDismiss) {
     var current by remember(quote) { mutableStateOf(quote.current()) }
     LaunchedEffect(quote) { while (isActive && current) { delay(250); current = quote.current() } }
-    WalletModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(tr(if (quote.feesUnknown) "Continue without estimate?" else quote.action.title), style = MaterialTheme.typography.headlineSmall)
-            ReviewAmounts(app, quote)
-            ReviewDetails(app, quote)
-            ReviewWarnings(quote)
-            if (!current) Text(tr(OnchainFailure.changed.text), color = MaterialTheme.colorScheme.error)
-            Button(confirm,
-                enabled = current && !app.isWalletSuspended) {
-                val unestimated = if (quote.action == OnchainAction.claim) "Broadcast without estimate" else "Start selected exit"
-                Text(tr(if (quote.feesUnknown) unestimated else quote.action.title))
-            }
-            TextButton(cancel) { Text(tr(cancelTitle)) }
+    val unestimated = if (quote.action == OnchainAction.claim) "Broadcast without estimate" else "Start selected exit"
+    val confirmTitle = if (quote.feesUnknown) unestimated else quote.action.title
+    val danger = quote.action in setOf(OnchainAction.startExit, OnchainAction.progress, OnchainAction.claim)
+    OnboardingTheme {
+        SettingsSheet(onDismiss, tr(if (quote.feesUnknown) "Continue without estimate?" else quote.action.title), null,
+            modifier = Modifier.testTag("onchain-review-sheet")) {
+            ReviewRows(app, quote)
+            ReviewWarnings(quote, current)
+            SheetActions(tr(cancelTitle), tr(confirmTitle), onCancel = cancel, onConfirm = confirm,
+                enabled = current && !app.isWalletSuspended, danger = danger, confirmTag = "onchain-confirm", wrap = true)
         }
     }
 }
+
+private data class ReviewRowItem(val label: String, val value: String, val kind: ValueKind = ValueKind.number,
+    val small: Boolean = false, val wraps: Boolean = false)
+
 @Composable
-private fun ReviewAmounts(app: AppModel, quote: OnchainQuote) {
-    AmountRow(app, if (quote.action == OnchainAction.board) "Amount boarded" else "Amount selected", quote.amount)
-    if (quote.ids.isNotEmpty()) Text(tr("VTXOs selected") + ": " + quote.ids.size)
+private fun ReviewRows(app: AppModel, quote: OnchainQuote) {
+    val toasts = LocalSettingsToasts.current
+    val rows = reviewAmountRows(app, quote) + reviewDetailRows(app, quote)
+    Column(Modifier.padding(top = 8.dp)) {
+        rows.forEachIndexed { index, row ->
+            ActivityDetailRow(row.label, row.value, row.kind, small = row.small, toasts = toasts, last = index == rows.lastIndex, wraps = row.wraps)
+        }
+    }
+}
+
+private fun reviewAmountRows(app: AppModel, quote: OnchainQuote): List<ReviewRowItem> = buildList {
+    add(ReviewRowItem(if (quote.action == OnchainAction.board) "Amount boarded" else "Amount selected", amountText(app, quote.amount)))
+    if (quote.ids.isNotEmpty()) add(ReviewRowItem("VTXOs selected", quote.ids.size.toString()))
     if (quote.action != OnchainAction.cancel && quote.fee != null && quote.chainFee != null) {
-        AmountRow(app, when (quote.action) { OnchainAction.board -> "Ark fee"; OnchainAction.refresh -> "Refresh fee"; else -> "Estimated claim fee" },
-            quote.fee)
-        if (quote.action in setOf(OnchainAction.board, OnchainAction.startExit, OnchainAction.progress))
-            AmountRow(app, if (quote.action == OnchainAction.board) "On-chain fee" else "Estimated broadcast fees", quote.chainFee)
-        AmountRow(app, if (quote.action == OnchainAction.board) "Ark receives" else "Amount after fee", quote.net)
+        val feeLabel = when (quote.action) {
+            OnchainAction.board -> "Ark fee"
+            OnchainAction.refresh -> "Refresh fee"
+            else -> "Estimated claim fee"
+        }
+        add(ReviewRowItem(feeLabel, amountText(app, quote.fee)))
+        if (quote.action in setOf(OnchainAction.board, OnchainAction.startExit, OnchainAction.progress)) {
+            val chainLabel = if (quote.action == OnchainAction.board) "On-chain fee" else "Estimated broadcast fees"
+            add(ReviewRowItem(chainLabel, amountText(app, quote.chainFee)))
+        }
+        add(ReviewRowItem(if (quote.action == OnchainAction.board) "Ark receives" else "Amount after fee", amountText(app, quote.net)))
     }
 }
 
-@Composable
-private fun ReviewDetails(app: AppModel, quote: OnchainQuote) {
+private fun reviewDetailRows(app: AppModel, quote: OnchainQuote): List<ReviewRowItem> = buildList {
     quote.preparedBoard?.let { prepared ->
-        AmountRow(app, "Total leaving onchain wallet", quote.totalLeaving)
-        DetailRow("Signed transaction size", "${prepared.vsize} vB")
-        DetailRow("Funding inputs", "${prepared.inputs.size}")
+        add(ReviewRowItem("Total leaving onchain wallet", amountText(app, quote.totalLeaving)))
+        add(ReviewRowItem("Signed transaction size", "${prepared.vsize} vB", small = true))
+        add(ReviewRowItem("Funding inputs", "${prepared.inputs.size}", small = true))
     }
-    if (quote.automatic) AmountRow(app, "On-chain reserve left", quote.confirmed - quote.amount - checkNotNull(quote.chainFee))
-    quote.destination?.let { DetailRow("Destination", it) }
-    quote.externalDestinationWarning?.let { Text(tr(it), color = MaterialTheme.colorScheme.error) }
+    if (quote.automatic) {
+        add(ReviewRowItem("On-chain reserve left", amountText(app, quote.confirmed - quote.amount - checkNotNull(quote.chainFee))))
+    }
+    quote.destination?.let { add(ReviewRowItem("Destination", it, ValueKind.mono, small = true, wraps = true)) }
 }
 
 @Composable
-private fun ReviewWarnings(quote: OnchainQuote) {
+private fun ReviewWarnings(quote: OnchainQuote, current: Boolean) {
+    quote.externalDestinationWarning?.let { FinePrint(tr(it), failed = true) }
     if (quote.feesUnknown) {
-        Text(tr("Fee estimate unavailable. Fees and amount to receive are unknown. Continue without an estimate only if you accept this uncertainty."),
-            color = MaterialTheme.colorScheme.error)
+        FinePrint(tr("Fee estimate unavailable. Fees and amount to receive are unknown. Continue without an estimate only if you accept this uncertainty."),
+            failed = true)
         @Suppress("MaxLineLength") // one translation source string
-        if (quote.action == OnchainAction.startExit) Text(tr("Noah couldn't check whether your on-chain balance can cover the fees. Confirmed on-chain funds are needed."))
+        if (quote.action == OnchainAction.startExit) FinePrint(tr("Noah couldn't check whether your on-chain balance can cover the fees. Confirmed on-chain funds are needed."))
     }
-    Text(reviewText(quote))
+    FinePrint(reviewText(quote))
     if (quote.action in setOf(OnchainAction.startExit, OnchainAction.progress, OnchainAction.claim)) {
         if (quote.fee != null && quote.chainFee != null) ExitRules.warning(quote.amount, quote.fee, quote.totalFee,
-            quote.action == OnchainAction.claim)?.let { Text(tr(it), color = MaterialTheme.colorScheme.error) }
+            quote.action == OnchainAction.claim)?.let { FinePrint(tr(it), failed = true) }
         @Suppress("MaxLineLength") // one translation source string
-        if (!quote.feesUnknown && !quote.fundable) Text(tr("Additional confirmed onchain funds required. You are starting tracking anyway; fund the wallet before progressing."))
+        if (!quote.feesUnknown && !quote.fundable) FinePrint(tr("Additional confirmed onchain funds required. You are starting tracking anyway; fund the wallet before progressing."))
     }
+    if (!current) FinePrint(tr(OnchainFailure.changed.text), failed = true)
 }
 
 /** The review's explanation; MAX and selected-coin boards add their own sentence, translated separately. */

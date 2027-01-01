@@ -110,97 +110,163 @@ struct OnchainReviewSheet: View {
     let confirm: () -> Void
     var cancelTitle = "Cancel"
     var onCancel: (() -> Void)?
+    /// Inside `HomePaneSheet` on wide windows (already provides its own drag handle and background).
+    var inPane = false
+    @Environment(AppModel.self) private var app
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    @State private var height: CGFloat = 300
+    @State private var current = true
+    @State private var haptics = OnboardingHaptics()
+
+    private struct Row: Identifiable {
+        let id: String
+        let label: String
+        let value: String
+        var mono = false
+        var numeric = true
+        var compact = false
+    }
+
+    private var language: String { locale.identifier }
+    private var destructive: Bool { quote.action == .startExit || quote.action == .progress || quote.action == .claim }
+    private var confirmTitle: String {
+        quote.feesUnknown ? (quote.action == .claim ? "Broadcast without estimate" : "Start selected exit") : quote.action.title
+    }
+
     var body: some View {
-        NavigationStack {
-            List {
-                summary
-                confirmation
+        if inPane {
+            ScrollView { content }
+                .scrollBounceBehavior(.basedOnSize)
+                .onboardingHaptics(haptics)
+                .task(id: quote.id) { await watchExpiry() }
+        } else {
+            ScrollView {
+                content
+                    .padding(.top, 22)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
             }
-            .settingsStyle(LocalizedStringKey(quote.feesUnknown ? "Continue without estimate?" : quote.action.title))
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(LocalizedStringKey(cancelTitle)) {
-                        onCancel?()
-                        dismiss()
-                    }
-                }
-            }
-        }
-        .presentationDetents([.large])
-    }
-    private var summary: some View {
-        Section {
-            OnchainAmountRow(
-                title: quote.action == .board ? "Amount boarded" : "Amount selected",
-                sats: quote.amount)
-            if !quote.ids.isEmpty { LabeledContent("VTXOs selected", value: "\(quote.ids.count)") }
-            if quote.action != .cancel, let fee = quote.fee, let chainFee = quote.chainFee { feeRows(fee: fee, chainFee: chainFee) }
-            if let prepared = quote.prepared, let chainFee = quote.chainFee {
-                OnchainAmountRow(title: "Total leaving onchain wallet", sats: quote.amount + chainFee)
-                LabeledContent("Signed transaction size", value: "\(prepared.vsize) vB")
-                LabeledContent("Funding inputs", value: "\(prepared.inputCount)")
-            }
-            if let destination = quote.destination {
-                LabeledContent("Destination") { Text(destination).textSelection(.enabled) }
-            }
-            if let warning = quote.externalDestinationWarning {
-                Text(LocalizedStringKey(warning)).foregroundStyle(NoahColor.destructive)
-            }
-            if quote.automatic, let chainFee = quote.chainFee {
-                OnchainAmountRow(
-                    title: "On-chain reserve left",
-                    sats: quote.confirmed - quote.amount - chainFee)
-            }
+            .scrollBounceBehavior(.basedOnSize)
+            .presentationDetents([.height(min(max(height, 200), 720))])
+            .presentationBackground(NoahTokens.Colors.sheet)
+            .presentationDragIndicator(.visible)
+            .onboardingHaptics(haptics)
+            .task(id: quote.id) { await watchExpiry() }
         }
     }
 
-    @ViewBuilder private func feeRows(fee: UInt64, chainFee: UInt64) -> some View {
-        OnchainAmountRow(
-            title: quote.action == .board
-                ? "Ark fee"
-                : quote.action == .refresh ? "Refresh fee" : "Estimated claim fee", sats: fee)
-        if quote.action == .board || quote.action == .startExit || quote.action == .progress {
-            OnchainAmountRow(
-                title: quote.action == .board
-                    ? "On-chain fee" : "Estimated broadcast fees", sats: chainFee)
+    private var content: some View {
+        SettingsSheetBody(title: L10n.text(quote.feesUnknown ? "Continue without estimate?" : quote.action.title, locale: language)) {
+            rowsView
+            warningsView
+        } actions: {
+            SettingsSheetButtons(
+                cancel: L10n.text(cancelTitle, locale: language),
+                action: L10n.text(confirmTitle, locale: language),
+                destructive: destructive,
+                enabled: current && !app.isWalletSuspended,
+                wrap: true,
+                actionID: "onchain-confirm",
+                onCancel: {
+                    haptics.play(.light)
+                    onCancel?()
+                    if !inPane { dismiss() }
+                },
+                onAction: {
+                    haptics.play(destructive ? .warning : .light)
+                    confirm()
+                })
         }
-        OnchainAmountRow(
-            title: quote.action == .board ? "Ark receives" : "Amount after fee",
-            sats: quote.net)
     }
 
-    private var confirmation: some View {
-        Section {
-            if quote.feesUnknown {
-                Text(
-                    "Fee estimate unavailable. Fees and amount to receive are unknown. Continue without an estimate only if you accept this uncertainty.")
-                    .foregroundStyle(NoahColor.destructive)
-                if quote.action == .startExit {
-                    Text("Noah couldn't check whether your on-chain balance can cover the fees. Confirmed on-chain funds are needed.")
-                }
+    private var rows: [Row] {
+        var items: [Row] = [
+            Row(id: "amount", label: L10n.text(quote.action == .board ? "Amount boarded" : "Amount selected", locale: language),
+                value: money(quote.amount)),
+        ]
+        if !quote.ids.isEmpty {
+            items.append(Row(id: "vtxos", label: L10n.text("VTXOs selected", locale: language), value: "\(quote.ids.count)"))
+        }
+        if quote.action != .cancel, let fee = quote.fee, let chainFee = quote.chainFee {
+            let feeLabel = quote.action == .board ? "Ark fee" : quote.action == .refresh ? "Refresh fee" : "Estimated claim fee"
+            items.append(Row(id: "fee", label: L10n.text(feeLabel, locale: language), value: money(fee)))
+            if quote.action == .board || quote.action == .startExit || quote.action == .progress {
+                let chainLabel = quote.action == .board ? "On-chain fee" : "Estimated broadcast fees"
+                items.append(Row(id: "chainFee", label: L10n.text(chainLabel, locale: language), value: money(chainFee)))
             }
-            Text(LocalizedStringKey(explanation))
-            if quote.action == .startExit || quote.action == .progress || quote.action == .claim {
-                if let fee = quote.fee, quote.chainFee != nil, let warning = ExitRules.warning(
-                    amount: quote.amount, claimFee: fee, totalFee: quote.totalFee,
-                    claimOnly: quote.action == .claim) {
-                    Text(LocalizedStringKey(warning)).foregroundStyle(NoahColor.destructive)
-                }
-                if !quote.feesUnknown && !quote.fundable {
-                    Text(
-                        "Additional confirmed onchain funds required. You are starting tracking anyway; fund the wallet before progressing.")
-                }
+            items.append(Row(id: "net", label: L10n.text(quote.action == .board ? "Ark receives" : "Amount after fee", locale: language),
+                             value: money(quote.net)))
+        }
+        if let prepared = quote.prepared, let chainFee = quote.chainFee {
+            items.append(Row(id: "total", label: L10n.text("Total leaving onchain wallet", locale: language), value: money(quote.amount + chainFee)))
+            items.append(Row(id: "vsize", label: L10n.text("Signed transaction size", locale: language), value: "\(prepared.vsize) vB",
+                             numeric: false, compact: true))
+            items.append(Row(id: "inputs", label: L10n.text("Funding inputs", locale: language), value: "\(prepared.inputCount)",
+                             numeric: false, compact: true))
+        }
+        if quote.automatic, let chainFee = quote.chainFee {
+            items.append(Row(id: "reserve", label: L10n.text("On-chain reserve left", locale: language),
+                             value: money(quote.confirmed - quote.amount - chainFee)))
+        }
+        if let destination = quote.destination {
+            items.append(Row(id: "destination", label: L10n.text("Destination", locale: language), value: destination,
+                             mono: true, numeric: false, compact: true))
+        }
+        return items
+    }
+
+    private var rowsView: some View {
+        let items = rows
+        return VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, row in
+                SettingsDetailRow(label: row.label, value: row.value, mono: row.mono, numeric: row.numeric,
+                                  compact: row.compact, hairline: index < items.count - 1)
             }
-            Button(
-                role: quote.action == .startExit || quote.action == .progress || quote.action == .claim
-                    ? .destructive : nil) {
-                confirm()
-            } label: {
-                Text(LocalizedStringKey(quote.feesUnknown ? (quote.action == .claim ? "Broadcast without estimate" : "Start selected exit") : quote
-                        .action.title))
+        }
+        .padding(.top, 8)
+    }
+
+    @ViewBuilder private var warningsView: some View {
+        if let warning = quote.externalDestinationWarning {
+            SettingsFine(text: L10n.text(warning, locale: language), failure: true)
+        }
+        if quote.feesUnknown {
+            SettingsFine(text: L10n.text(
+                "Fee estimate unavailable. Fees and amount to receive are unknown. Continue without an estimate only if you accept this uncertainty.",
+                locale: language), failure: true)
+            if quote.action == .startExit {
+                SettingsFine(text: L10n.text(
+                    "Noah couldn't check whether your on-chain balance can cover the fees. Confirmed on-chain funds are needed.",
+                    locale: language))
             }
-            .accessibilityIdentifier("onchain-confirm")
+        }
+        SettingsFine(text: explanation)
+        if quote.action == .startExit || quote.action == .progress || quote.action == .claim {
+            if let fee = quote.fee, quote.chainFee != nil, let warning = ExitRules.warning(
+                amount: quote.amount, claimFee: fee, totalFee: quote.totalFee,
+                claimOnly: quote.action == .claim) {
+                SettingsFine(text: L10n.text(warning, locale: language), failure: true)
+            }
+            if !quote.feesUnknown && !quote.fundable {
+                SettingsFine(text: L10n.text(
+                    "Additional confirmed onchain funds required. You are starting tracking anyway; fund the wallet before progressing.",
+                    locale: language))
+            }
+        }
+        if !current {
+            SettingsFine(text: L10n.text(OnchainFailure.changed.message, locale: language), failure: true)
+        }
+    }
+
+    private func money(_ sats: UInt64) -> String {
+        BitcoinAmount.format(sats: Int64(clamping: sats), unit: app.amountUnit, locale: locale)
+    }
+
+    private func watchExpiry() async {
+        current = quote.isCurrent
+        while !Task.isCancelled && current {
+            try? await Task.sleep(for: .milliseconds(250))
+            current = quote.isCurrent
         }
     }
 
@@ -219,24 +285,32 @@ struct OnchainReviewSheet: View {
     private var explanation: String {
         switch quote.action {
         case .board:
-            "Move onchain bitcoin into Ark using this exact signed funding transaction. The boarding amount includes the Ark fee; the onchain fee is paid in addition. Funds become spendable after the board completes. This review expires after two minutes."
-                + (!quote.selectedOutpoints.isEmpty
-                    ? (quote.boardAll == true
-                        ? " Moves only the selected confirmed coins and deducts the onchain fee from them, with no change output."
-                        : " Uses only the selected confirmed coins. Any remainder returns as on-chain change.")
-                    : (quote.boardAll == true ? " MAX uses confirmed funds only and deducts the onchain fee from that balance." : ""))
-        case .refresh: "This refreshes the selected VTXOs in a delegated Ark round."
+            L10n.text(
+                "Move onchain bitcoin into Ark using this exact signed funding transaction. The boarding amount includes the Ark fee; the onchain fee is paid in addition. Funds become spendable after the board completes. This review expires after two minutes.",
+                locale: language)
+                + Self.boardSelectionNote(quote, locale: language)
+        case .refresh:
+            L10n.text("This refreshes the selected VTXOs in a delegated Ark round.", locale: language)
         case .startExit:
-            quote
-                .feesUnknown ?
-                "Once started, Noah progresses the exit on its own, including in the background when the system lets it, broadcasting and fee-bumping exit transactions and paying fees from your onchain balance. Only the claim fee is deducted from the recovered value. Cancellation is possible only until the final exit transaction is broadcast." :
-                "Once started, Noah progresses the exit on its own, including in the background when the system lets it, broadcasting and fee-bumping exit transactions and paying fees from your onchain balance. The fees shown are estimates and may change. Only the claim fee is deducted from the recovered value. Cancellation is possible only until the final exit transaction is broadcast."
+            if quote.feesUnknown {
+                L10n.text(
+                    "Once started, Noah progresses the exit on its own, including in the background when the system lets it, broadcasting and fee-bumping exit transactions and paying fees from your onchain balance. Only the claim fee is deducted from the recovered value. Cancellation is possible only until the final exit transaction is broadcast.",
+                    locale: language)
+            } else {
+                L10n.text(
+                    "Once started, Noah progresses the exit on its own, including in the background when the system lets it, broadcasting and fee-bumping exit transactions and paying fees from your onchain balance. The fees shown are estimates and may change. Only the claim fee is deducted from the recovered value. Cancellation is possible only until the final exit transaction is broadcast.",
+                    locale: language)
+            }
         case .progress:
-            "This may broadcast or fee-bump Bitcoin transactions required by the emergency exit process. Fees are paid from your onchain balance. Cancellation is possible only before the final exit transaction is broadcast."
+            L10n.text(
+                "This may broadcast or fee-bump Bitcoin transactions required by the emergency exit process. Fees are paid from your onchain balance. Cancellation is possible only before the final exit transaction is broadcast.",
+                locale: language)
         case .claim:
-            "This broadcasts the claim transaction. Earlier broadcast fees are not deducted again."
+            L10n.text("This broadcasts the claim transaction. Earlier broadcast fees are not deducted again.", locale: language)
         case .cancel:
-            "Cancel this exit before its final transaction is broadcast. The VTXO remains spendable. The wallet will recheck whether cancellation is still possible."
+            L10n.text(
+                "Cancel this exit before its final transaction is broadcast. The VTXO remains spendable. The wallet will recheck whether cancellation is still possible.",
+                locale: language)
         }
     }
     // swiftlint:enable line_length

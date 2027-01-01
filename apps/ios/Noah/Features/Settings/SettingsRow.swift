@@ -487,6 +487,7 @@ struct SettingsSheetButtons: View {
     var destructive = false
     var enabled = true
     var busy = false
+    var wrap = false
     var actionID = ""
     let onCancel: () -> Void
     let onAction: () -> Void
@@ -501,7 +502,7 @@ struct SettingsSheetButtons: View {
                 Text(verbatim: action)
             }
         }
-        .buttonStyle(SettingsActionStyle(destructive: destructive))
+        .buttonStyle(SettingsActionStyle(destructive: destructive, wrap: wrap))
         .disabled(!enabled || busy)
         .accessibilityIdentifier(actionID)
     }

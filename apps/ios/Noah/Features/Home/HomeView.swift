@@ -371,8 +371,10 @@ struct HomeView: View {
             }
         }
         if let quote = renew.quote {
-            HomePaneSheet(width: width, fitted: false, onDismiss: { renew.invalidate() }) {
-                OnchainReviewSheet(quote: quote, confirm: confirmRenew, onCancel: { renew.invalidate() })
+            HomePaneSheet(width: width, onDismiss: { renew.invalidate() }) {
+                OnchainReviewSheet(quote: quote, confirm: confirmRenew, onCancel: { renew.invalidate() }, inPane: true)
+                    .frame(maxHeight: max(200, window.size.height - window.insets.top - window.insets.bottom - 80))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
