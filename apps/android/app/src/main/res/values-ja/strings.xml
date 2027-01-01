@@ -370,6 +370,7 @@
   <string name="gt_472b52f016214da3">"配信アプリ"</string>
   <string name="gt_906115657390f367">"届きました"</string>
   <string name="gt_a0760d3dd093f263">"お届け中"</string>
+  <string name="gt_ee0a6711701f6192">"Demo mode"</string>
   <string name="gt_293d404a500f5f9a">"送金先"</string>
   <string name="gt_45989de49fb7f66d">"詳細"</string>
   <string name="gt_268f14bbfe119c1e">"診断"</string>
@@ -456,6 +457,7 @@
   <string name="gt_3a43bf4b2c39d1e6">"出金をキャンセルしました"</string>
   <string name="gt_b17b4e5b1642d246">"退出をキャンセルしました。VTXOは引き続き使用できます。"</string>
   <string name="gt_1efedf4f4378da10">"出金待機ブロック数"</string>
+  <string name="gt_eb260aefc8640612">"Exit demo mode?"</string>
   <string name="gt_22b3b7a335275593">"退出の深度"</string>
   <string name="gt_37566aa4ce592457">"出金の詳細"</string>
   <string name="gt_f889e0bd2f6e4ea8">"出金手数料"</string>
@@ -669,6 +671,7 @@
   <string name="gt_ec3b8bf1e0261664">"前回成功したバックアップ %1$s"</string>
   <string name="gt_0a8ccec012d4283f">"最後に確認した残高"</string>
   <string name="gt_3cabad147b110e3e">"最後の支払い"</string>
+  <string name="gt_43dab569c17e4eb0">"Leave demo mode"</string>
   <string name="gt_e85039a1d8fa0011">"Arkから出金中"</string>
   <string name="gt_58eb9032e3bb83f0">"残り"</string>
   <string name="gt_4f14b3e9b20d43a4">"除外: 価値より手数料が高い%1$s。それでも出金するには個別に選択してください。"</string>
@@ -1166,6 +1169,7 @@
   <string name="gt_a97d32ddb6baca01">"再開しました"</string>
   <string name="gt_942087cc2d41e013">"再試行"</string>
   <string name="gt_ffcac3158ccc4063">"再試行の詳細"</string>
+  <string name="gt_20cf33edc0b3ab3e">"Returns to your wallet without saving any demo data."</string>
   <string name="gt_aff0766a5290e117">"確認"</string>
   <string name="gt_d4ea61c79c9b77d6">"もう一度確認"</string>
   <string name="gt_25aa0f37b47607b3">"確認して支払う"</string>

@@ -12,6 +12,48 @@ extension HomeView {
         var historyBusy: Bool
         var caughtUp: Bool
     }
+
+    struct HomeObservation: ViewModifier {
+        let home: HomeModel
+        let observationWalletID: String?
+        let isActive: Bool
+        let checkVersion: Bool
+        @Environment(AppModel.self) private var model
+
+        func body(content: Content) -> some View {
+            content
+                .task { if checkVersion { await model.versionCheck.checkOnce() } }
+                .task(id: observationWalletID) {
+                    guard observationWalletID != nil else { return }
+                    await home.refresh(currency: model.preferredCurrency)
+                }
+                .task(id: observationWalletID) {
+                    guard observationWalletID != nil else { return }
+                    await home.observeActivity()
+                }
+                .task(id: observationWalletID) {
+                    guard observationWalletID != nil else { return }
+                    await home.observeWallet()
+                }
+                .task(id: observationWalletID) {
+                    guard observationWalletID != nil else { return }
+                    await home.observeBackup()
+                }
+                .task(id: observationWalletID) {
+                    guard observationWalletID != nil else { return }
+                    await home.observeBoarding()
+                }
+                .task(id: observationWalletID == nil ? nil : home.nextRoundCheck) {
+                    guard observationWalletID != nil else { return }
+                    await home.waitForRoundCheck()
+                }
+                .task(id: observationWalletID == nil ? nil : home.nextBannerExpiry) {
+                    guard observationWalletID != nil else { return }
+                    await home.waitForBannerExpiry()
+                }
+                .task(id: model.preferredCurrency) { await home.loadPrice(currency: model.preferredCurrency) }
+        }
+    }
 }
 
 struct HomeMoments: ViewModifier {
@@ -75,6 +117,11 @@ struct HomeFixture {
     var walletError: String?
     var needsRecoveryPhraseBackup = false
     var updateRequired = false
+    var address: String?
+    var avatarBase64: String?
+    var hideVariantBadge = false
+    var hideEmailPrompt = false
+    var onSettings: (@MainActor () -> Void)?
 }
 
 extension EnvironmentValues {

@@ -8,6 +8,7 @@ struct TransactionDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(HistoryModel.self) private var history
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.activityFixture) private var fixture
     let transaction: HistoryTransaction
     var wide = false
     /// × in the bar (wide panes and Home's sheets); a phone push has Back instead.
@@ -44,7 +45,8 @@ struct TransactionDetailView: View {
     }
 
     private var ownDomain: String {
-        app.server.state.lightningAddress?.split(separator: "@").last.map(String.init) ?? LightningIdentity.domain(for: app.variant)
+        fixture?.ownDomain ?? app.server.state.lightningAddress?.split(separator: "@").last.map(String.init)
+            ?? LightningIdentity.domain(for: app.variant)
     }
     private var row: HomeActivityRow { HomeActivityRow(transaction, ownDomain: ownDomain) }
     private var detail: ActivityDetail { ActivityDetail(transaction, ownDomain: ownDomain) }

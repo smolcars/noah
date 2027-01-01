@@ -37,10 +37,10 @@ struct SendView: View {
     }
 
     private var visible: Bool { isActive && scenePhase == .active && !app.isWalletSuspended }
-    private var receiptRefreshID: String? { visible ? model.controller.attempt?.receipt?.txid ?? model.pendingHash : nil }
+    private var receiptRefreshID: String? { visible && fixture == nil ? model.controller.attempt?.receipt?.txid ?? model.pendingHash : nil }
     private var screen: SendScreen { SendScreen.of(model) }
     private var wide: Bool { window.wide }
-    private var ownDomain: String { LightningIdentity.domain(for: .current) }
+    private var ownDomain: String { fixture?.ownDomain ?? LightningIdentity.domain(for: .current) }
     private var unit: BitcoinAmountUnit { app.amountUnit }
 
     var body: some View {
@@ -65,19 +65,21 @@ struct SendView: View {
         }
         .task {
             model.fiatCurrency = app.preferredCurrency
-            await model.load()
+            if fixture == nil { await model.load() }
             if let summary = fixture?.summary {
                 model.arkBalance = summary.balance.ark.spendable
                 model.onchainBalance = summary.balance.onchain.confirmed
                 model.onchainTotal = summary.balance.onchain.total
             }
-            if let response = try? await AppServices.shared.client.fiatPrices(.init(body: .json(.init()))).ok.body.json {
+            if let price = fixture?.btcPrice {
+                model.btcPrice = price
+            } else if let response = try? await AppServices.shared.client.fiatPrices(.init(body: .json(.init()))).ok.body.json {
                 model.btcPrice = response.rates.additionalProperties[app.preferredCurrency]
             }
         }
         .task(id: visible) {
             // Arriving at Send checks a payment still to settle, on the 30 s clock it shares.
-            guard visible else { return }
+            guard visible, fixture == nil else { return }
             await model.entryStatusCheck()
         }
         .task(id: receiptRefreshID) {
@@ -90,9 +92,10 @@ struct SendView: View {
         }
         .task(id: visible ? model.pendingHash : nil) { if visible { await model.watchPending() } }
         .onChange(of: app.summary, initial: true) { _, summary in
-            model.arkBalance = summary?.balance.ark.spendable ?? 0
-            model.onchainBalance = summary?.balance.onchain.confirmed ?? 0
-            model.onchainTotal = summary?.balance.onchain.total ?? 0
+            let current = fixture?.summary ?? summary
+            model.arkBalance = current?.balance.ark.spendable ?? 0
+            model.onchainBalance = current?.balance.onchain.confirmed ?? 0
+            model.onchainTotal = current?.balance.onchain.total ?? 0
         }
         .onChange(of: screen) { _, new in lastScreen = new }
         .onChange(of: model.stage) { _, _ in focus = nil }
@@ -435,6 +438,7 @@ extension SendView {
                     .noahText(NoahTokens.Typography.body)
                     .lineLimit(1...3)
                     .focused($focus, equals: .note)
+                    .accessibilityIdentifier("send-note")
                 Text(verbatim: "\(model.comment.utf16.count)/\(route.commentAllowed)")
                     .noahText(HomeText.footnote).monospacedDigit()
                     .foregroundStyle(model.comment.utf16.count > route.commentAllowed ? NoahTokens.Colors.failure : NoahTokens.Colors.muted)
@@ -563,6 +567,11 @@ extension SendView {
     private func loadSuggestions() async {
         model.suggestions = []
         guard let query = SendRecipientService.suggestionQuery(model.destination, domain: ownDomain) else { return }
+        if let fixture {
+            let lower = query.lowercased()
+            model.suggestions = fixture.suggestions.filter { $0.lowercased().hasPrefix(lower) }
+            return
+        }
         do {
             try await Task.sleep(for: .milliseconds(200))
             let result = try await AppServices.shared.client.lnAddressSuggestions(.init(body: .json(.init(query: query)))).ok.body.json
@@ -603,19 +612,8 @@ extension SendView {
     }
 
     private func railSubtitle(_ rail: SendRail) -> String {
-        let language = locale.identifier
-        guard model.availability[rail.rawValue] == true else { return L10n.text("Insufficient funds for this payment method.", locale: language) }
-        // Today's estimates, marked as such; a rail without one (still loading or failed) shows only its speed.
-        let fee = railFees[rail].map { "≈ " + format($0) }
-        switch rail {
-        case .ark:
-            guard let fee else { return L10n.text("Instantly", locale: language) }
-            return railFees[rail] == 0 ? L10n.text("Instant · free", locale: language) : L10n.text("Instant · {fee} fee", fee, locale: language)
-        case .lightning:
-            return fee.map { L10n.text("Seconds · {fee} fee", $0, locale: language) } ?? L10n.text("Usually in seconds", locale: language)
-        case .onchain:
-            return fee.map { L10n.text("About 20 min · {fee} fee", $0, locale: language) } ?? L10n.text("In about 20 minutes", locale: language)
-        }
+        Self.railSubtitle(rail, available: model.availability[rail.rawValue] == true, fee: railFees[rail],
+                          locale: locale.identifier, format: format)
     }
 
     private func railCard(_ rail: SendRail, best: Bool) -> some View {
@@ -692,31 +690,11 @@ extension SendView {
     private func sourceCard(_ source: SendSource) -> some View {
         let enabled = model.sources.contains(source)
         let balance = source == .offchain ? model.arkBalance : model.onchainBalance
-        return Button {
+        return Self.sourceCard(source, enabled: enabled, availableText: L10n.text("{amount} available", format(balance), locale: locale.identifier)) {
             haptics.play(.selection)
             model.source = source
             Task { await model.continueStage() }
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: source == .offchain ? "sailboat" : "link").accessibilityHidden(true).font(.system(size: 18, weight: .medium))
-                    .frame(width: 40, height: 40)
-                    .background(NoahTokens.Colors.background, in: Circle())
-                    .opacity(enabled ? 1 : 0.4)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(LocalizedStringKey(source.label)).noahText(NoahTokens.Typography.button).opacity(enabled ? 1 : 0.4)
-                    Text(verbatim: L10n.text("{amount} available", format(balance), locale: locale.identifier))
-                        .noahText(HomeText.footnote).foregroundStyle(NoahTokens.Colors.muted)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .foregroundStyle(NoahTokens.Colors.foreground)
-            .padding(.vertical, 14).padding(.horizontal, 16)
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .glassCompat(in: RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: enabled)
         }
-        .buttonStyle(HomePressStyle(scale: 0.98))
-        .disabled(!enabled)
-        .accessibilityIdentifier("send-source-\(source.rawValue)")
     }
 
     // MARK: Review and sending
@@ -792,6 +770,7 @@ extension SendView {
         model.reset()
         clock.reset()
         typedAmount = nil
+        guard fixture == nil else { return }
         Task {
             await app.refresh()
             await model.load()

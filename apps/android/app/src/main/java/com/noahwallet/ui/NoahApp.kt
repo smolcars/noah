@@ -272,7 +272,7 @@ private fun TabScreen(model: AppModel, nav: AppNavigator, destination: Destinati
  * while rewinding an interrupted open transition (whose segment is still `initialState = Home -> targetState = Settings`).
  * Tab switches (both scenes at depth 0) cross-fade instead of sliding.
  */
-private fun AnimatedContentTransitionScope<Scene<NavKey>>.stackTransition(predictive: Boolean, reduceMotion: Boolean): ContentTransform {
+internal fun AnimatedContentTransitionScope<Scene<NavKey>>.stackTransition(predictive: Boolean, reduceMotion: Boolean): ContentTransform {
     val tabSwitch = initialState.previousEntries.isEmpty() && targetState.previousEntries.isEmpty()
     if (reduceMotion || tabSwitch) {
         return fadeIn(tween(com.noahwallet.ui.design.NoahTokens.Motion.REDUCE_MOTION_FADE_MS)) togetherWith

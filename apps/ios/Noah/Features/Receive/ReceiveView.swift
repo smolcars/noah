@@ -14,6 +14,7 @@ struct ReceiveView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.sendReceiveFixture) private var fixture
+    @Environment(DemoLedger.self) private var demoLedger: DemoLedger?
     let isActive: Bool
     @State private var model: ReceiveModel
     @State private var btcPrice: Double?
@@ -61,7 +62,7 @@ struct ReceiveView: View {
     private var arrival: ReceiveArrival? { arrivals.current }
     /// An Ark or Lightning arrival is showing: the request it paid is used up.
     private var paidArrival: Bool { arrival.map { $0.rail != .onchain } ?? false }
-    private var address: String? { app.server.state.lightningAddress }
+    private var address: String? { fixture?.address ?? app.server.state.lightningAddress }
     private var hasAmount: Bool { model.request?.amountSat != nil }
     private var amountText: String? {
         model.request?.amountSat.map { BitcoinAmount.format(sats: $0, unit: app.amountUnit, locale: locale) }
@@ -184,7 +185,9 @@ struct ReceiveView: View {
                     .presentationBackground(NoahTokens.Colors.sheet)
             }
         }
-        .navigationDestination(isPresented: $profile) { SettingsHost(page: .profile) }
+        .navigationDestination(isPresented: $profile) {
+            if let demoLedger { DemoProfileView(ledger: demoLedger) } else { SettingsHost(page: .profile) }
+        }
     }
 
     // MARK: Leading: the card
@@ -467,6 +470,7 @@ struct ReceiveView: View {
     /// address first) plays an arrival in turn; the block row follows the one showing to
     /// its confirmation, or to the replacement that took its place.
     private func watchChain() async {
+        guard fixture == nil || fixture?.chain != nil else { return }
         guard let address = chainKey else { return }
         let read: (String, Bool) async throws -> ReceiveChainSnapshot
         if let chain = fixture?.chain { read = { address, _ in try await chain(address) } }

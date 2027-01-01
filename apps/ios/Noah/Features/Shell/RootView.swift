@@ -19,6 +19,25 @@ struct RootView: View {
 
     var body: some View {
         Group {
+            if model.isDemoMode {
+                DemoModeView()
+                    .environment(\.locale, Locale(identifier: model.localeIdentifier))
+            } else {
+                liveBody
+            }
+        }
+        .onChange(of: scenePhase) { previous, phase in
+            if model.isDemoMode, previous != phase, phase == .background { lock.background() }
+        }
+        .onChange(of: model.isDemoMode) { wasDemo, isDemo in
+            if wasDemo, !isDemo, model.showsWallet, lock.policy.locked, scenePhase == .active {
+                Task { await lock.unlock() }
+            }
+        }
+    }
+
+    private var liveBody: some View {
+        Group {
             if showsOnboarding {
                 OnboardingFlow(model: model, storedSeed: model.phase == .blocked(.seedWithoutWalletData))
             } else {
@@ -220,7 +239,7 @@ struct WalletTabs: View {
         .onChange(of: pendingRepeatPayment) { _, _ in consumeRepeatPayment() }
         .onChange(of: send.controller.locked) { _, _ in
             consumeRepeatPayment()
-            Task { await app.prepareShareAfterExit() }
+            if !app.isDemoMode { Task { await app.prepareShareAfterExit() } }
         }
         .onChange(of: send.busy) { _, _ in consumeRepeatPayment() }
         .alert("Payment in progress", isPresented: $scanBlocked) {
@@ -248,13 +267,13 @@ struct WalletTabs: View {
         .environment(settingsSummary)
         .environment(\.scanPayment, ScanPaymentAction(handle: scanned))
         // Activity's links and a recurring payment notification: Home opens the page with Settings beneath.
-        .onChange(of: settingsRoute.page != nil, initial: true) { _, pending in if pending { selection = .home } }
-        .task(id: app.summary == nil || scenePhase != .active ? nil : app.walletSessionRevision) {
-            guard app.summary != nil, scenePhase == .active else { return }
+        .onChange(of: settingsRoute.page != nil, initial: true) { _, pending in if pending, !app.isDemoMode { selection = .home } }
+        .task(id: app.isDemoMode || app.summary == nil || scenePhase != .active ? nil : app.walletSessionRevision) {
+            guard !app.isDemoMode, app.summary != nil, scenePhase == .active else { return }
             await AppServices.shared.observeLnurlPayReceives()
         }
-        .task(id: app.summary == nil ? nil : app.walletSessionRevision) {
-            guard app.summary != nil else { return }
+        .task(id: app.isDemoMode ? -1 : (app.summary == nil ? nil : app.walletSessionRevision)) {
+            guard app.isDemoMode || app.summary != nil else { return }
             await history.observe()
         }
         .onChange(of: scenePhase) { _, phase in

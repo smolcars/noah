@@ -94,6 +94,9 @@ internal fun AdvancedPage(model: AppModel, nav: SettingsNav, live: SettingsLive,
             if (live.debug) ({ d -> SettingsRow(tr("Debug"), SettingsIcons.bug, divider = d, modifier = Modifier.testTag("advanced-debug")) {
                 nav.open(SettingsDestination.Debug)
             } }) else null,
+            if (live.debug) ({ d -> SettingsRow(tr("Demo mode"), SettingsIcons.play, divider = d, modifier = Modifier.testTag("advanced-demo-mode")) {
+                model.isDemoMode = true
+            } }) else null,
         ))
         SettingsGroup(label = tr("Wallet"), rows = listOf({ d ->
             SettingsRow(tr("Suspend wallet"), SettingsIcons.stop, sub = tr("Pauses all wallet activity"), divider = d,

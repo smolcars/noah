@@ -188,6 +188,8 @@ targets:
         buildPhase: resources
       - path: ../assets/geonames/cities.geonames
         buildPhase: resources
+      - path: ../assets/demo/demo-mode.json
+        buildPhase: resources
     settings:
       base:
         PRODUCT_NAME: Noah

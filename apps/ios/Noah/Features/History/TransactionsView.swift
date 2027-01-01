@@ -209,6 +209,7 @@ struct ActivityFixture {
     var query: String?
     var exporting = false
     var detailsOpen = false
+    var ownDomain: String?
 }
 
 extension EnvironmentValues {
@@ -223,6 +224,7 @@ private struct ActivityListPane: View {
     @Environment(HomeActivityTracker.self) private var tracker: HomeActivityTracker?
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.activityFixture) private var fixture
     @Binding var filter: HistoryFilter
     @Binding var query: String
     @Binding var searching: Bool
@@ -241,7 +243,8 @@ private struct ActivityListPane: View {
     @State private var search = ActivitySearch()
 
     private var ownDomain: String {
-        app.server.state.lightningAddress?.split(separator: "@").last.map(String.init) ?? LightningIdentity.domain(for: app.variant)
+        fixture?.ownDomain ?? app.server.state.lightningAddress?.split(separator: "@").last.map(String.init)
+            ?? LightningIdentity.domain(for: app.variant)
     }
 
     private var visible: [HistoryTransaction] {

@@ -53,3 +53,6 @@ report.html
 
 # TLA+ tools downloaded by formal/*/check.sh
 formal/.tools/
+
+# Local marketing/app-store screenshots from scripts/capture-screenshots.sh
+/screenshots/

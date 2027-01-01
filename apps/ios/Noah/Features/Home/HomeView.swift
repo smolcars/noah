@@ -30,6 +30,7 @@ struct HomeView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.homeFixture) private var fixture
+    @Environment(DemoLedger.self) private var demoLedger: DemoLedger?
     @State private var home: HomeModel
     /// The "new" set, shared with Activity.
     @Environment(HomeActivityTracker.self) private var tracker
@@ -98,7 +99,7 @@ struct HomeView: View {
         .overlay(alignment: .top) { settingsToastLayer }
         // Activity's links and a recurring payment notification open their page with Settings beneath.
         .onChange(of: settingsRoute.page != nil && isActive, initial: true) { _, ready in
-            guard ready else { return }
+            guard ready, fixture == nil else { return }
             let next = settingsRoute.take()
             guard !next.isEmpty else { return }
             sheet = nil
@@ -125,7 +126,7 @@ struct HomeView: View {
         // The one automatic-boarding host: outside the compact and wide layouts, so a pose
         // change never rebuilds it (and its claimed deposit review) mid-flow.
         .background {
-            if !model.isWalletSuspended { AutoBoardingService(message: $autoBoardMessage) }
+            if fixture == nil && !model.isWalletSuspended { AutoBoardingService(message: $autoBoardMessage) }
         }
         .onChange(of: window.wide) { _, wide in scrollMemory.layoutChanged(toWide: wide) }
         .onboardingHaptics(haptics)
@@ -285,9 +286,11 @@ struct HomeView: View {
     }
 
     private func topBar(tucked: Bool) -> some View {
-        HomeTopBar(address: address, variant: model.variant, avatarBase64: model.server.state.avatarBase64,
+        HomeTopBar(address: address, variant: fixture?.hideVariantBadge == true ? .mainnet : model.variant,
+                   avatarBase64: fixture != nil ? fixture?.avatarBase64 : model.server.state.avatarBase64,
                    tucked: tucked && !model.isWalletSuspended ? tuckedBalance : nil, tuckShown: tuck > 0.7,
-                   onProfile: { open(.page(.profile)) }, onScan: { open(.codes(.scan)) }, onSettings: { open(.settings) },
+                   onProfile: { open(.page(.profile)) }, onScan: { open(.codes(.scan)) },
+                   onSettings: { if let custom = fixture?.onSettings { custom() } else { open(.settings) } },
                    activity: activity, backedUpAt: backedUpAt)
     }
 
@@ -429,7 +432,7 @@ struct HomeView: View {
 /// Home's derived state, actions and Settings navigation.
 extension HomeView {
     private var address: String? {
-        model.server.state.lightningAddress.flatMap { $0.isEmpty ? nil : $0 }
+        fixture?.address ?? model.server.state.lightningAddress.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Payments to this domain are to other Noah users.
@@ -452,7 +455,8 @@ extension HomeView {
         HomeNudge.current(.init(
             upgradeNotices: upgradeNotices, renewal: home.renewal, awaitingMaintenance: fixture == nil && home.awaitingMaintenance,
             backup: backupBanner, needsRecoveryPhraseBackup: needsRecoveryPhraseBackup,
-            isEmailVerified: model.server.state.isEmailVerified, isEmailPromptDismissed: model.server.state.isEmailPromptDismissed,
+            isEmailVerified: fixture?.hideEmailPrompt == true ? true : model.server.state.isEmailVerified,
+            isEmailPromptDismissed: model.server.state.isEmailPromptDismissed,
             updateRequired: updateRequired, suspended: model.isWalletSuspended))
     }
 
@@ -585,7 +589,7 @@ extension HomeView {
 
     // shortcut: SwiftUI cancels Home's refresh task as the pull is released (also on master), before its sync starts, so each `.refreshable` runs this unstructured; upgrade once we know what cancels it.
     private func pullToRefresh() async {
-        guard !model.isWalletSuspended else { return }
+        guard !model.isWalletSuspended, fixture == nil else { return }
         await model.sync()
         guard !model.isWalletSuspended else { return }
         await history.refresh()
@@ -614,7 +618,8 @@ extension HomeView {
             SettingsHost(page: nil)
         case .codes(let mode): QRHubView(isActive: isActive, mode: mode, onScan: onScan)
         case .map: BtcMapView()
-        case .page(let page): SettingsHost(page: page)
+        case .page(let page):
+            if page == .profile, let demoLedger { DemoProfileView(ledger: demoLedger) } else { SettingsHost(page: page) }
         }
     }
 
@@ -751,49 +756,6 @@ extension HomeView {
 
     /// Today's refresh moments: Home appearing, wallet events, round checks, banner expiry.
     private var observation: HomeObservation {
-        HomeObservation(home: home, observationWalletID: observationWalletID, isActive: isActive)
-    }
-}
-
-private extension HomeView {
-    struct HomeObservation: ViewModifier {
-        let home: HomeModel
-        let observationWalletID: String?
-        let isActive: Bool
-        @Environment(AppModel.self) private var model
-
-        func body(content: Content) -> some View {
-            content
-                .task { await model.versionCheck.checkOnce() }
-                .task(id: observationWalletID) {
-                    guard observationWalletID != nil else { return }
-                    await home.refresh(currency: model.preferredCurrency)
-                }
-                .task(id: observationWalletID) {
-                    guard observationWalletID != nil else { return }
-                    await home.observeActivity()
-                }
-                .task(id: observationWalletID) {
-                    guard observationWalletID != nil else { return }
-                    await home.observeWallet()
-                }
-                .task(id: observationWalletID) {
-                    guard observationWalletID != nil else { return }
-                    await home.observeBackup()
-                }
-                .task(id: observationWalletID) {
-                    guard observationWalletID != nil else { return }
-                    await home.observeBoarding()
-                }
-                .task(id: observationWalletID == nil ? nil : home.nextRoundCheck) {
-                    guard observationWalletID != nil else { return }
-                    await home.waitForRoundCheck()
-                }
-                .task(id: observationWalletID == nil ? nil : home.nextBannerExpiry) {
-                    guard observationWalletID != nil else { return }
-                    await home.waitForBannerExpiry()
-                }
-                .task(id: model.preferredCurrency) { await home.loadPrice(currency: model.preferredCurrency) }
-        }
+        HomeObservation(home: home, observationWalletID: observationWalletID, isActive: isActive, checkVersion: fixture == nil)
     }
 }
