@@ -9,11 +9,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SendScannerTest {
-    @Test fun qrIsDecodedAtEveryCameraRotation() {
+    @Test fun normalAndInvertedQrAreDecodedAtEveryCameraRotation() {
         val payload = "bitcoin:?amount=0.00001"
         val matrix = MultiFormatWriter().encode(payload, BarcodeFormat.QR_CODE, 256, 256)
-        val bytes = ByteArray(256 * 256) { i -> if (matrix[i % 256, i / 256]) 0 else 255.toByte() }
-        for (rotation in listOf(0, 90, 180, 270)) assertEquals(payload, QRFrameDecoder.decode(bytes, 256, 256, rotation))
+        val normal = ByteArray(256 * 256) { i -> if (matrix[i % 256, i / 256]) 16 else 235.toByte() }
+        val inverted = ByteArray(normal.size) { i -> normal[i].toInt().inv().toByte() }
+        for (rotation in listOf(0, 90, 180, 270)) {
+            assertEquals(payload, QRFrameDecoder.decode(normal, 256, 256, rotation))
+            assertEquals(payload, QRFrameDecoder.decode(inverted, 256, 256, rotation))
+        }
         assertNull(QRFrameDecoder.decode(ByteArray(16 * 16), 16, 16, 0))
     }
     @Test fun sharedScreenshotsQrIsReadInLightAndDarkMode() {
